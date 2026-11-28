@@ -47,8 +47,8 @@ import websockets  # noqa: E402
 from fastapi import Request  # noqa: E402
 from fastapi.responses import HTMLResponse  # noqa: E402
 
-import _browser_stack as stack  # noqa: E402
 from _browser_stack import SIZES, ForwardProxy, clean, serve, sign_in_with_provider, view  # noqa: E402
+from _browser_stack import shot as stack_shot  # noqa: E402
 from _cdp import Chrome, Page  # noqa: E402
 
 PW = "a long probe password 4711"
@@ -59,7 +59,7 @@ def ok(name):
 
 
 async def shot(p: Page, name: str) -> None:
-    await stack.shot(p, f"shell-{name}")
+    await stack_shot(p, f"shell-{name}")
 
 
 # ══ A. Library: Ex2, shell at the side ═══════════════════════════════════════════════════════════════════════════
