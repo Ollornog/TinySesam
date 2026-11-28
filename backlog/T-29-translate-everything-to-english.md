@@ -3,7 +3,7 @@ id: T-29
 type: Task
 title: Translate everything to English (code texts, docs, messages)
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [i18n, english, docs]
 created: 2026-10-28
 ---

@@ -4,13 +4,13 @@ type: Task
 title: "CodeQL before the closing PR of a sprint: the real analysis, not one mirrored rule"
 status: erledigt
 points: 2
-milestone: M-5
+milestone: M-7
 tags: [ci, codeql, sprint]
 created: 2026-11-28
 ---
 # T-139 — CodeQL before the closing PR of a sprint: the real analysis, not one mirrored rule
 
-**Story points:** 2 · **Estimate:** 2–4 h · **Milestone:** [M-5](M-5-after-1-0.md)
+**Story points:** 2 · **Estimate:** 2–4 h · **Milestone:** [M-7](M-7-after-1-0.md)
 
 **Done (2026-11-28):** CodeQL in the sprint lane, compared with `main` through the code-scanning API. A pull request
 into `sprint/<name>` runs the job `sprint` of `codeql.yml` (Python and JavaScript, the scope and query suite of

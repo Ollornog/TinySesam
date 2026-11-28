@@ -4,7 +4,7 @@ title: 'Admin overview: fewer queries and paging'
 status: offen
 points: 2
 id: T-167
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # T-167 — Admin overview: fewer queries and paging

@@ -4,7 +4,7 @@ title: 'Client HTTP tests: stale comment about dropped members'
 status: erledigt
 points: 1
 id: T-159
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # T-159 — Client HTTP tests: stale comment about dropped members

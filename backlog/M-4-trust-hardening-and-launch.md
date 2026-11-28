@@ -1,13 +1,13 @@
 ---
-id: M-3
+id: M-4
 type: Milestone
 title: "Trust, hardening and launch — before TinySesam is promoted widely"
 status: offen
-rank: 3
+rank: 4
 tags: [security, hardening, supply-chain, launch, roadmap]
 created: 2026-11-23
 ---
-# M-3 — Trust, hardening and launch
+# M-4 — Trust, hardening and launch
 
 **Done when (measured):**
 
@@ -26,7 +26,7 @@ created: 2026-11-23
 **Order in the roadmap:** after [M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md) (the fuzz targets,
 the inventory and the diet need the module cut) and after the core of
 [M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md); not on the critical path of M-2. 1.0
-([M-4](M-4-api-stable-1-0.md)) may come before; the launch comes after this milestone.
+([M-5](M-5-api-stable-1-0.md)) may come before; the launch comes after this milestone.
 
 ## Tasks
 

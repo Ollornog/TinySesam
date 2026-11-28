@@ -3,7 +3,7 @@ id: T-78
 type: Task
 title: 'nginx and Traefik templates measured through the real proxies in the CI'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [forward-auth, ci, tests, security]
 created: '2026-11-21'
 ---

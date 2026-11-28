@@ -1,14 +1,14 @@
 ---
-id: M-4
+id: M-5
 type: Milestone
 title: 1.0 — API stable enough for PyPI
 status: offen
-rank: 4
+rank: 5
 tags: [release, api]
 created: 2026-07-23
 ---
 
-# M-4 — 1.0: API stable enough for PyPI
+# M-5 — 1.0: API stable enough for PyPI
 
 **Done when:** the public API has not broken across two minor versions,
 the ceremony paths (passkey/OIDC/SAML) have run once against real counterparts, and a release
@@ -25,7 +25,7 @@ everything. The rest becomes internal once, before 1.0 (`_name`, the old name a 
 1.0, CHANGELOG with the removal version). Configuration fields and the HTTP/log contract are out of scope: they are
 the configuration and the protocol. Borderline names (examples, template overrides, extension points, result
 types) stay public and get documented rather than hidden. The PO asked for the step to be recorded in the
-CHANGELOG — it is, under “Changed — public API narrowed to the documented surface (M-4)”.
+CHANGELOG — it is, under “Changed — public API narrowed to the documented surface (M-5)”.
 
 **Measured** (Python names of tiers A and B; tier C — 38 aliases — is internal already):
 
@@ -105,7 +105,7 @@ That was repaired first. Everything else would have been built on sand.
 | Ceremonies against real counterparts | met |
 | Release without manual steps | met |
 | Two minor versions without API breakage | **clock restarts with 0.18.0** |
-| **No open security findings** | **new — see M-5** |
+| **No open security findings** | **new — see M-7** |
 
 The fourth condition was not there before because nobody had looked for it. It belongs here:
 a stable surface on top of a package with role escalation measures the wrong thing.

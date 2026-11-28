@@ -3,7 +3,7 @@ id: T-28
 type: Task
 title: 'Gate client specification with language-neutral test and attack vectors'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [gate, spec, clients]
 created: 2026-10-28
 ---

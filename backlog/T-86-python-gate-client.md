@@ -3,7 +3,7 @@ id: T-86
 type: Task
 title: 'Python gate client'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [gate, clients, python]
 created: '2026-11-22'
 ---

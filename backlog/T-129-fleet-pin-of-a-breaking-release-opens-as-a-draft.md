@@ -9,7 +9,7 @@ created: 2026-11-26
 ---
 # T-129 — Fleet pin of a breaking release as a draft
 
-**Story points:** 2 · **Estimate:** 2–3 h · **Milestone:** [M-5](M-5-after-1-0.md)
+**Story points:** 2 · **Estimate:** 2–3 h · **Milestone:** [M-7](M-7-after-1-0.md)
 
 The job `fc-pin` of `release.yml` opens a pin pull request in the maintainer's deployment repository after every tag;
 its auto-merge takes it once the checks are green. For 0.31.0, a breaking release, the pin was merged seven minutes

@@ -3,7 +3,7 @@ id: T-61
 type: Task
 title: 'C22 adapter: the built-in pages in the look of an app built on C22'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [ui, theme]
 created: '2026-11-20'
 ---

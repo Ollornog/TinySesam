@@ -3,7 +3,7 @@ id: T-48
 type: Task
 title: 'Key rotation for secrets_key, and a gate signing key of its own'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [security, crypto, gate]
 created: '2026-11-20'
 ---

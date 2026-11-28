@@ -4,7 +4,7 @@ title: Panel field for the app of an invitation
 status: offen
 points: 1
 id: T-157
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # T-157 — Panel field for the app of an invitation

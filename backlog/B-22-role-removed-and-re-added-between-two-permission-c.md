@@ -4,7 +4,7 @@ title: Role removed and re-added between two permission checks stays unnoticed
 status: offen
 points: 2
 id: B-22
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # B-22 — Role removed and re-added between two permission checks stays unnoticed

@@ -3,7 +3,7 @@ id: T-3
 type: Task
 title: Forward auth — make the remote headers that are set configurable
 status: erledigt
-milestone: M-4
+milestone: M-5
 tags: [forward-auth, configuration]
 created: 2026-07-10
 ---

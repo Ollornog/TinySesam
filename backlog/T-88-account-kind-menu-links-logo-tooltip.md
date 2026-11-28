@@ -3,7 +3,7 @@ id: T-88
 type: Task
 title: 'Account kind (Remote-Kind, spec v2), account menu links and the logo tooltip'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [forward-auth, gate, gate-client, topbar]
 created: '2026-11-22'
 ---

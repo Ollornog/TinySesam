@@ -4,7 +4,7 @@ title: 'Top bar parity with base_url: absolute links in topbar.json, paths in to
 status: offen
 points: 2
 id: T-163
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # T-163 — Top bar parity with base_url: absolute links in topbar.json, paths in topbar()

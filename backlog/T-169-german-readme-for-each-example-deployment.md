@@ -4,7 +4,7 @@ title: German README for each example deployment
 status: offen
 points: 2
 id: T-169
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # T-169 — German README for each example deployment

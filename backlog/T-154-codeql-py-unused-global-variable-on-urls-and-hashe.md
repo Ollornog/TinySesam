@@ -4,7 +4,7 @@ title: CodeQL py/unused-global-variable on _URLS_AND_HASHES in test_english_code
 status: offen
 points: 1
 id: T-154
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # T-154 — CodeQL py/unused-global-variable on _URLS_AND_HASHES in test_english_code.py

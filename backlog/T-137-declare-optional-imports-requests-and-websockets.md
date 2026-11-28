@@ -4,13 +4,13 @@ type: Task
 title: "Declare the optional imports: requests in client.py, websockets in tools/oauth-e2e"
 status: offen
 points: 1
-milestone: M-5
+milestone: M-7
 tags: [dependencies, packaging]
 created: 2026-11-27
 ---
 # T-137 — Declare the optional imports
 
-**Story points:** 1 · **Estimate:** 1–2 h · **Milestone:** [M-5](M-5-after-1-0.md)
+**Story points:** 1 · **Estimate:** 1–2 h · **Milestone:** [M-7](M-7-after-1-0.md)
 
 The unused-dependency check notes two imports without a declaration: `requests` in `tinysesam/client.py` (optional,
 imported only when used) and `websockets` in `tools/oauth-e2e`. Today they are notes, not findings.

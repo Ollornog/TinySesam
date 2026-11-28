@@ -3,7 +3,7 @@ id: T-65
 type: Task
 title: 'AI guide: AGENTS.md for contributors and a skill for app builders'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [docs, ai, onboarding]
 created: '2026-11-20'
 ---

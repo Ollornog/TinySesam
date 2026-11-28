@@ -4,7 +4,7 @@ title: test_quickstart runs acceptance.sh with ECHO=1
 status: offen
 points: 1
 id: T-166
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # T-166 — test_quickstart runs acceptance.sh with ECHO=1

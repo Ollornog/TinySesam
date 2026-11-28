@@ -4,7 +4,7 @@ title: test_shell_browser.py on the shared tests/_browser_stack.py
 status: offen
 points: 1
 id: T-153
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # T-153 — test_shell_browser.py on the shared tests/_browser_stack.py

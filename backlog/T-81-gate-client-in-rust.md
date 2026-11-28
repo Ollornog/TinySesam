@@ -3,7 +3,7 @@ id: T-81
 type: Task
 title: 'Gate client in Rust'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [gate, clients, rust]
 created: '2026-11-22'
 ---
