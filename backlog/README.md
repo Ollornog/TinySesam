@@ -9,7 +9,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
-* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 0/2 erledigt
+* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 1/11 erledigt
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/7 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
@@ -89,7 +89,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-70](T-70-saml-forceauthn-authninstant-for-re-authentication.md)** SAML: ForceAuthn / AuthnInstant for re-authentication (the T-49 gap) · M-2
 * ☑ **[T-71](T-71-session-handles-keyed-with-the-pepper.md)** Session handles keyed with the pepper instead of a plain sha256 · M-7
 * ☑ **[T-72](T-72-pepper-for-the-remaining-token-digests.md)** Pepper for the remaining token digests, then drop the session-handle rewrite · M-1
-* ☐ **[T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md)** Tenants — multiple hostnames, each with its own sign-in choice · M-3
+* ☑ **[T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md)** Tenants — multiple hostnames, each with its own sign-in choice · M-3
 * ☑ **[T-74](T-74-delegated-admins.md)** Delegated admins — a team admin who manages accounts within listed roles · M-7
 * ☑ **[T-75](T-75-sign-in-kind-in-forward-auth.md)** Sign-in kind in forward auth: a Remote-Auth header · M-7
 * ☑ **[T-76](T-76-top-bar-link-visibility.md)** Top bar: visibility per link, and the bar as JSON · M-7
@@ -186,6 +186,15 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-167](T-167-admin-overview-fewer-queries-and-paging.md)** Admin overview: fewer queries and paging · M-7
 * ☐ **[T-168](T-168-ex4-uses-the-js-client-helpers-of-t-158-and-t-161.md)** Ex4 uses the JS client helpers of T-158 and T-161 · M-7
 * ☐ **[T-169](T-169-german-readme-for-each-example-deployment.md)** German README for each example deployment · M-7
+* ☐ **[T-170](T-170-tenant-core-hoster-database-and-the-store-of-a-ten.md)** Tenant core: hoster database and the store of a tenant chosen by host name · M-3
+* ☐ **[T-171](T-171-a-key-per-tenant-for-secrets-at-rest-wrapped-by-th.md)** A key per tenant for secrets at rest, wrapped by the instance key · M-3
+* ☐ **[T-172](T-172-hoster-api-and-hoster-methods-tenants-host-names-q.md)** Hoster API and hoster methods: tenants, host names, quotas, lifecycle · M-3
+* ☐ **[T-173](T-173-hoster-administrators-and-the-hoster-panel.md)** Hoster administrators and the hoster panel · M-3
+* ☐ **[T-174](T-174-sign-in-choice-per-tenant-within-what-the-hoster-a.md)** Sign-in choice per tenant within what the hoster allows · M-3
+* ☐ **[T-175](T-175-isolation-by-construction-cookies-passkey-rp-id-li.md)** Isolation by construction: cookies, passkey RP ID, limits and OAuth issuer per tenant · M-3
+* ☐ **[T-176](T-176-the-tenant-in-the-gate-ts-tenant-remote-tenant-and.md)** The tenant in the gate: ts_tenant, Remote-Tenant and the five gate clients · M-3
+* ☐ **[T-177](T-177-tenant-lifecycle-stages-export-and-restore-of-one.md)** Tenant lifecycle stages, export and restore of one tenant · M-3
+* ☐ **[T-178](T-178-acceptance-no-tenant-reaches-another-library-and-s.md)** Acceptance: no tenant reaches another, library and server · M-3
 
 ## Fehler
 
@@ -232,4 +241,4 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[ADR-17](ADR-17-permission-layer-and-admin-levels.md)** Permission layer and admin levels
 * ☑ **[ADR-18](ADR-18-idp-role-sync-and-linking-local-and-idp-accounts.md)** IdP role sync and linking local and IdP accounts
 * ☑ **[ADR-19](ADR-19-gate-look-like-a-provider-sign-in-heading-and-icon-of-t.md)** Gate look like a provider sign-in: heading and icon of the application, no look per host
-* ☐ **[ADR-20](ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md)** Tenants: one database per tenant, found by host name, the gate as the source of the tenant list
+* ☑ **[ADR-20](ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md)** Tenants: one database per tenant, found by host name, the gate as the source of the tenant list
