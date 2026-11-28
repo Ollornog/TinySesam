@@ -12,8 +12,8 @@ created: 2026-11-28
 **Done when (measured):** a hoster runs one TinySesam instance for many customers. Each tenant is found by its host
 name, has its own database, accounts, administrators and sign-in choice; a hoster administrator manages tenants without
 seeing their accounts; an application behind the gate receives the tenant as a signed value and can rely on it. An
-acceptance test proves that no session, link, key, token or passkey of one tenant opens anything of another, and a
-single-tenant installation runs exactly as before. Decision: [ADR-20](ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md).
+acceptance test proves that no session, link, key, token or passkey of one tenant opens anything of another — as a
+library and as a server alike — and a single-tenant installation runs exactly as before. Decision: [ADR-20](ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md).
 
 **Order in the roadmap:** after [M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md), before
 [M-4](M-4-trust-hardening-and-launch.md) (maintainer, 2026-11-28): the hardening and the independent review cover the
