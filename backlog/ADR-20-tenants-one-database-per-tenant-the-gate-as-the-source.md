@@ -8,24 +8,27 @@ created: 2026-11-28
 ---
 # ADR-20 — Tenants: one database per tenant, the gate as the source
 
-**Status: proposal.** Points 1 and 2 of the decision were settled by the maintainer on 2026-11-28; the rest is the
+**Status: proposal.** Points 1 and 2 and the direction (TinySesam defines tenancy, applications build it in) were
+settled by the maintainer on 2026-11-28; the rest is the
 recommendation for the open questions below and becomes the decision once the maintainer agrees. Then
 [T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md) is split into buildable entries of
 [M-3](M-3-tenants.md).
 
 ## Context
 
-A public Go application (a document system for single users, small companies and hosters) ships TinySesam as its only
-way in: it signs in solely through the gate and its Go client, and it already holds tenants in its own data model
-(PostgreSQL, a tenant on every row, row-level security, a hoster area that creates, locks, archives and deletes
-tenants). It cannot switch its many-tenants mode on until the gate knows tenants: today every person of the gate would
-reach every tenant. Its conditions:
+TinySesam is a building block for other developers' applications. An application that serves many customers from one
+instance — a hoster's offer, a SaaS — needs tenants in its sign-in: separate accounts, administrators and sign-in
+choices per customer, and a tenant it can trust on every request. **TinySesam defines tenancy; applications build it
+in** — the same direction as accounts, roles and permissions: the application does not keep a second book of who
+belongs where. The first application to adopt it is a public Go document system that signs in only through the gate
+and holds a placeholder for tenants until the gate has them.
 
-- the tenant reaches the application as a signed value checked by the gate client — `Remote-Tenant` in header mode, a
-  claim in token mode ([T-84](T-84-token-mode-delivery-to-the-application.md));
-- the application finds the tenant from the host name itself and refuses a request whose gate tenant differs, so gate
-  and application must map host names to tenants the same way;
-- one tenant list, not two books: the gate as the source, the application follows;
+What an application gets:
+
+- the tenant as a signed value checked by its gate client — `Remote-Tenant` in header mode, a claim in token mode
+  ([T-84](T-84-token-mode-delivery-to-the-application.md)), or the tenant of the request in library mode;
+- one tenant list, kept by TinySesam: the application reads the tenant, it does not map host names itself (it may
+  compare as a second check) and manages tenants through TinySesam's hoster API, not a list of its own;
 - the single-tenant mode without any tenant claim keeps working exactly as today.
 
 Hardening and the independent review ([M-4](M-4-trust-hardening-and-launch.md)) come after this milestone, so that they
@@ -80,16 +83,17 @@ cover the state that stays.
     sessions, links, keys, tokens and passkeys of tenant B.
 11. **The OAuth authorization server has one issuer per tenant** (the tenant's base URL); clients registered in one
     tenant are unknown in another.
-12. **Server first.** Tenants are a server and gateway feature; the library parity rule of ADR-16 is met by a stated
-    reason (`library: one application, one tenant`) until an application asks for it.
+12. **Library and server alike** (ADR-16, the promise of M-2). The server is built from the library, so tenants live in
+    the library: per request TinySesam picks the tenant's store by the host, and the application works with the
+    tenant's `auth` as it does today; the hoster functions are Python methods too, the server serves them as the hoster
+    API. The acceptance matrix gains the axis "with tenants" for library and server.
 
 ## Open questions for the maintainer (recommendation in bold)
 
 - Expected size per instance: 10, 100, 1,000+ tenants? **Design for 1,000** (files opened on demand, a bounded cache of
   open connections).
 - Grace before a deleted tenant's ID is free again: **none beyond the archive stage** (archiving is the grace).
-- SAML per tenant: **not now** (no application asks; Entra works through OIDC).
-- Library mode with tenants: **later, on request**.
+- SAML per tenant: **not now** (Entra works through OIDC).
 
 ## Consequences
 
@@ -97,4 +101,5 @@ cover the state that stays.
 - [T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md) is split into entries of
   [M-3](M-3-tenants.md) after this decision; [T-84](T-84-token-mode-delivery-to-the-application.md) joins M-3 because
   token mode carries `ts_tenant`.
-- The application's many-tenants mode waits for the release that closes M-3.
+- Applications adopt it after the release that closes M-3: they read the signed tenant, drop an own host-to-tenant map
+  and manage tenants through the hoster API. The first adopter's own hoster area then calls that API or goes.
