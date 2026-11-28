@@ -125,7 +125,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       # Unused dependencies (shared kit 0.73.0): deptry over pyproject.toml and deploy/gateway/requirements.in,
-      # `go mod tidy -diff` over every go.mod (clients/go, the caddy gate, .github/audit), cargo-machete over
+      # `go mod tidy -diff` over every go.mod (clients/go, the caddy gate, audit), cargo-machete over
       # clients/rust. It fetches its pinned tools, so it runs here and not in the offline hygiene. Exceptions with their
       # reasons: .github/abhaengigkeiten.json. A tool that cannot run is red, never a skip.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0

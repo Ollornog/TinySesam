@@ -367,7 +367,7 @@ jobs:
           #                    Paket-Server starten)
           #   go_modules     — deploy/forward-auth/caddy-gate: Caddy und caddy-jwt (`gate-caddy` baut das Abbild und fährt
           #                    tests/test_gate_caddy.py + tests/test_quickstart.py, `image-probe` scannt es)
-          #                    clients/go und .github/audit: der Go-Gate-Client und seine Werkzeuge (`client-go` baut
+          #                    clients/go und audit/: der Go-Gate-Client und seine Werkzeuge (`client-go` baut
           #                    und fährt sie)
           #   cargo          — clients/rust, the Rust gate client (`client-rust`: format, clippy, every test with all
           #                    features, cargo audit)

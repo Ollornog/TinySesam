@@ -317,11 +317,11 @@ echte_nennung() {  # echte_nennung <file> <name> [--wurzel] [-e <part>]…
         ohne="$(sed -E 's#[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]"'"'"'<>()]*##g' <<<"$z")"
         # A file in the root (since kit 0.72.0): `database/rules/README.md` names ANOTHER file — `grep -w` matched
         # README.md after the `/` (a private PHP repo, 2026-11-27). Dropped: the name behind a named folder
-        # (`<folder>/README.md`, `a/b/README.md`). Kept: `README.md`, `./README.md`, `../README.md`, a folder from a
+        # (`<folder>/README.md`, `a/b/README.md`, since 0.77.0 also with a leading slash: `/p/README.md`, `"/p/README.md"`). Kept: `README.md`, `./README.md`, `../README.md`, a folder from a
         # variable (`$ROOT/README.md`, `${dir}/README.md`) and a join with spaces (`ROOT / "README.md"`).
         if [[ "$wurzel" == ja ]]; then
             muster_name="$(sed -e 's/[][\.^$*+?(){}|/#]/\\&/g' <<<"$name")"
-            ohne="$(sed -E ':a; s#(^|[^A-Za-z0-9_$}{)%@./-])([A-Za-z0-9_-][A-Za-z0-9_.-]*/)+'"$muster_name"'([^A-Za-z0-9_]|$)#\1\3#; ta' <<<"$ohne")"
+            ohne="$(sed -E ':a; s#(^|[^A-Za-z0-9_$}{)%@./-])/?([A-Za-z0-9_-][A-Za-z0-9_.-]*/)+'"$muster_name"'([^A-Za-z0-9_]|$)#\1\3#; ta' <<<"$ohne")"
         fi
         # The word test of `grep -w` again, on the line without its URLs.
         grep -q -F -w -e "$name" <<<"$ohne" && return 0

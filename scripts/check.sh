@@ -64,7 +64,7 @@ fi
 
 # The Go gate client (clients/go): the same steps as the CI workflow client-go, except the fuzz run and the second Go
 # release (those stay CI): gofmt (must list nothing), go vet, staticcheck and govulncheck from the tools pinned in
-# .github/audit/go.mod, and the tests with the race detector. Without a Go toolchain this step prints a `skip` line —
+# audit/go.mod, and the tests with the race detector. Without a Go toolchain this step prints a `skip` line —
 # ci-local counts exactly that shape (`skip <name> (<reason>)`) as a gap: a skip is not a green. The same holds for the
 # parts that need something this machine lacks (a C compiler for -race; the module cache or the network for the tools).
 if command -v go >/dev/null; then
@@ -78,7 +78,7 @@ $GO_UNFORMATTED"
     if [[ $FAST -eq 1 ]]; then
         # --fast: format, vet and the plain tests only; staticcheck, govulncheck and -race belong to the full gate.
         (cd clients/go && go test -count=1 ./...) || fail "Go gate client: go test"
-    elif (cd .github/audit && go build -o "$GO_TOOLS/" tool) >/dev/null 2>&1; then
+    elif (cd audit && go build -o "$GO_TOOLS/" tool) >/dev/null 2>&1; then
         (cd clients/go && "$GO_TOOLS/staticcheck" ./...) || fail "Go gate client: staticcheck"
         # govulncheck fetches its vulnerability database: offline (ci-local's container) that is a gap, not a finding.
         if GO_VULN="$(cd clients/go && "$GO_TOOLS/govulncheck" ./... 2>&1)"; then
@@ -90,7 +90,7 @@ $GO_UNFORMATTED"
             fail "Go gate client: govulncheck"
         fi
     else
-        printf '\n\033[33mskip go-staticcheck (the pinned tools in .github/audit do not build here: no module cache or network) — the CI job client-go runs staticcheck and govulncheck\033[0m\n'
+        printf '\n\033[33mskip go-staticcheck (the pinned tools in audit do not build here: no module cache or network) — the CI job client-go runs staticcheck and govulncheck\033[0m\n'
     fi
     if [[ $FAST -eq 1 ]]; then
         :
