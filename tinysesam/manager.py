@@ -412,6 +412,11 @@ _PART_METHODS = {
         "require_session", "require_user", "set_initial_password", "start_session", "stepup_fresh",
     ),
     "group_import": ("_check_idp_catalog", "_import_idp_groups"),
+    "selfservice": (
+        "_forgot_outcome", "_magic_request_outcome", "_register_outcome", "_reset_outcome", "_self_outcome",
+        "_self_public", "_send_after", "magic_link_request", "qr_start", "register", "request_password_reset",
+        "reset_password", "setup_status", "totp_start",
+    ),
     "users": (
         "_account_of_session", "_admin_claim_announce", "_admin_claim_failure", "_admin_panel_visible",
         "_catalog_actor", "_claim_file_auto", "_claim_file_away", "_consume_admin_claim", "_create_account",

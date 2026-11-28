@@ -5,6 +5,16 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Fully headless library: own pages for registration, reset and setup** (T-108). Building blocks for an application
+  that runs TinySesam as a library and draws every form itself: `register`, `request_password_reset`,
+  `reset_password`, `magic_link_request`, `qr_start`, `totp_start` (JSON starts of the authenticator setup, the sign-in
+  link and the cross-device sign-in) and `setup_status` (what the account has and what the factor chain still asks),
+  tier B. Each runs exactly the checks of its built-in route — CSRF, throttle, the answers that reveal no account, the
+  fresh confirmation — and answers a JSON-ready dict; the routes `/auth/register`, `/auth/forgot`, `/auth/reset` and
+  `/auth/magic/request` now call the same inner code (building block `_manager_selfservice`), so the two cannot drift
+  apart. Library only; a server application keeps the action pages. Acceptance: example Ex2's headless variant
+  (`examples/ex2/headless.py`) with no built-in page except the consent pages, also per tenant under
+  `Tenants.app(factory)` (`tests/test_example_ex2_headless.py`). README "Own registration, reset and setup pages".
 - **Token mode: the application gets the gate token in `X-TinySesam-Gate-Token`** (T-84, spec §4.2). Until now an
   application whose gate client checks the gate token itself never got a valid one: the templates strip the gate
   cookie, and on the way back the fresh token went only to the browser. `/auth/forward` now answers the same token

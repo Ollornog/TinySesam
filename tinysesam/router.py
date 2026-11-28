@@ -10,7 +10,6 @@ The method routes depend not on the switch but on the finished, **built** method
 (`auth.oidc`, `auth.webauthn`, `auth.saml`): a switch that is set but whose extra or mandatory field
 is missing makes construction fail in the constructor already — it never gets here."""
 from __future__ import annotations
-import secrets
 from urllib.parse import urlsplit
 from fastapi import APIRouter, Request, Form, HTTPException
 from starlette.concurrency import run_in_threadpool
@@ -22,7 +21,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from . import _shell
 from .errors import ConfigError
 from . import security
-from .store import replacement_name, key_kind_of, name_invalid, norm_email, valid_email
+from .store import key_kind_of, norm_email
 from . import security
 
 
@@ -490,35 +489,14 @@ def build_router(auth) -> APIRouter:
             # state-changing route that got through without a token.
             auth.require_csrf(request, csrf_tok)
             nxt = auth.safe_next(next, request)
-            ip = auth.client_ip(request)
-            if not auth._rate_ok(ip):
-                return auth.render_page("magic_request", request=request, status=429, next=nxt, sent=False,
-                                        error=auth.t("err.rate"))
-            # Without a trustworthy public address NO mail goes out: the link
-            # would come from the requester's Host header, and for a mail to a
-            # foreign mailbox the attacker sets that (R4-01).
-            #
-            # `require_public_base` and not `public_base`: the check stood here already, but
-            # the empty case only wrote an audit line and fell below into the success page —
-            # HTTP 200, "mail is on its way", no mail. The generic answer is right against
-            # user enumeration and here concealed a total failure. A missing
-            # `base_url` is not address-related: the abort reveals nothing about the mailbox,
-            # and `config_check` prevents this state at construction anyway.
-            base = _mail_base(auth, request)
-            address = email.strip()
-
-            # T-104: the frame the request stands in travels in the token (the form posts with `?app=`, else `next`).
-            frame = (auth._frame(request, {"next": nxt}) or {}).get("host", "")
-
-            def _dispatch():
-                try:
-                    auth.send_login_link(address, base, nxt, app=frame)
-                except Exception:
-                    auth.audit("magic_send_error", detail=address)   # do not leak errors to the outside
-            # always the same answer (no user enumeration) — and at the same time: sending
-            # happens only after the response (R4-05), in the own mail worker (B6-6).
+            # Throttle, the checked public base (R4-01) and the deferred mail: the building block `magic_link_request`
+            # runs the same code (T-108). Always the same answer (no user enumeration), sending after the response.
+            o = auth._magic_request_outcome(request, email=email, nxt=nxt)
+            if o["reason"] != "ok":
+                return auth.render_page("magic_request", request=request, status=o["status"], next=nxt, sent=False,
+                                        error=o["message"])
             return auth.after_response(
-                auth.render_page("magic_request", request=request, next=nxt, sent=True, error=""), _dispatch)
+                auth.render_page("magic_request", request=request, next=nxt, sent=True, error=""), o["job"])
 
     if cfg.magiclink_enabled:
         def _no_request_route(token):
@@ -906,22 +884,12 @@ def build_router(auth) -> APIRouter:
         @r.post("/auth/forgot", response_class=HTMLResponse)
         def forgot_submit(request: Request, email: str = Form(""), csrf_tok: str = Form("", alias="_csrf")):
             auth.require_csrf(request, csrf_tok)
-            ip = auth.client_ip(request)
-            if not auth._rate_ok(ip):
-                return auth.render_page("forgot", request=request, status=429, sent=False, error=auth.t("err.rate"))
-            base = _mail_base(auth, request)   # fail closed, see /auth/magic/request
-            address = email.strip()
-
-            frame = (auth._frame(request) or {}).get("host", "")    # T-104: the frame travels in the token
-
-            def _dispatch():
-                try:
-                    auth.send_password_reset(address, base, app=frame)
-                except Exception:
-                    auth.audit("reset_send_error", detail=address)
-            # generic (no enumeration), sending after the response (R4-05/B6-6)
-            return auth.after_response(auth.render_page("forgot", request=request, sent=True, error=""),
-                                         _dispatch)
+            # Throttle, the checked base and the deferred mail: the building block `request_password_reset` runs the same
+            # code (T-108). Generic answer (no enumeration), sending after the response (R4-05/B6-6).
+            o = auth._forgot_outcome(request, email=email)
+            if o["reason"] != "ok":
+                return auth.render_page("forgot", request=request, status=o["status"], sent=False, error=o["message"])
+            return auth.after_response(auth.render_page("forgot", request=request, sent=True, error=""), o["job"])
 
         @r.get("/auth/reset", response_class=HTMLResponse)
         def reset_page(request: Request, token: str = ""):
@@ -940,54 +908,14 @@ def build_router(auth) -> APIRouter:
         def reset_submit(request: Request, token: str = Form(""), password: str = Form(""),
                          csrf_tok: str = Form("", alias="_csrf")):
             auth.require_csrf(request, csrf_tok)
-            # The rule needs the account (context words) — so look it up first, WITHOUT consuming the token:
-            # a rejected password should not invalidate the link.
-            beforehand = auth.peek_magic(token, purpose="reset_password") or {}
-            if not beforehand.get("user_id"):
-                # A dead link first (A-8): otherwise with an expired link and weak
-                # password it said "too easy", and only the second attempt revealed that the link no
-                # longer applies. Nothing new is revealed by it — the GET says the same.
-                # And the same trace as the GET (B5-18, integration finding 4): here EVERY dead
-                # token returns — guessed, expired, already redeemed. The call behind
-                # `redeem_magic` below reaches only the race between peek and redeem;
-                # alone, it would have let reset tokens be probed by POST without an audit and
-                # fail2ban line. Without a token no presented link (A3).
-                if token:
-                    auth._token_rejected("reset_password", request)
+            # The dead link before the rule, the rule without consuming the link, then the reset and everything it
+            # ends — in the building block `reset_password` shares (T-108).
+            o = auth._reset_outcome(request, token=token, password=password)
+            if o["reason"] == "invalid":
                 return auth.render_page("magic_invalid", request=request, status=400)
-            account = auth.store.get_user(beforehand["user_id"])
-            defect = auth.password_policy_error(password, username=account["username"] if account else None,
-                                          email=account["email"] if account else None)
-            if defect:
-                return auth.render_page("reset", request=request, status=400, token=token, error=defect)
-            data = auth.redeem_magic(token, purpose="reset_password")   # consume now
-            if not data or not data.get("user_id"):
-                auth._token_rejected("reset_password", request)
-                return auth.render_page("magic_invalid", request=request, status=400)
-            uid = data["user_id"]
-            auth.set_password(uid, password)
-            auth.store.delete_user_sessions(uid)   # end all old sessions
-            # The reset lifts the password block (R4-13). Before, it set the password
-            # and left the failed attempts standing: whoever had locked themselves out and took the
-            # intended path stood afterwards with the NEW password before the same 429.
-            # Thus the reset is the way out of the block that does not depend on it (H-10).
-            away = auth.lift_lockout(uid, methods=("password",))
-            # And the API keys (R4-14). Whoever resets their password via "forgot" has lost their
-            # account or fears it is taken over — the same case as the
-            # admin reset, which has revoked the keys since 0.18.0. A key is a second,
-            # equivalent sign-in; had it stayed valid, the reset would only have closed
-            # the front door. (The change on the account page leaves them on purpose — there
-            # the holder signs in with the old password, that is a routine change.)
-            keys = auth._keys_revoked(uid, "password_reset")
-            # And all open links (self-service attack round, finding 1): an address change
-            # that an intruder requested from their session otherwise survived the reset —
-            # the link lies in THEIR mailbox, one click later, and the next reset would go to them.
-            links = auth.store.revoke_user_magic_tokens(uid)
-            auth.audit("password_reset", auth._account_name(uid), auth.client_ip(request),
-                       f"uid={uid} failed_attempts_discarded={away}"
-                       + (f" api_keys_revoked={keys}" if keys else "")
-                       + (f" links_revoked={links}" if links else ""))
-            return RedirectResponse(f"{auth.browser_path(request, cfg.login_path)}?next={_q(auth.browser_path(request, '/'))}", 303)
+            if o["reason"] != "ok":
+                return auth.render_page("reset", request=request, status=o["status"], token=token, error=o["message"])
+            return RedirectResponse(o["next"], 303)
 
     # ---------- Registration (only if allow_signup) ----------
     if cfg.allow_signup:
@@ -1020,187 +948,24 @@ def build_router(auth) -> APIRouter:
                             csrf_tok: str = Form("", alias="_csrf")):
             auth.require_csrf(request, csrf_tok)
             nxt = auth.safe_next(next, request)
-            ip = auth.client_ip(request)
-            if not auth._rate_ok(ip):
-                return auth.render_page("register", request=request, status=429, **_reg_ctx(nxt, invite=invite, email=email,
-                                        error=auth.t("err.rate")))
-            inv = auth.peek_magic(invite, purpose="invite") if invite else None
-            if invite and not inv:
-                auth._token_rejected("invite", request)
-            if cfg.signup_invite_only and not inv:
-                return auth.render_page("register", request=request, status=403,
-                                        **_reg_ctx(nxt, error=auth.t("err.invite_required")))
-            username = username.strip()
-            def err(msg, status=400):
-                return auth.render_page("register", request=request, status=status,
-                                        **_reg_ctx(nxt, invite=invite, email=email, error=msg))
-            if not password:
-                return err(auth.t("err.required"))
-            defect = auth.password_policy_error(password, username=username, email=email)
-            if defect:
-                return err(defect)
-            roles, is_admin = list(cfg.signup_default_roles), False
-            email_final = norm_email(email)
-            if inv:
-                roles = (inv.get("payload") or {}).get("roles") or []
-                is_admin = bool((inv.get("payload") or {}).get("is_admin"))
-                email_final = norm_email(inv.get("email")) or email_final
-            # E-mail is the login identifier → mandatory, plausible and unique
-            if (cfg.signup_require_email or cfg.login_identifier == "email") and not email_final:
-                return err(auth.t("err.email_required"))
-            if email_final and not valid_email(email_final):
-                return err(auth.t("err.email_invalid"))
-            # Confirmation required but no mailer? Then do NOT silently wave it through.
-            # Stands before the taken check: it does not depend on the address and reveals nothing.
-            verify = cfg.signup_verify_email and not inv
-            if verify and not auth.mail_configured():
-                return err(auth.t("err.verify_no_mailer"), 500)
-            # Check before creating, not after: otherwise a deactivated account would arise
-            # that, for lack of a confirmation mail, can never be unblocked.
-            verify_base = _mail_base(auth, request) if verify else ""
-            # In e-mail mode there is no username field — the address IS the identifier.
-            if cfg.login_identifier == "email":
-                username = email_final or ""
-            if not username:
-                return err(auth.t("err.username_required"))
-            if name_invalid(username):
-                return err(auth.t("err.username_invalid"))
-            # Username = one's own address? Then the address check below covers both.
-            name_is_address = bool(email_final) and norm_email(username) == email_final
-            # With confirmation a username must not be a FOREIGN address (attack A1): the
-            # name check also searches the addresses crosswise and would have revealed with 409
-            # that the address exists — R4-03 would be bypassed via the name field.
-            if verify and "@" in username and not name_is_address:
-                return err(auth.t("err.username_is_address"))
-            # Check crosswise: username and e-mail are ONE identifier space (finding R4-12).
-            # An address that already serves as another account's username is taken —
-            # otherwise the registration occupies that account's login identifier and locks them out.
-            # The name comes BEFORE the address (attack A1): the other way round a known,
-            # taken name (`admin`) plus target address was an oracle — taken address 200,
-            # free address 409 username_taken. A taken name is visible anyway (the
-            # user has to choose another); now the answer to it no longer depends on the address.
-            if not name_is_address and auth.identifier_taken(username):
-                return err(auth.t("err.username_taken"), 409)
-            if email_final and auth.identifier_taken(email_final):
-                if verify:
-                    # R4-03: with confirmation a taken address answers like a free one —
-                    # 409 and "e-mail taken" revealed to anyone which addresses have an
-                    # account. The holder gets a notice instead. Without confirmation
-                    # that is not possible: there the success case signs in immediately, so the answer
-                    # necessarily differs.
-                    #
-                    # The username is claimed just as in real creation (A1,
-                    # second variant): a blocked placeholder without an address, with a never
-                    # sent confirmation token. Otherwise the second registration of the
-                    # same name revealed via 409 whether the first had created an account — that is, whether
-                    # the address was free. `gc()` removes the placeholder when the
-                    # token expires, just like a never-confirmed real account (R4-09). Creating
-                    # including the password hash also equalizes the running time.
-                    # If the name is the address (always with login_identifier='email'), the name
-                    # itself is taken — the placeholder then gets a random name. Until
-                    # 2026-09-24 this branch wrote only the audit line, the free one however account,
-                    # block and token: measurable in the response time, an oracle "address taken?"
-                    # (T-13, B1-12 / ASVS 6.3.8). Now the same work in both branches; `gc()`
-                    # clears the placeholder when its token expires (R4-09).
-                    try:
-                        placeholder = auth.create_user(
-                            f"reserved-{secrets.token_hex(6)}" if name_is_address else username,
-                            password=password, roles=[], self_chosen_name=True)
-                    except ConfigError:
-                        # Race: the name has been taken since the check above (G12c) — the same
-                        # answer the check would now give.
-                        return err(auth.t("err.username_taken"), 409)
-                    auth.store.set_disabled(placeholder, True)
-                    auth.create_magic_token("verify_email", user_id=placeholder)
-                    address = email_final
-
-                    def _notice():
-                        try:
-                            auth._send_signup_notice(address, verify_base)
-                        except Exception:
-                            auth.audit("signup_notice_error", detail=address)
-                    auth.audit("signup_taken", username, ip, detail=address)
-                    return auth.after_response(
-                        auth.render_page("register", request=request, **_reg_ctx(nxt, sent_verify=True)),
-                        _notice)
-                return err(auth.t("err.email_taken"), 409)
-            # The address is vouched for here only if it comes from the invitation — the
-            # admin sent that to exactly this mailbox. Typed in, it is a claim: with a
-            # confirmation requirement the redeemed link provides the proof (`/auth/verify`), without
-            # one never. Until schema 10 the default "vouched" stood here, and the deletion by
-            # an admin therefore also removed the foreign-typed address from rows from before
-            # creation — the admin's invitation, the failed attempts of the real holder
-            # (`Store.remove_account`). Rights do not depend on it: an allowlist address
-            # requires confirmation anyway with open registration (constructor guard).
-            try:
-                # The person typed the name themselves, even with an invitation: it says nothing
-                # about who is called that in the directory — LDAP/SAML never bind this account via
-                # it (G2-N).
-                uid = auth.create_user(username, password=password, is_admin=is_admin, roles=roles,
-                                       email=email_final or None,
-                                       email_verified=bool(inv and norm_email(inv.get("email"))),
-                                       self_chosen_name=True)
-            except ConfigError as e:
-                # Race (G12c): between the checks above and creation a
-                # concurrent request has claimed the identifier, and the database rejects. The same
-                # answers as above — until then a 500. A taken name stays visible; a
-                # taken address with confirmation requirement gets the neutral page (R4-03), without
-                # it 409.
-                if getattr(e, "field", None) == "username" and not name_is_address:
-                    return err(auth.t("err.username_taken"), 409)
-                if verify:
-                    auth.audit("signup_taken", username, ip, detail=f"{email_final} race=1")
-                    return auth.render_page("register", request=request, **_reg_ctx(nxt, sent_verify=True))
-                return err(auth.t("err.email_taken"), 409)
-            if inv:
-                auth.redeem_magic(invite, purpose="invite")   # consume the invitation now
-            auth.audit("signup", username, ip)
-            # E-mail confirmation required? (not with invitation — it counts as confirmed)
-            if verify and email_final:
-                auth.store.set_disabled(uid, True)
-
-                def _revert(reason):
-                    # B6-5: without a delivered confirmation the account is a corpse — blocked,
-                    # never unblockable, and it keeps name and address occupied. Until 0.19 an HTTP 500
-                    # followed. It is therefore removed again; the registration
-                    # can simply be repeated afterwards.
-                    # Via the one deletion path (H-13, integration findings 12/18): otherwise
-                    # `signup` and this line including the IP would stay under the name, and whoever registers it later
-                    # would see them on their account page as their own events (H-7).
-                    auth.store.remove_account(uid)
-                    auth.audit("verify_send_error", replacement_name(uid), ip,
-                               detail=f"{reason}, account removed")
-
+            # Every rule of the registration lives in the building block (T-108): `register` is the same code for an
+            # application's own form, so the page and the library cannot drift apart.
+            o = auth._register_outcome(request, username=username, email=email, password=password, invite=invite,
+                                       nxt=nxt)
+            if o["reason"] == "invite_required":
+                return auth.render_page("register", request=request, status=o["status"],
+                                        **_reg_ctx(nxt, error=o["message"]))
+            if o["reason"] != "ok":
+                return auth.render_page("register", request=request, status=o["status"],
+                                        **_reg_ctx(nxt, invite=invite, email=email, error=o["message"]))
+            if o["token"] is None:           # the address is confirmed first (a taken one answers the same, R4-03)
                 page_html = auth.render_page("register", request=request, **_reg_ctx(nxt, sent_verify=True))
-                # The token is created HERE, in the request; only the sending waits for the
-                # outbox. A block by the operator discards open tokens (H-18) —
-                # had it only come into being in the mail worker, a block in the waiting window found nothing, and
-                # the belated link lifted it afterwards. Timing-neutral only with respect to the
-                # placeholder branch of a taken address (R4-03, name ≠ address), which creates its
-                # token in the request as well. If the name is the address (always with
-                # login_identifier='email'), the taken branch writes only the audit line —
-                # this timing oracle existed before and is in the backlog (T-13).
-                try:
-                    send = auth._verify_mail(uid, email_final, verify_base,
-                                             app=(auth._frame(request) or {}).get("host", ""))     # T-152
-                except Exception:
-                    send = None
-                if send is None:
-                    _revert("dispatch")
+                if o["job"] is None:
                     return page_html
-
-                def _dispatch():
-                    try:
-                        send()
-                    except Exception:
-                        _revert("dispatch")
-                return auth.after_response(
-                    page_html, _dispatch, on_overflow=lambda: _revert("queue_full"))
-            token, ok, is_new = auth.apply_factor(request, uid, "password", ip,
-                                                  request.headers.get("user-agent"), True)
-            resp = RedirectResponse(auth._login_redirect_after(request, token, uid, nxt), 303)
-            if is_new:
-                auth.set_cookie(resp, token)
+                return auth.after_response(page_html, o["job"], on_overflow=o["on_overflow"])
+            resp = RedirectResponse(o["next"], 303)
+            if o["is_new"]:
+                auth.set_cookie(resp, o["token"])
             return resp
 
     # ---------- Forward auth (reverse proxy: Caddy forward_auth / nginx auth_request / Traefik) ----------

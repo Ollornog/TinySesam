@@ -984,6 +984,67 @@ next to the directory one would keep working after the directory disables the ac
 sessions are not ended — the response carries `other_sessions`, the page offers it, as after a new
 factor.
 
+## Own registration, reset and setup pages (fully headless library)
+
+An application that runs TinySesam as a library can draw every form itself — registration, "forgot password" and the
+reset page, the sign-in link request, the cross-device sign-in and the authenticator setup — and hand what the person
+typed to building blocks that run exactly the checks of the built-in routes (T-108, tier B). The built-in routes call
+the same inner code, so the two cannot drift apart. Library only: one trust boundary, the form and TinySesam share the
+process. A server application never takes a secret itself; it sends the person to the action pages.
+
+| Building block | Same checks as | Answers |
+|---|---|---|
+| `auth.register(request, response, username=…, password=…, email=…, invite=…, next=…, csrf=…)` | `POST /auth/register` | `signed_in` (the session cookie is on `response`) or `verify_sent` (a taken address answers the same) |
+| `auth.request_password_reset(request, response, email=…, csrf=…)` | `POST /auth/forgot` | one answer with and without an account; the link leads to `/auth/reset?token=…` |
+| `auth.reset_password(request, token=…, password=…, csrf=…)` | `POST /auth/reset` | `invalid` for a dead link before the password rule, `policy` keeps the link; success ends every session |
+| `auth.magic_link_request(request, response, email=…, next=…, csrf=…)` | `POST /auth/magic/request` | one answer with and without an account |
+| `auth.qr_start(request, next=…, csrf=…)` | `POST /auth/qr/start` | `code`, `secret`, `match`, `expires_at`, `approve_url`, `qr` |
+| `auth.totp_start(request, csrf=…)` | `POST /auth/totp/setup/start` | `secret`, `uri`, `qr`; `stepup`/`relogin` without a fresh confirmation, `active` with a confirmed TOTP |
+| `auth.setup_status(user)` | — (reading) | `factors`, `recovery_codes`, `settable`, `missing` steps of the factor chain, `complete` |
+
+Each answers a JSON-ready dict with `ok`, `reason`, `status` (what the built-in route answers), `message` (translated)
+and `next` (the checked target); a feature that is switched off answers `method_disabled` (404). CSRF comes from `csrf`
+or the header `X-CSRF-Token` — a missing token raises the usual 403. Pass the response you return as `response`: a
+mail goes out after it (never inside the request), and a registration that signs in sets the cookie on it. What stays
+TinySesam's are the consent pages: the confirmation page of a sign-in link (`/auth/magic/<token>`, a mail scanner's
+GET signs nobody in), the approval of a cross-device sign-in on the other device (`/auth/qr/approve`) and the address
+confirmation (`/auth/verify/<token>`). Two paths of TinySesam's pages carry links and redirects, so a fully own
+application serves them itself before it mounts the router: `/auth/totp` (every sign-in with an open second factor
+leads there, also one by link or from another device) and `/auth/reset` (the reset link). Set `login_path` to your
+sign-in page.
+
+```python
+import os
+import tempfile
+
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from tinysesam import TinySesam, TinySesamConfig
+
+auth = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "app.db"), allow_signup=True,
+                                 login_path="/login", base_url="https://app.example.com"))
+app = FastAPI()
+
+
+@app.post("/register")
+def register(request: Request, username: str = Form(""), email: str = Form(""), password: str = Form(""),
+             csrf: str = Form("", alias="_csrf")):
+    resp = RedirectResponse("/", 303)
+    result = auth.register(request, resp, username=username, email=email, password=password, csrf=csrf)
+    if not result["ok"]:
+        return HTMLResponse(result["message"], status_code=result["status"])   # your form, with the reason
+    resp.headers["location"] = "/check-your-mail" if result["verify_sent"] else result["next"]
+    return resp
+
+
+app.include_router(auth.router())    # after the own routes: the consent pages and the JSON endpoints
+```
+
+Example Ex2 has a headless variant, [`examples/ex2/headless.py`](https://github.com/Ollornog/TinySesam/blob/main/examples/ex2/headless.py)
+(`python examples/ex2/headless.py --demo`): every form is the application's own, and
+`tests/test_example_ex2_headless.py` watches every HTML response — TinySesam renders only the consent pages. Its
+`factory(auth)` is the form `Tenants.app` takes, so each tenant gets the application with its own accounts.
+
 ## Bootstrapping the first admin
 
 Open registration plus “the first account becomes admin” is a race: whoever finds the fresh instance
@@ -1659,7 +1720,7 @@ unlinks them again — never the last way in.
 | Headless writing: action pages with a way back | T-105 |
 | Headless reading: events, keys, administrator data inside the application's area | T-106 |
 | Acceptance: one example application per surface, each with local, IdP and mixed accounts, in CI | T-107 |
-| Fully headless library (register, reset password, setup status) | T-108, optional |
+| Fully headless library (register, reset password, setup status): [own pages](#own-registration-reset-and-setup-pages-fully-headless-library) | T-108 |
 | A rewrite of the core in another language | not planned: the core stays Python and the clients stay thin, see ADR-15 |
 | An administrator interface inside the application's origin | not planned: an XSS of the application could post TinySesam forms |
 
@@ -3289,6 +3350,9 @@ Building blocks for pages you build yourself — signatures and descriptions in
   `FEDERATED_SOURCES`, `NAME_BINDING_REFUSALS`; the [role catalog](#role-catalog): `create_role`, `delete_role`,
   `known_roles`, `role_catalog`, `role_usage`, `RoleError`; [permissions](#permissions-the-application-declares-the-operator-assigns):
   `grant_permission`, `revoke_permission`, `delete_permission`, `app_permissions`, `PERMISSIONS_VALUE_MAX`.
+- **Fully headless library** ([own registration, reset and setup pages](#own-registration-reset-and-setup-pages-fully-headless-library)):
+  `register`, `request_password_reset`, `reset_password`, `magic_link_request`, `qr_start`, `totp_start`,
+  `setup_status`.
 - **Mail and token flows:** `mail_configured`, `send_mail`, `create_magic_token` → `magic_url` →
   `peek_magic` / `redeem_magic`, `TOKEN_PATHS`, `require_public_base`, `create_signin_link` (one-time
   sign-in link without mail, address from `base_url`).
@@ -3391,7 +3455,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**169 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**170 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and
