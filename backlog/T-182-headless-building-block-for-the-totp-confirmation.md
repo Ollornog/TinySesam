@@ -4,7 +4,7 @@ title: Headless building block for the TOTP confirmation with throttle
 status: offen
 points: 2
 id: T-182
-milestone: M-5
+milestone: M-3
 created: '2026-11-28'
 ---
 # T-182 — Headless building block for the TOTP confirmation with throttle

@@ -38,5 +38,16 @@ state that stays.
 | [T-180](T-180-hourly-housekeeping-without-opening-every-tenant.md) | Hourly housekeeping without opening every tenant | 2 |
 | [T-181](T-181-api-surface-test-counts-an-added-response-header-a.md) | API surface test counts an added response header as additive | 2 |
 | [B-23](B-23-keys-list-and-diagnose-say-the-approval-key-is-cre.md) | keys list and diagnose say the approval key is created at start | 1 |
+| [B-22](B-22-role-removed-and-re-added-between-two-permission-c.md) | Role removed and re-added between two permission checks stays unnoticed | 2 |
+| [T-164](T-164-api-keys-active-counts-expired-keys.md) | api_keys_active counts expired keys | 1 |
+| [T-165](T-165-ending-a-program-on-the-action-page-renders-the-fu.md) | Ending a program on the action page renders the full account page | 1 |
+| [T-146](T-146-triage-the-open-scorecard-alerts.md) | Triage the open Scorecard alerts | 2 |
+| [T-137](T-137-declare-optional-imports-requests-and-websockets.md) | Declare the optional imports: requests in client.py, websockets in tools/oauth-e2e | 1 |
+| [T-166](T-166-test-quickstart-runs-acceptance-sh-with-echo-1.md) | test_quickstart runs acceptance.sh with ECHO=1 | 1 |
+| [T-184](T-184-lint-configuration-for-tests.md) | Lint configuration for tests | 1 |
+| [T-182](T-182-headless-building-block-for-the-totp-confirmation.md) | Headless building block for the TOTP confirmation with throttle | 2 |
+| [T-183](T-183-configurable-targets-for-the-totp-and-reset-pages.md) | Configurable targets for the TOTP and reset pages | 3 |
+
+Pulled in for S3 (maintainer, 2026-11-29): the two headless items of M-5 and the small bugs and hygiene items of M-7 — before the M-3 release instead of after 1.0.
 
 Sums: see `dokutool offen`.

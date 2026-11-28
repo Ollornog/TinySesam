@@ -4,7 +4,7 @@ type: Task
 title: "Triage the open Scorecard alerts"
 status: offen
 points: 2
-milestone: M-7
+milestone: M-3
 tags: [ci, scorecard]
 created: 2026-11-28
 ---

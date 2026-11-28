@@ -4,7 +4,7 @@ title: api_keys_active counts expired keys
 status: offen
 points: 1
 id: T-164
-milestone: M-7
+milestone: M-3
 created: '2026-11-28'
 ---
 # T-164 — api_keys_active counts expired keys

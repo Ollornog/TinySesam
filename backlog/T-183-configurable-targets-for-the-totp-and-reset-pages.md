@@ -4,7 +4,7 @@ title: Configurable targets for the TOTP and reset pages
 status: offen
 points: 3
 id: T-183
-milestone: M-5
+milestone: M-3
 created: '2026-11-28'
 ---
 # T-183 — Configurable targets for the TOTP and reset pages
