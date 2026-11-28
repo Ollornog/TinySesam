@@ -4,6 +4,19 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **Tenants: the hoster database and the store of a tenant chosen by host name** (T-170, [ADR-20](backlog/ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md)).
+  Optional: with a `tenants` table (`hoster_db`, `directory`, `open_max`; a `[tenants]` table in the server's file) one
+  instance serves many tenants, each found by the exact host name of a request from a peer in `trusted_proxies`, each
+  with a SQLite database of its own, opened on demand with a bounded set of open ones (designed for 1,000 tenants); an
+  unknown host gets 404 and opens no tenant file. `Tenants(config)` with `Tenants.app(factory)` (the ASGI application of
+  all tenants, the application built once per tenant from its `auth`), `Tenants.open(tenant_id)` and `Tenants.close()`;
+  the server builds the same from its file, with `/healthz` for any host. The existing database becomes the tenant
+  `main` on the host of `base_url` — switching on keeps accounts, sessions, passkeys, TOTP, API keys and links;
+  switching off works while `main` is the only tenant. Without `tenants` nothing changes: one database, no hoster
+  database, the tenant modules are never imported. Managing tenants follows with T-172. `docs/OPERATIONS.md`
+  "Switching tenants on".
+
 ### Changed
 - **Backlog: a milestone for tenants before the hardening.** New M-3 tenants ([ADR-20](backlog/ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md),
   one database per tenant, the gate as the source of the tenant list); M-4 trust, hardening and launch (was M-3), M-5

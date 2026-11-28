@@ -99,5 +99,10 @@ cover the state that stays.
 - [T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md) is split into entries of
   [M-3](M-3-tenants.md) after this decision; [T-84](T-84-token-mode-delivery-to-the-application.md) joins M-3 because
   token mode carries `ts_tenant`.
+- **The existing database becomes the tenant `main`** (precision of point 2, maintainer 2026-11-28, T-170): switching
+  tenants on keeps `db_path` as the file of the reserved tenant `main`, with the host of `base_url` as its primary host
+  name — nothing is copied, no row migrates, accounts, sessions, passkeys, TOTP, API keys and open links keep working;
+  the hoster database comes into being at that start. Switching off is possible while `main` is the only tenant and is
+  refused with other tenants.
 - Applications adopt it after the release that closes M-3: they read the signed tenant, drop an own host-to-tenant map
   and manage tenants through the hoster API. The first adopter's own hoster area then calls that API or goes.

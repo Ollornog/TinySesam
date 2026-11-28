@@ -1,0 +1,50 @@
+"""Configuration rules for tenants (T-170, ADR-20): the shape of `tenants` and what tenant mode needs.
+
+Split like the other feature rules (T-112); `config_check` re-exports `tenant_findings`. Without `tenants` nothing
+here runs beyond one truth test.
+"""
+from __future__ import annotations
+
+from . import security
+from ._config_check_base import _t
+
+#: The keys of `TinySesamConfig.tenants`.
+TENANT_KEYS = ("hoster_db", "directory", "open_max")
+#: Largest `open_max`: every open tenant holds a database connection and its in-memory state.
+OPEN_MAX_LIMIT = 10000
+
+
+def tenant_findings(config) -> list:
+    """The errors of a configuration with tenants — empty without tenants."""
+    tenants = getattr(config, "tenants", None)
+    if not tenants:
+        return []
+    if not isinstance(tenants, dict):
+        return [_t(config, "tenants: a table with hoster_db (and optionally directory, open_max) — or empty")]
+    error = []
+    unknown = sorted(str(k) for k in tenants if k not in TENANT_KEYS)
+    if unknown:
+        error.append(_t(config, "tenants: unknown key(s) {keys} — the keys are {known}",
+                        keys=", ".join(unknown), known=", ".join(TENANT_KEYS)))
+    hoster_db = tenants.get("hoster_db")
+    db_path = str(getattr(config, "db_path", "") or "")
+    if not isinstance(hoster_db, str) or not hoster_db.strip() or hoster_db.strip() == ":memory:":
+        error.append(_t(config, "tenants.hoster_db: the path of the hoster database file (created on the first start)"))
+    elif hoster_db == db_path:
+        error.append(_t(config, "tenants.hoster_db is db_path: the hoster database is a file of its own, db_path is "
+                                "the database of the tenant main"))
+    directory = tenants.get("directory", "")
+    if not isinstance(directory, str):
+        error.append(_t(config, "tenants.directory: the folder of the tenant databases (a path)"))
+    open_max = tenants.get("open_max", 64)
+    if isinstance(open_max, bool) or not isinstance(open_max, int) or not 1 <= open_max <= OPEN_MAX_LIMIT:
+        error.append(_t(config, "tenants.open_max={v!r}: a whole number from 1 to {limit}", v=open_max,
+                        limit=OPEN_MAX_LIMIT))
+    if not db_path or db_path == ":memory:":
+        error.append(_t(config, "tenants: db_path must be a file — it is the database of the tenant main"))
+    base_host = security.host_name(getattr(config, "base_url", "") or "")
+    from ._hoster_store import host_form
+    if not host_form(base_host):
+        error.append(_t(config, "tenants: base_url with a host name is required — its host is the primary host name of "
+                                "the tenant main, and every tenant's base_url takes its scheme, port and path"))
+    return error

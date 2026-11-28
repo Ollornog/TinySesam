@@ -1,0 +1,242 @@
+"""The hoster database (T-170, ADR-20): the tenants of an instance, their host names, state, quotas and allowed sign-in
+methods — a small SQLite file of its own, apart from every tenant's database.
+
+It exists only with tenants switched on (`TinySesamConfig.tenants`): a single-tenant installation never creates or
+opens it. It holds no account, no secret of a tenant and no audit row — whoever reads it learns which tenants exist and
+under which names, nothing about their users. Its schema has a stamp of its own (`HOSTER_SCHEMA_VERSION`, in
+`PRAGMA user_version`) and an application ID that tells it apart from a tenant database, so that one is never opened
+as the other.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import threading
+from typing import Optional
+
+from .errors import ConfigError
+from .store import now as _now
+
+#: State of the hoster schema (`PRAGMA user_version`). Raised by one with every change after the first release that
+#: carries it, together with one migration step.
+#:
+#: 1 — the start (T-170): `tenant` and `tenant_host`.
+HOSTER_SCHEMA_VERSION = 1
+
+#: `PRAGMA application_id` of a hoster database ("TSHo"): a tenant database carries 0, so a path mix-up in the
+#: configuration (the hoster database pointed at a tenant file or the other way round) stops the start.
+APPLICATION_ID = 0x5453486F
+
+#: The tenant whose database is the installation's own `db_path` (the database of the single-tenant mode, kept as it is
+#: when tenants are switched on) and the tenant of the hoster administrators (T-173). Neither can be deleted (T-172).
+MAIN = "main"
+HOSTER = "hoster"
+RESERVED = (MAIN, HOSTER)
+
+#: The lifecycle stages of a tenant (ADR-20 point 5); what each one does at a request is T-177.
+STATES = ("active", "locked", "archived")
+
+#: A tenant ID: lower-case letters, digits and inner hyphens, at most 32 characters. It is also the name of the
+#: tenant's file, so it can carry no path, dot or separator.
+TENANT_ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?")
+
+#: One label of a host name (ASCII, an IDN as its `xn--` form).
+_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS tenant (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'locked', 'archived')),
+    quotas TEXT NOT NULL DEFAULT '{}',
+    sign_in_methods TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    changed_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tenant_host (
+    host TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL REFERENCES tenant(id) ON DELETE CASCADE,
+    is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tenant_host_primary ON tenant_host(tenant_id) WHERE is_primary = 1;
+CREATE INDEX IF NOT EXISTS ix_tenant_host_tenant ON tenant_host(tenant_id);
+"""
+
+
+def valid_tenant_id(value) -> bool:
+    return isinstance(value, str) and TENANT_ID.fullmatch(value) is not None
+
+
+def host_form(value) -> str:
+    """A host name as the hoster database keeps it — lower case, ASCII, no port, no trailing dot — or "" when it is
+    not one. An IP address is not a tenant host (a passkey needs a name, ADR-20 point 1)."""
+    if not isinstance(value, str):
+        return ""
+    h = value.strip().lower().rstrip(".")
+    if not h or len(h) > 253 or not h.isascii() or "." not in h and h != "localhost":
+        return ""
+    labels = h.split(".")
+    if not all(_LABEL.fullmatch(label) for label in labels) or labels[-1].isdigit():
+        return ""
+    return h
+
+
+class HosterStore:
+    """The hoster database: one connection, a lock, the two tables. Thread-safe like `Store`."""
+
+    FILE_PERMISSIONS = 0o600
+
+    def __init__(self, path: str):
+        if not path or path == ":memory:":
+            raise ConfigError("tenants.hoster_db: a file path — the hoster database must outlive the process")
+        new = not os.path.exists(path)
+        if new:
+            # Created with narrow permissions before SQLite writes into it (as `Store` does).
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, self.FILE_PERMISSIONS))
+        self.path = path
+        self.db = sqlite3.connect(path, check_same_thread=False, timeout=10)
+        self.db.row_factory = sqlite3.Row
+        self._lock = threading.Lock()
+        try:
+            self._open_schema(new)
+        except BaseException:
+            self.db.close()
+            raise
+
+    def _open_schema(self, new: bool) -> None:
+        app_id = int(self.db.execute("PRAGMA application_id").fetchone()[0] or 0)
+        version = int(self.db.execute("PRAGMA user_version").fetchone()[0] or 0)
+        tables = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if app_id != APPLICATION_ID and (tables or version):
+            raise ConfigError(f"tenants.hoster_db={self.path!r} is not a hoster database (a tenant database or another "
+                              "program's file?) — point it at a file of its own; nothing was written.")
+        if version > HOSTER_SCHEMA_VERSION:
+            raise ConfigError(f"The hoster database {self.path!r} carries schema {version}; this TinySesam version "
+                              f"knows {HOSTER_SCHEMA_VERSION}. It was written by a newer version — update TinySesam.")
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.execute("PRAGMA secure_delete=ON")
+        with self._lock:
+            self.db.executescript(SCHEMA)
+            self.db.execute(f"PRAGMA application_id={APPLICATION_ID}")
+            self.db.execute(f"PRAGMA user_version={HOSTER_SCHEMA_VERSION}")
+            self.db.commit()
+
+    def close(self) -> None:
+        with self._lock:
+            self.db.close()
+
+    def _one(self, sql, args=()):
+        with self._lock:
+            return self.db.execute(sql, args).fetchone()
+
+    def _all(self, sql, args=()):
+        with self._lock:
+            return self.db.execute(sql, args).fetchall()
+
+    # ---------- reading ----------
+    def tenant_by_host(self, host: str) -> Optional[str]:
+        """The tenant ID a host name belongs to — exact match on the stored form, None for an unknown host."""
+        r = self._one("SELECT tenant_id FROM tenant_host WHERE host=?", (host,))
+        return r["tenant_id"] if r else None
+
+    def tenant(self, tenant_id: str) -> Optional[dict]:
+        r = self._one("SELECT * FROM tenant WHERE id=?", (tenant_id,))
+        if r is None:
+            return None
+        d = dict(r)
+        d["quotas"] = json.loads(d["quotas"] or "{}")
+        d["sign_in_methods"] = json.loads(d["sign_in_methods"] or "[]")
+        d["hosts"] = self.hosts(tenant_id)
+        return d
+
+    def hosts(self, tenant_id: str) -> list:
+        """The host names of a tenant, the primary one first."""
+        return [r["host"] for r in self._all("SELECT host FROM tenant_host WHERE tenant_id=? "
+                                             "ORDER BY is_primary DESC, host", (tenant_id,))]
+
+    def tenant_ids(self) -> list:
+        return [r["id"] for r in self._all("SELECT id FROM tenant ORDER BY id")]
+
+    # ---------- writing (internal until the hoster methods of T-172) ----------
+    def add_tenant(self, tenant_id: str, hosts: list, name: str = "") -> None:
+        """Register a tenant with its host names (the first is the primary one). Raises `ValueError` for a bad ID or
+        host and for a host or ID that is taken."""
+        if not valid_tenant_id(tenant_id):
+            raise ValueError(f"tenant ID {tenant_id!r}: lower-case letters, digits and inner hyphens, at most 32")
+        forms = [host_form(h) for h in hosts or []]
+        if not forms or "" in forms or len(set(forms)) != len(forms):
+            raise ValueError(f"host names {hosts!r}: at least one, each a host name without scheme or port, no repeats")
+        t = _now()
+        with self._lock:
+            try:
+                self.db.execute("INSERT INTO tenant(id, name, created_at, changed_at) VALUES (?,?,?,?)",
+                                (tenant_id, str(name or ""), t, t))
+                self.db.executemany("INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,?)",
+                                    [(h, tenant_id, 1 if i == 0 else 0) for i, h in enumerate(forms)])
+                self.db.commit()
+            except sqlite3.IntegrityError as e:
+                self.db.rollback()
+                raise ValueError(f"tenant {tenant_id!r} or one of its host names {forms!r} is taken") from e
+            except BaseException:
+                self.db.rollback()
+                raise
+
+    def set_primary_host(self, tenant_id: str, host: str) -> None:
+        """Make `host` the primary host of a tenant in place of the one before (which goes). Raises `ValueError` when
+        the host belongs to another tenant."""
+        form = host_form(host)
+        if not form:
+            raise ValueError(f"host name {host!r}")
+        with self._lock:
+            try:
+                owner = self.db.execute("SELECT tenant_id FROM tenant_host WHERE host=?", (form,)).fetchone()
+                if owner is not None and owner[0] != tenant_id:
+                    raise ValueError(f"host name {form!r} belongs to tenant {owner[0]!r}")
+                self.db.execute("DELETE FROM tenant_host WHERE tenant_id=? AND is_primary=1", (tenant_id,))
+                self.db.execute("DELETE FROM tenant_host WHERE host=?", (form,))
+                self.db.execute("INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,1)",
+                                (form, tenant_id))
+                self.db.execute("UPDATE tenant SET changed_at=? WHERE id=?", (_now(), tenant_id))
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+
+    def remove_tenant(self, tenant_id: str) -> bool:
+        """Remove a tenant's rows (its host names go with it)."""
+        with self._lock:
+            try:
+                n = self.db.execute("DELETE FROM tenant WHERE id=?", (tenant_id,)).rowcount
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+        return n > 0
+
+    def write_probe(self) -> None:
+        """A real write — the health check of the server in tenant mode (like `Store.write_probe`)."""
+        with self._lock:
+            try:
+                self.db.execute(f"PRAGMA user_version={HOSTER_SCHEMA_VERSION}")
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+
+
+def other_tenants(path: str) -> Optional[list]:
+    """The tenants besides `main` in the hoster database at `path`, read without writing anything — None when the
+    file is missing. For the start of a single-tenant installation that was once switched to tenants (T-170)."""
+    if not os.path.exists(path):
+        return None
+    from urllib.parse import quote
+    db = sqlite3.connect(f"file:{quote(os.path.abspath(path))}?mode=ro", uri=True)
+    try:
+        return [r[0] for r in db.execute("SELECT id FROM tenant WHERE id<>? ORDER BY id", (MAIN,))]
+    except sqlite3.Error:
+        return None
+    finally:
+        db.close()

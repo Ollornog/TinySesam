@@ -18,6 +18,7 @@ from .password_change_result import PasswordChangeResult
 
 if TYPE_CHECKING:
     from .manager import TinySesam
+    from .tenants import Tenants
 
 
 def __getattr__(name: str):
@@ -27,11 +28,16 @@ def __getattr__(name: str):
         from .manager import TinySesam
         globals()["TinySesam"] = TinySesam
         return TinySesam
+    if name == "Tenants":
+        # Tenants (T-170) only when asked for: an installation without tenants never imports them.
+        from .tenants import Tenants
+        globals()["Tenants"] = Tenants
+        return Tenants
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def __dir__():
-    return sorted(set(globals()) | {"TinySesam"})
+    return sorted(set(globals()) | {"TinySesam", "Tenants"})
 
 
 def current_version() -> str:
@@ -44,6 +50,6 @@ def current_version() -> str:
         return __version__
 
 
-__all__ = ["TinySesam", "TinySesamConfig", "LoginResult", "PasswordChangeResult", "current_version",
+__all__ = ["TinySesam", "Tenants", "TinySesamConfig", "LoginResult", "PasswordChangeResult", "current_version",
            "TinySesamError", "ConfigError", "MissingExtra", "MailNotConfigured", "StateError",
            "RoleError"]

@@ -82,6 +82,7 @@ MEASURED_VALUE = {"TinySesam": "sig", "TinySesam.properties": "sig",
             "TinySesamConfig.fields": "field", "exports": None, "LoginResult": "sig",
             "PasswordChangeResult": "sig",
             "gate_client": "sig",                   # tinysesam.gate_client (T-86): names, methods, class constants
+            "Tenants": "sig",                       # tinysesam.Tenants (T-170): its public methods
             # The operator and proxy contract (PO decision 2026-10-29, `tests/_contract.py`):
             "TinySesam.attributes": "value",         # `auth.cfg`, `auth.on_security_event`
             "TinySesam.event_payload": "keys",      # event -> keys of the `details` dict (list)
@@ -190,6 +191,7 @@ def surface() -> dict:
             "TinySesamConfig.methods": presets, "exports": exports,
             **{name: result_type_surface(type_name) for name, type_name in RESULT_TYPES.items()},
             "gate_client": gate_client_surface(),
+            "Tenants": tenants_surface(),
             **contract_surface(sources)}
 
 
@@ -217,6 +219,12 @@ def gate_client_surface() -> dict:
         else:
             out[name] = repr(obj)
     return out
+
+
+def tenants_surface() -> dict:
+    """`tinysesam.Tenants` (T-170): the public methods with their signature — the class itself is an export."""
+    from tinysesam import Tenants
+    return {name: signature(fn) for name, fn in inspect.getmembers(Tenants, callable) if not name.startswith("_")}
 
 
 def contract_surface(sources: dict) -> dict:
@@ -1651,7 +1659,7 @@ DOC_FILES = ("README.md", "i18n/README.de.md", "CONFIGURATION.md", "SECURITY.md"
 #: `CONFIGURATION.md` (generated from the field comments), the contract areas are the HTTP and log
 #: protocol and documented in `docs/OPERATIONS.md`; neither is a Python name to look up.
 DOCUMENTED_AREAS = ("TinySesam", "TinySesam.constants", "TinySesam.properties", "TinySesamConfig.methods",
-                    "exports", "LoginResult", "PasswordChangeResult", "gate_client")
+                    "exports", "LoginResult", "PasswordChangeResult", "gate_client", "Tenants")
 _FENCE = re.compile(r"^[ \t]*```.*?^[ \t]*```", re.S | re.M)
 
 
@@ -1698,7 +1706,9 @@ def check_documented(file: dict, docs: "dict | None" = None, at_least: int = 150
             number += 1
             # A member of a gate client class is documented under its own name (`gate.identify(…)` names
             # `GateClient.identify`); the class itself under the full one.
-            needle = name.rsplit(".", 1)[-1] if area == "gate_client" else name
+            # A method of `Tenants` is documented with its class (`Tenants.open`): `open` alone is in every text.
+            needle = name.rsplit(".", 1)[-1] if area == "gate_client" else f"Tenants.{name}" if area == "Tenants" \
+                else name
             if not re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", code):
                 findings.append(f"{area}.{name}: tier {tier}, but named in none of the docs — document it "
                                 f"(README, CONFIGURATION.md, SECURITY.md, docs/) or make it internal (`_{name}`)")
@@ -1775,7 +1785,7 @@ def _report_without_tier(missing: list) -> None:
 #: mount) or "library: <reason>" — the function has no server route on purpose, and the reason says why (ADR-16:
 #: page layout and own pages stay library only) or names the task that brings it.
 PARITY_AREAS = ("TinySesam", "TinySesamConfig.methods", "exports", "TinySesam.properties", "TinySesam.attributes",
-                "TinySesam.constants")
+                "TinySesam.constants", "Tenants")
 #: Areas decided as a whole. A new area of the surface must land in one of the two lists.
 PARITY_AREA_REASONS = {
     "LoginResult": "result type of the building blocks for own pages in Python; the server's pages answer the same "

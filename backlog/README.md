@@ -9,7 +9,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
-* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 1/11 erledigt
+* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 2/11 erledigt
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/7 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
@@ -186,7 +186,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-167](T-167-admin-overview-fewer-queries-and-paging.md)** Admin overview: fewer queries and paging · M-7
 * ☐ **[T-168](T-168-ex4-uses-the-js-client-helpers-of-t-158-and-t-161.md)** Ex4 uses the JS client helpers of T-158 and T-161 · M-7
 * ☐ **[T-169](T-169-german-readme-for-each-example-deployment.md)** German README for each example deployment · M-7
-* ☐ **[T-170](T-170-tenant-core-hoster-database-and-the-store-of-a-ten.md)** Tenant core: hoster database and the store of a tenant chosen by host name · M-3
+* ☑ **[T-170](T-170-tenant-core-hoster-database-and-the-store-of-a-ten.md)** Tenant core: hoster database and the store of a tenant chosen by host name · M-3
 * ☐ **[T-171](T-171-a-key-per-tenant-for-secrets-at-rest-wrapped-by-th.md)** A key per tenant for secrets at rest, wrapped by the instance key · M-3
 * ☐ **[T-172](T-172-hoster-api-and-hoster-methods-tenants-host-names-q.md)** Hoster API and hoster methods: tenants, host names, quotas, lifecycle · M-3
 * ☐ **[T-173](T-173-hoster-administrators-and-the-hoster-panel.md)** Hoster administrators and the hoster panel · M-3

@@ -428,10 +428,19 @@ def _language() -> str:
 
 
 def build_app(cfg: Optional[TinySesamConfig] = None):
-    """Build the FastAPI app for the gateway (cfg optional; otherwise from env)."""
+    """Build the FastAPI app for the gateway (cfg optional; otherwise from env). With `tenants` in the configuration
+    the app serves every tenant on its host names (`_tenants_app`)."""
+    cfg = cfg or config_from_env()
+    if cfg.tenants:
+        return _tenants_app(cfg)
+    return _app_for(TinySesam(cfg))
+
+
+def _app_for(auth, tenant: bool = False):
+    """The gateway's FastAPI app for one `TinySesam` — the whole server without tenants, one tenant's with them (then
+    without its own housekeeping and lifespan: `Tenants` runs and closes them)."""
     from fastapi import FastAPI
     from fastapi.responses import RedirectResponse
-    auth = TinySesam(cfg or config_from_env())
     # No `/docs`, `/redoc` or `/openapi.json` (ASVS 13.4.5). FastAPI serves all three by default and without
     # sign-in: the schema maps every route including the admin API, and the Swagger page loads its
     # script and stylesheet from a third-party CDN without a CSP. Nobody operates the gateway through
@@ -451,7 +460,7 @@ def build_app(cfg: Optional[TinySesamConfig] = None):
             task.cancel()
 
     app = FastAPI(title="TinySesam OIDC-Gateway", docs_url=None, redoc_url=None, openapi_url=None,
-                  lifespan=lifespan)
+                  lifespan=None if tenant else lifespan)
     app.include_router(auth.router())
     # Browsers get the error page in the branding instead of `{"detail": "Not Found"}`; API clients
     # still get JSON (Accept decides, `install_error_pages`).
@@ -508,6 +517,60 @@ def build_app(cfg: Optional[TinySesamConfig] = None):
     _install_https_except_health(auth, app)
     app.state.auth = auth
     return app
+
+
+class _TenantsServer:
+    """The server with tenants (T-170): `/healthz` for any host (the container's probe has no tenant host; it writes
+    the hoster database), every other request to the tenant of its host name (`Tenants.app`), housekeeping of all
+    tenants every `GC_INTERVAL_SEC`."""
+
+    def __init__(self, tenants):
+        self.tenants = tenants
+        self._inner = tenants.app(lambda auth: _app_for(auth, tenant=True))
+
+    async def _housekeeping(self) -> None:
+        import asyncio
+        while True:
+            try:
+                await asyncio.to_thread(self.tenants._gc_all)
+            except Exception as e:   # noqa: BLE001 — as `_housekeeping`: the next round retries
+                security.seclog.error("Housekeeping (gc) failed: %s: %s", type(e).__name__, e)
+            await asyncio.sleep(GC_INTERVAL_SEC)
+
+    async def __call__(self, scope, receive, send):
+        import asyncio
+        if scope["type"] == "lifespan":
+            task = None
+            while True:
+                message = await receive()
+                if message["type"] == "lifespan.startup":
+                    task = asyncio.create_task(self._housekeeping())
+                    await send({"type": "lifespan.startup.complete"})
+                elif message["type"] == "lifespan.shutdown":
+                    if task is not None:
+                        task.cancel()
+                    await asyncio.to_thread(self.tenants.close)
+                    await send({"type": "lifespan.shutdown.complete"})
+                    return
+        if scope["type"] == "http" and scope.get("path") == HEALTH_PATH:
+            import json
+            try:
+                await asyncio.to_thread(self.tenants._hoster.write_probe)
+                status, body = 200, {"status": "ok"}
+            except Exception as e:
+                security.seclog.error("Healthcheck: hoster database not writable (%s: %s)", type(e).__name__, e)
+                status, body = 503, {"status": "degraded"}
+            data = json.dumps(body).encode()
+            await send({"type": "http.response.start", "status": status,
+                        "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(data)).encode())]})
+            await send({"type": "http.response.body", "body": data})
+            return
+        await self._inner(scope, receive, send)
+
+
+def _tenants_app(cfg: TinySesamConfig):
+    from .tenants import Tenants
+    return _TenantsServer(Tenants(cfg))
 
 
 #: The two warnings uvicorn writes for every request with an `Upgrade` header it does not serve.

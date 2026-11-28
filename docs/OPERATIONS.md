@@ -965,6 +965,55 @@ For each application behind the gate, in this order:
 `app` and `direct` together: signing out "only here" holds because the application afterwards always shows the
 login page (never the direct path to the provider) — with "Continue as …" for the way back.
 
+## Switching tenants on
+
+Tenants (ADR-20, T-170) let one instance serve many customers: each tenant is found by its host name and has a
+database of its own. They are optional — without a `tenants` table nothing of it is loaded, no hoster database exists,
+and an installation behaves as it always did.
+
+**Switching on keeps an existing installation as it is.** The database at `db_path` becomes the reserved tenant `main`,
+with the host of `base_url` as its primary host name. Nothing is copied and no row migrates: accounts, sessions,
+passkeys (the RP ID stays, because the host stays), TOTP setups, API keys and open links keep working, under the same
+vault key. The hoster database — tenants, host names, state, quotas, allowed sign-in methods; no account and no secret
+of a tenant — comes into being at the first start with tenants:
+
+```toml
+# the server's file (TINYSESAM_CONFIG) — the rest stays as it was; base_url is required
+base_url = "https://auth.example.com"
+db_path = "/data/tinysesam.db"          # becomes the tenant "main"
+
+[tenants]
+hoster_db = "/data/hoster.db"           # created on the first start
+directory = "/data/tenants"             # <tenant>.db of every other tenant (default: tenants/ next to hoster_db)
+open_max = 64                           # tenant databases kept open at once (designed for 1,000 tenants)
+```
+
+As a library, the configuration with `tenants` is built with `Tenants(config)` instead of `TinySesam(config)`;
+`Tenants.app(factory)` is the ASGI application of all tenants — `factory(auth)` builds the application for one tenant's
+`TinySesam` exactly as without tenants — and `Tenants.open(tenant_id)` lends a tenant's `auth` to a job or script
+(`with tenants.open("main") as auth: …`); `Tenants.close()` closes them all. `TinySesam(config)` with `tenants` set
+refuses to start.
+
+**Which tenant a request belongs to.** The host name is read only from a peer in `trusted_proxies` and must match a
+registered name exactly (case, port and a trailing dot aside). Anything else — an unknown host, a peer outside
+`trusted_proxies` — gets `404` and opens no tenant file. The proxy passes the `Host` header on unchanged (Caddy and
+Traefik do by default, nginx with `proxy_set_header Host $host`). Every other tenant's `base_url` is built from its
+primary host name with the scheme, port and path of the configured `base_url`; its passkey RP ID is that host name.
+`/healthz` of the server answers for any host and writes the hoster database.
+
+**Open databases.** A tenant's database opens on its first request and stays open while it is used; above `open_max`
+the idle one used longest ago closes (a tenant in use is never closed). The in-memory rate limit is one for all
+tenants, so closing a tenant does not reset it. A registered tenant whose file is missing answers `503` and is **not**
+recreated empty — restore the file.
+
+**Switching off** (remove the `[tenants]` table) works while `main` is the only tenant: the same file runs in the
+single-tenant mode again. With other tenants the start stops and names them (they would become unreachable). The
+database of `main` records where its hoster database is (setting `tenants_hoster_db`); a hoster database that is gone
+is said once and not recreated.
+
+Managing tenants (create, rename, lock, archive, delete, host names, quotas) comes with the hoster methods and API
+(T-172); the lifecycle stages with T-177.
+
 ## Updating: the schema baseline (two steps)
 
 **One list per release series, worked through from yours up.** "Upgrading from 0.30.x" holds every break of 0.31.0;
