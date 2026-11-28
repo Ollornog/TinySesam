@@ -3,7 +3,7 @@
 # request). The newest stable PHP, pinned by digest; Dependabot (`docker`, /clients/php/ci) moves the pins.
 FROM composer:2.11.2@sha256:cd3a90dc5624c59a2f9ddf80dad08569f06416db31de519024f249d63bca554b AS composer
 
-FROM php:8.6.0-cli-trixie@sha256:d84acf3155d907afaa5afa9b9457c5f12016b6dc7ade84659f40cdc505cc087d
+FROM php:8.6.0-cli-trixie@sha256:9bc69093cdff73d2dcf12bc34f4c308b8496a27dc3e6a4d0c332877289c6bf13
 # unzip: Composer unpacks the dist archives with it (the image has no zip extension). mbstring: PHPUnit needs it, and
 # the official 8.6 image no longer builds it in (the library itself does not use it). sodium, curl and json are part of
 # the image.
