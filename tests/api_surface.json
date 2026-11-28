@@ -478,6 +478,11 @@
       "sig": "(request, response)",
       "tier": "A"
     },
+    "magic_link_request": {
+      "sig": "(request: 'Request', response, *, email: 'str' = '', next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
+      "tier": "B",
+      "server": "library: own sign-in link form (T-108); the server's form is POST /auth/magic/request"
+    },
     "magic_url": {
       "server": "library: a building block for an application's own pages in Python; the server serves its own pages",
       "sig": "(raw, base_url, purpose='login') -> 'str'",
@@ -523,6 +528,11 @@
       "sig": "(request: 'Optional[Request]' = None, candidate: 'str' = '') -> 'str'",
       "tier": "A"
     },
+    "qr_start": {
+      "sig": "(request: 'Request', *, next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
+      "tier": "B",
+      "server": "library: own cross-device page (T-108); the server's page is POST /auth/qr/start"
+    },
     "recovery_codes_remaining": {
       "server": "GET /auth/account.json",
       "sig": "(user_id) -> 'int'",
@@ -532,6 +542,11 @@
       "server": "POST /auth/magic/{token}",
       "sig": "(raw, purpose=None) -> 'Optional[dict]'",
       "tier": "B"
+    },
+    "register": {
+      "sig": "(request: 'Request', response, *, username: 'str' = '', password: 'str' = '', email: 'str' = '', invite: 'str' = '', next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
+      "tier": "B",
+      "server": "library: own registration form in the application's process (T-108); the server's form is POST /auth/register"
     },
     "register_permissions": {
       "server": "library: the permission layer of the library (T-100); the server's routes come with T-101",
@@ -557,6 +572,11 @@
       "server": "POST /auth/account/email",
       "sig": "(user_id, new_email, base_url, app=None)",
       "tier": "B"
+    },
+    "request_password_reset": {
+      "sig": "(request: 'Request', response, *, email: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
+      "tier": "B",
+      "server": "library: own forgot-password form (T-108); the server's form is POST /auth/forgot"
     },
     "require": {
       "server": "GET /auth/forward",
@@ -607,6 +627,11 @@
       "server": "GET /auth/forward",
       "sig": "(request: 'Request') -> 'dict'",
       "tier": "A"
+    },
+    "reset_password": {
+      "sig": "(request: 'Request', *, token: 'str' = '', password: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
+      "tier": "B",
+      "server": "library: own reset page (T-108); the server's page is POST /auth/reset"
     },
     "resource_unlocked": {
       "server": "GET /auth/resource/{name}",
@@ -748,6 +773,11 @@
       "sig": "(name, fn)",
       "tier": "A"
     },
+    "setup_status": {
+      "sig": "(user) -> 'Optional[dict]'",
+      "tier": "B",
+      "server": "library: setup status for an own page (T-108); a server application reads account.json"
+    },
     "start_session": {
       "server": "library: a building block for an application's own pages in Python; the server serves its own pages",
       "sig": "(user_id, method, ip=None, ua=None, remember: 'bool' = True) -> 'tuple[str, bool]'",
@@ -802,6 +832,11 @@
       "server": "library: a building block for an application's own pages in Python; the server serves its own pages",
       "sig": "(request) -> 'Optional[dict]'",
       "tier": "B"
+    },
+    "totp_start": {
+      "sig": "(request: 'Request', *, csrf: 'Optional[str]' = None) -> 'dict'",
+      "tier": "B",
+      "server": "library: the TOTP secret for an own page (T-108); the server's page is POST /auth/totp/setup/start"
     },
     "user_roles": {
       "server": "GET /auth/forward",

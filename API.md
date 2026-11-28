@@ -31,7 +31,7 @@ The configuration fields are in [CONFIGURATION.md](CONFIGURATION.md): 189 of 236
 
 **`auth.store` is internals**: the storage layer of the built-in routes, without tier, without promise and without transition period — its methods can change with every release. What an app needs is listed below as a method of `TinySesam` (e.g. `set_disabled` instead of `auth.store.set_disabled`).
 
-**Status:** A 422 · B 356 names.
+**Status:** A 422 · B 363 names.
 
 ## A · Methods of `TinySesam`
 
@@ -612,6 +612,10 @@ All locked resources (names and descriptions, no secrets).
 
 The live services — of one account or all: client ID, name, account, roles, resources, created, last token request and address, and the keys (`kid`, created, expiry, end of the rotation overlap, last use).
 
+### `magic_link_request(request: 'Request', response, *, email: 'str' = '', next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'`
+
+Ask for a sign-in link by mail from an own form (T-108, library only) — the same checks as `POST /auth/magic/request`: CSRF, throttle, the checked public address, one answer whether the address has an account or not. `{"ok", "reason", "status", "message", "next"}` with `reason` `ok`, `method_disabled` (no `magiclink_enabled` with `magiclink_self_request`) or `ratelimit`. The mail goes out after `response`; the link leads to TinySesam's confirmation page `/auth/magic/<token>` (a consent page: a mail scanner's GET signs nobody in) and from there to `next`.
+
 ### `magic_url(raw, base_url, purpose='login') -> 'str'`
 
 The link the recipient clicks — path depending on purpose (`TOKEN_PATHS`). `base_url` is checked: a foreign host raises `ConfigError` — in a route `public_base(request)` supplies the checked base.
@@ -640,6 +644,10 @@ Check a token WITHOUT consuming it (for the invite flow: redeem only at registra
 
 User of a session that is still stuck in the MFA step (mfa_ok=0).
 
+### `qr_start(request: 'Request', *, next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'`
+
+Open a cross-device sign-in for this device, for an own page (T-108, library only) — the same checks as `POST /auth/qr/start`. `{"ok", "reason", "status", "message", "next"}` plus, with `ok`, `code`, `secret`, `match` (the two digits the approving device types), `expires_at`, `approve_url` and `qr` (a `data:` image of `approve_url`, None without the extra `[qr]` or without `base_url`). The page shows code, number and image, keeps `secret` to itself, asks `POST /auth/qr/status` (code and secret in the body) and, once approved, posts both to `POST /auth/qr/finish`, which signs in and leads to `next`. The approval itself is TinySesam's consent page `/auth/qr/approve`. `reason`: `ok`, `method_disabled` (no `qr_login_enabled`) or `ratelimit`.
+
 ### `recovery_codes_remaining(user_id) -> 'int'`
 
 How many one-time codes this account still has.
@@ -647,6 +655,10 @@ How many one-time codes this account still has.
 ### `redeem_magic(raw, purpose=None) -> 'Optional[dict]'`
 
 Redeem a token (one-shot). Returns {purpose,user_id,email,payload} or None (invalid/expired/used).
+
+### `register(request: 'Request', response, *, username: 'str' = '', password: 'str' = '', email: 'str' = '', invite: 'str' = '', next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'`
+
+Self-registration for an own form (T-108, library only) — the same checks as `POST /auth/register`.
 
 ### `remove_passkey(user_id: 'int', passkey_id: 'int', ip: 'Optional[str]' = None) -> 'bool'`
 
@@ -660,9 +672,17 @@ Release a locked resource again (remove the lock, not unlock it).
 
 Request the change to a new address: confirmation link to the NEW one. Returns the sending function (for `after_response`) — even when the address is taken or reserved and no link goes out; `send()` says so with True/False. None only for a throttle and for the own, already taken address. `ValueError` for an invalid address or without a mailer. If sending fails before it begins (full queue), `send.discard()` lets the token expire — as `on_overflow` for `after_response` (since 2026-09-27).
 
+### `request_password_reset(request: 'Request', response, *, email: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'`
+
+"Forgot password" for an own form (T-108, library only) — the same checks as `POST /auth/forgot`: CSRF, throttle per IP, the checked public address, and one answer whether the address has an account or not. `{"ok", "reason", "status", "message", "next"}` with `reason` `ok`, `method_disabled` (no `password_reset_enabled`) or `ratelimit`. The mail goes out after `response` (the response you return); its link leads to `/auth/reset?token=…` (`TOKEN_PATHS`) — serve that path with your own page and `reset_password`.
+
 ### `require_public_base(request: 'Optional[Request]' = None, candidate: 'str' = '') -> 'str'`
 
 Like `public_base()`, only without a way back: no checked base → `ConfigError`.
+
+### `reset_password(request: 'Request', *, token: 'str' = '', password: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'`
+
+Set a new password from a reset link, for an own page (T-108, library only) — the same checks as `POST /auth/reset`: CSRF, a dead link before the password rule, the rule without consuming the link; then every session ends, the password lockout lifts, the API keys and open links are revoked. `{"ok", "reason", "status", "message", "next"}` with `reason` `ok` (`next`: the sign-in page), `method_disabled`, `invalid` (the link is dead: expired, used or guessed — logged for fail2ban) or `policy`.
 
 ### `resource_unlocked(request: 'Request', name) -> 'bool'`
 
@@ -708,6 +728,10 @@ Attach a custom rate-limit backend — any object with allow(key, max, window)->
 
 Replace the roles of an account. A role name with a comma, a control character or surrounding spaces raises `ConfigError` (`field="roles"`) before anything is written (T-85): `Remote-Groups` would carry it as another role or as several.
 
+### `setup_status(user) -> 'Optional[dict]'`
+
+What the account has set up and what this installation still asks of it, as JSON for an own page (T-108).
+
 ### `stepup_fresh(request: 'Request', user: 'Optional[dict]' = None) -> 'bool'`
 
 True if the current session has freshly confirmed a factor (sudo freshness).
@@ -739,6 +763,10 @@ Complete the setup — only with a valid code is TOTP really on.
 ### `totp_enrollment_user(request) -> 'Optional[dict]'`
 
 Who may set up TOTP **without** already being fully signed in? Otherwise None.
+
+### `totp_start(request: 'Request', *, csrf: 'Optional[str]' = None) -> 'dict'`
+
+Start the authenticator setup for an own page (T-108, library only) — the same checks as `POST /auth/totp/setup/start`: CSRF, a session of a person (never an API key), a fresh confirmation for a full session, no confirmed TOTP yet. `{"ok", "reason", "status", "message", "next"}` plus, with `ok`, `secret` and `uri` (the `otpauth://` address) and `qr` (a `data:` image of it, None without the extra `[qr]`). The code the person types next goes to `POST /auth/totp/setup` or your page's own confirmation with the same checks. `reason`: `ok`, `method_disabled` (no `totp_enabled`), `no_session` (401; 403 for an API key), `stepup` (403: the confirmation is not fresh — confirm first, e.g. with `confirm_password`), `relogin` (403: an account without a factor to confirm with signs in again) or `active` (409: a confirmed TOTP exists).
 
 ### `user_roles(user) -> 'list'`
 
@@ -1392,4 +1420,4 @@ The shipped fail2ban filters in `deploy/fail2ban/` are held against exactly thes
 
 ---
 
-145 methods, 3 properties, 10 constants, 7 methods of `TinySesamConfig`, 12 exports, of which 6 error types, 18 names on the result types `LoginResult`, `PasswordChangeResult` — generated from the docstrings and `tests/api_surface.json`.
+152 methods, 3 properties, 10 constants, 7 methods of `TinySesamConfig`, 12 exports, of which 6 error types, 18 names on the result types `LoginResult`, `PasswordChangeResult` — generated from the docstrings and `tests/api_surface.json`.

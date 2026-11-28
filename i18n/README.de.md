@@ -1000,6 +1000,68 @@ Passwortregel und die Audit-Zeile `password_set`. Er lehnt ab, wenn das Konto sc
 des Verzeichnisses gälte weiter, nachdem das Verzeichnis das Konto gesperrt hat). Andere Sitzungen
 enden nicht — die Antwort trägt `other_sessions`, die Seite bietet es an, wie nach einem neuen Faktor.
 
+## Eigene Seiten für Registrierung, Zurücksetzen und Einrichtung (ganz headless)
+
+Eine Anwendung, die TinySesam als Bibliothek nutzt, kann jedes Formular selbst zeichnen — Registrierung, „Passwort
+vergessen" und die Seite zum Zurücksetzen, die Anforderung eines Anmeldelinks, die Anmeldung mit einem anderen Gerät und
+die Einrichtung des Authenticators — und das Eingetippte an Bausteine geben, die genau die Prüfungen der eingebauten
+Routen fahren (T-108, Stufe B). Die eingebauten Routen rufen denselben inneren Code, die beiden können nicht
+auseinanderlaufen. Nur für die Bibliothek: eine Vertrauensgrenze, Formular und TinySesam teilen den Prozess. Eine
+Server-Anwendung nimmt nie selbst ein Geheimnis entgegen; sie schickt die Person auf die Aktionsseiten.
+
+| Baustein | Dieselben Prüfungen wie | Antwortet |
+|---|---|---|
+| `auth.register(request, response, username=…, password=…, email=…, invite=…, next=…, csrf=…)` | `POST /auth/register` | `signed_in` (das Sitzungs-Cookie steht auf `response`) oder `verify_sent` (eine vergebene Adresse antwortet gleich) |
+| `auth.request_password_reset(request, response, email=…, csrf=…)` | `POST /auth/forgot` | eine Antwort mit und ohne Konto; der Link führt auf `/auth/reset?token=…` |
+| `auth.reset_password(request, token=…, password=…, csrf=…)` | `POST /auth/reset` | `invalid` für einen toten Link vor der Passwortregel, `policy` behält den Link; Erfolg beendet jede Sitzung |
+| `auth.magic_link_request(request, response, email=…, next=…, csrf=…)` | `POST /auth/magic/request` | eine Antwort mit und ohne Konto |
+| `auth.qr_start(request, next=…, csrf=…)` | `POST /auth/qr/start` | `code`, `secret`, `match`, `expires_at`, `approve_url`, `qr` |
+| `auth.totp_start(request, csrf=…)` | `POST /auth/totp/setup/start` | `secret`, `uri`, `qr`; `stepup`/`relogin` ohne frische Bestätigung, `active` bei bestätigtem TOTP |
+| `auth.setup_status(user)` | — (lesend) | `factors`, `recovery_codes`, `settable`, fehlende Schritte der Faktorkette (`missing`), `complete` |
+
+Jeder antwortet mit einem JSON-fertigen Dict mit `ok`, `reason`, `status` (was die eingebaute Route antwortet),
+`message` (übersetzt) und `next` (das geprüfte Ziel); eine abgeschaltete Funktion antwortet `method_disabled` (404). CSRF
+kommt aus `csrf` oder dem Header `X-CSRF-Token` — ohne Token das übliche 403. Gib die Antwort, die du zurückgibst, als
+`response` mit: Eine Mail geht nach ihr raus (nie in der Anfrage), und eine Registrierung, die anmeldet, setzt das
+Cookie darauf. TinySesam bleiben die Zustimmungsseiten: die Bestätigungsseite eines Anmeldelinks (`/auth/magic/<token>`,
+das GET eines Mail-Scanners meldet niemanden an), die Freigabe einer Anmeldung mit anderem Gerät auf dem anderen Gerät
+(`/auth/qr/approve`) und die Adressbestätigung (`/auth/verify/<token>`). Zwei Pfade von TinySesams Seiten stehen in
+Links und Weiterleitungen; eine ganz eigene Anwendung bedient sie selbst, bevor sie den Router einhängt: `/auth/totp`
+(jede Anmeldung mit offenem zweitem Faktor führt dorthin, auch per Link oder vom anderen Gerät) und `/auth/reset` (der
+Link zum Zurücksetzen). `login_path` zeigt auf deine Anmeldeseite.
+
+```python
+import os
+import tempfile
+
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from tinysesam import TinySesam, TinySesamConfig
+
+auth = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "app.db"), allow_signup=True,
+                                 login_path="/login", base_url="https://app.example.com"))
+app = FastAPI()
+
+
+@app.post("/register")
+def register(request: Request, username: str = Form(""), email: str = Form(""), password: str = Form(""),
+             csrf: str = Form("", alias="_csrf")):
+    resp = RedirectResponse("/", 303)
+    result = auth.register(request, resp, username=username, email=email, password=password, csrf=csrf)
+    if not result["ok"]:
+        return HTMLResponse(result["message"], status_code=result["status"])   # dein Formular, mit dem Grund
+    resp.headers["location"] = "/check-your-mail" if result["verify_sent"] else result["next"]
+    return resp
+
+
+app.include_router(auth.router())    # nach den eigenen Routen: die Zustimmungsseiten und die JSON-Endpunkte
+```
+
+Beispiel Ex2 hat eine headless Variante, [`examples/ex2/headless.py`](https://github.com/Ollornog/TinySesam/blob/main/examples/ex2/headless.py)
+(`python examples/ex2/headless.py --demo`): Jedes Formular gehört der Anwendung, und
+`tests/test_example_ex2_headless.py` beobachtet jede HTML-Antwort — TinySesam zeichnet nur die Zustimmungsseiten. Ihre
+`factory(auth)` ist die Form, die `Tenants.app` nimmt; jeder Mandant bekommt die Anwendung mit seinen eigenen Konten.
+
 ## Den ersten Admin bestimmen
 
 Offene Registrierung plus „der erste Account wird Admin" ist ein Wettlauf: wer die frische Instanz
@@ -1703,7 +1765,7 @@ verknüpft OIDC-, SAML- und LDAP-Identitäten und löst sie wieder — nie die l
 | Headless schreiben: Aktionsseiten mit Rückweg | T-105 |
 | Headless lesen: Ereignisse, Schlüssel, Administratordaten im Bereich der Anwendung | T-106 |
 | Abnahme: eine Beispielanwendung je Oberfläche, jeweils mit lokalen, IdP- und gemischten Konten, in der CI | T-107 |
-| Vollständig headless Bibliothek (Registrieren, Passwort zurücksetzen, Einrichtungsstatus) | T-108, optional |
+| Vollständig headless Bibliothek (Registrieren, Passwort zurücksetzen, Einrichtungsstatus): [eigene Seiten](#eigene-seiten-für-registrierung-zurücksetzen-und-einrichtung-ganz-headless) | T-108 |
 | Neuschreiben des Kerns in einer anderen Sprache | nicht geplant: der Kern bleibt Python, die Clients bleiben dünn, siehe ADR-15 |
 | Eine Administrationsoberfläche auf der Herkunft der Anwendung | nicht geplant: ein XSS der Anwendung könnte TinySesam-Formulare absenden |
 
@@ -3371,6 +3433,9 @@ Bausteine für Seiten, die du selbst baust — Signaturen und Beschreibungen in
   `create_role`, `delete_role`, `known_roles`, `role_catalog`, `role_usage`, `RoleError`;
   [Berechtigungen](#berechtigungen-die-anwendung-meldet-an-der-betreiber-vergibt): `grant_permission`,
   `revoke_permission`, `delete_permission`, `app_permissions`, `PERMISSIONS_VALUE_MAX`.
+- **Vollständig headless Bibliothek** ([eigene Seiten für Registrierung, Zurücksetzen und Einrichtung](#eigene-seiten-für-registrierung-zurücksetzen-und-einrichtung-ganz-headless)):
+  `register`, `request_password_reset`, `reset_password`, `magic_link_request`, `qr_start`, `totp_start`,
+  `setup_status`.
 - **Mail- und Token-Abläufe:** `mail_configured`, `send_mail`, `create_magic_token` → `magic_url`
   → `peek_magic` / `redeem_magic`, `TOKEN_PATHS`, `require_public_base`, `create_signin_link`
   (Einmal-Anmeldelink ohne Mail, Adresse aus `base_url`).
@@ -3479,7 +3544,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**169 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**170 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,
