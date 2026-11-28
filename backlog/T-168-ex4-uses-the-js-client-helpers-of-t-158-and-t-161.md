@@ -4,7 +4,7 @@ title: Ex4 uses the JS client helpers of T-158 and T-161
 status: offen
 points: 2
 id: T-168
-milestone: M-5
+milestone: M-7
 created: '2026-11-28'
 ---
 # T-168 — Ex4 uses the JS client helpers of T-158 and T-161

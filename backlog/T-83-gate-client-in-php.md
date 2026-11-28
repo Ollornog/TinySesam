@@ -3,7 +3,7 @@ id: T-83
 type: Task
 title: 'Gate client in PHP'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [gate, clients, php]
 created: '2026-11-22'
 ---

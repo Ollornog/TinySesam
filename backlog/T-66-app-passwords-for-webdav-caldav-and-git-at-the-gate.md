@@ -3,7 +3,7 @@ id: T-66
 type: Task
 title: 'App passwords for WebDAV, CalDAV/CardDAV and Git at the gate'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [security, gate, forward-auth, webdav]
 created: '2026-11-20'
 ---

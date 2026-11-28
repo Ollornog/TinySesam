@@ -4,7 +4,7 @@ title: 'Account API for applications (stage A: create, read, update, lock, link;
   CLI)'
 status: erledigt
 id: T-90
-milestone: M-5
+milestone: M-7
 tags: [provisioning, accounts, service-accounts, delegates, api]
 created: '2026-11-22'
 ---

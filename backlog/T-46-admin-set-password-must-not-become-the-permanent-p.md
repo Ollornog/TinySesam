@@ -3,7 +3,7 @@ id: T-46
 type: Task
 title: 'Admin-set password must not become the permanent password'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [security, admin, password]
 created: '2026-11-20'
 ---

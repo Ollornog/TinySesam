@@ -4,7 +4,7 @@ title: Administration action confirmed by passkey or provider sign-in
 status: offen
 points: 5
 id: T-156
-milestone: M-3
+milestone: M-4
 created: '2026-11-28'
 ---
 # T-156 — Administration action confirmed by passkey or provider sign-in

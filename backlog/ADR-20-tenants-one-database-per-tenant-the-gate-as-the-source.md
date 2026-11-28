@@ -1,0 +1,100 @@
+---
+id: ADR-20
+type: Decision
+title: "Tenants: one database per tenant, found by host name, the gate as the source of the tenant list"
+status: offen
+tags: [architecture, tenants, gateway, security]
+created: 2026-11-28
+---
+# ADR-20 — Tenants: one database per tenant, the gate as the source
+
+**Status: proposal.** Points 1 and 2 of the decision were settled by the maintainer on 2026-11-28; the rest is the
+recommendation for the open questions below and becomes the decision once the maintainer agrees. Then
+[T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md) is split into buildable entries of
+[M-3](M-3-tenants.md).
+
+## Context
+
+A public Go application (a document system for single users, small companies and hosters) ships TinySesam as its only
+way in: it signs in solely through the gate and its Go client, and it already holds tenants in its own data model
+(PostgreSQL, a tenant on every row, row-level security, a hoster area that creates, locks, archives and deletes
+tenants). It cannot switch its many-tenants mode on until the gate knows tenants: today every person of the gate would
+reach every tenant. Its conditions:
+
+- the tenant reaches the application as a signed value checked by the gate client — `Remote-Tenant` in header mode, a
+  claim in token mode ([T-84](T-84-token-mode-delivery-to-the-application.md));
+- the application finds the tenant from the host name itself and refuses a request whose gate tenant differs, so gate
+  and application must map host names to tenants the same way;
+- one tenant list, not two books: the gate as the source, the application follows;
+- the single-tenant mode without any tenant claim keeps working exactly as today.
+
+Hardening and the independent review ([M-4](M-4-trust-hardening-and-launch.md)) come after this milestone, so that they
+cover the state that stays.
+
+## Options for the data
+
+- **A tenant column on every table.** One file, one migration, one backup; a hoster overview is one query. But SQLite
+  has no row-level security: every query of every store building block must carry the tenant, and one forgotten
+  condition — redeeming a one-time link, a throttle row, a reset token — opens an account of one customer to another.
+  Unique keys and foreign keys all become composite. One tenant under attack holds the single writer lock for all.
+  Deleting, exporting or restoring one tenant means rows across every table.
+- **One database per tenant** (chosen). A request opens only the file of its tenant, so a foreign row is not filtered
+  out but absent. The store code stays as it is. A tenant is deleted, exported, backed up and restored as a file; it can
+  have a key of its own; an attack on one tenant writes only its file. The price: a hoster overview reads N files (a
+  small hoster database holds the counters), and a schema step runs per file at its first open, as it already does.
+
+## Decision
+
+1. **A tenant is a host name** (a subdomain of the hoster, optionally a domain of its own; several names per tenant),
+   never a path: a host keeps cookies, CSP and the passkey RP ID apart. *(settled 2026-11-28)*
+2. **One SQLite database per tenant**, chosen by the request's host name; a small **hoster database** holds the tenants,
+   their host names, state, quotas, allowed sign-in methods and the hoster administrators. Without tenants nothing
+   changes: one database, no hoster database, no claim, no header. *(settled 2026-11-28)*
+3. **Host name to tenant:** the host is read only from a request that came through a trusted proxy and must match a
+   registered name exactly; an unknown host gets 404 and touches no tenant file. `base_url` per tenant is derived from
+   its primary host name — the rule "addresses come from `base_url`, never from `Host`" holds per tenant.
+4. **The gate is the source of the tenant list.** A hoster API on the hoster host (`/auth/hoster/api/*`, service key
+   with scope `hoster`) creates, renames, locks, archives and deletes tenants and edits host names and quotas; every
+   change is an event the application can follow. The application's hoster area calls this API instead of keeping its
+   own book.
+5. **Lifecycle in three stages, as the application has them:** *locked* (sign-in refused, data kept), *archived* (the
+   tenant is out of service, its hosts answer 404), *deleted* (only from archived, only with the typed tenant ID; the
+   file and its key are destroyed, the ID becomes free). Reserved tenants (`main`, `hoster`) cannot be deleted.
+   **Export** of a tenant's accounts as a TinySesam backup of its file.
+6. **Hoster administrators are accounts of the reserved tenant `hoster`**, signed in on the hoster host. They manage
+   tenants only — names, state, numbers — and never see accounts, secrets or audit rows of a tenant. There is no "act as
+   a tenant administrator". Every tenant has administrators of its own.
+7. **Sign-in per tenant** within what the hoster allows: passkey (default), password + TOTP, password only, OIDC with
+   the tenant's own provider (groups from a claim, account by `preferred_username`), **LDAP per tenant** (small
+   companies with a directory), registration on or off (default off, invitations otherwise). SAML only per instance for
+   now. A tenant's provider secrets are stored in the tenant's vault.
+8. **One key per tenant for secrets at rest**, wrapped by the instance key and kept in the hoster database (envelope);
+   deleting the tenant destroys its key with the file.
+9. **The tenant in the gate:** claim `ts_tenant` in the gate token and header `Remote-Tenant`, stripped from the client
+   by every template and set by TinySesam like `Remote-Permissions`. One gate signing key per instance; the claim is
+   signed, and the gate clients check that `ts_tenant` belongs to the request's host. Spec and all five gate clients
+   gain the field; a client without a configured tenant mapping ignores it, so single-tenant applications see no change.
+10. **Isolation by construction, then by test:** session cookies are host-only per tenant host (a `cookie_domain`
+    spanning tenants is a configuration error), throttles and lockouts live in the tenant's file, a global per-address
+    limit in memory guards against spraying across tenants. An acceptance test tries every route of tenant A with
+    sessions, links, keys, tokens and passkeys of tenant B.
+11. **The OAuth authorization server has one issuer per tenant** (the tenant's base URL); clients registered in one
+    tenant are unknown in another.
+12. **Server first.** Tenants are a server and gateway feature; the library parity rule of ADR-16 is met by a stated
+    reason (`library: one application, one tenant`) until an application asks for it.
+
+## Open questions for the maintainer (recommendation in bold)
+
+- Expected size per instance: 10, 100, 1,000+ tenants? **Design for 1,000** (files opened on demand, a bounded cache of
+  open connections).
+- Grace before a deleted tenant's ID is free again: **none beyond the archive stage** (archiving is the grace).
+- SAML per tenant: **not now** (no application asks; Entra works through OIDC).
+- Library mode with tenants: **later, on request**.
+
+## Consequences
+
+- New hoster database with its own schema and stamp; tenant files use the existing schema and steps.
+- [T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md) is split into entries of
+  [M-3](M-3-tenants.md) after this decision; [T-84](T-84-token-mode-delivery-to-the-application.md) joins M-3 because
+  token mode carries `ts_tenant`.
+- The application's many-tenants mode waits for the release that closes M-3.

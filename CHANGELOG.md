@@ -4,6 +4,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **Backlog: a milestone for tenants before the hardening.** New M-3 tenants ([ADR-20](backlog/ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md),
+  one database per tenant, the gate as the source of the tenant list); M-4 trust, hardening and launch (was M-3), M-5
+  1.0 (was M-4), M-7 after 1.0 (was M-5; M-6 is done and keeps its number). Every reference in the repository uses the
+  new numbers, except the earlier renumbering note below.
+
 ## [0.32.0] — 2026-11-28
 
 **Breaking since 0.31.0** — read "Upgrading from 0.31.x" before you update (the same list in `docs/OPERATIONS.md`,
@@ -2550,7 +2556,7 @@ Patch release cut by the release automation after Dependabot merges:
 - ci: bump caddy in /deploy/forward-auth/caddy-gate (#231)
 - ci: bump caddy in /deploy/forward-auth/caddy-gate (#225)
 
-### Changed — public API narrowed to the documented surface (M-4): no name had to go
+### Changed — public API narrowed to the documented surface (M-5): no name had to go
 
 - **The rule (decided before 1.0):** a Python name stays public only if the hand-written docs describe it — the
   READMEs, `CONFIGURATION.md`, `SECURITY.md`, `docs/`. `API.md` does not count: it is generated from the surface and
@@ -2822,7 +2828,7 @@ variable `TS_SHARE_PREFIX`, the Traefik middleware `tinysesam-strip-cookies`, th
 on the login page (B-4), adds `tinysesam delete`, and is the base of the API freeze: the two-minor-version clock for
 the new tier-A entries (hook, HTTP contract, security log) starts with this release.
 
-### Fixed — CI: the release PR could not turn green (M-4)
+### Fixed — CI: the release PR could not turn green (M-5)
 
 The acceptance of the reference stack (`gate-caddy`, since 2026-10-11) pulls every image of
 `deploy/forward-auth/docker-compose.yml` — including `ghcr.io/ollornog/tinysesam:v<version>`, which only the tag
@@ -2830,7 +2836,7 @@ builds. The release PR sets that version first, so the check was red on every re
 package version is now skipped as long as its tag does not exist (`image-probe` builds and starts that image on every
 PR); once the tag exists it is pulled like every other image.
 
-### Added — the stability promise covers the hook, the HTTP contract and the security log (M-4, no break)
+### Added — the stability promise covers the hook, the HTTP contract and the security log (M-5, no break)
 
 PO decision 2026-10-29: besides the Python names the promise now covers the following. **Nothing changes in the
 code or in any existing tier** — this is new promise, measured by `tests/test_api_surface.py` (191 new entries in
@@ -2853,7 +2859,7 @@ code or in any existing tier** — this is new promise, measured by `tests/test_
 - **The clock** for these new tier-A entries starts with the release that introduces them (the next one after 0.24.13);
   the existing names keep theirs (0.22.0).
 - `API.md` (generated) has the new sections “Attributes of `TinySesam`”, “HTTP contract” and “Security log”; both READMEs
-  have a paragraph “Beyond the Python names”; `backlog/M-4-api-stable-1-0.md` has the addendum with the table and the
+  have a paragraph “Beyond the Python names”; `backlog/M-5-api-stable-1-0.md` has the addendum with the table and the
   open points.
 - **Mutations (real runs on a copy of the tree, 24 of 24 turn the guard red):** a gate route renamed, a gate path
   renamed, an HTML page renamed (tier B), a route parameter dropped, a new route without a tier, a route registered
@@ -2865,7 +2871,7 @@ code or in any existing tier** — this is new promise, measured by `tests/test_
 - Refactor: the static reading of the `seclog` call sites moved from `tests/test_fail2ban_reason.py` to
   `tests/_seclog_ast.py`; both guards use it.
 
-### Changed — the last breaking pass before the API freeze (M-4, PO decision 2026-10-29)
+### Changed — the last breaking pass before the API freeze (M-5, PO decision 2026-10-29)
 
 What the stability promise names is English and correctly tiered **now**. Everything below is a break against the
 earlier state, made **once, without alias or transition** (nothing of it was released with the new promise). No stored
@@ -3754,7 +3760,7 @@ reported.** What stands out on update:
 
 - **The public API has tiers** (PO decision 2026-09-26): **A** public and stable from
   1.0, **B** for advanced users (building blocks for custom account and admin pages), **C** internal.
-  Only A carries the promise from M-4 — two minor versions without a break, counted from this release. B
+  Only A carries the promise from M-5 — two minor versions without a break, counted from this release. B
   stays, but is reworked or removed after a `DeprecationWarning` has pointed to it for two
   minor versions. C is not part of the promise and is dropped with 1.0.
   **Whoever embeds TinySesam checks `API.md` for the tier of their calls** — there
@@ -6585,7 +6591,7 @@ current one is in the file itself.)
 
 **Open and deliberately not decided in passing:** *which* of these methods should be public
 in the long run. The surface was measured (everything without a leading underscore), not selected —
-that is a product decision and is tracked in [M-4](backlog/M-4-api-stable-1-0.md).
+that is a product decision and is tracked in [M-5](backlog/M-5-api-stable-1-0.md).
 
 ### Fixed — contradictions in the configuration were noticed only at login
 
@@ -6885,7 +6891,7 @@ release brings new methods (`complete_totp`, `rotate_csrf`), new exports (`TinyS
 It does not carry 1.0 anyway: the promise never had to hold under changes, because 0.17.0 did not touch
 the library at all. And the security fixes of this version change **behavior**
 that users could (wrongly) assume until now — a measured surface says nothing about that.
-[M-4](backlog/M-4-api-stable-1-0.md) remains open.
+[M-5](backlog/M-5-api-stable-1-0.md) remains open.
 
 ### Added — `tests/test_packaging.py`: the package as it arrives
 
@@ -6940,7 +6946,7 @@ PEP 639. That requires setuptools ≥ 77, and builds also happen with older ones
 A release **with no change to the library**: anyone who embeds TinySesam gets the same code
 as with 0.16.0 — the wheel differs only in its version number. It is still worthwhile, because
 the image is built with updated tooling and because the **clock for 1.0 starts running** here:
-`tests/test_api_surface.py` pins down the public surface, and M-4 requires two minor versions
+`tests/test_api_surface.py` pins down the public surface, and M-5 requires two minor versions
 without a break. 0.17.0 is the first of them.
 
 If you are on 0.16.0 and need none of this, you can skip it.
@@ -6978,7 +6984,7 @@ a loop of error and correction, not a procedure. `python3 scripts/_release.py 0.
 everything and closes the CHANGELOG section; `--pruefen` only checks.
 
 Deliberately **not** included: tagging and pushing. A human presses the button — the same separation as
-with rollout. Both feed into [M-4](backlog/M-4-api-stable-1-0.md).
+with rollout. Both feed into [M-5](backlog/M-5-api-stable-1-0.md).
 
 ## [0.16.0] — 2026-09-19
 

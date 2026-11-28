@@ -4,13 +4,13 @@ type: Task
 title: "CodeQL findings before the closing PR of a sprint, not only in it"
 status: erledigt
 points: 2
-milestone: M-5
+milestone: M-7
 tags: [ci, codeql, sprint]
 created: 2026-11-27
 ---
 # T-138 — CodeQL findings before the closing PR of a sprint
 
-**Story points:** 2 · **Estimate:** 2–4 h · **Milestone:** [M-5](M-5-after-1-0.md)
+**Story points:** 2 · **Estimate:** 2–4 h · **Milestone:** [M-7](M-7-after-1-0.md)
 
 **Done (2026-11-27):** a hygiene guard, not CodeQL in the sprint lane. Measured: the Python CodeQL job on `main` took
 1:52–2:31 min (four runs 2026-11-27), a sprint pull request's lane 1:51–2:24 min (`repeat`, pull requests #401–#407);

@@ -3,7 +3,7 @@ id: T-16
 type: Task
 title: Warn when a group rule runs through the groups claim and the groups scope is missing
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [oidc, groups, configuration, pocketid, operations]
 created: 2026-09-27
 ---

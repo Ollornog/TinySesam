@@ -4,7 +4,7 @@ type: Task
 title: Tenants — multiple hostnames, each with its own sign-in choice
 status: offen
 points: 21
-milestone: M-5
+milestone: M-3
 tags: [idea, tenants, gate, forward-auth, proposal]
 created: '2026-11-21'
 ---
@@ -12,8 +12,9 @@ created: '2026-11-21'
 
 **Story points:** 21 (placeholder for the whole idea; larger than 21 once built — split it into entries after the ADR decides).
 
-**Status: proposal, an idea.** No decision has been made; the maintainer is still thinking about it. Nothing here is
-planned work until it becomes a decision (ADR).
+**Status: decision in progress.** Milestone [M-3](M-3-tenants.md) since 2026-11-28; data model and the gate as the
+source settled in [ADR-20](ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md) (one database per
+tenant). This entry is split into buildable entries once ADR-20 is decided.
 
 Source: a public Go application that wants to ship TinySesam as its bundled gate — for single users as well as for
 hosters who run one instance for many customers. Its own design notes ("tenants and sign-in") would rather put the
@@ -37,7 +38,7 @@ tenant topic into TinySesam as a feature than build it twice.
 
 ## Open questions
 
-- Data model: a `tenant` column on every table versus one database per tenant.
+- ~~Data model: a `tenant` column on every table versus one database per tenant.~~ One database per tenant (ADR-20).
 - Interplay with forward-auth cookies per host, the OAuth authorization server (an issuer per tenant), SAML and LDAP,
   and the rate-limit keys.
 - Migration path for existing single-tenant installations.

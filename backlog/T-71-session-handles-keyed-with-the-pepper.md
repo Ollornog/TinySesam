@@ -3,7 +3,7 @@ id: T-71
 type: Task
 title: Session handles keyed with the pepper instead of a plain sha256
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [security, sessions, keys]
 created: '2026-11-21'
 ---

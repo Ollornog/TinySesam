@@ -3,7 +3,7 @@ id: B-3
 type: Bug
 title: 'Gate: paths containing ; or %3B are redirected to /.tinysesam/start'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [gate, forward-auth]
 created: 2026-10-23
 ---

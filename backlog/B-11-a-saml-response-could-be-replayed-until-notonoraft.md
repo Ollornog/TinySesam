@@ -3,7 +3,7 @@ id: B-11
 type: Bug
 title: 'A SAML response could be replayed until NotOnOrAfter'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [saml, security, asvs]
 created: '2026-11-20'
 ---

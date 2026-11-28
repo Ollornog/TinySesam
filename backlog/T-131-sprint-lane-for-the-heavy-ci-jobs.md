@@ -4,13 +4,13 @@ type: Task
 title: "Sprint lane for the heavy CI jobs (classifier in the workflows)"
 status: erledigt
 points: 3
-milestone: M-5
+milestone: M-7
 tags: [ci, kit]
 created: 2026-11-27
 ---
 # T-131 — Sprint lane for the heavy CI jobs
 
-**Story points:** 3 · **Estimate:** 3–4 h · **Milestone:** [M-5](M-5-after-1-0.md)
+**Story points:** 3 · **Estimate:** 3–4 h · **Milestone:** [M-7](M-7-after-1-0.md)
 
 **Done (2026-11-27):** a job `classify` in `ci.yml`, the four client workflows, `audit.yml` and `release.yml` runs
 `scripts/_nur_text.sh` on the merge commit; `full`, `minimal`, `browser`, `gate-caddy`, the client legs, `audit`,

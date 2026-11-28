@@ -3,7 +3,7 @@ id: T-82
 type: Task
 title: 'Gate client in JavaScript and TypeScript'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [gate, clients, js]
 created: '2026-11-22'
 ---

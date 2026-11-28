@@ -26,7 +26,7 @@ Four surfaces (shell on top, shell at the side, hybrid, headless) x three origin
 
 T-112 -> T-97 -> (T-98, T-70) -> T-100 -> T-101 and, in parallel, T-99 -> T-102 -> T-103 -> T-104 -> T-105 -> T-106 -> T-107
 (T-108, T-109 on demand). T-99 runs beside T-100/T-101 because they touch different modules once T-112 is merged;
-schema changes of both go through one pull request at a time. T-110 moved to [M-3](M-3-trust-hardening-and-launch.md).
+schema changes of both go through one pull request at a time. T-110 moved to [M-4](M-4-trust-hardening-and-launch.md).
 
 ## Acceptance
 
@@ -53,9 +53,9 @@ schema changes of both go through one pull request at a time. T-110 moved to [M-
 | S12 (optional) | [T-108](T-108-stage-s12-optional-fully-headless-library-register-rese.md) | fully headless library: register, reset password, setup status | 5 | 8–10 |
 | S13 (optional) | [T-109](T-109-stage-s13-optional-scim-stage-2-for-idp-role-sync.md) | SCIM stage 2 for IdP role sync | 21 | 32–45 |
 | S3 (SAML) | [T-70](T-70-saml-forceauthn-authninstant-for-re-authentication.md) | SAML step-up: ForceAuthn / AuthnInstant (part of S3: T-99 carries 8 of its 13, T-70 the other 5) | 5 | 8–12 |
-| ~~Diet~~ | [T-110](T-110-dependency-diet-joserfc-instead-of-authlib-jose-qr-as-s.md) | moved to M-3 (2026-11-23) | – | – |
+| ~~Diet~~ | [T-110](T-110-dependency-diet-joserfc-instead-of-authlib-jose-qr-as-s.md) | moved to M-4 (2026-11-23) | – | – |
 
-Sums: see `dokutool offen` (the tool adds the points of the entries; 1 SP is about one pull request of 2–3 h, estimates not measured). S12 and S13 are optional and moved to M-5 on 2026-11-28; M-2 closed with S9 (closing PR #466). The dependency diet moved to M-3; the module cut of M-1 comes before.
+Sums: see `dokutool offen` (the tool adds the points of the entries; 1 SP is about one pull request of 2–3 h, estimates not measured). S12 and S13 are optional and moved to M-7 on 2026-11-28; M-2 closed with S9 (closing PR #466). The dependency diet moved to M-4; the module cut of M-1 comes before.
 
 ## Existing entries
 

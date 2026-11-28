@@ -3,7 +3,7 @@ id: T-54
 type: Task
 title: 'Vault: bind ciphertexts to their row (AAD with user_id and column)'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [security, crypto]
 created: '2026-11-20'
 ---

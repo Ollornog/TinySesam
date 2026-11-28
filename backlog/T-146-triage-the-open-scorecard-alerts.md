@@ -4,13 +4,13 @@ type: Task
 title: "Triage the open Scorecard alerts"
 status: offen
 points: 2
-milestone: M-5
+milestone: M-7
 tags: [ci, scorecard]
 created: 2026-11-28
 ---
 # T-146 — Triage the open Scorecard alerts
 
-**Story points:** 2 · **Estimate:** 2–4 h · **Milestone:** [M-5](M-5-after-1-0.md)
+**Story points:** 2 · **Estimate:** 2–4 h · **Milestone:** [M-7](M-7-after-1-0.md)
 
 15 Scorecard alerts are open in code scanning: 11 × Pinned-Dependencies (workflows, Dockerfile), one each for
 Code-Review, Fuzzing, Vulnerabilities and CII-Best-Practices. The hygiene test guards nine achieved criteria.

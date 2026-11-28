@@ -3,7 +3,7 @@ id: B-4
 type: Bug
 title: 'Login page: next is HTML-escaped but not percent-encoded in its links'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [gate, login]
 created: 2026-10-29
 ---

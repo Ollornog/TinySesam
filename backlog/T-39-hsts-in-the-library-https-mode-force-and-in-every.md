@@ -3,7 +3,7 @@ id: T-39
 type: Task
 title: 'HSTS in the library (https_mode=force) and in every proxy template'
 status: erledigt
-milestone: M-5
+milestone: M-7
 tags: [security, headers, deploy, asvs]
 created: '2026-11-20'
 ---

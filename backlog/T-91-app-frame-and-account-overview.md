@@ -3,7 +3,7 @@ type: Task
 title: 'Two ways to use TinySesam: app frame on TinySesam''s pages and the own account as data'
 status: erledigt
 id: T-91
-milestone: M-5
+milestone: M-7
 tags: [topbar, account, frame, gateway, self-service, docs]
 created: '2026-11-23'
 ---
