@@ -1836,8 +1836,9 @@ with tenants.open("main") as auth:     # Tenants.open: one tenant's auth outside
 tenants.close()                        # Tenants.close
 ```
 
-Der Server macht dasselbe aus einer Tabelle `[tenants]` in seiner TOML-Datei. Mandanten anlegen und verwalten folgt mit
-der Hoster-API (T-172).
+Jeder Mandant außer `main` verschlüsselt seine Geheimnisse im Ruhezustand mit einem eigenen Schlüssel, den die
+Hoster-Datenbank nur verpackt mit dem Instanz-Schlüssel hält. Der Server macht dasselbe aus einer Tabelle `[tenants]` in
+seiner TOML-Datei. Mandanten anlegen und verwalten folgt mit der Hoster-API (T-172).
 
 ## API-Keys & Service-/Daemon-Accounts
 
@@ -3475,7 +3476,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**168 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**169 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: A key per tenant for secrets at rest, wrapped by the instance key
-status: offen
+status: erledigt
 points: 5
 id: T-171
 milestone: M-3

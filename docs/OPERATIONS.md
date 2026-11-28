@@ -428,6 +428,7 @@ single base key encrypted the secrets AND was, by HKDF, the gate signing key and
 | `gate` | signature of the gate tokens (ADR-9) | Ed25519 (`EdDSA`), header `typ: tinysesam-gate+jwt`, `kid` | 32-byte random seed — **never derived** from the vault key | `TINYSESAM_GATE_KEY` (+ `_PREVIOUS`), `gate_key_file`, otherwise the table `key_material`, encrypted with the vault key | `gate_token_ttl_sec`, at most 3600 s |
 | `oauth-pepper` | HMAC-SHA-256 of the stored OAuth codes and tokens (ADR-11), of the app passwords (T-66), of the session handles, app-host links and area unlocks (T-71), and of the API keys, one-time tokens (sign-in, invitation, confirmation and reset links, service and consent pairing codes, QR sign-in codes), the QR device secret (T-72), the recovery codes and the code and browser binding of the app-host code exchange (T-26) | HMAC-SHA-256 | ≥ 32 random bytes | `TINYSESAM_OAUTH_PEPPER` (+ `_PREVIOUS`), `oauth_pepper_file`, otherwise `key_material` | refresh tokens: `oauth_refresh_idle_days`; app passwords and API keys: until their next use (then the active pepper), at most their expiry; sessions: `session_ttl_hours`; one-time tokens: their lifetime; recovery codes: until used or replaced |
 | `approval` | signature of the approval confirmations of application actions (T-89, stage B) | Ed25519 (`EdDSA`), header `typ: tinysesam-approval+jwt`, `kid` | 32-byte random seed — never the gate key | `TINYSESAM_APPROVAL_KEY` (+ `_PREVIOUS`), `approval_key_file`, otherwise `key_material` (created at the first start with `approvals_enabled`) | `approval_token_ttl_sec`, at most 300 s |
+| `vault` of a tenant (T-171) | the same secrets in the database of one tenant besides `main` (tenants, ADR-20) | AES-256-GCM as above; wrapped in the hoster database by the instance key in the vault format, AAD = instance key ID + tenant ID + position | 32 random bytes per tenant, made when the tenant is created | only wrapped, table `tenant_key` of the hoster database; the instance key is the vault keyring of `main` | as long as the tenant (deleted with it) |
 | (per process) | the in-memory fingerprints of repeated wrong passwords | PBKDF2-HMAC-SHA-256 | 32 random bytes per start | never stored | `password_repeat_window_sec` |
 
 Each purpose is a **keyring**: the first key is active (encrypts, signs, digests), the others are *previous* (decrypt,
@@ -1005,6 +1006,25 @@ primary host name with the scheme, port and path of the configured `base_url`; i
 the idle one used longest ago closes (a tenant in use is never closed). The in-memory rate limit is one for all
 tenants, so closing a tenant does not reset it. A registered tenant whose file is missing answers `503` and is **not**
 recreated empty — restore the file.
+
+**A key per tenant (T-171).** Every tenant besides `main` encrypts its secrets at rest (TOTP secrets, provider tokens,
+its gate key and pepper kept in its database) with a vault key of its own: 32 random bytes made when the tenant is
+created and kept only **wrapped** — encrypted with the instance key, bound to the tenant's ID — in the hoster database,
+never in a file beside the tenant's database. The instance key is the vault keyring of `main`
+(`TINYSESAM_SECRETS_KEY`, `secrets_key_file` or `<db_path>.key`, as without tenants). So a tenant's file copied into
+another tenant does not open there, and the hoster database alone opens nothing.
+
+- **`main` keeps the instance key itself**, unwrapped, exactly as in the single-tenant mode: switching on needs no
+  re-encryption and switching off no key step, and its key material exists in one place only.
+- **Rotating the instance key** (`tinysesam keys rotate --db <db_path>`, or a new `TINYSESAM_SECRETS_KEY` with the old
+  one in `TINYSESAM_SECRETS_KEY_PREVIOUS`): the next start rewraps every tenant key with the new active key and touches
+  no tenant file. `main` follows the single-tenant way — `tinysesam keys reencrypt --db <db_path>` — and once that is
+  done the previous key may go. A wrapped key that does not open with the instance keyring stops the start.
+- **Back up the instance key and the hoster database together with the tenant files**: a tenant's file is useless
+  without its wrapped key and the instance key that opens it. A tenant whose wrapped key is missing is refused, never
+  given a new key.
+- **Deleting a tenant** removes its wrapped key with its file (the hoster database overwrites deleted rows,
+  `secure_delete`).
 
 **Switching off** (remove the `[tenants]` table) works while `main` is the only tenant: the same file runs in the
 single-tenant mode again. With other tenants the start stops and names them (they would become unreachable). The

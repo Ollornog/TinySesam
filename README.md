@@ -1790,7 +1790,8 @@ with tenants.open("main") as auth:     # Tenants.open: one tenant's auth outside
 tenants.close()                        # Tenants.close
 ```
 
-The server does the same from a `[tenants]` table in its TOML file. Creating and managing tenants follows with the
+Every tenant besides `main` encrypts its secrets at rest with a key of its own, kept only wrapped by the instance key
+in the hoster database. The server does the same from a `[tenants]` table in its TOML file. Creating and managing tenants follows with the
 hoster API (T-172).
 
 ## API keys & service/daemon accounts
@@ -3388,7 +3389,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**168 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**169 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

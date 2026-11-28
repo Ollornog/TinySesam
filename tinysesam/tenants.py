@@ -16,22 +16,34 @@ an existing installation as it was — nothing is copied, no row is migrated. Ev
 `base_url`). Switching off again is possible as long as `main` is the only tenant (`TinySesam` refuses to start on a
 `main` database whose hoster database names other tenants).
 
+**Secrets at rest per tenant (T-171, ADR-20 point 8).** Every tenant besides `main` has a vault key of its own: 32
+random bytes made when the tenant is created, kept in the hoster database only wrapped — encrypted with the instance
+key (the vault keyring of `main`: `TINYSESAM_SECRETS_KEY`, `secrets_key_file` or `<db_path>.key`) in the vault's format,
+bound to the tenant's ID — and never written next to the tenant's file. A tenant's file copied to another tenant does
+not decrypt there; deleting a tenant removes its wrapped key with its file. Rotating the instance key rewraps the
+tenant keys at the next start and touches no tenant file. `main` keeps the instance key itself, as in the single-tenant
+mode: switching tenants on and off needs no key step, and its key material exists in one place only.
+
 Managing tenants (create, rename, lock, archive, delete, host names, quotas) is T-172; until then the internal
 `_add_tenant` / `_remove_tenant` serve the tests.
 """
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import dataclasses
 import logging
 import os
+import secrets
 import threading
 from collections import OrderedDict
 from typing import Any, Callable, Iterator, Optional
 from urllib.parse import urlsplit
 
+from . import keys as _keys
 from . import security
+from . import vault as _vault
 from ._hoster_store import MAIN, RESERVED, HosterStore, host_form, valid_tenant_id
 from .config import TinySesamConfig
 from .errors import ConfigError
@@ -115,9 +127,12 @@ class Tenants:
         # One in-memory rate limiter for all tenants (ADR-20 point 10): a per-address budget that spans the tenants,
         # and one that closing an idle tenant does not reset.
         self._rl: Any = None
+        # The instance key wraps the tenant keys (T-171): the vault keyring of `main`, loaded as `main` loads it.
+        self._instance = _vault.Vault(_keys.load_vault(config.db_path, config.secrets_key_file))
         # The hoster database comes into being when tenants are switched on; `main` is the installation's own file.
         self._hoster = HosterStore(self._hoster_db)
         try:
+            self._check_keys()
             self._register_main()
             with self.open(MAIN) as main:
                 main.store.set_setting(MARKER_SETTING, os.path.abspath(self._hoster_db))
@@ -137,6 +152,53 @@ class Tenants:
             except ValueError as e:
                 raise ConfigError(f"base_url: {e} — the host of base_url is the primary host of the tenant main") from e
 
+    # ---------- the key of a tenant (T-171) ----------
+    @staticmethod
+    def _key_context(tenant_id: str, position: int) -> str:
+        return _vault.context("tenant_key.wrapped", tenant_id, position)
+
+    def _wrap(self, tenant_id: str, position: int, material: bytes) -> str:
+        """A tenant key encrypted with the active instance key, bound to the tenant and its position (AAD)."""
+        return self._instance.encrypt(base64.urlsafe_b64encode(material).decode("ascii"),
+                                      self._key_context(tenant_id, position))
+
+    def _unwrap(self, tenant_id: str, position: int, wrapped: str) -> bytes:
+        plain = self._instance.decrypt(wrapped, self._key_context(tenant_id, position))
+        return base64.urlsafe_b64decode(str(plain).encode("ascii"))
+
+    def _keyring(self, tenant_id: str):
+        """The vault keyring of a tenant from its wrapped keys. None for `main` (it keeps the instance key)."""
+        if tenant_id == MAIN:
+            return None
+        wrapped = self._hoster.wrapped_keys(tenant_id)
+        if not wrapped:
+            raise ConfigError(f"The tenant {tenant_id!r} has no key in the hoster database — its secrets cannot be "
+                              "read; it is not given a new one.")
+        materials = [self._unwrap(tenant_id, i, w) for i, w in enumerate(wrapped)]
+        return _keys.Keyring(_keys.VAULT, [_keys.Key(_keys.fingerprint(_keys.VAULT, m), m) for m in materials],
+                             "tenant")
+
+    def _check_keys(self) -> None:
+        """Every wrapped key opens with the instance keyring — otherwise the start stops (a wrong instance key, or the
+        previous one retired before the rewrap). Keys wrapped by a previous instance key are rewrapped with the active
+        one; no tenant file is touched."""
+        rows = self._hoster.all_wrapped_keys()
+        stale = []
+        for tenant_id, position, wrapped in rows:
+            try:
+                material = self._unwrap(tenant_id, position, wrapped)
+            except Exception as e:   # noqa: BLE001 — InvalidTag, an unknown key ID or a planted value all stop the start
+                raise ConfigError(f"The key of the tenant {tenant_id!r} does not open with the instance key ("
+                                  f"{_keys.ENV[_keys.VAULT]}, secrets_key_file or {self.cfg.db_path}.key): "
+                                  f"{type(e).__name__}. Start with the instance key that wrapped it (after a rotation "
+                                  "keep the previous key until one start has rewrapped them).") from None
+            if self._instance.needs_rewrite(wrapped):
+                stale.append((tenant_id, position, self._wrap(tenant_id, position, material)))
+        if stale:
+            self._hoster.rewrap(stale)
+            log.info("TinySesam: %d tenant key(s) rewrapped with the active instance key %s; no tenant file changed.",
+                     len(stale), self._instance.active_kid)
+
     def _path(self, tenant_id: str) -> str:
         if tenant_id == MAIN:
             return self.cfg.db_path
@@ -154,7 +216,7 @@ class Tenants:
         origins = [f"{urlsplit(base).scheme}://{h}" + (f":{port}" if port else "") for h in hosts]
         origin: Any = origins if len(origins) > 1 else origins[0]     # `origin` takes one origin or a list
         return dataclasses.replace(self.cfg, tenants={}, db_path=self._path(tenant_id), base_url=base,
-                                   rp_id=hosts[0], origin=origin, admin_claim_token_file="")
+                                   rp_id=hosts[0], origin=origin, admin_claim_token_file="", secrets_key_file="")
 
     def _build(self, tenant_id: str, create: bool = False):
         """A tenant's `TinySesam`. A registered tenant whose file is missing is refused instead of starting empty — a
@@ -168,8 +230,10 @@ class Tenants:
             raise ConfigError(f"The database of the tenant {tenant_id!r} is missing ({cfg.db_path}) — restore it; it "
                               "is not created anew.")
         from .manager import TinySesam
+        keyring = self._keyring(tenant_id)
         auth = TinySesam.__new__(TinySesam)
         auth._tenant = tenant_id                   # built as a tenant: read by the constructor (and by T-176 later)
+        auth._tenant_keyring = keyring             # its own vault key (T-171); None for main
         TinySesam.__init__(auth, cfg)
         if self._rl is None:
             self._rl = auth.rl
@@ -303,7 +367,9 @@ class Tenants:
         os.makedirs(self._directory, mode=0o700, exist_ok=True)
         if os.path.exists(self._path(tenant_id)):
             raise ValueError(f"a file for the tenant {tenant_id!r} exists already: {self._path(tenant_id)}")
-        self._hoster.add_tenant(tenant_id, hosts, name)
+        # Its own vault key, kept only wrapped by the instance key (T-171); the material never touches the disk.
+        material = secrets.token_bytes(32)
+        self._hoster.add_tenant(tenant_id, hosts, name, wrapped_keys=(self._wrap(tenant_id, 0, material),))
         try:
             self._release(self._acquire(tenant_id, create=True))
         except BaseException:
