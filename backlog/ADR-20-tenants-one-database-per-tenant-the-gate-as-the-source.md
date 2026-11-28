@@ -2,17 +2,15 @@
 id: ADR-20
 type: Decision
 title: "Tenants: one database per tenant, found by host name, the gate as the source of the tenant list"
-status: offen
+status: erledigt
 tags: [architecture, tenants, gateway, security]
 created: 2026-11-28
 ---
 # ADR-20 — Tenants: one database per tenant, the gate as the source
 
-**Status: proposal.** Points 1 and 2 and the direction (TinySesam defines tenancy, applications build it in) were
-settled by the maintainer on 2026-11-28; the rest is the
-recommendation for the open questions below and becomes the decision once the maintainer agrees. Then
-[T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md) is split into buildable entries of
-[M-3](M-3-tenants.md).
+**Status: decided** by the maintainer on 2026-11-28: points 1 and 2 and the direction first, the remaining points and
+the recommendations of the open questions with "passt" the same day. [T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md)
+is split into T-170 to T-178 of [M-3](M-3-tenants.md).
 
 ## Context
 
@@ -88,7 +86,7 @@ cover the state that stays.
     tenant's `auth` as it does today; the hoster functions are Python methods too, the server serves them as the hoster
     API. The acceptance matrix gains the axis "with tenants" for library and server.
 
-## Open questions for the maintainer (recommendation in bold)
+## Settled questions (maintainer, 2026-11-28)
 
 - Expected size per instance: 10, 100, 1,000+ tenants? **Design for 1,000** (files opened on demand, a bounded cache of
   open connections).

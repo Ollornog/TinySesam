@@ -2,7 +2,7 @@
 id: T-73
 type: Task
 title: Tenants — multiple hostnames, each with its own sign-in choice
-status: offen
+status: erledigt
 points: 21
 milestone: M-3
 tags: [idea, tenants, gate, forward-auth, proposal]
@@ -12,9 +12,8 @@ created: '2026-11-21'
 
 **Story points:** 21 (placeholder for the whole idea; larger than 21 once built — split it into entries after the ADR decides).
 
-**Status: decision in progress.** Milestone [M-3](M-3-tenants.md) since 2026-11-28; data model and the gate as the
-source settled in [ADR-20](ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md) (one database per
-tenant). This entry is split into buildable entries once ADR-20 is decided.
+**Status: split.** Decided in [ADR-20](ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md) (2026-11-28) and split into
+T-170 to T-178 of [M-3](M-3-tenants.md) (58 SP); this entry stays as the record of the idea.
 
 Source: a public Go application that wants to ship TinySesam as its bundled gate — for single users as well as for
 hosters who run one instance for many customers. Its own design notes ("tenants and sign-in") would rather put the

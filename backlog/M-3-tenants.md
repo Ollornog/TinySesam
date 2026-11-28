@@ -23,7 +23,15 @@ state that stays.
 
 | Task | Title | SP |
 |---|---|---|
-| [T-73](T-73-tenants-multiple-hostnames-each-with-its-own-sign-in-choice.md) | tenants (split into entries once ADR-20 is decided) | 21 |
+| [T-170](T-170-tenant-core-hoster-database-and-the-store-of-a-ten.md) | Tenant core: hoster database and the store of a tenant chosen by host name | 8 |
+| [T-171](T-171-a-key-per-tenant-for-secrets-at-rest-wrapped-by-th.md) | A key per tenant for secrets at rest, wrapped by the instance key | 5 |
+| [T-172](T-172-hoster-api-and-hoster-methods-tenants-host-names-q.md) | Hoster API and hoster methods: tenants, host names, quotas, lifecycle | 8 |
+| [T-173](T-173-hoster-administrators-and-the-hoster-panel.md) | Hoster administrators and the hoster panel | 5 |
+| [T-174](T-174-sign-in-choice-per-tenant-within-what-the-hoster-a.md) | Sign-in choice per tenant within what the hoster allows | 8 |
+| [T-175](T-175-isolation-by-construction-cookies-passkey-rp-id-li.md) | Isolation by construction: cookies, passkey RP ID, limits and OAuth issuer per tenant | 5 |
+| [T-176](T-176-the-tenant-in-the-gate-ts-tenant-remote-tenant-and.md) | The tenant in the gate: ts_tenant, Remote-Tenant and the five gate clients | 8 |
+| [T-177](T-177-tenant-lifecycle-stages-export-and-restore-of-one.md) | Tenant lifecycle stages, export and restore of one tenant | 3 |
+| [T-178](T-178-acceptance-no-tenant-reaches-another-library-and-s.md) | Acceptance: no tenant reaches another, library and server | 8 |
 | [T-84](T-84-token-mode-delivery-to-the-application.md) | token mode: deliver the gate token to the application (carries `ts_tenant`) | 5 |
 
 Sums: see `dokutool offen`.
