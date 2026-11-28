@@ -1219,7 +1219,8 @@ CONTRACT_REQUIRED = (
     ("http.routes", "POST /auth/login"), ("http.routes", "GET <admin>/api/users"),
     ("http.forward", "forward: role missing (?roles=)"), ("http.forward", "gateway callback: valid code"),
     ("http.contract", "header:X-TinySesam-Reason"), ("http.contract", "header:X-TinySesam-Location"),
-    ("http.contract", "header:X-TinySesam-Gate-Cookie"), ("http.contract", "reason:role"),
+    ("http.contract", "header:X-TinySesam-Gate-Cookie"), ("http.contract", "header:X-TinySesam-Gate-Token"),
+    ("http.contract", "reason:role"),
     ("http.contract", "reason:app-signed-out"), ("http.contract", "request-header:X-Forwarded-Uri"),
     ("http.contract", "request-header:X-Forwarded-Host"), ("http.contract", "request-param:roles"),
     ("http.contract", "cookie:__Host-tinysesam_link"),
@@ -1352,6 +1353,8 @@ def self_check_contract(now: dict) -> None:
            "request-param:roles", "request-param:role")
     check("http.contract", atoms, bent("_routes_forward.py", 'head["X-TinySesam-Gate-Cookie"]', 'head["X-Gate-Cookie"]'),
            "header:X-TinySesam-Gate-Cookie")
+    check("http.contract", atoms, bent("_routes_forward.py", 'head["X-TinySesam-Gate-Token"]', 'head["X-Gate-Token"]'),
+           "header:X-TinySesam-Gate-Token")
     check("log.loggers", CT.loggers_static,
            bent("security.py", 'getLogger("tinysesam.security")', 'getLogger("tinysesam.sec")'),
            "tinysesam.security", "tinysesam.sec")

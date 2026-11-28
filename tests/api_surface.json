@@ -2402,6 +2402,9 @@
     "header:X-TinySesam-Gate-Cookie": {
       "tier": "A"
     },
+    "header:X-TinySesam-Gate-Token": {
+      "tier": "A"
+    },
     "header:X-TinySesam-Location": {
       "tier": "A"
     },
@@ -2502,11 +2505,11 @@
       "tier": "A"
     },
     "forward: role present (?roles=)": {
-      "response": "200 | headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie",
+      "response": "200 | headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie, X-TinySesam-Gate-Token",
       "tier": "A"
     },
     "forward: signed in": {
-      "response": "200 | headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie",
+      "response": "200 | headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie, X-TinySesam-Gate-Token",
       "tier": "A"
     },
     "forward: signed out of this application": {
@@ -2546,7 +2549,7 @@
       "tier": "A"
     },
     "gateway forward: signed in via the connection": {
-      "response": "200 | headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie",
+      "response": "200 | headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie, X-TinySesam-Gate-Token",
       "tier": "A"
     },
     "gateway logged-out page: host not protected": {
@@ -2566,7 +2569,7 @@
       "tier": "A"
     },
     "verify alias: signed in": {
-      "response": "200 | headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie",
+      "response": "200 | headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie, X-TinySesam-Gate-Token",
       "tier": "A"
     }
   },

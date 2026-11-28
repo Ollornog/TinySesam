@@ -235,10 +235,22 @@ The client reads the token from exactly one configured source: the gate cookie (
 `malformed`. A client MUST NOT take the token from a query parameter, a form field or `Authorization` unless that
 source is configured explicitly.
 
-Note on delivery: the proxy template `Caddyfile.gate` removes the gate cookie before the application, and on the way
-back through `/auth/forward` the fresh token reaches only the browser. How an application in token mode gets the token
-reliably is open ([T-84](../backlog/T-84-token-mode-delivery-to-the-application.md)); this specification fixes how it
-is checked.
+**Delivery by the proxy** ([T-84](../backlog/T-84-token-mode-delivery-to-the-application.md)): behind TinySesam's proxy
+templates the source is the request header **`X-TinySesam-Gate-Token`**, carrying the bare token. The templates strip
+TinySesam's cookies, the gate cookie included, before the application (§2.1 duty 4), so the cookie is not a source
+there. The proxy sets the header for an application in token mode:
+
+- on the fast path (`Caddyfile.gate`) to the gate cookie it has just verified;
+- on the way back through `/auth/forward` (every template) to the fresh token of TinySesam's answer header
+  `X-TinySesam-Gate-Token` — the same token as in `X-TinySesam-Gate-Cookie`, which goes to the browser; the request
+  itself carries the expired token or none.
+
+The proxy removes an `X-TinySesam-Gate-Token` sent by the client on every path, in either mode, and sets none for an
+application in header mode (the lines are commented out in the templates). TinySesam issues a gate token only for a
+browser session with `gate_token_enabled` at a protected host (§4.1): a request signed in with an API key, an OAuth
+token or an app password arrives without one, and a client in token mode answers it `unauthenticated`. A deployment
+that does not strip the gate cookie MAY configure the cookie as the source instead. Claims added later (such as a
+tenant) travel inside the token; the transport does not change.
 
 ### 4.3 Keys
 

@@ -221,7 +221,16 @@ def _gate_link_url(self, host: str, orig_url: str, request=None) -> str:
 
 
 def _gate_cookie(self, request, user, orig_url: str, roles_groups, session=None) -> Optional[str]:
-    """The `Set-Cookie` value with a fresh gate token — or None.
+    """The `Set-Cookie` value with a fresh gate token — or None (the rules are `_gate_token`'s)."""
+    token = self._gate_token(request, user, orig_url, roles_groups, session=session)
+    if not token:
+        return None
+    from . import gate as _gate
+    return _gate.set_cookie(self.cfg.gate_cookie_name, token, int(self.cfg.gate_token_ttl_sec))
+
+
+def _gate_token(self, request, user, orig_url: str, roles_groups, session=None) -> Optional[str]:
+    """A fresh gate token (the bare JWS) — or None.
 
     Only for a full SESSION of the same account, never for an API key: a machine holds
     no cookie, and a token from a key would live on in the browser after the key
@@ -255,7 +264,7 @@ def _gate_cookie(self, request, user, orig_url: str, roles_groups, session=None)
     token = _gate.issue(self._gate_key_name, iss=self.gate_issuer(),
                              aud=_gate.audience(host, roles_groups), sub=str(user["id"]),
                              claims=claims, ttl=ttl, now=_manager._wall_now())
-    return _gate.set_cookie(self.cfg.gate_cookie_name, token, ttl)
+    return token
 
 
 def _forwarded_url(self, request: Request) -> str:

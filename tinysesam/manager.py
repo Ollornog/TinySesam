@@ -350,7 +350,7 @@ _PART_METHODS = {
         "_account_kind", "_app_of_host", "_approval_private", "_approval_ring", "_delete_gate_cookie", "_forward_app",
         "_forward_header_map", "_forward_login_url", "_forward_permissions",
         "_forward_response_headers", "_forward_values",
-        "_forwarded_conflict", "_forwarded_url", "_gate_cookie", "_gate_host", "_gate_hosts",
+        "_forwarded_conflict", "_forwarded_url", "_gate_cookie", "_gate_host", "_gate_hosts", "_gate_token",
         "_gate_link_session", "_gate_link_url", "_gate_session", "_gate_set_cookie", "_login_schema",
         "_oidc_application", "_oidc_approval_valid", "_record_oidc_approval",         "approval_jwks", "gate_issuer", "gate_jwks", "gate_public_key",
     ),

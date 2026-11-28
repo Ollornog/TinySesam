@@ -552,6 +552,18 @@ cookie itself and asks `/auth/forward` only when it is missing or expires. Templ
   (`disable_authorization_fallback`, caddy-jwt 1.5.0): an API or MCP call with a key or an access token leaves no line
   of caddy-jwt, and no line carries token text (`token_string` is gone in 1.5.0).
 
+- **Token mode (T-84):** an application whose gate client checks the token itself (spec §4) gets it in the request
+  header `X-TinySesam-Gate-Token`. `/auth/forward` answers it next to `X-TinySesam-Gate-Cookie` (the same token, bare)
+  whenever it issues one; the proxy passes it on only for a host where the template's lines marked `token mode` are
+  switched on — Caddy: three lines in `Caddyfile.gate` (fast path: the verified cookie; way back: the fresh token),
+  two in the plain `Caddyfile`; nginx: `$ts_gate_token` instead of `""` (`nginx-path.conf`: in the FastCGI params of
+  the protected part); Traefik: a copy of `tinysesam-strip-credentials` without its `X-TinySesam-Gate-Token` line.
+  Every template removes the client's header of that name. nginx and Traefik ask `/auth/forward` on every request,
+  so with `gate_token_enabled` TinySesam signs a token for every request of a session there (an Ed25519 signature,
+  well below a millisecond). The application's client reads the header (Go `TokenHeader`, Rust/JS/PHP `tokenHeader`,
+  Python `token_header`) with the audience the proxy would name (`host` or `host|roles=…`); requests with an API key,
+  an OAuth token or an app password carry no gate token.
+
 ### `Remote-Kind` and gate clients after spec v2: the upgrade
 
 `Remote-Kind: user|service` (what the account is; claim `ts_kind` in the gate token) is new and always sent.

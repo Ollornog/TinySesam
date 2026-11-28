@@ -419,7 +419,9 @@ def go_canonical(name: str) -> str:
     return "-".join(w[:1].upper() + w[1:].lower() for w in name.split("-"))
 
 
-for file, extra in ((CADDYFILES[0], set()), (CADDYFILES[1], {"X-TinySesam-Gate-Cookie"}), (CADDYFILES[2], set()),
+# T-84: the token-mode lines of the plain and the gate template read X-TinySesam-Gate-Token (commented out by default).
+for file, extra in ((CADDYFILES[0], {"X-TinySesam-Gate-Token"}),
+                    (CADDYFILES[1], {"X-TinySesam-Gate-Cookie", "X-TinySesam-Gate-Token"}), (CADDYFILES[2], set()),
                     (CADDYFILES[3], set())):
     _placeholder = re.findall(r"\{rp\.header\.([A-Za-z0-9-]+)\}", (ROOT / file).read_text(encoding="utf-8"))
     _skewed = [p for p in _placeholder if p != go_canonical(p)]

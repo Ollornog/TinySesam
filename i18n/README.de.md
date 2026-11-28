@@ -3102,8 +3102,11 @@ except gate_client.UntrustedPeer:
   geholt mit `urllib` aus der Standardbibliothek (keine zusätzliche Abhängigkeit) binnen 5 s und 64 KiB, höchstens
   einmal je 10 s, zwischengespeichert für `max-age` (begrenzt auf 60–3600 s), nach einem Fehler gilt der letzte gute
   Satz noch eine Stunde; Anfragen teilen einen laufenden Abruf, keine wartet über die Frist. Das Token kommt aus dem
-  Gate-Cookie (`DEFAULT_GATE_COOKIE` oder `cookie_name`) oder `token_header`. Mit dem heutigen `Caddyfile.gate` sieht die Anwendung das Token nie (T-84); der
-  Modus wartet auf einen Zustellweg.
+  Gate-Cookie (`DEFAULT_GATE_COOKIE` oder `cookie_name`) oder `token_header`. Hinter den Proxy-Vorlagen ist es
+  `token_header="X-TinySesam-Gate-Token"` (T-84): Der Proxy entfernt das Gate-Cookie und reicht der Anwendung das
+  geprüfte oder das frische Token in diesem Header, sobald die mit `token mode` markierten Zeilen der Vorlage für den
+  Host eingeschaltet sind (Spezifikation §4.2). Eine Anfrage, die mit API-Key, OAuth-Token oder App-Passwort angemeldet
+  ist, trägt kein Gate-Token und ist in diesem Modus nicht angemeldet.
 - `gate.verify(jws)` prüft ein Token ohne Anfrage und liefert Identität und Claims.
 - **Die Identität**: `Identity` mit `user`, `name`, `email`, `groups`, `id`, `auth`, `kind`, `account_kind`. Eigene
   Datensätze an `id` hängen. `has_role` vergleicht exakt (`admin` schließt nichts ein). `is_session()` ist nur bei

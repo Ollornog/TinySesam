@@ -71,6 +71,7 @@ http:
           - "Remote-Auth"
           - "Remote-Kind"
           - "Remote-Permissions"
+          - "X-TinySesam-Gate-Token"     # token mode (T-84), see tinysesam-strip-credentials
 
     # The same check, but with a role requirement: a second middleware that carries the query
     # parameter (one of the listed roles is enough). TinySesam answers 403 instead of 200 if
@@ -91,6 +92,7 @@ http:
           - "Remote-Auth"
           - "Remote-Kind"
           - "Remote-Permissions"
+          - "X-TinySesam-Gate-Token"     # token mode (T-84), see tinysesam-strip-credentials
 
     # HSTS (ASVS 3.4.1) on both routers: one year, also for subdomains OF THE HOST — never for its siblings or
     # the parent domain. No preload: the browsers' preload list is hard to leave again. Traefik sets no HSTS
@@ -106,11 +108,19 @@ http:
     # `tinysesam-auth` in the chain — the check itself needs them. Your app checks Authorization ITSELF (its own
     # Basic auth behind the gate)? Then leave this middleware out for that router — deliberately (SECURITY.md,
     # "Credentials at the application").
+    #
+    # Token mode (T-84, spec/gate-client.md §4.2): an app whose gate client checks the gate token itself gets the fresh
+    # one of /auth/forward (TinySesam with gate_token_enabled) in X-TinySesam-Gate-Token — listed in authResponseHeaders
+    # above, so the client's header of that name is deleted before TinySesam's is copied. Off by default: header mode
+    # needs no credential, so the last line removes TinySesam's too. For an app in token mode give its router a copy
+    # of this middleware without that line; its client reads the header (Go `TokenHeader`, Rust/JS/PHP
+    # `tokenHeader`, Python `token_header`).
     tinysesam-strip-credentials:
       headers:
         customRequestHeaders:
           Authorization: ""
           X-Api-Key: ""
+          X-TinySesam-Gate-Token: ""
 
     # Only the proxy names the target, also towards the app (F1, measured in tests/test_proxies.py): Traefik passes
     # every header of the client on, so an X-Original-URL the browser made up reached the app — one that builds

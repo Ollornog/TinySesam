@@ -5,6 +5,17 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Token mode: the application gets the gate token in `X-TinySesam-Gate-Token`** (T-84, spec §4.2). Until now an
+  application whose gate client checks the gate token itself never got a valid one: the templates strip the gate
+  cookie, and on the way back the fresh token went only to the browser. `/auth/forward` now answers the same token
+  bare in `X-TinySesam-Gate-Token`, next to `X-TinySesam-Gate-Cookie`, whenever it issues one (the API surface lists the
+  extra header on the `http.forward` entries; a proxy needs no change). The proxy templates (`Caddyfile.gate`: fast
+  path the verified cookie, way back the fresh token; `Caddyfile`, `nginx.conf`, `nginx-path.conf`, `traefik.yml`: way
+  back) pass it on for a host whose lines marked `token mode` are switched on — off by default, header mode needs no
+  credential — and every template, the quickstart and the home-network one included, removes the client's header of
+  that name. The gate clients read it with their existing header source (Go `TokenHeader`, Rust/JS/PHP
+  `tokenHeader`, Python `token_header`). Measured through real Caddy, nginx and Traefik, including that no token text
+  reaches the proxies' logs or TinySesam's. `docs/OPERATIONS.md` "Gate token", `SECURITY.md`.
 - **A key per tenant for secrets at rest, wrapped by the instance key** (T-171, ADR-20 point 8). Every tenant besides
   `main` has its own vault key, made when the tenant is created and kept only wrapped in the hoster database (the
   instance key is the vault keyring of `main`, bound to the tenant's ID); no key file beside a tenant's database. A

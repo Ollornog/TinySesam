@@ -197,6 +197,16 @@ Rate-Limit, Open-Redirect-Schutz via `safe_next`). Trotzdem: vor produktivem Ein
   `webdav`-Profil des Schnellstarts braucht das nicht (der WebDAV-Server dort hat keine eigene Anmeldung).
   `tests/test_attack_round_a.py` prüft jede Vorlage unter `deploy/` darauf, auch eine neue; `tests/test_gate_caddy.py`
   misst es durch ein echtes Caddy.
+- **Das Gate-Token erreicht nur eine Anwendung im Token-Modus (T-84).** Eine Anwendung, deren Gate-Client das
+  Gate-Token selbst prüft, bekommt es im Request-Header `X-TinySesam-Gate-Token` (Spezifikation §4.2) — das Cookie, das
+  der Proxy geprüft hat, oder das frische Token von `/auth/forward`. Es ist ein Zugangsdatum: Höchstens
+  `gate_token_ttl_sec` lang lässt es jeden, der es hat, als diese Person durch das Gate genau dieses Hosts. Deshalb
+  setzen die Vorlagen den Header nur, wo der Betreiber die mit `token mode` markierten Zeilen für einen Host einschaltet;
+  jede Vorlage entfernt ein `X-TinySesam-Gate-Token`, das der Client schickt, auf jedem Pfad. TinySesam schickt nichts
+  Neues: Seine Antwort trug dasselbe Token schon in `X-TinySesam-Gate-Cookie`. Keine Logzeile enthält Token-Text —
+  gemessen durch echtes Caddy (Access-Log), nginx und Traefik in `tests/test_gate_caddy.py` und `tests/test_proxies.py`,
+  zusammen mit TinySesams eigenem Log. Eine Anwendung, die Request-Header protokolliert, protokolliert das Token: Lass es
+  aus einem solchen Log heraus.
 - **Zugangsdaten landen auch nicht im Proxy-Log.** Ohne `disable_authorization_fallback` nimmt das Gate-Plugin
   caddy-jwt `Authorization` als Token-Kandidaten, egal was konfiguriert ist, und protokollierte bis 1.4.0 einen
   Kandidaten, der kein JWT ist, auf Level error mit einem Drittel von Anfang und Ende. Bis 0.26.0 schrieb
@@ -577,8 +587,8 @@ Als **Server** (der Gateway-Container) sind TinySesam und Anwendung zwei Grenzen
 ihr reicht (das Gate-Token oder die `Remote-*`-Header, `account.json`, `topbar.json`, die Konten-API mit eigenem
 Schlüssel) und hält kein TinySesam-Geheimnis; die Kompromittierung der Anwendung gibt die Konten also nicht heraus.
 Missbrauchen kann die Anwendung weiterhin, was sie bekommt: Geben Sie ihr die engsten Geltungsbereiche und
-Berechtigungen und halten Sie die Proxy-Pflichten aus Spezifikation Abschnitt 2.1 ein (jedes `Remote-*` und das
-Gate-Cookie eines Clients entfernen). Wählen Sie den Server für eine Anwendung, der Sie nicht voll vertrauen oder deren
+Berechtigungen und halten Sie die Proxy-Pflichten aus Spezifikation Abschnitt 2.1 ein (jedes `Remote-*`, das
+Gate-Cookie und ein `X-TinySesam-Gate-Token` eines Clients entfernen). Wählen Sie den Server für eine Anwendung, der Sie nicht voll vertrauen oder deren
 Code Sie nicht selbst geschrieben haben.
 
 ## Verwundbare Abhängigkeiten

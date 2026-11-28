@@ -11,7 +11,10 @@ proxy, so they are measured with the proxy:
   reduced); a service account's API key arrives as `Remote-Kind: service` although the client says `user`;
 * an API key signs in (`Remote-Auth: apikey`), and neither the key nor `Authorization` reaches the application or the
   proxy's log;
-* `/.tinysesam/*` (top bar JSON, sign-out of the application, T-22) reaches TinySesam on the application's host.
+* `/.tinysesam/*` (top bar JSON, sign-out of the application, T-22) reaches TinySesam on the application's host;
+* token mode (T-84): the template's default gives the application no `X-TinySesam-Gate-Token`, not even the client's;
+  with the one change its comment names, the application gets TinySesam's fresh gate token for a session (none for an
+  API key), a token-mode gate client accepts it, and no token text lands in the proxy's log.
 
 The templates are used word for word; only the listen address, the upstream addresses and (nginx-path.conf) the
 site root and the FastCGI address (TCP instead of the socket) point to this run. PHP is a FastCGI stand-in that answers
@@ -92,7 +95,8 @@ def docker(*args, check=True, timeout=180):
 auth = TinySesam(TinySesamConfig(
     csrf_enabled=False, lang="en", db_path=os.path.join(_tmp, "t.db"), passkey_enabled=False, oidc_enabled=False,
     cookie_secure=False, forward_auth_enabled=True, apikey_enabled=True, base_url="https://auth.example.com",
-    trusted_redirect_hosts=["app.example.com", "example.com"], trusted_proxies=["127.0.0.1/32"]))
+    trusted_redirect_hosts=["app.example.com", "example.com"], trusted_proxies=["127.0.0.1/32"],
+    gate_token_enabled=True))
 uid = auth.create_user("anna", password=PW, roles=["editors"])
 auth.store._exec("UPDATE users SET display_name=? WHERE id=?", ("Anna Example", uid))
 TOKEN, _ = auth.start_session(uid, "password")
@@ -232,8 +236,10 @@ def logs_of(cname: str) -> str:
     return p.stdout + p.stderr
 
 
-def nginx_config(template: str, port: int) -> str:
+def nginx_config(template: str, port: int, transform=None) -> str:
     text = (ROOT / "deploy/forward-auth" / template).read_text(encoding="utf-8")
+    if transform:
+        text = transform(text)
     assert text.count("listen 443 ssl;") == 1, "the listen line of the template has shifted"
     text = text.replace("listen 443 ssl;", f"listen 127.0.0.1:{port};")
     assert "127.0.0.1:8000" in text, "the TinySesam upstream of the template has shifted"
@@ -262,9 +268,9 @@ def write(path: str, text: str) -> str:
     return path
 
 
-def start_nginx(template: str, name: str):
+def start_nginx(template: str, name: str, transform=None):
     port = free_port()
-    conf = write(os.path.join(_tmp, name, "default.conf"), nginx_config(template, port))
+    conf = write(os.path.join(_tmp, name, "default.conf"), nginx_config(template, port, transform))
     snippet = write(os.path.join(_tmp, name, "snippets", "fastcgi-php.conf"), FASTCGI_PHP)
     site = os.path.join(_tmp, name, "www")
     for page in ("intern/page.php", "open.php"):
@@ -281,10 +287,10 @@ def traefik_dynamic(template_text: str) -> str:
     return text
 
 
-def start_traefik(name="traefik"):
+def start_traefik(name="traefik", transform=None):
     port = free_port()
-    write(os.path.join(_tmp, name, "dynamic.yml"),
-          traefik_dynamic((ROOT / "deploy/forward-auth/traefik.yml").read_text("utf-8")))
+    text = (ROOT / "deploy/forward-auth/traefik.yml").read_text("utf-8")
+    write(os.path.join(_tmp, name, "dynamic.yml"), traefik_dynamic(transform(text) if transform else text))
     static = write(os.path.join(_tmp, name, "traefik.yml"), (
         "entryPoints:\n"
         f"  web:\n    address: \"127.0.0.1:{port}\"\n"
@@ -328,7 +334,9 @@ FORGED = {"Remote-User": "admin", "Remote-Groups": "admin", "Remote-Id": "1", "R
           "Remote-Email": "boss@example.com", "Remote-Name": "Boss", "Remote-Kind": "service",
           "X-Original-URL": "https://evil.example/", "X-Forwarded-Host": "evil.example",
           # Aliases: a CGI/WSGI/PHP backend derives HTTP_REMOTE_USER from `Remote_User` and `Remote.User` too.
-          "Remote_User": "admin", "Remote.Groups": "admin", "Remote_Kind": "service"}
+          "Remote_User": "admin", "Remote.Groups": "admin", "Remote_Kind": "service",
+          # T-84: a gate token in the header comes only from the proxy, and only for an application in token mode.
+          "X-TinySesam-Gate-Token": "forged.by.client"}
 
 
 def lower(d) -> dict:
@@ -344,6 +352,7 @@ def app_header_checks(was, hd, *, auth_kind):
     assert "x-original-url" not in hd, (was, "X-Original-URL from the client reaches the application", hd)
     assert hd.get("x-forwarded-host", "") != "evil.example", (was, "X-Forwarded-Host from the client", hd)
     assert "authorization" not in hd and "x-api-key" not in hd, (was, "a credential reaches the application", hd)
+    assert "x-tinysesam-gate-token" not in hd, (was, "a gate token header in header mode (T-84)", hd)
     aliases = [k for k in hd if re.sub(r"[_.]", "-", k) != k and re.sub(r"[_.]", "-", k).startswith("remote-")]
     assert not aliases, (was, "an alias of a Remote-* header reaches the application", aliases)
 
@@ -421,6 +430,7 @@ try:
     assert p.get("HTTP_REMOTE_NAME") == "Anna Example" and p.get("HTTP_REMOTE_EMAIL", "") == "", p
     assert p.get("HTTP_X_ORIGINAL_URL", "") == "" and p.get("HTTP_X_FORWARDED_HOST", "") != "evil.example", p
     assert "tinysesam" not in p.get("HTTP_COOKIE", ""), p
+    assert p.get("HTTP_X_TINYSESAM_GATE_TOKEN", "") == "", ("T-84: a gate token in header mode", p)
     st, h, a = request(NGP, "/intern/page.php", "example.com", {**FORGED, "Authorization": f"Bearer {API_KEY}"})
     p = php_params("nginx-path, API key", a)
     assert p.get("HTTP_REMOTE_AUTH") == "apikey" and p.get("HTTP_AUTHORIZATION", "") == "", p
@@ -438,8 +448,8 @@ try:
     # The open remainder: no gate, and every identity header the client sends is emptied.
     st, h, a = request(NGP, "/open.php", "example.com", FORGED)
     p = php_params("nginx-path, open part", a)
-    leaked = {k: v for k, v in p.items() if k.startswith("HTTP_REMOTE_") and v}
-    assert not leaked, ("the open part passes the client's identity to PHP", leaked)
+    leaked = {k: v for k, v in p.items() if (k.startswith("HTTP_REMOTE_") or k == "HTTP_X_TINYSESAM_GATE_TOKEN") and v}
+    assert not leaked, ("the open part passes the client's identity or gate token to PHP", leaked)
     st, h, a = request(NGP, "/.tinysesam/topbar.json", "example.com", cookies=SESSION)
     assert st == 200 and a and a.get("signed_in") is True and not a.get("php"), (st, a)
     st, h, a = request(NGP, "/.tinysesam/account.json", "example.com", cookies=SESSION)       # T-91
@@ -490,6 +500,60 @@ try:
     ok("Traefik: anonymous → 401 with X-TinySesam-Location; session and API key → TinySesam's Remote-* incl. "
        "Remote-Auth and Remote-Kind (a service key → service), no forgery (also where TinySesam sends no value), no credential at the application or in the "
        "access log; /.tinysesam/* reaches TinySesam")
+
+    # ══ T-84: token mode — each template with the one change its comment names ═══════════════════════════════════
+    from tinysesam import gate_client  # noqa: E402
+
+    def reader(audience):
+        return gate_client.GateClient(mode="token", issuer="https://auth.example.com", audience=audience,
+                                      gate_keys=[auth.gate_public_key()], token_header="X-TinySesam-Gate-Token")
+
+    def one_change(old, new):
+        def transform(text):
+            assert text.count(old) == 1, ("the token-mode line of the template has shifted", old)
+            return text.replace(old, new)
+        return transform
+
+    def token_of(hd):
+        values = [v for k, v in hd.items() if k.lower() == "x-tinysesam-gate-token"]
+        assert len(values) <= 1, values
+        return values[0] if values else None
+
+    seen = []
+    ngt, NGT = start_nginx("nginx.conf", "nginx-token", one_change('proxy_set_header X-TinySesam-Gate-Token "";',
+                                                                    "proxy_set_header X-TinySesam-Gate-Token $ts_gate_token;"))
+    ngpt, NGPT = start_nginx("nginx-path.conf", "nginx-path-token", one_change(
+        '            fastcgi_param HTTP_X_TINYSESAM_GATE_TOKEN "";',
+        "            fastcgi_param HTTP_X_TINYSESAM_GATE_TOKEN $ts_gate_token;"))
+    trt, TRT = start_traefik("traefik-token", one_change('          X-TinySesam-Gate-Token: ""\n', ""))
+    for _ in range(50):
+        if request(TRT, "/", "app.example.com")[0] != 404:
+            break
+        time.sleep(0.2)
+    for port, was in ((NGT, "nginx"), (TRT, "Traefik")):
+        st, h, a = request(port, "/t84", "app.example.com", FORGED, SESSION)
+        assert st == 200 and a and a.get("app"), (was, st, a)
+        hd = a["header"]
+        tok = token_of(hd)
+        assert tok and tok != FORGED["X-TinySesam-Gate-Token"], (was, "no fresh gate token at the application", hd)
+        assert reader("app.example.com").identify(hd).user == "anna", was
+        seen.append(tok)
+        st, h, a = request(port, "/t84-key", "app.example.com", {**FORGED, "Authorization": f"Bearer {API_KEY}"})
+        assert st == 200 and a and token_of(a["header"]) is None, (was, "a gate token for an API key", a)
+        assert lower(a["header"]).get("remote-auth") == "apikey", (was, a["header"])
+    p = php_params("nginx-path token mode", request(NGPT, "/intern/page.php", "example.com", FORGED, SESSION)[2])
+    tok = p.get("HTTP_X_TINYSESAM_GATE_TOKEN", "")
+    assert tok and tok != FORGED["X-TinySesam-Gate-Token"], ("nginx-path: no fresh gate token at PHP", p)
+    assert reader("example.com").identify({"X-TinySesam-Gate-Token": tok}).user == "anna"
+    seen.append(tok)
+    p = php_params("nginx-path token mode, open part", request(NGPT, "/open.php", "example.com", FORGED, SESSION)[2])
+    assert p.get("HTTP_X_TINYSESAM_GATE_TOKEN", "") == "", ("the open part gets a gate token", p)
+    for cname in (ngt, ngpt, trt):
+        log = logs_of(cname)
+        assert not [s for s in seen if s in log or s.split(".")[2] in log], f"a gate token in the log of {cname}"
+    ok("T-84 token mode: nginx, nginx + PHP (protected part) and Traefik with the one change their comment names → the "
+       "application gets TinySesam's fresh gate token for a session (a token-mode gate client accepts it), none for an "
+       "API key or on PHP's open part, never the client's; no token text in the proxies' logs")
 finally:
     for c in CONTAINERS:
         docker("rm", "-f", c, check=False)
