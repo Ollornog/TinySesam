@@ -22,7 +22,7 @@ from .store import now as _now
 #: State of the hoster schema (`PRAGMA user_version`). Raised by one with every change after the first release that
 #: carries it, together with one migration step.
 #:
-#: 1 — the start (T-170): `tenant` and `tenant_host`.
+#: 1 — the start (T-170, T-171): `tenant`, `tenant_host` and `tenant_key`.
 HOSTER_SCHEMA_VERSION = 1
 
 #: `PRAGMA application_id` of a hoster database ("TSHo"): a tenant database carries 0, so a path mix-up in the
@@ -59,6 +59,12 @@ CREATE TABLE IF NOT EXISTS tenant_host (
     host TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL REFERENCES tenant(id) ON DELETE CASCADE,
     is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1))
+);
+CREATE TABLE IF NOT EXISTS tenant_key (
+    tenant_id TEXT NOT NULL REFERENCES tenant(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0,
+    wrapped TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, position)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tenant_host_primary ON tenant_host(tenant_id) WHERE is_primary = 1;
 CREATE INDEX IF NOT EXISTS ix_tenant_host_tenant ON tenant_host(tenant_id);
@@ -161,9 +167,9 @@ class HosterStore:
         return [r["id"] for r in self._all("SELECT id FROM tenant ORDER BY id")]
 
     # ---------- writing (internal until the hoster methods of T-172) ----------
-    def add_tenant(self, tenant_id: str, hosts: list, name: str = "") -> None:
-        """Register a tenant with its host names (the first is the primary one). Raises `ValueError` for a bad ID or
-        host and for a host or ID that is taken."""
+    def add_tenant(self, tenant_id: str, hosts: list, name: str = "", wrapped_keys: tuple = ()) -> None:
+        """Register a tenant with its host names (the first is the primary one) and its wrapped vault keys (T-171), in
+        one transaction. Raises `ValueError` for a bad ID or host and for a host or ID that is taken."""
         if not valid_tenant_id(tenant_id):
             raise ValueError(f"tenant ID {tenant_id!r}: lower-case letters, digits and inner hyphens, at most 32")
         forms = [host_form(h) for h in hosts or []]
@@ -176,6 +182,8 @@ class HosterStore:
                                 (tenant_id, str(name or ""), t, t))
                 self.db.executemany("INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,?)",
                                     [(h, tenant_id, 1 if i == 0 else 0) for i, h in enumerate(forms)])
+                self.db.executemany("INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)",
+                                    [(tenant_id, i, w) for i, w in enumerate(wrapped_keys)])
                 self.db.commit()
             except sqlite3.IntegrityError as e:
                 self.db.rollback()
@@ -205,8 +213,29 @@ class HosterStore:
                 self.db.rollback()
                 raise
 
+    def wrapped_keys(self, tenant_id: str) -> list:
+        """The wrapped vault keys of a tenant, the active one first (T-171)."""
+        return [r["wrapped"] for r in self._all("SELECT wrapped FROM tenant_key WHERE tenant_id=? ORDER BY position",
+                                                (tenant_id,))]
+
+    def all_wrapped_keys(self) -> list:
+        """(tenant ID, position, wrapped key) of every tenant — for the check and the rewrap at start."""
+        return [tuple(r) for r in self._all("SELECT tenant_id, position, wrapped FROM tenant_key "
+                                            "ORDER BY tenant_id, position")]
+
+    def rewrap(self, rows: list) -> None:
+        """Replace wrapped keys: [(tenant ID, position, wrapped)] in one transaction."""
+        with self._lock:
+            try:
+                self.db.executemany("UPDATE tenant_key SET wrapped=? WHERE tenant_id=? AND position=?",
+                                    [(w, t, p) for t, p, w in rows])
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+
     def remove_tenant(self, tenant_id: str) -> bool:
-        """Remove a tenant's rows (its host names go with it)."""
+        """Remove a tenant's rows — its host names and its wrapped keys go with it (overwritten, `secure_delete`)."""
         with self._lock:
             try:
                 n = self.db.execute("DELETE FROM tenant WHERE id=?", (tenant_id,)).rowcount

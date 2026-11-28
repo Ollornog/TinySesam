@@ -5,6 +5,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **A key per tenant for secrets at rest, wrapped by the instance key** (T-171, ADR-20 point 8). Every tenant besides
+  `main` has its own vault key, made when the tenant is created and kept only wrapped in the hoster database (the
+  instance key is the vault keyring of `main`, bound to the tenant's ID); no key file beside a tenant's database. A
+  tenant's file copied into another tenant does not open; rotating the instance key rewraps the tenant keys at the next
+  start without touching a tenant file; deleting a tenant removes its wrapped key; a wrong instance key or a missing
+  wrapped key stops the start or the tenant. `main` keeps the instance key as in the single-tenant mode, so switching
+  tenants on and off needs no key step. `docs/OPERATIONS.md` "Switching tenants on" and the key inventory.
 - **Tenants: the hoster database and the store of a tenant chosen by host name** (T-170, [ADR-20](backlog/ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md)).
   Optional: with a `tenants` table (`hoster_db`, `directory`, `open_max`; a `[tenants]` table in the server's file) one
   instance serves many tenants, each found by the exact host name of a request from a peer in `trusted_proxies`, each

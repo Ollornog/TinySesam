@@ -500,6 +500,9 @@ class TinySesam(metaclass=_BuildingBlocks):
 
     #: The tenant this instance serves (T-170) — set by `Tenants` before the constructor runs; None without tenants.
     _tenant: Optional[str] = None
+    #: The tenant's own vault keyring (T-171), unwrapped by `Tenants`; None: the keyring from the environment, the
+    #: configuration or next to the database.
+    _tenant_keyring: Any = None
 
     def __init__(self, config: TinySesamConfig):
         self._bolt(config, on_setup=True)
@@ -527,10 +530,11 @@ class TinySesam(metaclass=_BuildingBlocks):
         # reads or writes an encrypted value).
         from . import keys as _keys
         from . import vault as _vault
-        self._vault_keyring = _keys.load_vault(config.db_path, config.secrets_key_file)
+        tenant_ring = self.__dict__.get("_tenant_keyring")
+        self._vault_keyring = tenant_ring or _keys.load_vault(config.db_path, config.secrets_key_file)
         self._key_name_origin = self._vault_keyring.origin
-        self.store.vault = _vault.Vault(self._vault_keyring,
-                                        reload=_keys.reloader(config.db_path, config.secrets_key_file))
+        self.store.vault = _vault.Vault(self._vault_keyring, reload=None if tenant_ring else
+                                        _keys.reloader(config.db_path, config.secrets_key_file))
         self.store.extract_secrets()
         # Gate token (ADR-9, T-19) — since T-48 a random key of its own, never derived from the vault key: whoever
         # reads the vault key alone mints no gate token. Always loaded, even when the gate is off: `tinysesam
