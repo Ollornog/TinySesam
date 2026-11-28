@@ -1,6 +1,6 @@
 // Go tools of the vulnerability gate and the CI of the Go gate client (clients/go, workflow client-go): govulncheck and
 // staticcheck. Kept out of the library's own go.mod so that no application that imports the client inherits their
-// requirements. Pinned by go.sum, bumped by Dependabot (entry gomod /.github/audit). Never imported: the module path
+// requirements. Pinned by go.sum, bumped by Dependabot (entry gomod /audit). Never imported: the module path
 // only names it.
 module tinysesam.invalid/audit-tools
 

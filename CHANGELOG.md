@@ -46,6 +46,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   "Switching tenants on".
 
 ### Changed
+- **CI: the Go tool module moved from `.github/audit/` to `audit/`** (shared kit 0.78.0). GitHub rejects Dependabot
+  pull requests for non-Actions ecosystems below `/.github/` with a 400, so the `gomod` entry could not open any. The
+  pip files (`requirements.txt`, `tools.in`) stay in `.github/audit/`; `go.mod`/`go.sum` and the Dependabot `gomod`
+  entry (`/audit`) moved, with every reference in the workflows, scripts and docs.
 - **Housekeeping (T-153, T-154, T-155).** `tests/test_shell_browser.py` runs on the shared `tests/_browser_stack.py`
   (server, viewport, clean-page check, screenshots and the forward-auth proxy, which now takes several application
   host names) instead of its own copies. The regex of `tests/test_english_code.py` is a cached function, no module

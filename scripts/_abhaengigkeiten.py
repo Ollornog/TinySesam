@@ -8,7 +8,7 @@ test groups). So the check knows those defaults, and everything else a repo keep
 
 What it runs (tools pinned here; network only for fetching them, so it belongs in a CI job, not in the offline hygiene):
 
-    Go      every tracked go.mod (also .github/audit/go.mod): `go mod tidy -diff` must be empty
+    Go      every tracked go.mod (also audit/go.mod): `go mod tidy -diff` must be empty
     Rust    every top Cargo.toml: cargo-machete (no build, works for firmware targets)
     Python  every manifest (pyproject.toml with [project] dependencies; requirements.in, else a requirements*.txt
             without hashes): deptry in a throwaway environment that has the manifest installed (module names come from

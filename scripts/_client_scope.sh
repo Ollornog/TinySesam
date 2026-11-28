@@ -4,7 +4,7 @@
 #
 # The one place for the scope of the client workflows (client-go, client-js, client-php, client-rust): the client's
 # folder, the specification spec/ (its text and vectors concern every client) and the workflow itself; for Go also the
-# pinned tools in .github/audit. Two callers:
+# pinned tools in audit/. Two callers:
 #   * the job `classify` (the same in every workflow, tests/test_ci_aggregate.py): in the shared kit's sprint lane
 #     (scripts/_nur_text.sh answers "SPRINT LANE") it answers `nur_text=ja` only when this script says no — a sprint
 #     pull request that changes a client or spec/ runs that client's jobs, any other skips them as before;
@@ -17,7 +17,7 @@ set -uo pipefail
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || { echo "repository not found: the client's tests run"; exit 0; }
 
 case "${1:-}" in
-    client-go) pattern='^(clients/go/|spec/|\.github/audit/go\.(mod|sum)$|\.github/workflows/client-go\.yml$)' ;;
+    client-go) pattern='^(clients/go/|spec/|audit/go\.(mod|sum)$|\.github/workflows/client-go\.yml$)' ;;
     client-js) pattern='^(clients/js/|spec/|\.github/workflows/client-js\.yml$)' ;;
     client-php) pattern='^(clients/php/|spec/|\.github/workflows/client-php\.yml$)' ;;
     client-rust) pattern='^(clients/rust/|spec/|\.github/workflows/client-rust\.yml$)' ;;

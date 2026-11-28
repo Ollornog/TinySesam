@@ -1191,7 +1191,15 @@ jobs:
           REPO: ${{ github.repository }}
           ZWEIG: ${{ needs.nachsehen.outputs.zweig }}
         run: |
-          gh api "repos/$REPO/git/refs/heads/$ZWEIG" -X DELETE
+          # Dependabot deletes its own branch right after the merge (`head_ref_deleted`) and may be faster (since 0.79.0,
+          # static-sites #43): a branch that is already gone is the wanted result. Only that exact answer counts —
+          # "Reference does not exist (HTTP 422)" or a plain 404; every other error stays red.
+          AUS="$(gh api "repos/$REPO/git/refs/heads/$ZWEIG" -X DELETE 2>&1)" && exit 0
+          case "$AUS" in
+            *"Reference does not exist (HTTP 422)"* | *"(HTTP 404)"*) echo "branch $ZWEIG is already gone"; exit 0 ;;
+          esac
+          echo "$AUS"
+          exit 1
 
   rebuild-check:
     # Weekly rebuild (since 0.64.0, see the head): read only. The decision is scripts/_release_automatik.py `neubau` from

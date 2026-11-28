@@ -2118,7 +2118,8 @@ def pruefe_audit_workflow(root: str, dateien: list[str],
        prüft die Signaturen der Lieferkette, keine bekannten Lücken (Fund aus einem PHP-Repo, 0.33.0:
        das PHP-Tor `composer audit --locked` wurde nicht erkannt, das Repo musste ausnehmen).
     3. **Die Werkzeugliste ist gehasht gepinnt** — bei Python `--require-hashes`, bei Go ein
-       eigenes `.github/audit/go.mod` mit `tool …govulncheck` (Prüfsummen in go.sum). Ein
+       eigenes `audit/go.mod` (bis 0.77.0 `.github/audit/go.mod`, gilt weiter) mit `tool …govulncheck`
+       (Prüfsummen in go.sum). Ein
        Prüfwerkzeug, das bei jedem Lauf in der neuesten Fassung aus dem Index kommt, ist
        selbst ein ungeprüfter Teil der Lieferkette. `composer audit` muss `--locked` tragen
        (sonst prüft es eine neue Auflösung statt der ausgelieferten composer.lock); composer und
@@ -2214,7 +2215,9 @@ def pruefe_audit_workflow(root: str, dateien: list[str],
                            "gepinnt — `--require-hashes` fehlt (Prüfwerkzeug sonst selbst "
                            "ungeprüfter Teil der Lieferkette)")
         if hat_govulncheck:
-            go_mod = ".github/audit/go.mod"
+            # Since 0.78.0 `audit/go.mod` (GitHub rejects Dependabot gomod PRs under /.github, dependabot-core
+            # #15237); the old place still counts here, `golang.pruefe_go_werkzeuge` flags it in Go-variant repos.
+            go_mod = next((p for p in ("audit/go.mod", ".github/audit/go.mod") if p in dateien), "audit/go.mod")
             go_mod_inhalt = _lies(root, go_mod) if go_mod in dateien else None
             # Einzelzeile (`tool …/govulncheck`) ODER Block (`tool ( … )`, so schreibt `go get -tool` mehrere
             # Werkzeuge). Bis 0.37.0 nur die Einzelzeile — ein gültiges go.mod in Blockform war rot (Fehlalarm,
@@ -2222,7 +2225,7 @@ def pruefe_audit_workflow(root: str, dateien: list[str],
             if go_mod_inhalt is None or not re.search(
                     r"^\s*tool\b[^\n(]*govulncheck|^\s*tool\s*\([^)]*govulncheck[^)]*\)", go_mod_inhalt, re.M):
                 treffer.append(f"{rel}: `govulncheck` ohne gepinntes Werkzeug-Modul — "
-                               "`.github/audit/go.mod` mit `tool …govulncheck` (Prüfsummen "
+                               "`audit/go.mod` mit `tool …govulncheck` (Prüfsummen "
                                "in go.sum) fehlt")
 
         # Null-Fälle-Wächter NUR bei einem Auflösungsschritt (s. Docstring): auditiert der Träger

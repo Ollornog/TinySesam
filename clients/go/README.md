@@ -276,13 +276,13 @@ not `https` (plain `http` only to a loopback address) or ends in `/gate/jwks.jso
 ```sh
 go test -race ./...                                   # vectors, unit tests, JWKS server tests
 go test -run='^$' -fuzz='^FuzzVerify$' -fuzztime=1000000x  # one fuzz target at a time (a count: golang/go#75804)
-BIN="$(mktemp -d)"; go -C ../../.github/audit build -o "$BIN/" tool  # staticcheck, govulncheck
+BIN="$(mktemp -d)"; go -C ../../audit build -o "$BIN/" tool  # staticcheck, govulncheck
 "$BIN/staticcheck" ./... && "$BIN/govulncheck" ./...
 ```
 
 The CI workflow `.github/workflows/client-go.yml` runs `go vet`, staticcheck, govulncheck, the race-enabled tests and
 a short fuzz run on the current and the previous Go release. The tools are pinned in
-[`.github/audit/go.mod`](../../.github/audit/go.mod), apart from the library's own `go.mod`.
+[`audit/go.mod`](../../audit/go.mod), apart from the library's own `go.mod`.
 
 ## License
 

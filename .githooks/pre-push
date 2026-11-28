@@ -687,7 +687,7 @@ for f in sys.argv[1:]:
                 for f in "${alle[@]}"; do
                     [[ "$f" == *.go ]] || continue
                     d="$(dirname "$f")"
-                    # Only packages of the root module: no other go.mod on the way up (.github/audit is its own module).
+                    # Only packages of the root module: no other go.mod on the way up (audit/ is its own module).
                     [[ "$(naechster_mit "$f" go.mod)" == "." ]] || continue
                     if [[ ! -d "$d" ]] || ! compgen -G "$d/*.go" >/dev/null; then continue; fi
                     [[ -n "${pk[$d]+x}" ]] && continue
