@@ -4,7 +4,7 @@ title: Lint configuration for tests
 status: offen
 points: 1
 id: T-184
-milestone: M-7
+milestone: M-3
 created: '2026-11-28'
 ---
 # T-184 — Lint configuration for tests

@@ -4,7 +4,7 @@ title: Ending a program on the action page renders the full account page
 status: offen
 points: 1
 id: T-165
-milestone: M-7
+milestone: M-3
 created: '2026-11-28'
 ---
 # T-165 — Ending a program on the action page renders the full account page

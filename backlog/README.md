@@ -9,11 +9,11 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
-* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 5/16 erledigt
+* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 5/25 erledigt
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/7 erledigt
-* ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/16 erledigt
+* ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 97/117 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 97/110 erledigt
 
 ## Aufgaben
 
@@ -153,7 +153,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-134](T-134-docs-recipe-for-an-own-server-image-with-saml.md)** Docs: recipe for an own server image with the [saml] extra · M-2
 * ☑ **[T-135](T-135-account-page-shows-the-roles-each-source-delivers.md)** Account page in the panel: the roles each source delivers · M-2
 * ☐ **[T-136](T-136-knip-configuration-for-clients-js.md)** knip configuration for clients/js, so the unused-dependency check covers it · M-7
-* ☐ **[T-137](T-137-declare-optional-imports-requests-and-websockets.md)** Declare the optional imports: requests in client.py, websockets in tools/oauth-e2e · M-7
+* ☐ **[T-137](T-137-declare-optional-imports-requests-and-websockets.md)** Declare the optional imports: requests in client.py, websockets in tools/oauth-e2e · M-3
 * ☑ **[T-138](T-138-codeql-findings-before-the-closing-pr-of-a-sprint.md)** CodeQL findings before the closing PR of a sprint, not only in it · M-7
 * ☑ **[T-139](T-139-codeql-before-the-closing-pr-the-real-analysis.md)** CodeQL before the closing PR of a sprint: the real analysis, not one mirrored rule · M-7
 * ☑ **[T-140](T-140-http-test-for-register-in-the-php-client.md)** HTTP test for Permissions::register() in the PHP client · M-2
@@ -162,7 +162,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-143](T-143-frame-normalised-in-the-five-clients.md)** The topbar frame part normalised in the five clients · M-2
 * ☑ **[T-144](T-144-side-layout-without-the-layout-attribute-jumps.md)** Side layout without the layout attribute: the page jumps when the data arrive · M-2
 * ☐ **[T-145](T-145-panel-browser-tests-account-switch-race-and-cdp-helper.md)** Panel browser tests: account-switch race and the shared CDP helper · M-7
-* ☐ **[T-146](T-146-triage-the-open-scorecard-alerts.md)** Triage the open Scorecard alerts · M-7
+* ☐ **[T-146](T-146-triage-the-open-scorecard-alerts.md)** Triage the open Scorecard alerts · M-3
 * ☑ **[T-147](T-147-administration-actions-on-action-pages-area-admin.md)** Administration actions on action pages: area admin, class each · M-2
 * ☑ **[T-148](T-148-the-five-clients-normalise-actions-and-the-session.md)** The five clients normalise actions and the session handle · M-2
 * ☑ **[T-149](T-149-browser-coverage-of-the-remaining-action-pages-in.md)** Browser coverage of the remaining action pages in Ex4 · M-2
@@ -180,9 +180,9 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-161](T-161-gate-clients-normalise-events-api-keys-and-admin-d.md)** Gate clients normalise events, API keys and admin data of account.json · M-2
 * ☑ **[T-162](T-162-example-deployments-ex1-and-ex4-with-an-identity-p.md)** Example deployments Ex1 and Ex4 with an identity provider · M-2
 * ☐ **[T-163](T-163-top-bar-parity-with-base-url-absolute-links-in-top.md)** Top bar parity with base_url: absolute links in topbar.json, paths in topbar() · M-7
-* ☐ **[T-164](T-164-api-keys-active-counts-expired-keys.md)** api_keys_active counts expired keys · M-7
-* ☐ **[T-165](T-165-ending-a-program-on-the-action-page-renders-the-fu.md)** Ending a program on the action page renders the full account page · M-7
-* ☐ **[T-166](T-166-test-quickstart-runs-acceptance-sh-with-echo-1.md)** test_quickstart runs acceptance.sh with ECHO=1 · M-7
+* ☐ **[T-164](T-164-api-keys-active-counts-expired-keys.md)** api_keys_active counts expired keys · M-3
+* ☐ **[T-165](T-165-ending-a-program-on-the-action-page-renders-the-fu.md)** Ending a program on the action page renders the full account page · M-3
+* ☐ **[T-166](T-166-test-quickstart-runs-acceptance-sh-with-echo-1.md)** test_quickstart runs acceptance.sh with ECHO=1 · M-3
 * ☐ **[T-167](T-167-admin-overview-fewer-queries-and-paging.md)** Admin overview: fewer queries and paging · M-7
 * ☐ **[T-168](T-168-ex4-uses-the-js-client-helpers-of-t-158-and-t-161.md)** Ex4 uses the JS client helpers of T-158 and T-161 · M-7
 * ☐ **[T-169](T-169-german-readme-for-each-example-deployment.md)** German README for each example deployment · M-7
@@ -198,9 +198,9 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-179](T-179-gateway-diagnose-knows-tenants.md)** gateway diagnose knows tenants · M-3
 * ☐ **[T-180](T-180-hourly-housekeeping-without-opening-every-tenant.md)** Hourly housekeeping without opening every tenant · M-3
 * ☐ **[T-181](T-181-api-surface-test-counts-an-added-response-header-a.md)** API surface test counts an added response header as additive · M-3
-* ☐ **[T-182](T-182-headless-building-block-for-the-totp-confirmation.md)** Headless building block for the TOTP confirmation with throttle · M-5
-* ☐ **[T-183](T-183-configurable-targets-for-the-totp-and-reset-pages.md)** Configurable targets for the TOTP and reset pages · M-5
-* ☐ **[T-184](T-184-lint-configuration-for-tests.md)** Lint configuration for tests · M-7
+* ☐ **[T-182](T-182-headless-building-block-for-the-totp-confirmation.md)** Headless building block for the TOTP confirmation with throttle · M-3
+* ☐ **[T-183](T-183-configurable-targets-for-the-totp-and-reset-pages.md)** Configurable targets for the TOTP and reset pages · M-3
+* ☐ **[T-184](T-184-lint-configuration-for-tests.md)** Lint configuration for tests · M-3
 
 ## Fehler
 
@@ -225,7 +225,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[B-19](B-19-a-removed-role-keeps-its-permission-assignments.md)** A role removed from available_roles keeps its permission assignments · M-2
 * ☑ **[B-20](B-20-a-role-removed-and-re-added-at-runtime-keeps-its-assignments.md)** A role removed and re-added at runtime keeps its permission assignments · M-2
 * ☑ **[B-21](B-21-brand-icon-path-in-the-shell-resolves-on-the-application-host.md)** A brand_icon path in the shell logo resolves on the application's host · M-2
-* ☐ **[B-22](B-22-role-removed-and-re-added-between-two-permission-c.md)** Role removed and re-added between two permission checks stays unnoticed · M-7
+* ☐ **[B-22](B-22-role-removed-and-re-added-between-two-permission-c.md)** Role removed and re-added between two permission checks stays unnoticed · M-3
 * ☐ **[B-23](B-23-keys-list-and-diagnose-say-the-approval-key-is-cre.md)** keys list and diagnose say the approval key is created at start · M-3
 
 ## Entscheidungen (ADR)

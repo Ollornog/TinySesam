@@ -4,7 +4,7 @@ type: Task
 title: "Declare the optional imports: requests in client.py, websockets in tools/oauth-e2e"
 status: offen
 points: 1
-milestone: M-7
+milestone: M-3
 tags: [dependencies, packaging]
 created: 2026-11-27
 ---
