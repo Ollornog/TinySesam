@@ -908,7 +908,12 @@ PERMITTED_LINE_IN_JOB = {
         'gh api "repos/$REPO/issues/$PR/labels" -f "labels[]=waiting-period" > /dev/null',
     },
     (".github/workflows/dependabot-auto-merge.yml", "aufraeumen"): {
-        'gh api "repos/$REPO/git/refs/heads/$ZWEIG" -X DELETE',
+        'AUS="$(gh api "repos/$REPO/git/refs/heads/$ZWEIG" -X DELETE 2>&1)" && exit 0',
+        'case "$AUS" in',
+        '*"Reference does not exist (HTTP 422)"* | *"(HTTP 404)"*) echo "branch $ZWEIG is already gone"; exit 0 ;;',
+        'esac',
+        'echo "$AUS"',
+        'exit 1',
     },
 }
 
