@@ -3031,8 +3031,10 @@ except gate_client.UntrustedPeer:
   with the standard library's `urllib` (no extra dependency) within 5 s and 64 KiB, at most once per 10 s, cached for
   `max-age` clamped to 60–3600 s, the last good set kept for an hour after a failure; requests share a running fetch
   and none waits past the deadline. The token comes from the gate cookie (`DEFAULT_GATE_COOKIE`, or `cookie_name`) or
-  `token_header`. With today's
-  `Caddyfile.gate` the application never sees the token (T-84), so this mode waits for a delivery path.
+  `token_header`. Behind the proxy templates it is `token_header="X-TinySesam-Gate-Token"` (T-84): the proxy strips the
+  gate cookie and hands the application the verified or the fresh token in that header, once the template's lines
+  marked `token mode` are switched on for the host (spec §4.2). A request signed in with an API key, an OAuth token
+  or an app password carries no gate token and is unauthenticated in this mode.
 - `gate.verify(jws)` checks a token without a request and returns the identity and the claims.
 - **The identity**: `Identity` with `user`, `name`, `email`, `groups`, `id`, `auth`, `kind`, `account_kind`. Key records
   by `id`. `has_role` compares exactly (`admin` implies nothing). `is_session()` is true only for `Remote-Auth: session`;

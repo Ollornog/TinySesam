@@ -45,6 +45,8 @@ app.example.com {
 	request_header -Remote-Auth
 	request_header -Remote-Kind
 	request_header -Remote-Permissions
+	# Nor a gate token in a header (T-84): only this proxy sets X-TinySesam-Gate-Token, for a host in token mode.
+	request_header -X-TinySesam-Gate-Token
 	# Nor a target the browser made up (F1): an X-Original-URL/-URI of its own reached the application, which
 	# builds addresses or decides from it (measured in tests/test_gate_caddy.py).
 	request_header -X-Original-URL
@@ -170,6 +172,12 @@ app.example.com {
 				request_header @ts_auth Remote-Auth {rp.header.Remote-Auth}
 				request_header @ts_kind Remote-Kind {rp.header.Remote-Kind}
 				request_header @ts_perms Remote-Permissions {rp.header.Remote-Permissions}
+				# token mode (T-84, spec/gate-client.md §4.2): an application whose gate client checks the gate token itself
+				# gets the fresh one of /auth/forward (TinySesam with gate_token_enabled) in X-TinySesam-Gate-Token. Off
+				# by default — header mode needs no credential; for such a host uncomment both lines. Its client reads the
+				# header (Go `TokenHeader`, Rust/JS/PHP `tokenHeader`, Python `token_header`).
+				# @ts_token not vars {rp.header.X-Tinysesam-Gate-Token} ""
+				# request_header @ts_token X-TinySesam-Gate-Token {rp.header.X-Tinysesam-Gate-Token}
 			}
 			# not signed in → redirect to the login URL from the header
 			#

@@ -187,9 +187,15 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             head = auth._forward_response_headers(u, _host)
             # Gate token (ADR-9): the proxy sets it as a cookie on the application's host and
             # then checks it itself — until it expires, no request gets here any more.
-            gate = auth._gate_cookie(request, u, orig, _required_roles(request), session=s)
-            if gate:
-                head["X-TinySesam-Gate-Cookie"] = gate
+            token = auth._gate_token(request, u, orig, _required_roles(request), session=s)
+            if token:
+                from . import gate as _gate
+                head["X-TinySesam-Gate-Cookie"] = _gate.set_cookie(cfg.gate_cookie_name, token,
+                                                                   int(cfg.gate_token_ttl_sec))
+                # The same token bare (T-84): an application in token mode (spec/gate-client.md §4.2) gets it from the
+                # proxy in the request header of that name — on the way back too, where the cookie the request
+                # carries is the expired one or none. Nothing new leaves: the cookie header above holds the same text.
+                head["X-TinySesam-Gate-Token"] = token
             return Response(status_code=200, headers=head)
         # An application that takes app passwords (T-66) asks a client without a browser for Basic auth
         # (RFC 7617) — a WebDAV or CalDAV client cannot follow a redirect to a sign-in page. A browser

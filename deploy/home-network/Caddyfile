@@ -59,6 +59,8 @@ https://{$TS_HOME_IP:192.0.2.10}:8443 {
 	request_header -Remote-Auth
 	request_header -Remote-Kind
 	request_header -Remote-Permissions
+	# Nor a gate token in a header (T-84): this template sets none, and the client's never reaches the application.
+	request_header -X-TinySesam-Gate-Token
 	# Nor a target the browser made up (F1): an X-Original-URL/-URI of its own reached the application, which
 	# builds addresses or decides from it (measured in tests/test_gate_caddy.py).
 	request_header -X-Original-URL

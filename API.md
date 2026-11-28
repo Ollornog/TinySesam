@@ -31,7 +31,7 @@ The configuration fields are in [CONFIGURATION.md](CONFIGURATION.md): 189 of 236
 
 **`auth.store` is internals**: the storage layer of the built-in routes, without tier, without promise and without transition period — its methods can change with every release. What an app needs is listed below as a method of `TinySesam` (e.g. `set_disabled` instead of `auth.store.set_disabled`).
 
-**Status:** A 421 · B 356 names.
+**Status:** A 422 · B 356 names.
 
 ## A · Methods of `TinySesam`
 
@@ -1192,8 +1192,8 @@ Observed on probe instances; values are recorded where they are the contract (`X
 | forward: not signed in | 401 \| WWW-Authenticate: FormBased realm="TinySesam" \| X-TinySesam-Location -> /auth/login |
 | forward: role missing (?roles=) | 403 \| X-TinySesam-Reason: role |
 | forward: role missing (X-TinySesam-Roles) | 403 \| X-TinySesam-Reason: role |
-| forward: role present (?roles=) | 200 \| headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie |
-| forward: signed in | 200 \| headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie |
+| forward: role present (?roles=) | 200 \| headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie, X-TinySesam-Gate-Token |
+| forward: signed in | 200 \| headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie, X-TinySesam-Gate-Token |
 | forward: signed out of this application | 401 \| WWW-Authenticate: FormBased realm="TinySesam" \| X-TinySesam-Location -> /auth/login \| X-TinySesam-Reason: app-signed-out |
 | gate logout: host not protected | 404 |
 | gate logout: sign out everywhere | 303 \| Location -> /.tinysesam/after-logout \| cookies: __Host-tinysesam_gate (cleared), tinysesam_session (cleared) |
@@ -1203,16 +1203,16 @@ Observed on probe instances; values are recorded where they are the contract (`X
 | gateway callback: unknown code | 400 |
 | gateway callback: valid code | 303 \| Location -> /page \| cookies: __Host-tinysesam_link, __Host-tinysesam_linkflow (cleared) |
 | gateway forward: not signed in | 401 \| WWW-Authenticate: FormBased realm="TinySesam" \| X-TinySesam-Location -> /.tinysesam/start |
-| gateway forward: signed in via the connection | 200 \| headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie |
+| gateway forward: signed in via the connection | 200 \| headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie, X-TinySesam-Gate-Token |
 | gateway logged-out page: host not protected | 400 |
 | gateway logout: host not protected | 400 |
 | gateway start | 303 \| Location -> /auth/gate/authorize \| cookies: __Host-tinysesam_linkflow |
 | gateway start: host not protected | 404 |
-| verify alias: signed in | 200 \| headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie |
+| verify alias: signed in | 200 \| headers: Remote-Auth, Remote-Email, Remote-Groups, Remote-Id, Remote-Kind, Remote-Name, Remote-Permissions, Remote-User, X-TinySesam-Gate-Cookie, X-TinySesam-Gate-Token |
 
 #### Headers, reasons, inputs, cookies
 
-- **`X-TinySesam-*` headers** (request or response, see the table above): `X-TinySesam-Gate-Cookie`, `X-TinySesam-Location`, `X-TinySesam-Reason`, `X-TinySesam-Roles`.
+- **`X-TinySesam-*` headers** (request or response, see the table above): `X-TinySesam-Gate-Cookie`, `X-TinySesam-Gate-Token`, `X-TinySesam-Location`, `X-TinySesam-Reason`, `X-TinySesam-Roles`.
 - **Values of `X-TinySesam-Reason`:** `app-missing`, `app-signed-out`, `app-stale`, `basic`, `forwarded-conflict`, `oauth`, `role` (`app-…` only with several OIDC clients).
 - **Request headers the forward and gate paths read** — what a proxy sets or passes on: `Authorization`, `Host`, `X-Api-Key`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Uri`, `X-Original-Uri`, `X-Original-Url`, `X-TinySesam-Roles`. The `Cookie` header is passed on as the browser sent it. Headers a browser sends on its own (`Accept`, `Referer`, `Sec-Fetch-Mode`, `Sec-Fetch-Site`, `X-Csrf-Token`) are read as well but are tier B: no proxy has to set them.
 - **Request parameters:** `roles`.

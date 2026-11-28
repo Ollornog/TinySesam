@@ -179,6 +179,15 @@ rate limit, open-redirect protection via `safe_next`). Even so: review it yourse
   and accept that whatever it logs then holds the credential. The quickstart's `webdav` profile does not need it
   (the WebDAV server there has no sign-in of its own). `tests/test_attack_round_a.py` checks every template under
   `deploy/` for this, a new one included; `tests/test_gate_caddy.py` measures it through a real Caddy.
+- **The gate token reaches only an application in token mode (T-84).** An application whose gate client checks the
+  gate token itself gets it in the request header `X-TinySesam-Gate-Token` (spec §4.2) — the cookie the proxy has
+  verified, or the fresh token of `/auth/forward`. It is a credential: for at most `gate_token_ttl_sec` it lets whoever
+  holds it through the gate of that one host as that person. So the templates set the header only where the operator
+  switches on the lines marked `token mode` for a host; every template removes an `X-TinySesam-Gate-Token` the client
+  sends, on every path. TinySesam sends nothing new: its answer already carried the same token in
+  `X-TinySesam-Gate-Cookie`. No log line holds token text — measured through real Caddy (access log), nginx and
+  Traefik in `tests/test_gate_caddy.py` and `tests/test_proxies.py`, together with TinySesam's own log. An application
+  that logs request headers logs the token: leave it out of such a log.
 - **`Remote-Kind` fails closed — update the proxy before the applications.** `/auth/forward` always sends
   `Remote-Kind: user|service` (from `users.is_service`; a value of the column that is neither 0 nor 1 is refused with
   403, never guessed as `user`), and every gate token carries `ts_kind`. Gate clients after spec version 2
@@ -601,7 +610,7 @@ As a **server** (the gateway container) TinySesam and the application are two bo
 what the proxy hands it (the gate token or the `Remote-*` headers, `account.json`, `topbar.json`, the account API with
 its own key) and holds no TinySesam secret, so a compromise of the application does not hand over the accounts. The
 application can still misuse what it is given, so give it the narrowest scopes and permissions, and keep the proxy
-duties of spec section 2.1 (strip every `Remote-*` and the gate cookie a client sends). Choose the server for an
+duties of spec section 2.1 (strip every `Remote-*`, the gate cookie and an `X-TinySesam-Gate-Token` a client sends). Choose the server for an
 application you do not fully trust, or whose code you did not write.
 
 ## Vulnerable dependencies

@@ -49,11 +49,18 @@ def instance(**extra):
 
 
 def token_from(r):
+    """(cookie name, token) of the answer's gate cookie. T-84: the bare `X-TinySesam-Gate-Token` comes with it, always
+    the same text, and never without it — checked on every answer this suite reads."""
     head = r.headers.get("X-TinySesam-Gate-Cookie")
+    bare = r.headers.get("X-TinySesam-Gate-Token")
     if not head:
+        assert bare is None, f"X-TinySesam-Gate-Token without a gate cookie: {r.status_code}"
         return None, None
     name, rest = head.split("=", 1)
-    return name, rest.split(";", 1)[0]
+    tok = rest.split(";", 1)[0]
+    assert bare == tok, "X-TinySesam-Gate-Token is not the token of the gate cookie"
+    assert len(r.headers.get_list("X-TinySesam-Gate-Token")) == 1
+    return name, tok
 
 
 def sign_in(app, name="anna", pw="dummy123"):
