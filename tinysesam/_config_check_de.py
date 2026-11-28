@@ -1159,4 +1159,24 @@ _DE: dict[str, str] = {
         "idp_group_labels: eine Zuordnung Gruppe → Anzeigename",
     ("idp_group_labels: {g!r} — a group name and a display name of 1 to 80 characters without control characters"):
         ("idp_group_labels: {g!r} — ein Gruppenname und ein Anzeigename mit 1 bis 80 Zeichen ohne Steuerzeichen"),
+    "tenants: a table with hoster_db (and optionally directory, open_max) — or empty":
+        "tenants: eine Tabelle mit hoster_db (und wahlweise directory, open_max) — oder leer",
+    "tenants: unknown key(s) {keys} — the keys are {known}":
+        "tenants: unbekannte(r) Schlüssel {keys} — die Schlüssel sind {known}",
+    "tenants.hoster_db: the path of the hoster database file (created on the first start)":
+        "tenants.hoster_db: der Pfad der Hoster-Datenbank (beim ersten Start angelegt)",
+    ("tenants.hoster_db is db_path: the hoster database is a file of its own, db_path is the database of the tenant "
+     "main"):
+        ("tenants.hoster_db ist db_path: Die Hoster-Datenbank ist eine eigene Datei, db_path ist die Datenbank des "
+         "Mandanten main"),
+    "tenants.directory: the folder of the tenant databases (a path)":
+        "tenants.directory: der Ordner der Mandanten-Datenbanken (ein Pfad)",
+    "tenants.open_max={v!r}: a whole number from 1 to {limit}":
+        "tenants.open_max={v!r}: eine ganze Zahl von 1 bis {limit}",
+    "tenants: db_path must be a file — it is the database of the tenant main":
+        "tenants: db_path muss eine Datei sein — sie ist die Datenbank des Mandanten main",
+    ("tenants: base_url with a host name is required — its host is the primary host name of the tenant main, and "
+     "every tenant's base_url takes its scheme, port and path"):
+        ("tenants: base_url mit einem Hostnamen ist Pflicht — sein Host ist der primäre Hostname des Mandanten main, "
+         "und die base_url jedes Mandanten übernimmt Schema, Port und Pfad"),
 }

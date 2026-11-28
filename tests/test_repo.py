@@ -2444,7 +2444,12 @@ try:
                 _cfg.db_path = os.path.join(_tmp.mkdtemp(), "example.db")
                 try:
                     with _cl.redirect_stderr(_io.StringIO()):     # first-admin token to the operator
-                        TinySesam(_cfg)
+                        if _cfg.tenants:                          # a configuration with tenants builds `Tenants`
+                            from tinysesam import Tenants as _Tenants
+                            _cfg.tenants = dict(_cfg.tenants, hoster_db=os.path.join(_tmp.mkdtemp(), "hoster.db"))
+                            _Tenants(_cfg).close()
+                        else:
+                            TinySesam(_cfg)
                 except _CfgErr as _e:
                     raise AssertionError(
                         f"{_file}, Block {_nr}: the example does not build.\n  {_source[:90]}…\n  "

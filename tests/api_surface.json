@@ -75,6 +75,23 @@
       "tier": "A"
     }
   },
+  "Tenants": {
+    "app": {
+      "server": "library: the ASGI application of all tenants; the server is built with it when its file has a [tenants] table",
+      "sig": "(factory: 'Callable[[Any], Any]') -> 'Callable'",
+      "tier": "B"
+    },
+    "close": {
+      "server": "library: the server closes every tenant at its shutdown (lifespan)",
+      "sig": "() -> 'None'",
+      "tier": "B"
+    },
+    "open": {
+      "server": "library: lends one tenant's TinySesam to the embedding code; the server's hoster API follows (T-172)",
+      "sig": "(tenant_id: 'str') -> 'Iterator[Any]'",
+      "tier": "B"
+    }
+  },
   "TinySesam": {
     "account_overview": {
       "server": "GET /auth/account.json",
@@ -1978,6 +1995,10 @@
       "field": "bool = False",
       "tier": "A"
     },
+    "tenants": {
+      "field": "dict = {}",
+      "tier": "B"
+    },
     "topbar_enabled": {
       "field": "bool = True",
       "tier": "B"
@@ -2080,6 +2101,10 @@
     "StateError": {
       "server": "library: a Python type; the server answers in JSON and HTTP status",
       "tier": "A"
+    },
+    "Tenants": {
+      "server": "library: the server builds it from the [tenants] table of its configuration file and serves every tenant on its host names",
+      "tier": "B"
     },
     "TinySesam": {
       "server": "library: a Python type; the server answers in JSON and HTTP status",

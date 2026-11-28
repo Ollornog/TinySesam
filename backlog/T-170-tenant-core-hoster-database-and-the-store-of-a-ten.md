@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Tenant core: hoster database and the store of a tenant chosen by host name'
-status: offen
+status: erledigt
 points: 8
 id: T-170
 milestone: M-3

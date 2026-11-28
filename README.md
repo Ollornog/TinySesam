@@ -1754,6 +1754,45 @@ create access, not the applications behind the proxy. An application that derive
 not rest a sensitive action (delete everything, change who may enter) on it alone — ask for its own confirmation
 there.
 
+## Tenants: one instance, many customers
+
+Optional (ADR-20): with a `tenants` table in the configuration, every tenant is found by its host name and has a
+database of its own; an unknown host gets 404. The existing database (`db_path`) becomes the tenant `main` on the host
+of `base_url` and keeps everything — switching on and off again is described in
+`docs/OPERATIONS.md` ("Switching tenants on"). Your application stays as it is; it is built once per
+tenant from that tenant's `auth`:
+
+```python
+import os
+import tempfile
+
+from fastapi import Depends, FastAPI
+from tinysesam import Tenants, TinySesamConfig
+
+tenants = Tenants(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "main.db"),
+                                  base_url="https://auth.example.com",
+                                  tenants={"hoster_db": os.path.join(tempfile.mkdtemp(), "hoster.db")}))
+
+
+def build(auth):                       # the same application as without tenants, for one tenant's auth
+    app = FastAPI()
+    app.include_router(auth.router())
+
+    @app.get("/me")
+    def me(user=Depends(auth.require_user)):
+        return {"user": user["username"]}
+    return app
+
+
+asgi = tenants.app(build)              # Tenants.app: serve this with uvicorn behind the proxy
+with tenants.open("main") as auth:     # Tenants.open: one tenant's auth outside a request
+    auth.create_user("alice", password="a long example password 4711")
+tenants.close()                        # Tenants.close
+```
+
+The server does the same from a `[tenants]` table in its TOML file. Creating and managing tenants follows with the
+hoster API (T-172).
+
 ## API keys & service/daemon accounts
 
 For **machine access** (scripts, other services, system daemons) — alongside the interactive login:
@@ -3255,6 +3294,8 @@ Building blocks for pages you build yourself — signatures and descriptions in
   (`issuer_whitelist`).
 - **Approval confirmations of application actions:** `approval_jwks` (the key set behind `/auth/approvals/jwks.json`
   for the applications that check them — never the gate keys).
+- **Tenants** ([one instance, many customers](#tenants-one-instance-many-customers)): `Tenants` with `Tenants.app`
+  (the ASGI application of all tenants), `Tenants.open` (one tenant's `auth` outside a request) and `Tenants.close`.
 - **Your own routes and extension points:** `client_ip` (the real client address behind
   `trusted_proxies`), `json_body` (JSON body with the CSRF check for cookie clients), `browser_path`
   (links to TinySesam pages under a mount prefix), `flow_cookie_name`, `t` (translated text in
@@ -3347,7 +3388,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**167 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**168 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

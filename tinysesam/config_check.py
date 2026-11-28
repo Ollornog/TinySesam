@@ -885,6 +885,7 @@ def check_config(config) -> tuple[list[str], list[str]]:
     _oauth_pairing_consent_without_oauth(config, error)
     _approvals(config, error)
     _apps(config, error, warnings)
+    error.extend(tenant_findings(config))
     _app_approvals(config, error)
     _keys(config, warnings)
     _forward_apps(config, error, warnings)
@@ -1541,6 +1542,9 @@ from ._config_check_apps import (  # noqa: E402
     read_approval_types_file,
     totp_app_hint_ok,
 )
+from ._config_check_tenants import (  # noqa: E402
+    tenant_findings,
+)
 from ._config_check_de import (  # noqa: E402
     _DE,
 )
@@ -1572,5 +1576,6 @@ __all__ = [
     "link_next_ok",
     "may_manage",
     "read_approval_types_file",
+    "tenant_findings",
     "totp_app_hint_ok",
 ]

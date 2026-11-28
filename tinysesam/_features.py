@@ -27,6 +27,8 @@ FEATURES: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "oauth": ("oauth_enabled", ("oauth", "_store_oauth"), ("/auth/oauth/", "/.well-known/oauth-authorization-server")),
     "approvals": ("approvals_enabled", ("approvals", "_store_approvals"), ("/auth/approvals",)),
     "magic_links": ("magiclink_enabled", ("_manager_links",), ("/auth/magic/",)),
+    # Tenants (T-170): the switch is the table `tenants` (empty = off); `Tenants` builds one TinySesam per tenant.
+    "tenants": ("tenants", ("tenants", "_hoster_store"), ()),
 }
 
 #: Building blocks `load_enabled` imports up front — the package's own pure-Python modules. A module that needs an

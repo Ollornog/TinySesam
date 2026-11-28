@@ -2191,13 +2191,15 @@ if _ilu.find_spec("webauthn") is not None:
 #  at the self-test "%-format, .format(), schema prefix"; a second deletion path in `manager.py` with
 #  exactly these three spellings → red at the guard, three findings.)
 from tinysesam import store as _store_s4  # noqa: E402
+from tinysesam import _hoster_store as _hoster_s4  # noqa: E402
 
 _SQL_COMMENT = re.compile(r"/\*.*?\*/|--[^\n]*", re.S)
 _SQL_IDENTIFIER = r"(?:\"[^\"]*\"|`[^`]*`|\[[^\]]*\]|\w+)"
 _SQL_DELETES = re.compile(
     r"\b(?:DELETE\s+FROM|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|(?:INSERT\s+OR\s+)?REPLACE\s+INTO)\s*"
     rf"(?P<target>(?:{_SQL_IDENTIFIER}\s*\.\s*)?{_SQL_IDENTIFIER})?", re.IGNORECASE)
-_SQL_HARMLESS = frozenset(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", _store_s4.SCHEMA)) - {
+# The hoster database (T-170) holds tenants and host names, no account and no passkey: its tables count as harmless.
+_SQL_HARMLESS = frozenset(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", _store_s4.SCHEMA + _hoster_s4.SCHEMA)) - {
     "users", "webauthn_cred"}
 
 

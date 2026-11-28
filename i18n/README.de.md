@@ -1800,6 +1800,45 @@ Admin-Panel und die Routen, die Zugang anlegen, nicht die Anwendungen hinter dem
 Admin-Rechte aus dem Header ableitet, sollte eine heikle Aktion (alles löschen, ändern, wer hinein darf) nicht allein
 darauf stützen, sondern dort selbst nachfragen.
 
+## Mandanten: eine Instanz, viele Kunden
+
+Optional (ADR-20): Mit einer Tabelle `tenants` in der Konfiguration wird jeder Mandant über seinen Hostnamen gefunden
+und hat eine eigene Datenbank; ein unbekannter Host bekommt 404. Die vorhandene Datenbank (`db_path`) wird zum
+Mandanten `main` auf dem Host von `base_url` und behält alles — Ein- und wieder Ausschalten beschreibt
+`docs/OPERATIONS.md` („Switching tenants on“). Die Anwendung bleibt, wie sie ist; sie wird je
+Mandant aus dessen `auth` gebaut:
+
+```python
+import os
+import tempfile
+
+from fastapi import Depends, FastAPI
+from tinysesam import Tenants, TinySesamConfig
+
+tenants = Tenants(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "main.db"),
+                                  base_url="https://auth.example.com",
+                                  tenants={"hoster_db": os.path.join(tempfile.mkdtemp(), "hoster.db")}))
+
+
+def build(auth):                       # the same application as without tenants, for one tenant's auth
+    app = FastAPI()
+    app.include_router(auth.router())
+
+    @app.get("/me")
+    def me(user=Depends(auth.require_user)):
+        return {"user": user["username"]}
+    return app
+
+
+asgi = tenants.app(build)              # Tenants.app: serve this with uvicorn behind the proxy
+with tenants.open("main") as auth:     # Tenants.open: one tenant's auth outside a request
+    auth.create_user("alice", password="a long example password 4711")
+tenants.close()                        # Tenants.close
+```
+
+Der Server macht dasselbe aus einer Tabelle `[tenants]` in seiner TOML-Datei. Mandanten anlegen und verwalten folgt mit
+der Hoster-API (T-172).
+
 ## API-Keys & Service-/Daemon-Accounts
 
 Für **maschinellen Zugang** (Skripte, andere Dienste, System-Daemons) — parallel zum interaktiven Login:
@@ -3336,6 +3375,9 @@ Bausteine für Seiten, die du selbst baust — Signaturen und Beschreibungen in
   `gate_issuer` (`issuer_whitelist`).
 - **Bestätigungen von Anwendungs-Aktionen:** `approval_jwks` (die Schlüsselmenge hinter `/auth/approvals/jwks.json`
   für die Anwendungen, die sie prüfen — nie die Gate-Schlüssel).
+- **Mandanten** ([eine Instanz, viele Kunden](#mandanten-eine-instanz-viele-kunden)): `Tenants` mit `Tenants.app`
+  (die ASGI-Anwendung aller Mandanten), `Tenants.open` (das `auth` eines Mandanten außerhalb einer Anfrage) und
+  `Tenants.close`.
 - **Eigene Routen und Erweiterungspunkte:** `client_ip` (die echte Client-Adresse hinter
   `trusted_proxies`), `json_body` (JSON-Body mit CSRF-Prüfung für Cookie-Clients), `browser_path` (Links
   auf TinySesam-Seiten unter einem Montage-Präfix), `flow_cookie_name`, `t` (übersetzter Text in
@@ -3433,7 +3475,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**167 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**168 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,

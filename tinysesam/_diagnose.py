@@ -66,6 +66,7 @@ def _one_of(*values: str) -> frozenset:
 #: Every field of `TinySesamConfig`, classified. `tests/test_diagnose.py` keeps this complete.
 FIELDS: dict[str, Any] = {
     "db_path": REDACT,
+    "tenants": REDACT,
     "lang": _one_of("en", "de"),
     "brand_css": REDACT,
     "brand_head": REDACT,

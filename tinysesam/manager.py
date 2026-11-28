@@ -498,10 +498,26 @@ class TinySesam(metaclass=_BuildingBlocks):
         getattr(type(self), name)
         return object.__getattribute__(self, name)
 
+    #: The tenant this instance serves (T-170) — set by `Tenants` before the constructor runs; None without tenants.
+    _tenant: Optional[str] = None
+
     def __init__(self, config: TinySesamConfig):
         self._bolt(config, on_setup=True)
+        # Tenants (T-170): a configuration with `tenants` builds `tinysesam.Tenants`, which builds one TinySesam per tenant
+        # and marks it (`_tenant`). Without tenants a database that was the tenant `main` checks that it may go back.
+        tenant = self.__dict__.get("_tenant")
+        if config.tenants and tenant is None:
+            raise ConfigError("TinySesamConfig.tenants is set: build tinysesam.Tenants(config), which opens the "
+                              "database of each tenant — one TinySesam serves one database.")
         self.cfg = config
         self.store = Store(config.db_path)
+        if tenant is None and self.store.get_setting("tenants_hoster_db"):
+            from .tenants import refuse_switch_off
+            try:
+                refuse_switch_off(str(self.store.get_setting("tenants_hoster_db")), config.db_path)
+            except ConfigError:
+                self.store.close()
+                raise
         # The building blocks of the features this configuration switches on (T-112); the others never load.
         _features.load_enabled(config)
         self.store.idle_sec = (max(0, int(config.session_idle_minutes or 0)) * 60,

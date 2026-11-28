@@ -12,13 +12,14 @@ reference answers the other question: *"There is a field — what does it do?"*
 Presets (`TinySesamConfig.local_accounts()`, `.oidc_gateway()`, …) set bundles of these fields;
 individual ones can be overridden via `**overrides`.
 
-**Tier:** Every field belongs to tier A — public, stable from 1.0 (see [API.md](API.md), “Three tiers”), except `admin_delegates` (B), `app_password_allow_unlimited` (B), `app_password_default_days` (B), `approval_app_requests_per_hour` (B), `approval_key_file` (B), `approval_open_per_account` (B), `approval_open_per_token` (B), `approval_pending_sec` (B), `approval_pickup_sec` (B), `approval_reject_limit` (B), `approval_requests_per_hour` (B), `approval_token_ttl_sec` (B), `approvals_enabled` (B), `apps` (B), `brand_icon_title` (B), `c22_stylesheet` (B), `gate_key_file` (B), `hsts` (B), `idp_group_labels` (B), `ldap_group_import` (B), `ldap_group_import_filter` (B), `oauth_access_token_ttl_sec` (B), `oauth_enabled` (B), `oauth_pairing_consent_enabled` (B), `oauth_pairing_consent_minutes` (B), `oauth_pairing_minutes` (B), `oauth_pepper_file` (B), `oauth_refresh_grace_sec` (B), `oauth_refresh_idle_days` (B), `oauth_refresh_max_days` (B), `oauth_resources` (B), `oauth_service_clients` (B), `oauth_service_key_days` (B), `oauth_service_token_ttl_sec` (B), `oidc_group_import` (B), `oidc_group_import_filter` (B), `page_layout` (B), `role_levels` (B), `saml_group_import` (B), `saml_group_import_filter` (B), `shell_layout` (B), `topbar_enabled` (B), `topbar_links` (B), `topbar_menu_links` (B), `totp_app_hint` (B), `totp_required` (B).
+**Tier:** Every field belongs to tier A — public, stable from 1.0 (see [API.md](API.md), “Three tiers”), except `admin_delegates` (B), `app_password_allow_unlimited` (B), `app_password_default_days` (B), `approval_app_requests_per_hour` (B), `approval_key_file` (B), `approval_open_per_account` (B), `approval_open_per_token` (B), `approval_pending_sec` (B), `approval_pickup_sec` (B), `approval_reject_limit` (B), `approval_requests_per_hour` (B), `approval_token_ttl_sec` (B), `approvals_enabled` (B), `apps` (B), `brand_icon_title` (B), `c22_stylesheet` (B), `gate_key_file` (B), `hsts` (B), `idp_group_labels` (B), `ldap_group_import` (B), `ldap_group_import_filter` (B), `oauth_access_token_ttl_sec` (B), `oauth_enabled` (B), `oauth_pairing_consent_enabled` (B), `oauth_pairing_consent_minutes` (B), `oauth_pairing_minutes` (B), `oauth_pepper_file` (B), `oauth_refresh_grace_sec` (B), `oauth_refresh_idle_days` (B), `oauth_refresh_max_days` (B), `oauth_resources` (B), `oauth_service_clients` (B), `oauth_service_key_days` (B), `oauth_service_token_ttl_sec` (B), `oidc_group_import` (B), `oidc_group_import_filter` (B), `page_layout` (B), `role_levels` (B), `saml_group_import` (B), `saml_group_import_filter` (B), `shell_layout` (B), `tenants` (B), `topbar_enabled` (B), `topbar_links` (B), `topbar_menu_links` (B), `totp_app_hint` (B), `totp_required` (B).
 
 ## Store
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `db_path` | `str` | `"tinysesam.db"` | Store |
+| `db_path` | `str` | `"tinysesam.db"` | the SQLite database (with `tenants`: the database of the tenant main) |
+| `tenants` | `dict` | `dict` | **Tier B.** Tenants (T-170, ADR-20): one instance for many customers, each found by its host name, each with a database of its own. Empty (default) = no tenants: one database, no hoster database, nothing changes. Set, the configuration is built with `tinysesam.Tenants(config)` instead of `TinySesam(config)` (the server does that itself), and the keys are `hoster_db` (path of the hoster database — tenants, host names, state; created on the first start), `directory` (folder of the tenant databases, default `tenants/` next to the hoster database) and `open_max` (how many tenant databases stay open at once, default 64; the others open on their next request). `db_path` stays the installation's own database: it becomes the tenant `main` with the host of `base_url` (required) as its primary host name — switching on keeps every account, session and passkey. In the server's file: a table `[tenants]`. A request is matched to a tenant only by the exact host name from a peer in `trusted_proxies`; an unknown host gets 404. docs/OPERATIONS.md "Switching tenants on". |
 
 ## Language of the built-in texts (en|de; add your own via auth.add_messages)
 
@@ -401,4 +402,4 @@ individual ones can be overridden via `**overrides`.
 
 ---
 
-235 fields, generated from `tinysesam/config.py`.
+236 fields, generated from `tinysesam/config.py`.
