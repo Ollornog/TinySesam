@@ -91,10 +91,14 @@ async def clean(p, where: str, console_before: int, failed_before: int) -> None:
 
 
 class ForwardProxy:
-    """The proxy in front of the stack; `auth_name` and `app_name` are the host names without port."""
+    """The proxy in front of the stack; `auth_name` and `app_name` are the host names without port — `app_name` may be
+    a tuple of names, all of them in front of the same application (T-153: the Go program on a host with a frame and
+    one without)."""
 
-    def __init__(self, ts_port: int, app_port: int, *, auth_name: str, app_name: str):
-        self.ts_port, self.app_port, self.auth_name, self.app_name = ts_port, app_port, auth_name, app_name
+    def __init__(self, ts_port: int, app_port: int, *, auth_name: str, app_name):
+        self.ts_port, self.app_port, self.auth_name = ts_port, app_port, auth_name
+        self.app_names = (app_name,) if isinstance(app_name, str) else tuple(app_name)
+        self.app_name = self.app_names[0]
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", 0))
@@ -137,9 +141,9 @@ class ForwardProxy:
             own = [(k, v) for k, v in pairs
                    if k.lower() not in HOP and not k.lower().startswith(("remote-", "x-forwarded-"))]
             fwd = [("X-Forwarded-Host", host), ("X-Forwarded-Proto", "http"), ("X-Forwarded-For", "127.0.0.1")]
-            if name == self.auth_name or (name == self.app_name and target.startswith("/.tinysesam/")):
+            if name == self.auth_name or (name in self.app_names and target.startswith("/.tinysesam/")):
                 out = await self._upstream(self.ts_port, method, target, own + fwd + [("Host", host)], body)
-            elif name == self.app_name:
+            elif name in self.app_names:
                 check = await self._upstream(self.ts_port, "GET", "/auth/forward", [
                     ("Cookie", low.get("cookie", "")), ("Accept", low.get("accept", "")), ("X-Forwarded-Uri", target),
                     ("X-Forwarded-Method", method), *fwd, ("Host", f"{self.auth_name}:{self.port}")], b"")

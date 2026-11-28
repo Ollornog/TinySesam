@@ -1,6 +1,6 @@
 """Group→Role-Mapping (IdP groups → local roles) + available_roles im Admin-Panel."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

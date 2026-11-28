@@ -46,6 +46,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   "Switching tenants on".
 
 ### Changed
+- **Housekeeping (T-153, T-154, T-155).** `tests/test_shell_browser.py` runs on the shared `tests/_browser_stack.py`
+  (server, viewport, clean-page check, screenshots and the forward-auth proxy, which now takes several application
+  host names) instead of its own copies. The regex of `tests/test_english_code.py` is a cached function, no module
+  global CodeQL misread as unused (alert 306). A name imported twice at module level — `security` in
+  `tinysesam/router.py` and 27 more in the suites, ruff's F811 — is gone, and the hygiene test now refuses the next
+  one.
 - **Backlog: a milestone for tenants before the hardening.** New M-3 tenants ([ADR-20](backlog/ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md),
   one database per tenant, the gate as the source of the tenant list); M-4 trust, hardening and launch (was M-3), M-5
   1.0 (was M-4), M-7 after 1.0 (was M-5; M-6 is done and keeps its number). Every reference in the repository uses the

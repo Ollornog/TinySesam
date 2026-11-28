@@ -3,7 +3,7 @@ import ast
 import os
 import pathlib
 import re
-import tempfile, os, time
+import tempfile, time
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 import pyotp

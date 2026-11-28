@@ -6,7 +6,7 @@ ACS flow with a forged client (no real signed assertion needed); metadata with a
 from voraussetzung import braucht_modul  # noqa: E402
 braucht_modul("onelogin", extra="saml")
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

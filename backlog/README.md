@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/7 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 95/117 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 98/117 erledigt
 
 ## Aufgaben
 
@@ -169,9 +169,9 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-150](T-150-sprint-lane-runs-a-client-s-tests-when-spec-or-tha.md)** Sprint lane runs a client's tests when spec/ or that client changes · M-2
 * ☑ **[T-151](T-151-frame-icon-in-topbar-json-so-the-shell-shows-the-a.md)** frame.icon in topbar.json, so the shell shows the application's icon in the frame · M-2
 * ☑ **[T-152](T-152-the-frame-travels-in-the-token-of-address-change-e.md)** The frame travels in the token of address change, e-mail confirmation and invitation · M-2
-* ☐ **[T-153](T-153-test-shell-browser-py-on-the-shared-tests-browser.md)** test_shell_browser.py on the shared tests/_browser_stack.py · M-7
-* ☐ **[T-154](T-154-codeql-py-unused-global-variable-on-urls-and-hashe.md)** CodeQL py/unused-global-variable on _URLS_AND_HASHES in test_english_code.py · M-7
-* ☐ **[T-155](T-155-duplicate-import-of-security-in-tinysesam-router-p.md)** Duplicate import of security in tinysesam/router.py · M-7
+* ☑ **[T-153](T-153-test-shell-browser-py-on-the-shared-tests-browser.md)** test_shell_browser.py on the shared tests/_browser_stack.py · M-7
+* ☑ **[T-154](T-154-codeql-py-unused-global-variable-on-urls-and-hashe.md)** CodeQL py/unused-global-variable on _URLS_AND_HASHES in test_english_code.py · M-7
+* ☑ **[T-155](T-155-duplicate-import-of-security-in-tinysesam-router-p.md)** Duplicate import of security in tinysesam/router.py · M-7
 * ☐ **[T-156](T-156-administration-action-confirmed-by-passkey-or-prov.md)** Administration action confirmed by passkey or provider sign-in · M-4
 * ☐ **[T-157](T-157-panel-field-for-the-app-of-an-invitation.md)** Panel field for the app of an invitation · M-7
 * ☑ **[T-158](T-158-gate-clients-parse-the-return-of-an-action-page.md)** Gate clients parse the return of an action page · M-2

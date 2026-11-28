@@ -1,6 +1,6 @@
 """Phase 0/1: template override layer, next-redirect hardening (open redirect), remember-me."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

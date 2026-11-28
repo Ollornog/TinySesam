@@ -1,6 +1,6 @@
 """Phase 7: built-in account page (self-service) + self-service password change + override."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

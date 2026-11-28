@@ -1,6 +1,6 @@
 """Phase 3: personal PIN per user — login, minimum length, own lockout, combinable with TOTP."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 

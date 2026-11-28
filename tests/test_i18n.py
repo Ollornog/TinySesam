@@ -1,6 +1,6 @@
 """E3: i18n — English default texts, switching to de, auth.t()/add_messages."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

@@ -2,7 +2,7 @@
 sessions, hardening, update, audit."""
 import os
 import sys
-import tempfile, os
+import tempfile
 # The package of THIS tree, not one installed elsewhere (an editable install of another working tree): run directly, as
 # the pre-push hook does, the suite otherwise tested that tree's code.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

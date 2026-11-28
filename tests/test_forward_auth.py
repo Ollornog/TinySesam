@@ -1,6 +1,6 @@
 """Phase 8: forward auth (reverse-proxy verify endpoint) + next back to the app."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from urllib.parse import urlparse

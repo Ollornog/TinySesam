@@ -1,6 +1,6 @@
 """Batch A: session invalidation on password change, auth.gc(), dummy-verify timing, py.typed."""
 import os
-import tempfile, os, time
+import tempfile, time
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

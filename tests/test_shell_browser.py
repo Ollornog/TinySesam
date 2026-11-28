@@ -20,7 +20,6 @@ Skipped without Chrome, `websockets` or the extra [oidc]; part B needs `go` (CI 
 from __future__ import annotations
 
 import asyncio
-import base64
 import importlib.util
 import os
 import pathlib
@@ -28,7 +27,6 @@ import secrets
 import socket
 import sys
 import tempfile
-import threading
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -45,62 +43,23 @@ CHROME = find_chrome()
 braucht(CHROME, "no Chrome found")
 braucht((ROOT / "examples").is_dir(), "no `examples/` — the browser test runs the examples from the repo")
 
-import uvicorn  # noqa: E402
 import websockets  # noqa: E402
 from fastapi import Request  # noqa: E402
 from fastapi.responses import HTMLResponse  # noqa: E402
 
-from _browser_stack import sign_in_with_provider  # noqa: E402
+import _browser_stack as stack  # noqa: E402
+from _browser_stack import SIZES, ForwardProxy, clean, serve, sign_in_with_provider, view  # noqa: E402
 from _cdp import Chrome, Page  # noqa: E402
 
 PW = "a long probe password 4711"
-SHOTS = os.environ.get("TINYSESAM_SCREENSHOTS", "")
-SIZES = ((375, 812), (1280, 900))
 
 
 def ok(name):
     print(f"  ✓ {name}", flush=True)
 
 
-def serve(app) -> tuple[str, uvicorn.Server]:
-    """Run an ASGI app on a socket that stays bound (no port race), in a thread."""
-    sock = socket.socket()
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind(("127.0.0.1", 0))
-    sock.listen(128)
-    server = uvicorn.Server(uvicorn.Config(app, log_level="critical"))
-    threading.Thread(target=lambda: server.run(sockets=[sock]), daemon=True).start()
-    port = sock.getsockname()[1]
-    for _ in range(100):
-        if server.started:
-            break
-        time.sleep(0.1)
-    else:
-        raise RuntimeError("the server does not start")
-    return port, server
-
-
 async def shot(p: Page, name: str) -> None:
-    if not SHOTS:
-        return
-    os.makedirs(SHOTS, exist_ok=True)
-    data = (await p.cmd("Page.captureScreenshot", format="png"))["data"]
-    with open(os.path.join(SHOTS, f"shell-{name}.png"), "wb") as fh:
-        fh.write(base64.b64decode(data))
-
-
-async def view(p: Page, width: int, height: int, theme: str) -> None:
-    await p.cmd("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1,
-                mobile=width < 500)
-    await p.js(f"localStorage.setItem('themeMode','{theme}');true")
-
-
-async def clean(p: Page, where: str, console_before: int, failed_before: int) -> None:
-    viol = await p.csp()
-    assert viol == [], f"CSP violation on {where}: {viol}"
-    assert len(p.console) == console_before, f"console errors on {where}: {p.console[console_before:][:2]}"
-    assert p.failed[failed_before:] == [], f"broken requests on {where}: {p.failed[failed_before:][:3]}"
-    assert await p.js("document.documentElement.scrollWidth<=innerWidth"), f"{where}: sideways scrolling"
+    await stack.shot(p, f"shell-{name}")
 
 
 # ══ A. Library: Ex2, shell at the side ═══════════════════════════════════════════════════════════════════════════
@@ -325,11 +284,10 @@ EX1 = None
 if GO:
     import subprocess
 
-    _proxy_sock = socket.socket()
-    _proxy_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    _proxy_sock.bind(("127.0.0.1", 0))
-    _proxy_sock.listen(128)
-    PROXY_PORT = _proxy_sock.getsockname()[1]
+    # The shared proxy of tests/_browser_stack.py (T-153); its upstream ports follow once both servers run.
+    # plain.example.test: the Go program on a host without a frame (B-21).
+    proxy = ForwardProxy(0, 0, auth_name="auth.example.test", app_name=("app.example.test", "plain.example.test"))
+    PROXY_PORT = proxy.port
     AUTH_HOST, APP_HOST = f"auth.example.test:{PROXY_PORT}", f"app.example.test:{PROXY_PORT}"
     _tmp = tempfile.mkdtemp(prefix="ex1-")
     # T-107, origin "mixed": deploy/ex1 with its optional provider block switched on (T-162) — the provider a real one
@@ -407,60 +365,7 @@ if GO:
     else:
         raise RuntimeError("ex1 did not register its permissions or does not listen")
     ex1_auth.grant_permission("ex1-staff", "ex1.members.read", app="ex1", by="test")
-    HOP = {"connection", "keep-alive", "transfer-encoding", "content-length", "host", "proxy-connection"}
-
-    async def _upstream(port: int, method: str, target: str, headers: list, body: bytes) -> bytes:
-        """One request to a server on loopback, the whole raw answer back (`Connection: close`, read to the end)."""
-        r, w = await asyncio.open_connection("127.0.0.1", port)
-        head = "".join(f"{k}: {v}\r\n" for k, v in headers)
-        w.write(f"{method} {target} HTTP/1.1\r\n{head}Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
-                .encode("latin-1") + body)
-        await w.drain()
-        data = await r.read()
-        w.close()
-        return data
-
-    def _status_and_headers(raw: bytes) -> tuple[int, list]:
-        lines = raw.split(b"\r\n\r\n", 1)[0].decode("latin-1").split("\r\n")
-        return int(lines[0].split(" ", 2)[1]), [tuple(x.strip() for x in z.split(":", 1)) for z in lines[1:] if ":" in z]
-
-    APP_NAMES = ("app.example.test", "plain.example.test")    # plain: the Go program on a host without a frame (B-21)
-
-    async def _proxy(reader, writer):
-        """The proxy, on the bytes: one request per connection, the upstream's answer passed back unchanged."""
-        try:
-            head = (await reader.readuntil(b"\r\n\r\n")).decode("latin-1").split("\r\n")
-            method, target = head[0].split(" ")[:2]
-            pairs = [tuple(x.strip() for x in z.split(":", 1)) for z in head[1:] if ":" in z]
-            low = {k.lower(): v for k, v in pairs}
-            body = await reader.readexactly(int(low.get("content-length") or 0))
-            host = low.get("host", "")
-            name = host.split(":")[0]
-            own = [(k, v) for k, v in pairs if k.lower() not in HOP and not k.lower().startswith(("remote-", "x-forwarded-"))]
-            fwd = [("X-Forwarded-Host", host), ("X-Forwarded-Proto", "http"), ("X-Forwarded-For", "127.0.0.1")]
-            if name == "auth.example.test" or (name in APP_NAMES and target.startswith("/.tinysesam/")):
-                out = await _upstream(TS_PORT, method, target, own + fwd + [("Host", host)], body)
-            elif name in APP_NAMES:
-                check = await _upstream(TS_PORT, "GET", "/auth/forward", [
-                    ("Cookie", low.get("cookie", "")), ("Accept", low.get("accept", "")), ("X-Forwarded-Uri", target),
-                    ("X-Forwarded-Method", method), *fwd, ("Host", AUTH_HOST)], b"")
-                status, answer = _status_and_headers(check)
-                if not 200 <= status < 300:
-                    out = check
-                else:
-                    passed = [(k, v) for k, v in answer if k.lower().startswith("remote-")]
-                    out = await _upstream(GO_PORT, method, target,
-                                          [(k, v) for k, v in own if k.lower() != "cookie"] + passed + [("Host", host)],
-                                          body)
-            else:
-                out = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            writer.write(out)
-            await writer.drain()
-        except (asyncio.IncompleteReadError, ConnectionError):
-            pass  # the browser gave up the connection (a preconnect it never used)
-        finally:
-            writer.close()
-
+    proxy.ts_port, proxy.app_port = TS_PORT, GO_PORT
     EX1 = f"http://{APP_HOST}"
 
 
@@ -710,7 +615,7 @@ async def main() -> None:
             await p.start()
             await part_a(p)
             if EX1:
-                proxy = await asyncio.start_server(_proxy, sock=_proxy_sock)
+                await proxy.start()
                 try:
                     await part_b(p)
                 finally:

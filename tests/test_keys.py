@@ -316,7 +316,6 @@ m.store.set_totp(ouid, OSECRET, confirmed=True)
 now = int(time.time())
 # Only v2 is read (attack round 2026-11-21, A-5): a `v1:` or plain-text value written behind the service's back
 # (database write access, no vault key) is refused at runtime — it carries no binding to its row.
-from tinysesam.errors import ConfigError  # noqa: E402
 from tinysesam.vault import LegacyValueError  # noqa: E402
 m.store._exec("UPDATE totp_cred SET secret=?", (v1(totp.new_secret()),))
 r.check("(g) a v1 TOTP secret planted after the migration is not read at runtime",

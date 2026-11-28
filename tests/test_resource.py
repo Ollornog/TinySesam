@@ -1,6 +1,6 @@
 """Phase 4: shared resource secret (PIN OR passphrase) — without a user account."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

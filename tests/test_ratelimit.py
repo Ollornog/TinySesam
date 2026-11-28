@@ -1,6 +1,6 @@
 """E1: multi-worker rate limit — RedisRateLimiter (fake client), fallback, custom backend."""
 import os
-import tempfile, os
+import tempfile
 from tinysesam import TinySesam, TinySesamConfig
 from tinysesam import security
 

@@ -1,6 +1,6 @@
 """Batch C: TOTP recovery codes (one-shot) + forgot password (reset by e-mail)."""
 import os
-import tempfile, os, re
+import tempfile, re
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 import pyotp

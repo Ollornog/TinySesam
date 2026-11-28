@@ -1,6 +1,6 @@
 """Batch D: manage own sessions (+ “sign out everywhere”) and optional OIDC RP logout."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig
