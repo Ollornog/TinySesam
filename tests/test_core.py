@@ -1,6 +1,6 @@
 """End-to-end test of the password + TOTP core via FastAPI TestClient (without browser)."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 import pyotp

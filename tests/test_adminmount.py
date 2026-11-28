@@ -1,7 +1,7 @@
 """Admin panel: freely selectable path, mountable at its own prefix, JSON-only (for a custom panel),
 HTTPS modes (warn = without certificate with a notice, force = HTTP→HTTPS redirect)."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

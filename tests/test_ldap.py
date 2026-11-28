@@ -1,7 +1,7 @@
 """Batch B: LDAP/lldap backend — login against a directory, auto-create, group gate.
 Uses a fake LDAP client (no server/ldap3 needed) and tests the integration."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

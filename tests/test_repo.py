@@ -226,7 +226,6 @@ print("  Colour values: only in tinysesam/theme.py (app) or docs/theme.css (webs
 # an example of how to catch an error — is not a forgotten debug output. The
 # text search mistook one for one and raised the alarm; a false alarm costs the same trust as
 # a missed finding.
-import ast as _ast  # noqa: E402
 
 for f in LIB:
     if f == "tinysesam/__main__.py":
@@ -307,6 +306,42 @@ assert not _assert_findings, ("a call with a side effect inside an assert (CodeQ
                               + "\n  ".join(_assert_findings[:20]))
 assert len(_assert_scanned) > 100, f"side-effect-in-assert check saw only {len(_assert_scanned)} Python files"
 print(f"  no call with a side effect inside an assert in {len(_assert_scanned)} Python files (CodeQL rule mirrored)")
+
+# ---------- No name imported twice at module level (ruff F811, T-155) ----------
+# `from . import security` stood twice in tinysesam/router.py: harmless, but a second import of a name hides the first
+# one, and a later change that renames one of them silently keeps the other. The repository runs no ruff; this check
+# catches the case in the pre-push hook. Module level only — an import inside a function is local on purpose
+# (`tinysesam` loads its building blocks lazily).
+def duplicate_imports(source: str) -> list:
+    """(line, name) of every module-level import that binds a name again before the first binding was used — ruff's
+    F811 ("redefinition of unused name"). A re-import after a use (a test that imports again further down) is fine."""
+    seen, used, found = set(), set(), []
+    for node in _ast.parse(source).body:
+        if isinstance(node, (_ast.Import, _ast.ImportFrom)):
+            for alias in node.names:
+                # `import urllib.error` and `import urllib.request` bind `urllib` twice by design — compared by the
+                # whole dotted name, as ruff does.
+                name = alias.asname or alias.name
+                if name in seen and name.split(".")[0] not in used:
+                    found.append((node.lineno, name))
+                seen.add(name)
+                used.discard(name.split(".")[0])
+            continue
+        used |= {n.id for n in _ast.walk(node) if isinstance(n, _ast.Name)}
+    return found
+
+
+# Self-probe: the case of router.py is caught, two different names and an import inside a function are not.
+assert duplicate_imports("from . import security\nimport os\nfrom . import security\n") == [(3, "security")]
+assert duplicate_imports("import os\nfrom os import path\n") == []
+assert duplicate_imports("import os\ndef f():\n    import os\n") == []
+assert duplicate_imports("import urllib.error\nimport urllib.request\nimport os\nimport os.path\n") == []
+assert duplicate_imports("import json as j\nfrom x import j\n") == [(2, "j")]
+assert duplicate_imports("import os\nprint(os.sep)\nimport os\n") == []
+_dup_scanned = [f for f in FILES if f.endswith(".py") and os.path.isfile(os.path.join(ROOT, f))]
+_dup_findings = [f"{f}:{line}: {name}" for f in _dup_scanned for line, name in duplicate_imports(read(f))]
+assert not _dup_findings, "a name imported twice at module level (ruff F811):\n  " + "\n  ".join(_dup_findings[:20])
+print(f"  no name imported twice at module level in {len(_dup_scanned)} Python files (T-155)")
 
 # ---------- No obvious secrets ----------
 leaks = hygiene.pruefe_geheimnisse(ROOT, FILES, POLICY)

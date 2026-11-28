@@ -1,6 +1,6 @@
 """Phase 4.5: factor chain engine — ordered combinations, global + per route, strict flag."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 import pyotp

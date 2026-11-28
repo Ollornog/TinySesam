@@ -1,6 +1,6 @@
 """G1/G2: zentraler Theming-Hook (brand_css) + themed Fehlerseiten (install_error_pages)."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

@@ -1,6 +1,6 @@
 """Phase 6: registration (can be switched off) + e-mail verification + invitation (invite-only)."""
 import os
-import tempfile, os, re
+import tempfile, re
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

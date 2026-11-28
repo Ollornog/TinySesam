@@ -512,9 +512,13 @@ def filename_findings(paths: list) -> list:
 #: What no text of ours can name differently: URLs, hashes, addresses, finding IDs (`B6-4`, `NEU-1`), and the German names
 #: that the shared kit dictates — its scripts and their option (`_nur_text.sh`, `_residue_check.sh --seit`,
 #: `scripts/nur-text-verengung.txt`), the worker-count variable `CI_KERNE` and the output `nur_text` of a classifier job.
-_URLS_AND_HASHES = re.compile(
-    r"https?://\S+|--hash=\S+|\b[0-9a-f]{12,}\b|\S+@\S+\.\w+|\b[A-Z]{1,6}-\d+[a-z]?\b"
-    r"|[\w./-]*(?:_nur_text|_residue_check|nur-text-verengung)[\w./-]*|--seit\b|\bCI_KERNE\b|\bnur_text\b")
+#: A function, not a module global (T-154): CodeQL's `py/unused-global-variable` did not see the global's use inside the
+#: functions below (alert 306, dismissed as a false positive before).
+@functools.cache
+def urls_and_hashes() -> "re.Pattern[str]":
+    return re.compile(
+        r"https?://\S+|--hash=\S+|\b[0-9a-f]{12,}\b|\S+@\S+\.\w+|\b[A-Z]{1,6}-\d+[a-z]?\b"
+        r"|[\w./-]*(?:_nur_text|_residue_check|nur-text-verengung)[\w./-]*|--seit\b|\bCI_KERNE\b|\bnur_text\b")
 
 
 def split_comment(line: str) -> tuple:
@@ -544,7 +548,7 @@ def nonpython_text_findings(path: str, text: str) -> list:
     # `#` comment, so nothing of theirs is read.
     only_comments = path.endswith(("requirements.txt", "go.mod", "go.sum"))
     for n, line in enumerate(text.split("\n"), 1):
-        code, comment = split_comment(_URLS_AND_HASHES.sub(" ", line))
+        code, comment = split_comment(urls_and_hashes().sub(" ", line))
         if path.endswith(".toml"):
             # The German half of the interface, as under a `"de"` key in Python: `de = "…"` inside a TOML table of
             # languages (an application's name or a permission's label in a server configuration, T-104).
@@ -564,7 +568,7 @@ def doc_findings(path: str, text: str) -> list:
     for n, line in enumerate(text.split("\n"), 1):
         if n in exempt:
             continue
-        line = _URLS_AND_HASHES.sub(" ", line)
+        line = urls_and_hashes().sub(" ", line)
         if ".de.md" in line:
             line = line.replace("Deutsch", " ")
         found = german_in_text(line, quoted=True)

@@ -8,7 +8,7 @@ from voraussetzung import braucht_modul  # noqa: E402
 braucht_modul("webauthn", extra="passkey")
 braucht_modul("authlib", extra="oidc")
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

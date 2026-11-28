@@ -22,7 +22,6 @@ from . import _shell
 from .errors import ConfigError
 from . import security
 from .store import key_kind_of, norm_email
-from . import security
 
 
 async def _response_of_handlers(request: Request, exc: Exception):

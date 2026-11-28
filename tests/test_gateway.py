@@ -2,7 +2,7 @@
 import os
 import re
 import time
-import tempfile, os
+import tempfile
 from fastapi.testclient import TestClient
 from urllib.parse import parse_qs, urlparse
 from tinysesam import TinySesam, TinySesamConfig, security

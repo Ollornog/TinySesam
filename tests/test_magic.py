@@ -1,6 +1,6 @@
 """Phase 5: Mailer-Hook + Magic-Link (one-time login by e-mail)."""
 import os
-import tempfile, os
+import tempfile
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig
