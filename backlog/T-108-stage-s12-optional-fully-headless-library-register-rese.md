@@ -4,7 +4,7 @@ type: Task
 title: "Stage S12 (optional) — fully headless library: register, reset password, setup status"
 status: erledigt
 points: 5
-milestone: M-7
+milestone: M-3
 blocked_by: [T-96, T-112]
 tags: [library, headless, optional]
 created: 2026-11-23

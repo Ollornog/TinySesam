@@ -30,8 +30,13 @@ state that stays.
 | [T-174](T-174-sign-in-choice-per-tenant-within-what-the-hoster-a.md) | Sign-in choice per tenant within what the hoster allows | 8 |
 | [T-175](T-175-isolation-by-construction-cookies-passkey-rp-id-li.md) | Isolation by construction: cookies, passkey RP ID, limits and OAuth issuer per tenant | 5 |
 | [T-176](T-176-the-tenant-in-the-gate-ts-tenant-remote-tenant-and.md) | The tenant in the gate: ts_tenant, Remote-Tenant and the five gate clients | 8 |
-| [T-177](T-177-tenant-lifecycle-stages-export-and-restore-of-one.md) | Tenant lifecycle stages, export and restore of one tenant | 3 |
+| [T-177](T-177-tenant-lifecycle-stages-export-and-restore-of-one.md) | Tenant lifecycle stages, export and restore of one tenant | 5 |
 | [T-178](T-178-acceptance-no-tenant-reaches-another-library-and-s.md) | Acceptance: no tenant reaches another, library and server | 8 |
 | [T-84](T-84-token-mode-delivery-to-the-application.md) | token mode: deliver the gate token to the application (carries `ts_tenant`) | 5 |
+| [T-108](T-108-stage-s12-optional-fully-headless-library-register-rese.md) | Fully headless library, also per tenant | 5 |
+| [T-179](T-179-gateway-diagnose-knows-tenants.md) | gateway diagnose knows tenants | 1 |
+| [T-180](T-180-hourly-housekeeping-without-opening-every-tenant.md) | Hourly housekeeping without opening every tenant | 2 |
+| [T-181](T-181-api-surface-test-counts-an-added-response-header-a.md) | API surface test counts an added response header as additive | 2 |
+| [B-23](B-23-keys-list-and-diagnose-say-the-approval-key-is-cre.md) | keys list and diagnose say the approval key is created at start | 1 |
 
 Sums: see `dokutool offen`.
