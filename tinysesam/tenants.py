@@ -256,17 +256,21 @@ class Tenants:
         async def asgi(scope, receive, send):
             kind = scope.get("type")
             if kind == "lifespan":
-                return await self._lifespan(receive, send)
+                await self._lifespan(receive, send)
+                return
             if self._closed:
-                return await _not_found(scope, send, status=503)
+                await _not_found(scope, send, status=503)
+                return
             tenant_id = self._tenant_of(scope) if kind in ("http", "websocket") else None
             if tenant_id is None:
-                return await _not_found(scope, send)
+                await _not_found(scope, send)
+                return
             try:
                 entry = await asyncio.to_thread(self._acquire, tenant_id)
             except (ConfigError, KeyError) as e:
                 security.seclog.error("Tenants: the tenant %s cannot be opened: %s", tenant_id, e)
-                return await _not_found(scope, send, status=503)
+                await _not_found(scope, send, status=503)
+                return
             try:
                 with self._lock:
                     inner = entry.apps.get(factory)
