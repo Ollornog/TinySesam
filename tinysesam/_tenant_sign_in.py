@@ -115,9 +115,9 @@ def secret_paths() -> list:
 
 def reencrypt(store, tenant_id: str) -> int:
     """Rewrite the secrets of a tenant's stored choice with the ACTIVE vault key (B-24) — `tinysesam keys reencrypt`
-    after a rotation, so retiring the previous key leaves the provider secret readable. Compare-and-swap on the whole
-    setting: a choice the service changed meanwhile stays. Returns the number of secrets rewritten."""
-    raw = store.get_setting(SETTING)
+    after a rotation, so retiring the previous key leaves the provider secret readable. A choice the service changed
+    meanwhile (read again just before the write) stays. Returns the number of secrets rewritten."""
+    raw = store.get_setting("tenant_sign_in")
     if not raw:
         return 0
     data = json.loads(raw)
@@ -128,11 +128,10 @@ def reencrypt(store, tenant_id: str) -> int:
             context = _context(tenant_id, kind, key)
             data[kind][key] = store.vault.encrypt(store.vault.decrypt(value, context), context)
             done += 1
-    if done:
-        changed = store._exec("UPDATE setting SET value=? WHERE key=? AND value=?",
-                              (json.dumps(data, sort_keys=True), SETTING, raw)).rowcount
-        done = done if changed else 0
-    return done
+    if done and store.get_setting("tenant_sign_in") == raw:   # changed meanwhile: it stays, the next run takes it
+        store.set_setting(SETTING, json.dumps(data, sort_keys=True))
+        return done
+    return 0
 
 
 def read(path: str, tenant_id: str, vault) -> Optional[dict]:

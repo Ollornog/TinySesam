@@ -10,12 +10,14 @@ as the other.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sqlite3
 import threading
 from typing import Optional
 
+from . import security as _security
 from .errors import ConfigError
 from .store import now as _now
 
@@ -429,3 +431,24 @@ def other_tenants(path: str) -> Optional[list]:
         return None
     finally:
         db.close()
+
+
+def refuse_switch_off(marker: str, db_path: str) -> None:
+    """Called by `TinySesam` when a database without tenants carries the marker of a hoster database: customer tenants
+    there → `ConfigError` (they would become unreachable); only `main` (and the reserved `hoster`, T-173: the hoster's
+    own accounts, no customer) → back to the single-tenant mode, said once. The hoster database and the file of
+    `hoster` stay where they are; switching on again finds them."""
+    others = other_tenants(marker)
+    if others is None:
+        _security.seclog.warning("The database %s was the tenant main of the hoster database %s, which is gone — "
+                                "starting without tenants.", db_path, marker)
+        return
+    if others:
+        shown = ", ".join(others[:10]) + (" …" if len(others) > 10 else "")
+        raise ConfigError(f"The database {db_path} is the tenant main of the hoster database {marker}, which holds "
+                          f"{len(others)} other tenant(s) ({shown}). Switching tenants off would leave them "
+                          "unreachable: keep [tenants] in the configuration (docs/OPERATIONS.md \"Switching tenants "
+                          "on\"), or delete the other tenants first.")
+    logging.getLogger("tinysesam").info("TinySesam: tenants switched off — %s was the only customer tenant (main) of %s; single-tenant mode with "
+             "the same file (the tenant hoster, if any, stays in the hoster database until tenants are on again).",
+             db_path, marker)

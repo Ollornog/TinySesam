@@ -5,6 +5,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Hourly housekeeping without opening every tenant** (T-180). A run cleans every tenant used since the last run and,
+  of the others, at most one in 24 of all tenants (the ones cleaned longest ago), so a day reaches every tenant; a tenant
+  opened only for it closes first and the tenants in use keep their place among the open ones (`open_max`). Before,
+  every run opened every tenant and churned the open set. `docs/OPERATIONS.md` "Housekeeping".
 - **The tenant in the gate** (T-176, ADR-20 point 9). Forward auth of a tenant sends `Remote-Tenant: <tenant ID>` and
   the gate token carries the signed claim `ts_tenant` — the tenant of the application's host (for `/auth/forward` the
   host in `X-Forwarded-Host`, so nginx and Traefik reach the right tenant), never a value from the request; slot
