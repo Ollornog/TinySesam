@@ -1,0 +1,154 @@
+"""The hoster API (T-172, ADR-20 point 4): the hoster methods of `Tenants` over HTTP, for the hoster's own tooling and
+for applications that keep no tenant list of their own.
+
+It answers only on the host names of the reserved tenant `hoster` (`tenants.hoster_host`) — `Tenants.app` hands it the
+requests there whose path starts with `/auth/hoster/api` — and only for an **automation key of a service account of
+the tenant `hoster`** (the service key with scope `hoster`: whoever holds an account there is the hoster; a person's
+key, a session cookie or a key of any other tenant is no caller):
+
+    GET    /auth/hoster/api/tenants                     list_tenants
+    POST   /auth/hoster/api/tenants                     create_tenant      {"id", "hosts", "name"?, "quotas"?}
+    GET    /auth/hoster/api/tenants/{id}                get_tenant
+    PUT    /auth/hoster/api/tenants/{id}/name           rename_tenant      {"name"}
+    PUT    /auth/hoster/api/tenants/{id}/state          set_tenant_state   {"state"}
+    PUT    /auth/hoster/api/tenants/{id}/hosts          set_tenant_hosts   {"hosts"}
+    PUT    /auth/hoster/api/tenants/{id}/quotas         set_tenant_quotas  {"quotas"}
+    DELETE /auth/hoster/api/tenants/{id}?confirm={id}   delete_tenant
+    GET    /auth/hoster/api/events?after=&limit=        tenant_events
+
+JSON only, `Cache-Control: no-store`, errors as `{"error": <code>, "error_description": …}` like the account and the
+permission API: `unauthenticated` 401, `not_hoster` 403, `not_found` 404, `invalid` 400, `taken`, `reserved`,
+`not_archived`, `confirm`, `in_use` 409. The events name the calling service account as `actor`.
+"""
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from ._hoster_store import Refused
+
+#: HTTP status of a refused change by its code.
+STATUS = {"invalid": 400, "taken": 409, "reserved": 409, "not_archived": 409, "confirm": 409, "in_use": 409}
+
+
+class HosterApiError(Exception):
+    def __init__(self, code: str, status: int, detail: str = ""):
+        super().__init__(code)
+        self.code, self.status, self.detail = code, status, detail
+
+
+def caller(auth, request: Request) -> str:
+    """The name of the calling service account of the tenant `hoster` — resolved through `verify_api_key` alone (a
+    session cookie is no caller), like the permission API. Anything else: 401 or 403."""
+    key = auth._extract_api_key(request) if getattr(auth.cfg, "apikey_enabled", False) else None
+    if not key:
+        raise HosterApiError("unauthenticated", 401, "an automation key of a service account of the tenant hoster")
+    auth._remember_request(request)
+    u, _scope = auth.verify_api_key(key)
+    if u is None:
+        raise HosterApiError("unauthenticated", 401, "an automation key of a service account of the tenant hoster")
+    auth._remember_request(request, u)
+    if auth.api_key_kind(key) != "automation" or u.get("is_service") != 1:
+        auth.audit("hoster_api_denied", u["username"], auth.client_ip(request), "reason=not_a_service_key")
+        raise HosterApiError("not_hoster", 403, "only an automation key of a service account calls the hoster API")
+    return str(u["username"])
+
+
+def build(tenants, auth) -> Any:
+    """The hoster API as an application of its own, for the open tenant `hoster` (`auth`)."""
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    no_store = {"Cache-Control": "no-store"}
+
+    def error(e: HosterApiError) -> JSONResponse:
+        body = {"error": e.code}
+        if e.detail:
+            body["error_description"] = e.detail
+        return JSONResponse(body, status_code=e.status, headers=no_store)
+
+    async def body_of(request: Request) -> dict:
+        try:
+            body = await request.json()
+        except Exception:
+            raise HosterApiError("invalid", 400, "a JSON object") from None
+        if not isinstance(body, dict):
+            raise HosterApiError("invalid", 400, "a JSON object")
+        return body
+
+    async def run(request: Request, work) -> JSONResponse:
+        """The caller first, then the work; a refusal as its code, an unknown tenant as 404."""
+        try:
+            actor = caller(auth, request)
+            try:
+                out = await work("api:" + actor)
+            except Refused as e:
+                raise HosterApiError(e.code, STATUS.get(e.code, 400), str(e)[:300]) from None
+            except KeyError:
+                raise HosterApiError("not_found", 404) from None
+        except HosterApiError as e:
+            return error(e)
+        return JSONResponse(out, headers=no_store)
+
+    prefix = "/auth/hoster/api"
+
+    @app.get(prefix + "/tenants")
+    async def hoster_tenants(request: Request):
+        async def work(actor):
+            return {"tenants": await asyncio.to_thread(tenants.list_tenants)}
+        return await run(request, work)
+
+    @app.post(prefix + "/tenants")
+    async def hoster_create(request: Request):
+        async def work(actor):
+            b = await body_of(request)
+            return await asyncio.to_thread(lambda: tenants.create_tenant(
+                b.get("id"), b.get("hosts"), name=b.get("name") or "", quotas=b.get("quotas"), actor=actor))
+        return await run(request, work)
+
+    @app.get(prefix + "/tenants/{tenant_id}")
+    async def hoster_tenant(request: Request, tenant_id: str):
+        async def work(actor):
+            info = await asyncio.to_thread(tenants.get_tenant, tenant_id)
+            if info is None:
+                raise KeyError(tenant_id)
+            return info
+        return await run(request, work)
+
+    def setter(field: str, method):
+        async def route(request: Request, tenant_id: str):
+            async def work(actor):
+                b = await body_of(request)
+                if field not in b:
+                    raise HosterApiError("invalid", 400, f"a JSON object with {field!r}")
+                return await asyncio.to_thread(lambda: method(tenant_id, b[field], actor=actor))
+            return await run(request, work)
+        route.__name__ = f"hoster_set_{field}"
+        return route
+
+    app.put(prefix + "/tenants/{tenant_id}/name")(setter("name", tenants.rename_tenant))
+    app.put(prefix + "/tenants/{tenant_id}/state")(setter("state", tenants.set_tenant_state))
+    app.put(prefix + "/tenants/{tenant_id}/hosts")(setter("hosts", tenants.set_tenant_hosts))
+    app.put(prefix + "/tenants/{tenant_id}/quotas")(setter("quotas", tenants.set_tenant_quotas))
+
+    @app.delete(prefix + "/tenants/{tenant_id}")
+    async def hoster_delete(request: Request, tenant_id: str):
+        async def work(actor):
+            confirm = request.query_params.get("confirm", "")
+            await asyncio.to_thread(lambda: tenants.delete_tenant(tenant_id, confirm=confirm, actor=actor))
+            return {"deleted": tenant_id}
+        return await run(request, work)
+
+    @app.get(prefix + "/events")
+    async def hoster_events(request: Request):
+        async def work(actor):
+            try:
+                after = int(request.query_params.get("after", "0"))
+                limit = int(request.query_params.get("limit", "100"))
+            except ValueError:
+                raise Refused("invalid", "after and limit: whole numbers") from None
+            return {"events": await asyncio.to_thread(tenants.tenant_events, after, limit)}
+        return await run(request, work)
+
+    return app

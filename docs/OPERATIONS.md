@@ -1043,8 +1043,63 @@ single-tenant mode again. With other tenants the start stops and names them (the
 database of `main` records where its hoster database is (setting `tenants_hoster_db`); a hoster database that is gone
 is said once and not recreated.
 
-Managing tenants (create, rename, lock, archive, delete, host names, quotas) comes with the hoster methods and API
-(T-172); the lifecycle stages with T-177.
+## Managing tenants
+
+TinySesam is the source of the tenant list (ADR-20 point 4, T-172): the hoster creates, renames, locks, archives and
+deletes tenants and edits their host names and quotas through TinySesam, and an application reads the list there
+instead of keeping its own. In Python these are the methods of `Tenants` (`create_tenant`, `list_tenants`,
+`get_tenant`, `rename_tenant`, `set_tenant_state`, `set_tenant_hosts`, `set_tenant_quotas`, `delete_tenant`,
+`tenant_events`); the server serves the same as the **hoster API**.
+
+**The hoster host.** `hoster_host` in `[tenants]` names the host of the reserved tenant `hoster` (a host of its own,
+not the host of `base_url`):
+
+```toml
+[tenants]
+hoster_db = "/data/hoster.db"
+hoster_host = "hoster.example.com"      # the hoster API and the hoster's accounts
+```
+
+At the first start with it, the tenant `hoster` comes into being with its own database and key. Its accounts are the
+hoster's: nobody registers there whatever `allow_signup` says, and API keys are on for it. Create a service account and
+an automation key there (its admin panel, or `with tenants.open("hoster") as h: h.create_service(…)` and
+`h.create_api_key(…)`) — that key is the service key with scope `hoster`. A person's key (`kind="human"`), a session
+cookie or a key of any other tenant is no caller, and on a tenant's host the hoster API does not exist (`404`). Without
+`hoster_host` there is no tenant `hoster` and no hoster API; the methods work in Python.
+
+| Route | Method | Body / query | Answer |
+|---|---|---|---|
+| `GET /auth/hoster/api/tenants` | `list_tenants` | — | `{"tenants": [tenant, …]}` |
+| `POST /auth/hoster/api/tenants` | `create_tenant` | `{"id", "hosts", "name"?, "quotas"?}` | tenant |
+| `GET /auth/hoster/api/tenants/{id}` | `get_tenant` | — | tenant |
+| `PUT /auth/hoster/api/tenants/{id}/name` | `rename_tenant` | `{"name"}` | tenant |
+| `PUT /auth/hoster/api/tenants/{id}/state` | `set_tenant_state` | `{"state": "active"\|"locked"\|"archived"}` | tenant |
+| `PUT /auth/hoster/api/tenants/{id}/hosts` | `set_tenant_hosts` | `{"hosts": [primary, …]}` | tenant |
+| `PUT /auth/hoster/api/tenants/{id}/quotas` | `set_tenant_quotas` | `{"quotas": {"max_accounts": n}}` | tenant |
+| `DELETE /auth/hoster/api/tenants/{id}?confirm={id}` | `delete_tenant` | the ID typed again | `{"deleted": id}` |
+| `GET /auth/hoster/api/events?after=&limit=` | `tenant_events` | last event ID seen, 1–1000 | `{"events": [event, …]}` |
+
+A tenant is `{"id", "name", "state", "hosts", "quotas", "created_at", "changed_at"}` — names and numbers, nothing of its
+accounts. An event is `{"id", "at", "event", "tenant_id", "actor", "data"}` with `tenant.created`, `tenant.renamed`,
+`tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.deleted`; the hoster API records the calling service account
+as `actor` (`api:<name>`), and the hoster database keeps the newest 10,000 events. Every answer is JSON with
+`Cache-Control: no-store`; errors are `{"error": <code>, "error_description": …}`: `unauthenticated` 401, `not_hoster`
+403, `not_found` 404, `invalid` 400, `taken` (an ID or host name in use), `reserved`, `not_archived`, `confirm` (the
+typed ID does not match), `in_use` (a request uses the tenant) 409.
+
+- **ID and name.** The ID (lower-case letters, digits, inner hyphens, at most 32) names the tenant's file, binds its
+  key and is the tenant the gate reports; it never changes. `rename_tenant` changes the display name.
+- **Host names.** The first is the primary one: the tenant's `base_url` and passkey RP ID. A change takes effect at
+  once — the old host answers `404`, the tenant is rebuilt on the new one — and a new primary host means passkeys
+  registered on the old one no longer sign in. `main` keeps the host of `base_url` and `hoster` the `hoster_host` as
+  primary host; their aliases may change.
+- **Quotas.** `max_accounts`: accounts of people the tenant may hold (service accounts do not count). Reached, every
+  path that creates an account — panel, registration, invitation, provider sign-in, account API — is refused; the
+  accounts that exist stay.
+- **Lifecycle.** `active`, `locked`, `archived` in either direction; the reserved tenants stay `active`. Deleting
+  works only from `archived`, only with the ID typed again, and never while a request uses the tenant: its database and
+  its wrapped key are destroyed, its ID and host names become free. What `locked` and `archived` do at a request comes
+  with T-177.
 
 ## Updating: the schema baseline (two steps)
 

@@ -1900,7 +1900,38 @@ tenants.close()                        # Tenants.close
 
 Jeder Mandant außer `main` verschlüsselt seine Geheimnisse im Ruhezustand mit einem eigenen Schlüssel, den die
 Hoster-Datenbank nur verpackt mit dem Instanz-Schlüssel hält. Der Server macht dasselbe aus einer Tabelle `[tenants]` in
-seiner TOML-Datei. Mandanten anlegen und verwalten folgt mit der Hoster-API (T-172).
+seiner TOML-Datei.
+
+**Mandanten verwalten (T-172).** TinySesam ist die Quelle der Mandantenliste — die Anwendung führt keine eigene Liste,
+sie fragt TinySesam. Die Hoster-Methoden von `Tenants`: `Tenants.create_tenant` (ID, Hostnamen — der erste ist der
+primäre —, Name, Kontingente; eigene Datenbank und eigener Schlüssel), `Tenants.list_tenants`, `Tenants.get_tenant`,
+`Tenants.rename_tenant` (die ID bleibt), `Tenants.set_tenant_state` (`active`, `locked`, `archived`),
+`Tenants.set_tenant_hosts`, `Tenants.set_tenant_quotas` (`max_accounts`: wie viele Konten von Personen der Mandant
+haben darf) und `Tenants.delete_tenant` (nur ein archivierter Mandant, nur mit erneut eingetippter ID; Datei und
+Schlüssel werden vernichtet). Die reservierten Mandanten `main` und `hoster` lassen sich nicht löschen und bleiben
+aktiv. Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
+
+```python
+import os
+import tempfile
+
+from tinysesam import Tenants, TinySesamConfig
+
+tenants = Tenants(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "main.db"),
+                                  base_url="https://auth.example.com",
+                                  tenants={"hoster_db": os.path.join(tempfile.mkdtemp(), "hoster.db")}))
+acme = tenants.create_tenant("acme", ["acme.example.com"], name="ACME", quotas={"max_accounts": 50})
+tenants.set_tenant_state("acme", "archived")             # out of service
+tenants.delete_tenant("acme", confirm="acme")            # for good, only from archived
+seen = [e["event"] for e in tenants.tenant_events(after=0)]
+assert seen == ["tenant.created", "tenant.state", "tenant.deleted"]
+tenants.close()
+```
+
+Mit `hoster_host` in der Tabelle `tenants` bekommt der reservierte Mandant `hoster` diesen Hostnamen: Seine Konten sind
+die des Hosters (dort registriert sich niemand), und der Server — ebenso `Tenants.app` — beantwortet dort die
+**Hoster-API** `/auth/hoster/api/*` für einen Automations-Schlüssel eines Service-Kontos dieses Mandanten. Routen,
+Antworten und Fehlercodes: `docs/OPERATIONS.md` („Managing tenants“).
 
 ## API-Keys & Service-/Daemon-Accounts
 
@@ -3446,7 +3477,9 @@ Bausteine für Seiten, die du selbst baust — Signaturen und Beschreibungen in
   für die Anwendungen, die sie prüfen — nie die Gate-Schlüssel).
 - **Mandanten** ([eine Instanz, viele Kunden](#mandanten-eine-instanz-viele-kunden)): `Tenants` mit `Tenants.app`
   (die ASGI-Anwendung aller Mandanten), `Tenants.open` (das `auth` eines Mandanten außerhalb einer Anfrage) und
-  `Tenants.close`.
+  `Tenants.close`; die Hoster-Methoden `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`,
+  `set_tenant_state`, `set_tenant_hosts`, `set_tenant_quotas`, `delete_tenant` und `tenant_events` (als Hoster-API
+  ausgeliefert).
 - **Eigene Routen und Erweiterungspunkte:** `client_ip` (die echte Client-Adresse hinter
   `trusted_proxies`), `json_body` (JSON-Body mit CSRF-Prüfung für Cookie-Clients), `browser_path` (Links
   auf TinySesam-Seiten unter einem Montage-Präfix), `flow_cookie_name`, `t` (übersetzter Text in
@@ -3544,7 +3577,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**170 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**171 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,

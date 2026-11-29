@@ -205,6 +205,7 @@ def _create_account(self, username, password=None, is_admin=False, roles=None, d
             error.field = key_name
             error.owner_id = int(owner["id"])
             raise error
+    self._refuse_over_quota(is_service)
     try:
         uid = self.store.create_user(username, display_name, email, is_admin, roles, is_service,
                                      email_verified=email_verified,
@@ -230,6 +231,22 @@ def _create_account(self, username, password=None, is_admin=False, roles=None, d
     if password:
         self.store.set_password_hash(uid, hash_password(password))
     return uid
+
+
+def _refuse_over_quota(self, is_service) -> None:
+    """A tenant's quota `max_accounts` (T-172, set by the hoster): reached, no further account of a person comes
+    into being — on every path, since every creation ends in `_create_account`. Service accounts do not count.
+    Without tenants (`_tenant_quota` None) nothing is read."""
+    quota = self.__dict__.get("_tenant_quota")
+    if quota is None or is_service:
+        return
+    limit = quota().get("max_accounts")
+    if limit is not None and self.store.count_people() >= int(limit):
+        security.seclog.warning("Account not created: the tenant %s holds %s accounts, its quota max_accounts",
+                                self.__dict__.get("_tenant"), limit)
+        error = ConfigError(f"the account quota of this tenant is reached ({limit})")
+        error.field = "quota"
+        raise error
 
 
 # Roles (optional). Whoever only needs "signed in or not" uses require_user.

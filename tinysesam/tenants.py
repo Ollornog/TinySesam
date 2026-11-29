@@ -24,8 +24,12 @@ not decrypt there; deleting a tenant removes its wrapped key with its file. Rota
 tenant keys at the next start and touches no tenant file. `main` keeps the instance key itself, as in the single-tenant
 mode: switching tenants on and off needs no key step, and its key material exists in one place only.
 
-Managing tenants (create, rename, lock, archive, delete, host names, quotas) is T-172; until then the internal
-`_add_tenant` / `_remove_tenant` serve the tests.
+**Managing tenants (T-172, ADR-20 points 4 and 5).** TinySesam is the source of the tenant list: the hoster methods
+(`list_tenants`, `get_tenant`, `create_tenant`, `rename_tenant`, `set_tenant_state`, `set_tenant_hosts`,
+`set_tenant_quotas`, `delete_tenant`, `tenant_events`) change it, and every change is an event in the hoster database
+that an application follows with `tenant_events(after=…)`. The server serves the same as the hoster API
+(`/auth/hoster/api/*`, `_hoster_api`) on the hosts of the reserved tenant `hoster` (`tenants.hoster_host`), for an
+automation key of a service account of that tenant — `Tenants.app` routes it there for the library too.
 """
 from __future__ import annotations
 
@@ -44,7 +48,19 @@ from urllib.parse import urlsplit
 from . import keys as _keys
 from . import security
 from . import vault as _vault
-from ._hoster_store import MAIN, RESERVED, HosterStore, host_form, valid_tenant_id
+from ._hoster_store import (
+    HOSTER,
+    MAIN,
+    RESERVED,
+    STATES,
+    HosterStore,
+    Refused,
+    checked_name,
+    checked_quotas,
+    host_form,
+    host_forms,
+    valid_tenant_id,
+)
 from .config import TinySesamConfig
 from .errors import ConfigError
 
@@ -59,12 +75,25 @@ MARKER_SETTING = "tenants_hoster_db"
 OPEN_MAX_DEFAULT = 64
 
 
+#: The path prefix of the hoster API (T-172) on the hosts of the tenant `hoster`.
+HOSTER_API_PREFIX = "/auth/hoster/api"
+
+#: The key of the hoster API's application among the applications of the open tenant `hoster` (`_Open.apps`).
+_HOSTER_API = object()
+
+
 def settings(config) -> tuple[str, str, int]:
     """(hoster database, tenant directory, open maximum) of `config.tenants` — the shape is checked by `config_check`."""
     t = dict(config.tenants or {})
     hoster_db = str(t.get("hoster_db") or "")
     directory = str(t.get("directory") or "") or os.path.join(os.path.dirname(os.path.abspath(hoster_db)), "tenants")
     return hoster_db, directory, int(t.get("open_max") or OPEN_MAX_DEFAULT)
+
+
+def public(info: dict) -> dict:
+    """A tenant as the hoster methods and the hoster API give it: ID, name, state, host names (the primary one first),
+    quotas and the two times — names and numbers only, nothing of its accounts."""
+    return {k: info[k] for k in ("id", "name", "state", "hosts", "quotas", "created_at", "changed_at")}
 
 
 def tenant_base_url(base_url: str, host: str) -> str:
@@ -101,6 +130,7 @@ class _Open:
     auth: Any
     apps: dict = dataclasses.field(default_factory=dict)
     leases: int = 0
+    stale: bool = False      # left the set because its host names changed: closed when its last request ends
 
 
 class Tenants:
@@ -120,9 +150,12 @@ class Tenants:
         self.cfg = config
         self._hoster_db, self._directory, self._open_max = settings(config)
         self._main_host = host_form(security.host_name(config.base_url))
+        self._hoster_host = host_form(str(dict(config.tenants).get("hoster_host") or ""))
+        self._manage = threading.Lock()        # one change of the tenant list at a time (check, then act)
         self._lock = threading.Lock()          # the map of open tenants and their leases
         self._opening = threading.Lock()       # one tenant database opens at a time: never two `TinySesam` per file
         self._cache: "OrderedDict[str, _Open]" = OrderedDict()
+        self._stale: list = []                 # out of the set after a host change, still in use (`_drop`)
         self._closed = False
         # One in-memory rate limiter for all tenants (ADR-20 point 10): a per-address budget that spans the tenants,
         # and one that closing an idle tenant does not reset.
@@ -134,6 +167,7 @@ class Tenants:
         try:
             self._check_keys()
             self._register_main()
+            self._register_hoster()
             with self.open(MAIN) as main:
                 main.store.set_setting(MARKER_SETTING, os.path.abspath(self._hoster_db))
         except BaseException:
@@ -151,6 +185,23 @@ class Tenants:
                 self._hoster.set_primary_host(MAIN, self._main_host)
             except ValueError as e:
                 raise ConfigError(f"base_url: {e} — the host of base_url is the primary host of the tenant main") from e
+
+    def _register_hoster(self) -> None:
+        """The reserved tenant `hoster` (T-172) on `tenants.hoster_host`: created with its file and key on the first
+        start that names the host, its primary host following the configuration. Without `hoster_host` an existing
+        `hoster` keeps its host names; none is created."""
+        if not self._hoster_host:
+            return
+        if self._hoster.tenant(HOSTER) is None:
+            try:
+                self._create(HOSTER, [self._hoster_host], "Hoster", None)
+            except ValueError as e:
+                raise ConfigError(f"tenants.hoster_host: {e}") from e
+        elif self._hoster.hosts(HOSTER)[:1] != [self._hoster_host]:
+            try:
+                self._hoster.set_primary_host(HOSTER, self._hoster_host)
+            except ValueError as e:
+                raise ConfigError(f"tenants.hoster_host: {e}") from e
 
     # ---------- the key of a tenant (T-171) ----------
     @staticmethod
@@ -215,8 +266,14 @@ class Tenants:
         port = urlsplit(base).port
         origins = [f"{urlsplit(base).scheme}://{h}" + (f":{port}" if port else "") for h in hosts]
         origin: Any = origins if len(origins) > 1 else origins[0]     # `origin` takes one origin or a list
+        extra: dict = {}
+        if tenant_id == HOSTER:
+            # The hoster's own accounts (T-172, T-173): nobody registers into it, and its service accounts call the
+            # hoster API with automation keys.
+            extra = {"allow_signup": False, "apikey_enabled": True}
         return dataclasses.replace(self.cfg, tenants={}, db_path=self._path(tenant_id), base_url=base,
-                                   rp_id=hosts[0], origin=origin, admin_claim_token_file="", secrets_key_file="")
+                                   rp_id=hosts[0], origin=origin, admin_claim_token_file="", secrets_key_file="",
+                                   **extra)
 
     def _build(self, tenant_id: str, create: bool = False):
         """A tenant's `TinySesam`. A registered tenant whose file is missing is refused instead of starting empty — a
@@ -234,6 +291,7 @@ class Tenants:
         auth = TinySesam.__new__(TinySesam)
         auth._tenant = tenant_id                   # built as a tenant: read by the constructor (and by T-176 later)
         auth._tenant_keyring = keyring             # its own vault key (T-171); None for main
+        auth._tenant_quota = lambda: self._hoster.quotas(tenant_id)      # read fresh at every account (T-172)
         TinySesam.__init__(auth, cfg)
         if self._rl is None:
             self._rl = auth.rl
@@ -281,8 +339,31 @@ class Tenants:
         with self._lock:
             entry.leases -= 1
             idle = self._evict()
+            if entry.stale and entry.leases == 0 and entry in self._stale:
+                self._stale.remove(entry)
+                idle.append(entry)
         for e in idle:
             e.auth.close()
+
+    def _drop(self, tenant_id: str, in_use_ok: bool = True) -> None:
+        """Take a tenant out of the set of open ones — after its host names changed, its next request builds it with
+        the new `base_url`, RP ID and origins. In use: closed when its last request ends, or (`in_use_ok=False`)
+        refused."""
+        with self._lock:
+            if not in_use_ok and any(e.tenant_id == tenant_id for e in self._stale):
+                raise Refused("in_use", f"the tenant {tenant_id!r} is in use")
+            entry = self._cache.get(tenant_id)
+            if entry is None:
+                return
+            if entry.leases:
+                if not in_use_ok:
+                    raise Refused("in_use", f"the tenant {tenant_id!r} is in use")
+                entry.stale = True
+                self._stale.append(entry)
+                self._cache.pop(tenant_id)
+                return
+            self._cache.pop(tenant_id)
+        entry.auth.close()
 
     @contextlib.contextmanager
     def open(self, tenant_id: str) -> Iterator[Any]:
@@ -336,12 +417,15 @@ class Tenants:
                 await _not_found(scope, send, status=503)
                 return
             try:
+                which: Any = factory
+                if tenant_id == HOSTER and _hoster_path(scope.get("path") or ""):
+                    which = _HOSTER_API             # the hoster API (T-172), for any factory: library and server
                 with self._lock:
-                    inner = entry.apps.get(factory)
+                    inner = entry.apps.get(which)
                 if inner is None:
-                    inner = factory(entry.auth)
+                    inner = self._hoster_api(entry.auth) if which is _HOSTER_API else factory(entry.auth)
                     with self._lock:
-                        inner = entry.apps.setdefault(factory, inner)
+                        inner = entry.apps.setdefault(which, inner)
                 await inner(scope, receive, send)
             finally:
                 await asyncio.to_thread(self._release, entry)
@@ -359,39 +443,149 @@ class Tenants:
                 await send({"type": "lifespan.shutdown.complete"})
                 return
 
-    # ---------- internal until T-172 ----------
-    def _add_tenant(self, tenant_id: str, hosts: list, name: str = "") -> None:
-        """Register a tenant and create its database (internal; the hoster methods of T-172 make it public)."""
-        if tenant_id in RESERVED:
-            raise ValueError(f"{tenant_id!r} is a reserved tenant")
+    # ---------- the hoster methods (T-172) ----------
+    def _hoster_api(self, hoster_auth):
+        """The ASGI application of the hoster API for the open tenant `hoster` (`_hoster_api`)."""
+        from ._hoster_api import build
+        return build(self, hoster_auth)
+
+    def _event(self, event: str, tenant_id: str, actor: str, **data) -> None:
+        self._hoster.add_event(event, tenant_id, actor, data)
+        security.seclog.info("Tenants: %s %s by %s %s", event, tenant_id, security.for_log(actor or "library"),
+                             security.for_log(str(data)[:300]))
+
+    def _known(self, tenant_id) -> dict:
+        info = self._hoster.tenant(tenant_id) if isinstance(tenant_id, str) else None
+        if info is None:
+            raise KeyError(tenant_id)
+        return info
+
+    def list_tenants(self) -> list:
+        """Every tenant of the instance — ID, name, state, host names, quotas, times — sorted by ID. The reserved
+        tenants `main` and `hoster` are in the list. Names and numbers only, nothing of a tenant's accounts."""
+        return [public(self._known(t)) for t in self._hoster.tenant_ids()]
+
+    def get_tenant(self, tenant_id: str) -> Optional[dict]:
+        """One tenant as `list_tenants` shows it, or None."""
+        info = self._hoster.tenant(tenant_id) if isinstance(tenant_id, str) else None
+        return public(info) if info else None
+
+    def _create(self, tenant_id: str, hosts: list, name: str, quotas: Optional[dict]) -> None:
+        """Register a tenant with its own key and create its database — no reserved-name check, no event."""
+        if not valid_tenant_id(tenant_id):
+            raise Refused("invalid", f"tenant ID {tenant_id!r}: lower-case letters, digits and inner hyphens, "
+                                     "at most 32")
         os.makedirs(self._directory, mode=0o700, exist_ok=True)
         if os.path.exists(self._path(tenant_id)):
-            raise ValueError(f"a file for the tenant {tenant_id!r} exists already: {self._path(tenant_id)}")
+            raise Refused("taken", f"a file for the tenant {tenant_id!r} exists already: {self._path(tenant_id)}")
         # Its own vault key, kept only wrapped by the instance key (T-171); the material never touches the disk.
         material = secrets.token_bytes(32)
-        self._hoster.add_tenant(tenant_id, hosts, name, wrapped_keys=(self._wrap(tenant_id, 0, material),))
+        self._hoster.add_tenant(tenant_id, hosts, name, wrapped_keys=(self._wrap(tenant_id, 0, material),),
+                                quotas=quotas)
         try:
             self._release(self._acquire(tenant_id, create=True))
         except BaseException:
             self._hoster.remove_tenant(tenant_id)
             raise
 
-    def _remove_tenant(self, tenant_id: str) -> None:
-        """Close a tenant, remove its rows and its files (internal; T-172 adds the lifecycle around it)."""
+    def create_tenant(self, tenant_id: str, hosts: list, *, name: str = "", quotas: Optional[dict] = None,
+                      actor: str = "") -> dict:
+        """Create a tenant: its ID (lower-case letters, digits, inner hyphens, at most 32 — it names its file and is
+        the tenant the gate reports), its host names (the first is the primary one: its `base_url` and passkey RP ID),
+        an optional display name and quotas. It gets its own database and vault key; it starts `active` and without
+        accounts. `ValueError` for a reserved or taken ID, a bad or taken host name or bad quotas. `actor` names who
+        did it in the event (the hoster API passes the calling service account). Returns the tenant."""
         if tenant_id in RESERVED:
-            raise ValueError(f"{tenant_id!r} is a reserved tenant")
-        path = self._path(tenant_id)
-        with self._lock:
-            entry = self._cache.get(tenant_id)
-            if entry is not None and entry.leases:
-                raise ValueError(f"the tenant {tenant_id!r} is in use")
-            self._cache.pop(tenant_id, None)
-        if entry is not None:
-            entry.auth.close()
-        self._hoster.remove_tenant(tenant_id)
-        for suffix in ("", "-wal", "-shm", ".key", ".claim"):
-            with contextlib.suppress(FileNotFoundError):
-                os.remove(path + suffix)
+            raise Refused("reserved", f"{tenant_id!r} is a reserved tenant")
+        with self._manage:
+            self._create(tenant_id, hosts, name, quotas)
+            info = self._known(tenant_id)
+            self._event("tenant.created", tenant_id, actor, name=info["name"], hosts=info["hosts"],
+                        quotas=info["quotas"])
+        return public(info)
+
+    def rename_tenant(self, tenant_id: str, name: str, *, actor: str = "") -> dict:
+        """Change the display name of a tenant. The ID stays: it names the tenant's file, binds its key and is the
+        tenant the gate reports to applications. `KeyError` for an unknown tenant."""
+        name = checked_name(name)
+        with self._manage:
+            self._known(tenant_id)
+            self._hoster.update_tenant(tenant_id, name=name)
+            self._event("tenant.renamed", tenant_id, actor, name=name)
+            return public(self._known(tenant_id))
+
+    def set_tenant_state(self, tenant_id: str, state: str, *, actor: str = "") -> dict:
+        """Move a tenant between the lifecycle stages `active`, `locked` (sign-in refused, data kept) and `archived`
+        (out of service; only an archived tenant can be deleted). The reserved tenants stay `active`."""
+        if state not in STATES:
+            raise Refused("invalid", f"state {str(state)[:40]!r}: one of {', '.join(STATES)}")
+        with self._manage:
+            before = self._known(tenant_id)["state"]
+            if tenant_id in RESERVED:
+                raise Refused("reserved", f"{tenant_id!r} is a reserved tenant: it stays active")
+            if state != before:
+                self._hoster.update_tenant(tenant_id, state=state)
+                self._event("tenant.state", tenant_id, actor, state=state, before=before)
+            return public(self._known(tenant_id))
+
+    def set_tenant_hosts(self, tenant_id: str, hosts: list, *, actor: str = "") -> dict:
+        """Replace the host names of a tenant; the first is the primary one. A new primary host gives the tenant a new
+        `base_url` and passkey RP ID — passkeys registered on the old one no longer sign in. `main` keeps the host of
+        `base_url` and `hoster` the host of `tenants.hoster_host` as their primary host (aliases may change)."""
+        forms = host_forms(hosts)
+        with self._manage:
+            self._known(tenant_id)
+            fixed = {MAIN: self._main_host, HOSTER: self._hoster_host}.get(tenant_id)
+            if fixed and forms[0] != fixed:
+                raise Refused("reserved", f"the primary host of {tenant_id!r} comes from the configuration: {fixed}")
+            if forms != self._hoster.hosts(tenant_id):
+                self._hoster.set_hosts(tenant_id, forms)
+                self._drop(tenant_id)
+                self._event("tenant.hosts", tenant_id, actor, hosts=forms)
+            return public(self._known(tenant_id))
+
+    def set_tenant_quotas(self, tenant_id: str, quotas: dict, *, actor: str = "") -> dict:
+        """Replace the quotas of a tenant (`{}` = none). Known: `max_accounts` — accounts of people the tenant may
+        hold (service accounts do not count); reached, creating one more is refused on every path, the accounts that
+        exist stay."""
+        quotas = checked_quotas(quotas)
+        with self._manage:
+            self._known(tenant_id)
+            self._hoster.update_tenant(tenant_id, quotas=quotas)
+            self._event("tenant.quotas", tenant_id, actor, quotas=quotas)
+            return public(self._known(tenant_id))
+
+    def delete_tenant(self, tenant_id: str, *, confirm: str, actor: str = "") -> None:
+        """Delete a tenant for good: its database and its key are destroyed, its host names and its ID become free.
+        Only an `archived` tenant, only with its ID typed again as `confirm`, never a reserved one, never while a
+        request uses it. There is no way back but a backup of its file and the hoster database."""
+        with self._manage:
+            info = self._known(tenant_id)
+            if tenant_id in RESERVED:
+                raise Refused("reserved", f"{tenant_id!r} is a reserved tenant: it cannot be deleted")
+            if info["state"] != "archived":
+                raise Refused("not_archived", f"the tenant {tenant_id!r} is {info['state']}: archive it first")
+            if not isinstance(confirm, str) or not secrets.compare_digest(confirm.encode(), tenant_id.encode()):
+                raise Refused("confirm", "confirm: type the tenant's ID to delete it")
+            path = self._path(tenant_id)
+            with self._opening:      # no request or `open` builds it again between the check and the removal
+                self._drop(tenant_id, in_use_ok=False)
+                self._hoster.remove_tenant(tenant_id)
+                for suffix in ("", "-wal", "-shm", ".key", ".claim"):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.remove(path + suffix)
+            self._event("tenant.deleted", tenant_id, actor)
+
+    def tenant_events(self, after: int = 0, limit: int = 100) -> list:
+        """The changes of the tenant list since the event `after` (0: the oldest kept), oldest first, at most `limit`
+        (1–1000): `{"id", "at", "event", "tenant_id", "actor", "data"}` with the events `tenant.created`,
+        `tenant.renamed`, `tenant.state`, `tenant.hosts`, `tenant.quotas` and `tenant.deleted`. An application
+        follows the list by asking again with the last `id` it saw."""
+        if isinstance(after, bool) or not isinstance(after, int) or after < 0:
+            raise Refused("invalid", "after: a whole number from 0")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise Refused("invalid", "limit: a whole number from 1 to 1000")
+        return self._hoster.events(after, limit)
 
     def _gc_all(self) -> None:
         """`gc()` of every tenant (the server's housekeeping)."""
@@ -409,8 +603,9 @@ class Tenants:
             if self._closed:
                 return
             self._closed = True
-            entries = list(self._cache.values())
+            entries = list(self._cache.values()) + self._stale
             self._cache.clear()
+            self._stale = []
         for e in entries:
             e.auth.close()
         self._hoster.close()
@@ -420,6 +615,10 @@ class Tenants:
 
     def __exit__(self, *exc) -> None:
         self.close()
+
+
+def _hoster_path(path: str) -> bool:
+    return path == HOSTER_API_PREFIX or path.startswith(HOSTER_API_PREFIX + "/")
 
 
 async def _not_found(scope, send, status: int = 404) -> None:

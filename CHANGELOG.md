@@ -5,6 +5,17 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Managing tenants: the hoster methods and the hoster API** (T-172, ADR-20 points 4 and 5). TinySesam is the source
+  of the tenant list: `Tenants.create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant` (the ID stays),
+  `set_tenant_state` (`active`, `locked`, `archived`), `set_tenant_hosts` (the first is the primary host; a change takes
+  effect at once), `set_tenant_quotas` (`max_accounts`, held on every path that creates an account of a person) and
+  `delete_tenant` (only an archived tenant, only with its ID typed again; database and wrapped key destroyed, ID and
+  hosts free), tier B. The reserved tenants `main` and `hoster` cannot be deleted and stay active. Every change is an
+  event in the hoster database (`Tenants.tenant_events(after=…)`, with the actor). With `hoster_host` in `[tenants]`
+  the reserved tenant `hoster` comes into being on that host (nobody registers there), and the server — and
+  `Tenants.app` for the library alike — serves the same as the hoster API `/auth/hoster/api/*` there, for an
+  automation key of a service account of that tenant only; on a tenant's host it does not exist. Without `tenants`
+  nothing changes. `docs/OPERATIONS.md` "Managing tenants", README.
 - **Fully headless library: own pages for registration, reset and setup** (T-108). Building blocks for an application
   that runs TinySesam as a library and draws every form itself: `register`, `request_password_reset`,
   `reset_password`, `magic_link_request`, `qr_start`, `totp_start` (JSON starts of the authenticator setup, the sign-in
@@ -42,8 +53,7 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   the server builds the same from its file, with `/healthz` for any host. The existing database becomes the tenant
   `main` on the host of `base_url` — switching on keeps accounts, sessions, passkeys, TOTP, API keys and links;
   switching off works while `main` is the only tenant. Without `tenants` nothing changes: one database, no hoster
-  database, the tenant modules are never imported. Managing tenants follows with T-172. `docs/OPERATIONS.md`
-  "Switching tenants on".
+  database, the tenant modules are never imported. `docs/OPERATIONS.md` "Switching tenants on".
 
 ### Changed
 - **CI: the Go tool module moved from `.github/audit/` to `audit/`** (shared kit 0.78.0). GitHub rejects Dependabot

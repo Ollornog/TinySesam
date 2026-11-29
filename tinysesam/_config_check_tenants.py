@@ -9,7 +9,7 @@ from . import security
 from ._config_check_base import _t
 
 #: The keys of `TinySesamConfig.tenants`.
-TENANT_KEYS = ("hoster_db", "directory", "open_max")
+TENANT_KEYS = ("hoster_db", "directory", "open_max", "hoster_host")
 #: Largest `open_max`: every open tenant holds a database connection and its in-memory state.
 OPEN_MAX_LIMIT = 10000
 
@@ -20,7 +20,8 @@ def tenant_findings(config) -> list:
     if not tenants:
         return []
     if not isinstance(tenants, dict):
-        return [_t(config, "tenants: a table with hoster_db (and optionally directory, open_max) — or empty")]
+        return [_t(config, "tenants: a table with hoster_db (and optionally directory, open_max, hoster_host) — or "
+                           "empty")]
     error = []
     unknown = sorted(str(k) for k in tenants if k not in TENANT_KEYS)
     if unknown:
@@ -40,10 +41,18 @@ def tenant_findings(config) -> list:
     if isinstance(open_max, bool) or not isinstance(open_max, int) or not 1 <= open_max <= OPEN_MAX_LIMIT:
         error.append(_t(config, "tenants.open_max={v!r}: a whole number from 1 to {limit}", v=open_max,
                         limit=OPEN_MAX_LIMIT))
+    hoster_host = tenants.get("hoster_host", "")
+    from ._hoster_store import host_form
+    if hoster_host != "" and (not isinstance(hoster_host, str) or not host_form(hoster_host)
+                              or host_form(hoster_host) != hoster_host.strip().lower().rstrip(".")):
+        error.append(_t(config, "tenants.hoster_host={v!r}: a host name without scheme or port — the host of the "
+                                "hoster API and the hoster panel (the reserved tenant hoster)", v=hoster_host))
+    elif hoster_host and host_form(hoster_host) == host_form(security.host_name(getattr(config, "base_url", "") or "")):
+        error.append(_t(config, "tenants.hoster_host is the host of base_url: the tenant hoster needs a host of its "
+                                "own, the host of base_url belongs to the tenant main"))
     if not db_path or db_path == ":memory:":
         error.append(_t(config, "tenants: db_path must be a file — it is the database of the tenant main"))
     base_host = security.host_name(getattr(config, "base_url", "") or "")
-    from ._hoster_store import host_form
     if not host_form(base_host):
         error.append(_t(config, "tenants: base_url with a host name is required — its host is the primary host name of "
                                 "the tenant main, and every tenant's base_url takes its scheme, port and path"))

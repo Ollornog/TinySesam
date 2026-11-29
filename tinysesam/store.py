@@ -463,7 +463,7 @@ _PART_METHODS = {
         "_remember_directory_name", "_rewrite", "_set_identifier", "account_by_bucket",
         "account_footprint", "account_with_binding_name", "account_with_directory_name", "address_proven",
         "address_switch", "adopt_account", "bucket_collisions", "bucket_of_another", "cancel_deletion",
-        "confirmation_enable", "count_identifiers", "count_managed", "count_up", "counter", "create_user",
+        "confirmation_enable", "count_identifiers", "count_managed", "count_people", "count_up", "counter", "create_user",
         "delete_user", "deletion_guard", "email_taken", "gc_provisioning", "get_roles", "get_user",
         "get_user_by_email", "get_user_by_name", "identifier_collisions", "identifier_limits", "list_managed",
         "list_users", "lock_by_app", "managed_counts", "merge_roles", "owner_count", "release_account",

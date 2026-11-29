@@ -1863,7 +1863,31 @@ def server_routes() -> tuple:
             route_path = "<oidc_callback_path>"
         found.add(f"{method} {route_path}")
     app.state.auth.close()
+    found |= hoster_routes(folder, walk)
     return found, missing
+
+
+def hoster_routes(folder: str, walk) -> set:
+    """The routes of the hoster API (T-172) as the SERVER serves them: `gateway.build_app` from a configuration file with
+    `[tenants]` and `hoster_host`, the hoster API of its tenant `hoster` (`Tenants.app` routes `/auth/hoster/api` there)."""
+    from tinysesam import gateway
+    path = os.path.join(folder, "tenants.toml")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(f'db_path = "{os.path.join(folder, "tenants-main.db")}"\nbase_url = "https://auth.example.com"\n'
+                 f'apikey_enabled = true\n[tenants]\nhoster_db = "{os.path.join(folder, "hoster.db")}"\n'
+                 'hoster_host = "hoster.example.com"\n')
+    saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("TINYSESAM_")}
+    os.environ["TINYSESAM_CONFIG"] = path
+    try:
+        server = gateway.build_app()
+    finally:
+        os.environ.pop("TINYSESAM_CONFIG", None)
+        os.environ.update(saved)
+    try:
+        with server.tenants.open("hoster") as hoster:
+            return {f"{method} {route_path}" for method, route_path in walk(server.tenants._hoster_api(hoster).routes)}
+    finally:
+        server.tenants.close()
 
 
 def parity_findings(file: dict, routes: set, missing_extras=frozenset(), static=None) -> list:

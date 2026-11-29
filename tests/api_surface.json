@@ -86,9 +86,54 @@
       "sig": "() -> 'None'",
       "tier": "B"
     },
+    "create_tenant": {
+      "sig": "(tenant_id: 'str', hosts: 'list', *, name: 'str' = '', quotas: 'Optional[dict]' = None, actor: 'str' = '') -> 'dict'",
+      "server": "POST /auth/hoster/api/tenants",
+      "tier": "B"
+    },
+    "delete_tenant": {
+      "sig": "(tenant_id: 'str', *, confirm: 'str', actor: 'str' = '') -> 'None'",
+      "server": "DELETE /auth/hoster/api/tenants/{tenant_id}",
+      "tier": "B"
+    },
+    "get_tenant": {
+      "sig": "(tenant_id: 'str') -> 'Optional[dict]'",
+      "server": "GET /auth/hoster/api/tenants/{tenant_id}",
+      "tier": "B"
+    },
+    "list_tenants": {
+      "sig": "() -> 'list'",
+      "server": "GET /auth/hoster/api/tenants",
+      "tier": "B"
+    },
     "open": {
-      "server": "library: lends one tenant's TinySesam to the embedding code; the server's hoster API follows (T-172)",
+      "server": "library: lends one tenant's TinySesam to the embedding code (a job, a script); the server manages tenants through its hoster API",
       "sig": "(tenant_id: 'str') -> 'Iterator[Any]'",
+      "tier": "B"
+    },
+    "rename_tenant": {
+      "sig": "(tenant_id: 'str', name: 'str', *, actor: 'str' = '') -> 'dict'",
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/name",
+      "tier": "B"
+    },
+    "set_tenant_hosts": {
+      "sig": "(tenant_id: 'str', hosts: 'list', *, actor: 'str' = '') -> 'dict'",
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/hosts",
+      "tier": "B"
+    },
+    "set_tenant_quotas": {
+      "sig": "(tenant_id: 'str', quotas: 'dict', *, actor: 'str' = '') -> 'dict'",
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/quotas",
+      "tier": "B"
+    },
+    "set_tenant_state": {
+      "sig": "(tenant_id: 'str', state: 'str', *, actor: 'str' = '') -> 'dict'",
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/state",
+      "tier": "B"
+    },
+    "tenant_events": {
+      "sig": "(after: 'int' = 0, limit: 'int' = 100) -> 'list'",
+      "server": "GET /auth/hoster/api/events",
       "tier": "B"
     }
   },
@@ -479,9 +524,9 @@
       "tier": "A"
     },
     "magic_link_request": {
+      "server": "library: own sign-in link form (T-108); the server's form is POST /auth/magic/request",
       "sig": "(request: 'Request', response, *, email: 'str' = '', next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
-      "tier": "B",
-      "server": "library: own sign-in link form (T-108); the server's form is POST /auth/magic/request"
+      "tier": "B"
     },
     "magic_url": {
       "server": "library: a building block for an application's own pages in Python; the server serves its own pages",
@@ -529,9 +574,9 @@
       "tier": "A"
     },
     "qr_start": {
+      "server": "library: own cross-device page (T-108); the server's page is POST /auth/qr/start",
       "sig": "(request: 'Request', *, next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
-      "tier": "B",
-      "server": "library: own cross-device page (T-108); the server's page is POST /auth/qr/start"
+      "tier": "B"
     },
     "recovery_codes_remaining": {
       "server": "GET /auth/account.json",
@@ -544,9 +589,9 @@
       "tier": "B"
     },
     "register": {
+      "server": "library: own registration form in the application's process (T-108); the server's form is POST /auth/register",
       "sig": "(request: 'Request', response, *, username: 'str' = '', password: 'str' = '', email: 'str' = '', invite: 'str' = '', next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
-      "tier": "B",
-      "server": "library: own registration form in the application's process (T-108); the server's form is POST /auth/register"
+      "tier": "B"
     },
     "register_permissions": {
       "server": "library: the permission layer of the library (T-100); the server's routes come with T-101",
@@ -574,9 +619,9 @@
       "tier": "B"
     },
     "request_password_reset": {
+      "server": "library: own forgot-password form (T-108); the server's form is POST /auth/forgot",
       "sig": "(request: 'Request', response, *, email: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
-      "tier": "B",
-      "server": "library: own forgot-password form (T-108); the server's form is POST /auth/forgot"
+      "tier": "B"
     },
     "require": {
       "server": "GET /auth/forward",
@@ -629,9 +674,9 @@
       "tier": "A"
     },
     "reset_password": {
+      "server": "library: own reset page (T-108); the server's page is POST /auth/reset",
       "sig": "(request: 'Request', *, token: 'str' = '', password: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
-      "tier": "B",
-      "server": "library: own reset page (T-108); the server's page is POST /auth/reset"
+      "tier": "B"
     },
     "resource_unlocked": {
       "server": "GET /auth/resource/{name}",
@@ -774,9 +819,9 @@
       "tier": "A"
     },
     "setup_status": {
+      "server": "library: setup status for an own page (T-108); a server application reads account.json",
       "sig": "(user) -> 'Optional[dict]'",
-      "tier": "B",
-      "server": "library: setup status for an own page (T-108); a server application reads account.json"
+      "tier": "B"
     },
     "start_session": {
       "server": "library: a building block for an application's own pages in Python; the server serves its own pages",
@@ -834,9 +879,9 @@
       "tier": "B"
     },
     "totp_start": {
+      "server": "library: the TOTP secret for an own page (T-108); the server's page is POST /auth/totp/setup/start",
       "sig": "(request: 'Request', *, csrf: 'Optional[str]' = None) -> 'dict'",
-      "tier": "B",
-      "server": "library: the TOTP secret for an own page (T-108); the server's page is POST /auth/totp/setup/start"
+      "tier": "B"
     },
     "user_roles": {
       "server": "GET /auth/forward",
