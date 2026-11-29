@@ -237,8 +237,9 @@ def api_vectors(asgi, tenants, label):
         human_key = h.create_api_key(svc, name="human", kind="human")["key"]
         person = h.create_user("hanna", password=PW)
         person_key = h.create_api_key(person, name="person")["key"]
-        old_key = h.create_api_key(svc, name="old")["key"]
-        h.revoke_api_key(h.list_api_keys(svc)[-1]["id"])
+        old = h.create_api_key(svc, name="old")
+        old_key = old["key"]
+        h.revoke_api_key(old["id"])
     with tenants.open("main") as m:
         msvc = m.create_service("main-svc")
         main_key = m.create_api_key(msvc, name="main")["key"]
