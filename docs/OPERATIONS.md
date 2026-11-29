@@ -1026,7 +1026,8 @@ primary host name with the scheme, port and path of the configured `base_url`; i
   (account IDs, names, addresses of its throttles) lives in a namespace of its own; only the **sign-in budget per
   address** (`rate_limit_max` per `rate_limit_window_sec`) is one for the whole instance — an address that sprays
   sign-ins across tenants meets the budget a single-tenant instance gives it, and it is refused on the next tenant at
-  once.
+  once. The instance's values are `main`'s (its panel); a tenant's administrator may set a lower `rate_limit_max` for
+  the tenant, a higher one counts as the instance's, and the window is always the instance's (B-25).
 - **OAuth (MCP clients):** one issuer per tenant — its base URL, in its metadata and tokens; a client registered in one
   tenant is in that tenant's database only and unknown in every other.
 
@@ -1047,7 +1048,8 @@ another tenant does not open there, and the hoster database alone opens nothing.
 - **Rotating the instance key** (`tinysesam keys rotate --db <db_path>`, or a new `TINYSESAM_SECRETS_KEY` with the old
   one in `TINYSESAM_SECRETS_KEY_PREVIOUS`): the next start rewraps every tenant key with the new active key and touches
   no tenant file. `main` follows the single-tenant way — `tinysesam keys reencrypt --db <db_path>` — and once that is
-  done the previous key may go. A wrapped key that does not open with the instance keyring stops the start.
+  done the previous key may go. `reencrypt` rewrites the provider secret of a tenant's sign-in choice too (the setting
+  `tenant_sign_in`), and `keys retire` refuses a key that secret still needs (B-24). A wrapped key that does not open with the instance keyring stops the start.
 - **Back up the instance key and the hoster database together with the tenant files**: a tenant's file is useless
   without its wrapped key and the instance key that opens it — or take each tenant as an export with its own key
   (`tinysesam tenants export`, below). A tenant whose wrapped key is missing is refused, never
@@ -1138,7 +1140,8 @@ the panel does not exist (`404`).
   primary host; their aliases may change.
 - **Quotas.** `max_accounts`: accounts of people the tenant may hold (service accounts do not count). Reached, every
   path that creates an account — panel, registration, invitation, provider sign-in, account API — is refused; the
-  accounts that exist stay.
+  accounts that exist stay. The quota is counted again in the statement that inserts the account (B-26): two
+  creations at once never take one place twice.
 - **Sign-in per tenant (T-174).** Two levels. The hoster **allows** methods per tenant with
   `set_tenant_sign_in_methods` — a list of `passkey`, `password`, `totp`, `oidc`, `ldap`, `signup`; `[]` (the default)
   restricts nothing. Within it, the tenant's sign-in is **chosen** with `set_tenant_sign_in(tenant_id, methods,

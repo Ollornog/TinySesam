@@ -128,9 +128,12 @@ class _TenantLimiter:
     1 of every other). The sign-in budget per address (`address`, read by `_rate_ok`) is the instance's: an address that
     sprays sign-ins across tenants meets one budget, the one a single-tenant instance gives it."""
 
-    def __init__(self, shared, tenant_id: str):
+    def __init__(self, shared, tenant_id: str, instance_budget=None):
         self.address = shared
         self.tenant_id = tenant_id
+        # (rate_limit_max, rate_limit_window_sec) of the instance — `main`'s hardening values (B-25): the shared
+        # per-address budget never exceeds them, whatever a tenant's administrator sets.
+        self.instance_budget = instance_budget
 
     def allow(self, key, max_requests: int, window_sec: int) -> bool:
         return self.address.allow(f"tenant:{self.tenant_id}:{key}", max_requests, window_sec)
@@ -313,8 +316,21 @@ class Tenants:
         TinySesam.__init__(auth, cfg)
         if self._rl is None:
             self._rl = auth.rl
-        auth.rl = _TenantLimiter(self._rl, tenant_id)
+        auth.rl = _TenantLimiter(self._rl, tenant_id, self._instance_budget)
         return auth
+
+    def _instance_budget(self) -> tuple:
+        """(rate_limit_max, rate_limit_window_sec) of the instance (B-25): `main`'s hardening values, read from its file
+        read-only without opening it — only on a sign-in, a small read."""
+        from .store import read_setting
+
+        class _Main:
+            @staticmethod
+            def get_setting(key):
+                return read_setting(self.cfg.db_path, key)
+
+        return (security.read_hardening(_Main, "rate_limit_max"),
+                security.read_hardening(_Main, "rate_limit_window_sec"))
 
     # ---------- open tenants ----------
     def _lease(self, tenant_id: str) -> Optional[_Open]:

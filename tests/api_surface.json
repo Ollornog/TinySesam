@@ -107,9 +107,9 @@
       "tier": "B"
     },
     "get_tenant_sign_in": {
+      "server": "GET /auth/hoster/api/tenants/{tenant_id}/sign_in",
       "sig": "(tenant_id: 'str') -> 'dict'",
-      "tier": "B",
-      "server": "GET /auth/hoster/api/tenants/{tenant_id}/sign_in"
+      "tier": "B"
     },
     "list_tenants": {
       "server": "GET /auth/hoster/api/tenants",
@@ -142,14 +142,14 @@
       "tier": "B"
     },
     "set_tenant_sign_in": {
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/sign_in",
       "sig": "(tenant_id: 'str', methods: 'Optional[list]', *, oidc: 'Optional[dict]' = None, ldap: 'Optional[dict]' = None, actor: 'str' = '') -> 'dict'",
-      "tier": "B",
-      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/sign_in"
+      "tier": "B"
     },
     "set_tenant_sign_in_methods": {
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/sign_in_methods",
       "sig": "(tenant_id: 'str', methods: 'list', *, actor: 'str' = '') -> 'dict'",
-      "tier": "B",
-      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/sign_in_methods"
+      "tier": "B"
     },
     "set_tenant_state": {
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/state",
