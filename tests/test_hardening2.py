@@ -1,6 +1,7 @@
 """Batch A: session invalidation on password change, auth.gc(), dummy-verify timing, py.typed."""
 import os
-import tempfile, time
+import tempfile
+import time
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig
@@ -58,7 +59,8 @@ assert t_unknown > t_known * 0.3, (t_known, t_unknown)
 ok(f"dummy verify: unknown user not instant (known={t_known*1000:.1f}ms, unknown={t_unknown*1000:.1f}ms)")
 
 # ---------- py.typed present ----------
-import importlib.util as _ilu, os.path as osp
+import importlib.util as _ilu
+import os.path as osp
 assert osp.exists(osp.join(osp.dirname(_ilu.find_spec("tinysesam").origin), "py.typed"))
 ok("py.typed shipped")
 

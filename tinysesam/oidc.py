@@ -570,7 +570,6 @@ def _auth_time(claims) -> "int | None":
 
 def register_oidc_routes(router, auth):
     cfg = auth.cfg
-    oidc: OIDCClient = auth.oidc
     clients: OIDCClients = auth.oidc_clients
     if cfg.base_url:
         # Make visible what the IdP must know as redirect URI. If it does not match,

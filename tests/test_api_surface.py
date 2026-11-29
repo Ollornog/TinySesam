@@ -404,6 +404,31 @@ def only_extended(old: str, new: str) -> bool:
     return all("=" in p or p.startswith("*") for p in n[len(a):])
 
 
+def _forward_parts(response: str) -> "tuple | None":
+    """A forward scenario's answer (`http.forward`) taken apart: (status, header names of `headers: …`, the other
+    `Name: value` / `Name -> target` parts) — None for anything else."""
+    if not isinstance(response, str):
+        return None
+    status, *rest = response.split(" | ")
+    names, others = set(), set()
+    for part in rest:
+        if part.startswith("headers: "):
+            names |= {h.strip() for h in part[len("headers: "):].split(",") if h.strip()}
+        else:
+            others.add(part)
+    return status, names, others
+
+
+def only_added_headers(old: str, new: str) -> bool:
+    """Did a forward scenario only gain response headers (T-181)? The same status, every header and every
+    `Name: value` part of before still there — a proxy that copies the old headers keeps working. A removed, renamed
+    or changed header, or another status, is no extension."""
+    a, n = _forward_parts(old), _forward_parts(new)
+    if a is None or n is None or a[0] != n[0] or (a[1], a[2]) == (n[1], n[2]):
+        return False
+    return a[1] <= n[1] and a[2] <= n[2]
+
+
 def assess(old: dict, new: dict, tiers: "dict | None" = None):
     """(breaks, extensions) — both with a readable description.
 
@@ -449,6 +474,9 @@ def assess(old: dict, new: dict, tiers: "dict | None" = None):
             if isinstance(a[name], str) and a[name].startswith("(") and only_extended(a[name], now):
                 extensions.append(line + "\n        (only appended, with default value — "
                                             "existing calls keep working)")
+            elif area == "http.forward" and only_added_headers(a[name], now):
+                extensions.append(line + "\n        (only response headers added — a proxy that reads the "
+                                            "old ones keeps working)")
             else:
                 breaks.append(brand(area, name) + line)
     return breaks, extensions
@@ -478,6 +506,29 @@ def self_check(now: dict) -> None:
     breaks, _ = assess(now, renamed)
     assert any("csrf_cookie_name is gone" in b for b in breaks), breaks
     ok(f"Properties frozen ({len(own)}), renaming one would count as a break")
+
+
+def self_check_forward_headers() -> None:
+    """Does the comparison count a response header added to a forward scenario as an extension, and a removed,
+    renamed or changed one as a break (T-181)? Seen with `X-TinySesam-Gate-Token` (T-84): an added header was a BREAK."""
+    before = "200 | headers: Remote-Auth, Remote-User"
+    cases = {
+        "added": ("200 | headers: Remote-Auth, Remote-Tenant, Remote-User", False),
+        "added part": ("200 | headers: Remote-Auth, Remote-User | X-TinySesam-Reason: role", False),
+        "removed": ("200 | headers: Remote-User", True),
+        "renamed": ("200 | headers: Remote-Auth, Remote-Login", True),
+        "status": ("403 | headers: Remote-Auth, Remote-User", True),
+    }
+    for label, (after, should_break) in cases.items():
+        breaks, extensions = assess({"http.forward": {"s": before}}, {"http.forward": {"s": after}})
+        assert bool(breaks) is should_break and bool(extensions) is not should_break, (label, breaks, extensions)
+    breaks, _ = assess({"http.forward": {"s": "401 | X-TinySesam-Reason: role"}},
+                       {"http.forward": {"s": "401 | X-TinySesam-Reason: denied"}})
+    assert breaks, "a changed value of a header counted as an extension"
+    breaks, _ = assess({"x": {"s": before}}, {"x": {"s": "200 | headers: Remote-Auth, Remote-Tenant, Remote-User"}})
+    assert breaks, "the header rule reaches beyond http.forward"
+    ok("Forward answers: an added response header is an extension; a removed, renamed or changed header or another "
+       "status is a break (T-181)")
 
 
 def self_check_signature(now: dict) -> None:
@@ -803,7 +854,7 @@ class ProbeError(Exception):
 """
     probe_package = type(sys)("probe_package")
     exec(probe_source, probe_package.__dict__)
-    Probe, ProbeError = probe_package.Probe, probe_package.ProbeError
+    Probe = probe_package.Probe
     storage = {"TinySesam": {"gut": {"tier": "A"}, "schlecht": {"tier": "B"}},
                "TinySesam.constants": {"GUT": {"tier": "A"}, "SICHERHEITSEREIGNISSE": {"tier": "C"}},
                "TinySesamConfig.fields": {"sperre_minuten": {"tier": "A"}, "ok_feld": {"tier": "C"}},
@@ -1931,6 +1982,7 @@ def self_check_parity(file: dict, routes: set) -> None:
 def main(argv):
     now = surface()
     self_check(now)
+    self_check_forward_headers()
     self_check_signature(now)
     self_check_tiers(now)
     self_check_names()

@@ -499,7 +499,7 @@ def build() -> str:
         own_fields = [f for f in fields if from_("TinySesamConfig.fields", f) == s]
         parts.append(_section(
             f"{title}`TinySesamConfig`",
-            ([f"Fields of this tier (meaning in [CONFIGURATION.md](CONFIGURATION.md)): "
+            (["Fields of this tier (meaning in [CONFIGURATION.md](CONFIGURATION.md)): "
               + ", ".join(f"`{f}`" for f in own_fields) + ".\n\n"]
              if own_fields and s != "A" else [])
             + [f"### `TinySesamConfig.{n}{signature(f)}`\n\n{first_sentence(f)}\n\n"

@@ -9,7 +9,11 @@ silently: `TinySesam()` counts the affected hashes at startup, and the first fai
 in operation writes a line with the remedy.
 """
 from __future__ import annotations
-import hashlib, os, base64, hmac, logging
+import hashlib
+import os
+import base64
+import hmac
+import logging
 from typing import Optional
 
 try:

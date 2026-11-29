@@ -2,9 +2,9 @@
 Fetch Metadata, and the administration data inside the application's area (`/.tinysesam/admin/accounts.json`, spec
 §8b).
 
-  R1 `account.json` carries `events` (time, event, by_admin — never an address) and `programs.api_keys` (the active
-     keys it counts in api_keys_active: name, kind, times — never the prefix or the key); a revoked key is not listed,
-     an expired one shows by its expires_at; keys off → null.
+  R1 `account.json` carries `events` (time, event, by_admin — never an address) and `programs.api_keys` (the keys not
+     revoked: name, kind, times — never the prefix or the key); a revoked key is not listed, an expired one shows by
+     its expires_at and is not counted in api_keys_active (T-164); keys off → null.
   R2 every refusal names itself in `error`: signed_out (401), cross_site (403), not_found (404), rate_limited (429).
   R3 Fetch Metadata: `Sec-Fetch-Site: cross-site` or `same-site` → 403 before anything else; `same-origin`, `none`
      and no header read.
@@ -107,7 +107,8 @@ assert sorted(k["name"] for k in keys) == ["ci", "late"], keys
 assert all(set(k) == {"name", "kind", "created_at", "last_used", "expires_at"} for k in keys)
 assert {k["kind"] for k in keys} == {"automation"}
 assert [k["expires_at"] < time.time() for k in keys if k["name"] == "late"] == [True], "expired shows by expires_at"
-assert j["programs"]["api_keys_active"] == len(keys) == 2, j["programs"]
+assert j["programs"]["api_keys_active"] == 1 and len(keys) == 2, ("T-164: the expired key is listed, not counted",
+                                                                  j["programs"])
 events = j["events"]
 assert events and all(set(e) == {"at", "event", "by_admin"} for e in events), events
 assert {"login", "apikey_create", "apikey_revoke"} <= {e["event"] for e in events}, events

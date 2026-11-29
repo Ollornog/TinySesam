@@ -109,8 +109,11 @@ def _known_roles(self) -> set:
 
     B-20: the set is remembered; when a role has left it since the last look (the configuration changed while the
     instance runs), the assignments of every role no longer known are suspended at once — not only at the next start
-    (B-19) —, so the role coming back without a start in between does not bring them back. Named limit: a role that
-    leaves and returns between two looks (no permission evaluated, no assignment read in between) is not seen gone."""
+    (B-19) —, so the role coming back without a start in between does not bring them back. B-22: setting a role field
+    of the configuration (`auth.cfg.available_roles = …`) and `TinySesamConfig.validate()` take such a look too
+    (`_roles_seen_check`), so a role that leaves and returns between two permission checks is seen gone as well. A
+    list changed in place (`available_roles.remove(…)`) is seen at the next look — `validate()` after the change, as
+    for every runtime change of the configuration."""
     from . import _role_catalog, config_check
     configured = {r for _, r in config_check.configured_roles(self.cfg) if isinstance(r, str)}
     known = (configured | set(_role_catalog.catalog_names(self.store))) - set(_role_catalog.RESERVED)
@@ -119,6 +122,13 @@ def _known_roles(self) -> set:
     if seen is not None and seen - known and self.store.has_role_permissions():
         self._suspend_removed_role_permissions(known)
     return known
+
+
+def _roles_seen_check(self) -> None:
+    """A role field of the configuration was set or `validate()` ran (B-22): look at the roles now, once a first look
+    has been taken — before it there is nothing to compare, and no assignment was evaluated yet."""
+    if self.__dict__.get("_roles_seen") is not None and getattr(self, "store", None) is not None:
+        self._known_roles()
 
 
 def _suspend_removed_role_permissions(self, known: Optional[set] = None) -> list:

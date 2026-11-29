@@ -79,7 +79,7 @@ def dropdown(summary: str, items_html: str, right: bool = False, active: bool = 
 
 def menu(summary: str, entries) -> str:
     """Dropdown with plain links: `entries` = (href, label)."""
-    return dropdown(summary, "".join(f"<a href='{h}'>{l}</a>" for h, l in entries), right=True)
+    return dropdown(summary, "".join(f"<a href='{h}'>{label}</a>" for h, label in entries), right=True)
 
 
 def _seg(label: str, *, href: str = None, on: bool = False, data: str = "") -> str:
@@ -173,9 +173,9 @@ def header(ctx: Ctx, nav: Nav) -> str:
     else:
         title = ""
 
-    left = "".join(link(h, l, ctx.path == h) for h, l in nav.pages)
+    left = "".join(link(h, label, ctx.path == h) for h, label in nav.pages)
     if nav.examples:
-        items = "".join(f"<a href='{h}'><b>{l}</b><span>{d}</span></a>" for h, l, d in nav.examples)
+        items = "".join(f"<a href='{h}'><b>{label}</b><span>{d}</span></a>" for h, label, d in nav.examples)
         left += dropdown(nav.examples_label, items,
                          active=any(ctx.path == h for h, _, _ in nav.examples))
     right1 = _row_auth(ctx) if nav.auth else ""
@@ -243,8 +243,8 @@ def static_document(nav: Nav, css: str, variants: dict) -> str:
 LANG_COOKIE = "ts_lang"
 
 # Only for the static pages: they carry both languages and hide one.
-LANG_CSS = "".join(f'html[data-lang="{l}"] .l-{o}{{display:none}}'
-                   for l in LANGS for o in LANGS if l != o)
+LANG_CSS = "".join(f'html[data-lang="{lang}"] .l-{o}{{display:none}}'
+                   for lang in LANGS for o in LANGS if lang != o)
 
 LANG_JS = """<script>
 (function(){

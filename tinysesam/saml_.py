@@ -9,11 +9,10 @@ own AuthnRequests / encryption an SP cert/key could be added.
 """
 from __future__ import annotations
 
+from . import errors
+
 _POST = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
 _REDIRECT = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
-
-
-from . import errors
 
 
 def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":

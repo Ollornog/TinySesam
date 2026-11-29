@@ -92,7 +92,10 @@ def revoke_user_api_keys(self, user_id) -> int:
 
 
 def count_active_api_keys(self, user_id) -> int:
-    r = self._one("SELECT COUNT(*) AS n FROM api_key WHERE user_id=? AND revoked=0", (user_id,))
+    """How many API keys of an account still sign in: not revoked and not past `expires_at` (T-164) — the same rule as
+    `verify_api_key` (a key expires after its second, not at it)."""
+    r = self._one("SELECT COUNT(*) AS n FROM api_key WHERE user_id=? AND revoked=0 "
+                  "AND (expires_at IS NULL OR expires_at >= ?)", (user_id, _store._now()))
     return r["n"] if r else 0
 
 

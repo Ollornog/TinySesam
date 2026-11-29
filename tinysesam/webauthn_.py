@@ -14,10 +14,10 @@ import secrets
 from fastapi import Request, HTTPException
 from fastapi.responses import Response, JSONResponse
 
+from . import errors, security
+
 _WAFLOW = "tinysesam_waflow"
 
-
-from . import errors, security
 
 
 def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":

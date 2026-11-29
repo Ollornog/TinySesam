@@ -156,7 +156,9 @@ ok("R3-1: a never-used account sets up the second factor itself (default)")
 # (as they used to) filled the login lockout including fail2ban lines and, after five attempts,
 # locked the account that had just been set up.
 # (Mutation probe: remove the enrollment branch in router.totp_setup_confirm -> red.)
-import io as _io_e, logging as _logging_e, re as _re                     # noqa: E402
+import io as _io_e
+import logging as _logging_e
+import re as _re                     # noqa: E402
 from tinysesam import security as _sec_e                                  # noqa: E402
 
 db_e, auth_e, uid_e, app_e = _chain_without_totp()
@@ -288,7 +290,8 @@ ok("R3-1: after the first complete login the self-setup is closed")
 # password. If the line carried the event word of the login jail, fail2ban would lock out exactly
 # the person who has just signed in correctly. (Found because CodeQL flagged the line as
 # password logging — the false alarm pointed to a real bug next to it.)
-import io as _io, logging as _logging                                     # noqa: E402
+import io as _io
+import logging as _logging                                     # noqa: E402
 from tinysesam import security as _security                               # noqa: E402
 
 _buffer = _io.StringIO()

@@ -376,7 +376,7 @@ _PART_METHODS = {
         "_other_way_in", "_unlink_identity",
     ),
     "permissions": (
-        "_known_roles", "_permission_app", "_register_config_permissions", "_suspend_removed_role_permissions",
+        "_known_roles", "_roles_seen_check", "_permission_app", "_register_config_permissions", "_suspend_removed_role_permissions",
         "_sync_permissions", "app_permissions", "delete_permission", "grant_permission", "has_permission",
         "permissions_of", "register_permissions", "require_permission", "revoke_permission",
     ),
@@ -525,6 +525,7 @@ class TinySesam(metaclass=_BuildingBlocks):
             raise ConfigError("TinySesamConfig.tenants is set: build tinysesam.Tenants(config), which opens the "
                               "database of each tenant — one TinySesam serves one database.")
         self.cfg = config
+        config._watch(self)        # B-22: a role field set later is compared at once (`_roles_seen_check`)
         self.store = Store(config.db_path)
         if tenant is None and self.store.get_setting("tenants_hoster_db"):
             from ._hoster_store import refuse_switch_off

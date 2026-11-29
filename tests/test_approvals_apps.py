@@ -378,7 +378,7 @@ for tok in (token1, token6):
         assert part not in everything, "a part of the confirmation is in the audit"
         assert part not in log_buf.getvalue(), "a part of the confirmation is in the log"
 issued = audit(auth, "approval_issued")
-assert issued and all(f"app=example" in a["detail"] and "hash=" in a["detail"] for a in issued)
+assert issued and all("app=example" in a["detail"] and "hash=" in a["detail"] for a in issued)
 assert all("Project Alpha" not in (a["detail"] or "") for a in audit(auth)), "a field value in the audit"
 row_cols = dict(auth.store.get_approval(a1["id"]))
 assert token1 not in json.dumps(row_cols), "the confirmation was stored"

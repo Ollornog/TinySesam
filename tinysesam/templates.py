@@ -904,7 +904,7 @@ async function revokeothers(){if(!await tsConfirm(TXT.confirm_end_others,{danger
 // A program's revocation (a form with the CSRF field) is sent by script and the page reloads (T-105): it stays the page
 // it was — the account page in its frame, an action page that then marks its way back as done.
 document.addEventListener('submit',async function(e){const f=e.target.closest('form.devrevoke');if(!f)return;
-  e.preventDefault();const r=await fetch(f.action,{method:'POST',body:new FormData(f)});
+  e.preventDefault();const r=await fetch(f.action,{method:'POST',body:new FormData(f),headers:{'Accept':'application/json'}});
   if(r.ok){done();location.reload()}});
 // One delegated listener instead of inline click handlers — otherwise the strict CSP
 // blocks the buttons. The buttons loaded later via JS (data-act=revk/delpk) are reached as well.

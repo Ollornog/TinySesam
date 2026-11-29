@@ -130,6 +130,17 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   guards each have a mutation that turns the matrix red. `docs/OPERATIONS.md` "Switching tenants on".
 
 ### Changed
+- **Optional imports declared** (T-137): extra `client` for `ServiceClient.requests_auth()` (`requests`), extra
+  `oauth-e2e` for the end-to-end tools (`websockets`, `uvicorn`); the unused-dependency check notes neither any more.
+- **Lint rule set** (T-184): `[tool.ruff]` in `pyproject.toml` — ruff's classic rules (E4, E7, E9, F) named
+  explicitly, line length 120, `tests/` may import after `sys.path` and keep one-line probes; the 45 findings are fixed
+  (unused variables in the admin panel and the OIDC routes among them). Running it in CI is T-197.
+- **Scorecard alerts triaged** (T-146): Go's `x/crypto` v0.59.0 in the Caddy build (GO-2026-5932); the other 14
+  alerts are recorded with their reason in `.github/codeql/accepted.md`, which `tests/test_repo.py` now checks for
+  Scorecard rows too.
+- **Tests:** the API surface test counts a response header added to a forward scenario as an extension, a removed,
+  renamed or changed one as a break (T-181); `test_quickstart` runs `acceptance.sh` with `ECHO=1`, so the forged
+  `Remote-*` checks run against the real quickstart template (T-166).
 - **A tenant trusts only its own host names** (T-192, ADR-20 point 10). Tenants other than `main` no longer inherit
   `main`'s `trusted_redirect_hosts`: a `next=`, an account-API target or a `welcome_url` reaches only the tenant's
   primary host and its aliases (the hoster adds an application host with `Tenants.set_tenant_hosts`, the same list its
@@ -153,6 +164,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   new numbers, except the earlier renumbering note below.
 
 ### Fixed
+- **A role removed and re-added between two permission checks** (B-22). Setting a role field of the configuration at
+  runtime (`available_roles`, the group maps, `admin_delegates`, …) and `TinySesamConfig.validate()` now take a look
+  at the roles at once: a role that left suspends its permission assignments even when it is back before the next
+  check. Before, only a permission check noticed it (B-20's limit).
+- **`api_keys_active` counted expired keys** (T-164): the account overview and the password-change result count only
+  keys that still sign in; an expired key stays listed with its `expires_at`.
+- **Ending a program on the action page rendered the full account page** (T-165): the page's script asks for JSON and
+  gets `{"ok": true}` instead of following the redirect; the plain form still goes back to the account page.
 - **Tenant mode: three guards** (B-24, B-25, B-26). `tinysesam keys reencrypt` rewrites the provider secret of a
   tenant's sign-in choice (setting `tenant_sign_in`, T-174) and `keys retire` / `keys list` count it — before, retiring
   the previous vault key after a rotation left `main`'s OIDC/LDAP secret undecryptable and `main` would not start. A

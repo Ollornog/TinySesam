@@ -1,8 +1,21 @@
 """Configuration for TinySesam. The embedding app fills TinySesamConfig and passes it to TinySesam()."""
 from __future__ import annotations
+import weakref
 from dataclasses import dataclass, field
+from typing import Any
 
 from . import _chain
+
+#: The fields that name roles (`config_check.configured_roles`). Setting one at runtime tells every instance built
+#: from this configuration at once (B-22): a role that leaves the configuration is seen gone at that moment — its
+#: permission assignments are suspended — even when it comes back before the next permission check.
+_ROLE_FIELDS = frozenset({"available_roles", "signup_default_roles", "oidc_group_role_map", "saml_group_role_map",
+                          "ldap_group_role_map", "oidc_clients", "admin_delegates", "topbar_links",
+                          "topbar_menu_links", "apps"})
+#: The instances built from a configuration, by `id(config)` — kept outside the object: its `__dict__` holds the
+#: fields only (applications copy a configuration with `TinySesamConfig(**cfg.__dict__)`), and a dataclass with
+#: `eq=True` cannot be a key of a `WeakKeyDictionary`. The entry goes when the configuration does (`weakref.finalize`).
+_WATCHERS: "dict[int, weakref.WeakSet]" = {}
 
 
 @dataclass
@@ -1171,8 +1184,28 @@ class TinySesamConfig:
         (empty = fine). Freezing the dataclass would be the harder solution — but it would
         also forbid what is allowed.
         """
+        self._roles_changed()
         error, warnings = self._findings()
         return error + warnings
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        object.__setattr__(self, name, value)
+        if name in _ROLE_FIELDS:
+            self._roles_changed()
+
+    def _watch(self, instance: Any) -> None:
+        """Remember an instance built from this configuration (weakly) — it hears of a role field set later (B-22)."""
+        key = id(self)
+        if key not in _WATCHERS:
+            _WATCHERS[key] = weakref.WeakSet()
+            weakref.finalize(self, _WATCHERS.pop, key, None)
+        _WATCHERS[key].add(instance)
+
+    def _roles_changed(self) -> None:
+        """A role field was set, or `validate()` runs after a change in place (`available_roles.remove(…)`): each
+        instance compares the roles it knows now with the ones it saw last (`TinySesam._known_roles`)."""
+        for instance in list(_WATCHERS.get(id(self)) or ()):
+            instance._roles_seen_check()
 
     def _findings(self) -> tuple[list[str], list[str]]:
         """(errors, warnings) kept apart — `validate()` returns both in one list, and from

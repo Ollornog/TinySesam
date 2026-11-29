@@ -90,3 +90,27 @@ for example test files and helpers were renamed to English). One row per alert; 
 | 302 | `py/overly-permissive-file` | `tests/test_security_log.py:208` | used in tests | 2026-11-27 | Negative test (as alerts 140–142, moved): an existing security log with the old umask mode (0666) must be named loudly, not rewritten. Without the loose mode the test would measure nothing. |
 | 303 | `py/overly-permissive-file` | `tests/test_security_findings.py:472` | used in tests | 2026-11-27 | Negative test (as alert 10, moved): an existing database made 0644 on purpose must be reported, not rewritten (a group share is the operator's decision). Without the loose mode the test would measure nothing. |
 | 551 | `py/clear-text-storage-sensitive-data` | `tests/test_server_config.py:39` | used in tests | 2026-11-27 | Test helper `write` puts the configuration file and, on purpose, a secret file (`from-file`, a dummy value) into the suite's throwaway directory to prove the `<field>_file` path of the server configuration and the refusal of a literal secret in the TOML (T-97). Without a file holding a secret the test would measure nothing. |
+
+## Accepted Scorecard alerts
+
+OpenSSF Scorecard (`.github/workflows/scorecard.yml`) uploads its checks as code-scanning alerts. The same rule holds:
+fixed where it is real, otherwise dismissed with a reason and recorded here (T-146, 2026-11-29). Locations as of the
+scan (commit 9872ecf). The criteria already achieved are guarded offline by `tests/test_repo.py` (B4-14).
+
+| Alert | Rule | Location | Dismissed as | Date | Reason |
+|---|---|---|---|---|---|
+| 366 | `PinnedDependenciesID` | `Dockerfile:46` | false positive | 2026-11-29 | Installs TinySesam itself from the build context with `--no-index --no-deps`; every dependency comes from the hash-pinned lock list (`--require-hashes`) one line before. |
+| 367 | `PinnedDependenciesID` | `.github/workflows/build-provenance.yml:82` | won't fix | 2026-11-29 | Installs the wheel just built (`dist/*.whl`, checked against `SHA256SUMS`) into a throwaway folder for the SBOM — what `pip install tinysesam==X.Y.Z` brings that day is the point of the SBOM. |
+| 368 | `PinnedDependenciesID` | `.github/workflows/ci.yml:146` | won't fix | 2026-11-29 | CI installs the package under test from the checked-out tree plus the test tools of that leg; nothing is shipped from it. Hash locks per leg of the Python matrix would be a second lock without an artifact behind it; the shipped image and the audit tools are hash-pinned. |
+| 369 | `PinnedDependenciesID` | `.github/workflows/ci.yml:262` | won't fix | 2026-11-29 | As 368: the package under test from the tree plus test tools, nothing shipped. |
+| 370 | `PinnedDependenciesID` | `.github/workflows/ci.yml:57` | won't fix | 2026-11-29 | As 368: the package under test from the tree plus test tools, nothing shipped. |
+| 371 | `PinnedDependenciesID` | `.github/workflows/ci.yml:64` | won't fix | 2026-11-29 | As 368: the package under test from the tree plus test tools, nothing shipped. |
+| 372 | `PinnedDependenciesID` | `.github/workflows/ci.yml:87` | won't fix | 2026-11-29 | As 368: the package under test from the tree plus test tools, nothing shipped. |
+| 374 | `PinnedDependenciesID` | `.github/workflows/nightly.yml:45` | won't fix | 2026-11-29 | The nightly run against the newest prerelease Python installs the tree under test on purpose with today's dependencies; failure is allowed and nothing is shipped. |
+| 375 | `PinnedDependenciesID` | `.github/workflows/pages.yml:49` | won't fix | 2026-11-29 | Installs the tree to build the website from its docstrings; the site is static HTML, no Python package is shipped from this job. |
+| 376 | `PinnedDependenciesID` | `.github/workflows/release.yml:167` | won't fix | 2026-11-29 | The release's verify job installs the tree under test like CI (368); the shipped wheel and image are built and checked in their own jobs (hash-pinned lock, `SHA256SUMS`, provenance). |
+| 433 | `PinnedDependenciesID` | `.github/workflows/ci.yml:115` | won't fix | 2026-11-29 | As 368: the package under test from the tree plus test tools, nothing shipped. |
+| 377 | `VulnerabilitiesID` | repository | won't fix | 2026-11-29 | Fixed: Go's `x/crypto` module v0.59.0 in `deploy/forward-auth/caddy-gate` (GO-2026-5932); go-jose v4 is v4.1.6 (fixed). Left: go-jose v3 v3.0.5, which has no fixed version — an indirect dependency of Caddy's internal PKI (smallstep); govulncheck finds no call of it. |
+| 378 | `FuzzingID` | repository | won't fix | 2026-11-29 | Planned: server-side fuzzing [T-121](../../backlog/T-121-server-side-fuzzing.md) (M-4); the Go gate client already runs a fuzz test in its CI. |
+| 379 | `CodeReviewID` | repository | won't fix | 2026-11-29 | One maintainer: changes go in through pull requests with the full CI as the required check, not a second person's approval. The independent review is [T-123](../../backlog/T-123-independent-review-external-penetration-test-or-human.md) (M-4). |
+| 380 | `CIIBestPracticesID` | repository | won't fix | 2026-11-29 | The OpenSSF Best Practices badge is a self-assessment under the maintainer's account on the OpenSSF Best Practices site, part of the launch plan [T-30](../../backlog/T-30-launch-plan.md) (M-4). |

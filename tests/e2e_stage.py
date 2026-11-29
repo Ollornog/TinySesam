@@ -84,7 +84,10 @@ class Browser:
         raise RuntimeError("Chrome reports no debug port")
 
     async def __aenter__(self):
-        import websockets
+        try:
+            import websockets
+        except ImportError as e:        # the extra `oauth-e2e` of the end-to-end tools (T-137)
+            raise RuntimeError("the end-to-end stage needs websockets: pip install -e '.[all,oauth-e2e]'") from e
         tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json"))
         url = next(t["webSocketDebuggerUrl"] for t in tabs if t["type"] == "page")
         self.ws = await websockets.connect(url, max_size=None)

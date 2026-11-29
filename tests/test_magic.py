@@ -174,7 +174,8 @@ ok("B5-18: invalid sign-in token (GET and POST) is in the audit log")
 # Measured on the raw ASGI protocol, not with TestClient: it waits for background tasks and
 # would not see the difference. A mailer that hangs until we let go, and fifty
 # simultaneous requests — more than the AnyIO threadpool has slots (40).
-import asyncio, threading
+import asyncio
+import threading
 import anyio.to_thread
 _lot = threading.Event()
 _first_send = threading.Event()
@@ -237,7 +238,7 @@ async def _measurement():
     f_login, _ = await _asgi("GET", "/auth/login")
     assert await asyncio.wait_for(f_login, 3) == 200
     _lot.set()
-    await asyncio.wait_for(asyncio.gather(*(l for _, l in post)), 20)
+    await asyncio.wait_for(asyncio.gather(*(job for _, job in post)), 20)
     return proven
 
 _proven = asyncio.run(_measurement())
@@ -299,7 +300,8 @@ assert len(_smtp_findings(smtp_host="192.0.2.10")[1]) == 1, "relay by IP: hostna
 assert len(_smtp_findings(smtp_host="[2001:db8::1]")[1]) == 1
 assert _smtp_findings(smtp_host="mail.example.com") == ([], [])
 # If the certificate check fails, the log says what to do (not only *_send_error in the audit)
-import logging as _logging, io as _io
+import logging as _logging
+import io as _io
 
 
 class _CertSMTP(_WrongSMTP):

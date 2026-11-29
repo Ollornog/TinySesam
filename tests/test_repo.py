@@ -414,7 +414,7 @@ assert not unpinned, "actions not pinned to a commit SHA:\n  " + "\n  ".join(unp
 # There is no safe default: the initial permission comes from the repo setting.
 without_permissions = hygiene.pruefe_workflow_permissions(ROOT, FILES)
 assert not without_permissions, "workflow without `permissions:`:\n  " + "\n  ".join(without_permissions)
-print(f"  all actions pinned by commit SHA, every workflow sets `permissions:`")
+print("  all actions pinned by commit SHA, every workflow sets `permissions:`")
 
 # Keep a Changelog 1.1.0 — fixed set of categories, one language per repo.
 categories = hygiene.pruefe_changelog_kategorien(ROOT, POLICY)
@@ -2200,7 +2200,7 @@ _rel += _re.findall(r'<img src="(?!https?://)([^"]+)"', _r)
 _rel += _re.findall(r'<a href="(?!https?://|#)([^"]+)"', _r)
 assert not _rel, ("relative references in README.md — dead on the PyPI page:\n  " +
                   "\n  ".join(sorted(set(_rel))))
-print(f"  README.md without relative references (PyPI-ready)")
+print("  README.md without relative references (PyPI-ready)")
 
 # ---------- Configuration reference: every field explained, dump current ----------
 # Of 119 fields 39 appeared in no README. Maintaining a reference by hand means
@@ -2662,10 +2662,12 @@ _rows = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in _accept
 assert _rows, ".github/codeql/accepted.md: no table rows"
 for _r in _rows:
     assert len(_r) == 6 and all(_r), f"accepted.md: incomplete row {_r[:2]}"
-    assert re.fullmatch(r"py/[a-z-]+", _r[1].strip("`")) and re.fullmatch(r"\d{4}-\d\d-\d\d", _r[4]), _r[:5]
+    # A CodeQL rule (`py/…`) or a Scorecard check (`…ID`, T-146) — both are code-scanning alerts dismissed by hand.
+    assert re.fullmatch(r"py/[a-z-]+|[A-Z][A-Za-z]+ID", _r[1].strip("`")) and \
+        re.fullmatch(r"\d{4}-\d\d-\d\d", _r[4]), _r[:5]
 _nums = [_r[0] for _r in _rows]
 assert len(set(_nums)) == len(_nums), "accepted.md: alert number twice"
-print(f"  CodeQL: {len(_rows)} accepted findings recorded, rows complete, numbers unique")
+print(f"  CodeQL and Scorecard: {len(_rows)} accepted findings recorded, rows complete, numbers unique")
 
 # Kit 0.22.0 (M-1, stage 3): Has every check before it SEEN something? A check over an
 # empty set is always green. Must run LAST, it evaluates the case counts before it.
