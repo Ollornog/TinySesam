@@ -39,6 +39,12 @@ def magic_url(self, raw, base_url, purpose="login") -> str:
     from `trusted_redirect_hosts` and loopback.
     """
     from urllib.parse import quote
+    if purpose == "reset_password":
+        # The reset page may be the application's own (`reset_path`, T-183): a path under the checked base, or an
+        # absolute address `config_check` has held to base_url and trusted_redirect_hosts.
+        target = str(self.cfg.reset_path or "/auth/reset")
+        tail = f"{target}?token={quote(str(raw), safe='')}"
+        return tail if "://" in target else f"{self._checked_base(base_url)}{tail}"
     path = self.TOKEN_PATHS[purpose].format(t=quote(str(raw), safe=""))
     return f"{self._checked_base(base_url)}{path}"
 

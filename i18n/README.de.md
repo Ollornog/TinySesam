@@ -1012,11 +1012,12 @@ Server-Anwendung nimmt nie selbst ein Geheimnis entgegen; sie schickt die Person
 | Baustein | Dieselben Prüfungen wie | Antwortet |
 |---|---|---|
 | `auth.register(request, response, username=…, password=…, email=…, invite=…, next=…, csrf=…)` | `POST /auth/register` | `signed_in` (das Sitzungs-Cookie steht auf `response`) oder `verify_sent` (eine vergebene Adresse antwortet gleich) |
-| `auth.request_password_reset(request, response, email=…, csrf=…)` | `POST /auth/forgot` | eine Antwort mit und ohne Konto; der Link führt auf `/auth/reset?token=…` |
+| `auth.request_password_reset(request, response, email=…, csrf=…)` | `POST /auth/forgot` | eine Antwort mit und ohne Konto; der Link führt auf `reset_path?token=…` (Vorgabe `/auth/reset`) |
 | `auth.reset_password(request, token=…, password=…, csrf=…)` | `POST /auth/reset` | `invalid` für einen toten Link vor der Passwortregel, `policy` behält den Link; Erfolg beendet jede Sitzung |
 | `auth.magic_link_request(request, response, email=…, next=…, csrf=…)` | `POST /auth/magic/request` | eine Antwort mit und ohne Konto |
 | `auth.qr_start(request, next=…, csrf=…)` | `POST /auth/qr/start` | `code`, `secret`, `match`, `expires_at`, `approve_url`, `qr` |
 | `auth.totp_start(request, csrf=…)` | `POST /auth/totp/setup/start` | `secret`, `uri`, `qr`; `stepup`/`relogin` ohne frische Bestätigung, `active` bei bestätigtem TOTP |
+| `auth.totp_confirm_setup(request, response, code=…, next=…, csrf=…)` | `POST /auth/totp/setup` | `recovery_codes` (einmal gezeigt), `other_sessions`; `invalid` bei falschem Code, `ratelimit` (429), sobald der Topf `totp_setup` voll ist; bei der Pflicht-Einrichtung wird die Sitzung vollständig und ihr Cookie landet auf `response` (T-182) |
 | `auth.setup_status(user)` | — (lesend) | `factors`, `recovery_codes`, `settable`, fehlende Schritte der Faktorkette (`missing`), `complete` |
 
 Jeder antwortet mit einem JSON-fertigen Dict mit `ok`, `reason`, `status` (was die eingebaute Route antwortet),
@@ -1025,10 +1026,12 @@ kommt aus `csrf` oder dem Header `X-CSRF-Token` — ohne Token das übliche 403.
 `response` mit: Eine Mail geht nach ihr raus (nie in der Anfrage), und eine Registrierung, die anmeldet, setzt das
 Cookie darauf. TinySesam bleiben die Zustimmungsseiten: die Bestätigungsseite eines Anmeldelinks (`/auth/magic/<token>`,
 das GET eines Mail-Scanners meldet niemanden an), die Freigabe einer Anmeldung mit anderem Gerät auf dem anderen Gerät
-(`/auth/qr/approve`) und die Adressbestätigung (`/auth/verify/<token>`). Zwei Pfade von TinySesams Seiten stehen in
-Links und Weiterleitungen; eine ganz eigene Anwendung bedient sie selbst, bevor sie den Router einhängt: `/auth/totp`
-(jede Anmeldung mit offenem zweitem Faktor führt dorthin, auch per Link oder vom anderen Gerät) und `/auth/reset` (der
-Link zum Zurücksetzen). `login_path` zeigt auf deine Anmeldeseite.
+(`/auth/qr/approve`) und die Adressbestätigung (`/auth/verify/<token>`). Die Pfade, die in Links und Weiterleitungen
+stehen, zeigen auf deine eigenen Seiten (T-183): `login_path` (die Anmeldung), `totp_path` (jede Anmeldung mit offenem
+zweitem Faktor führt dorthin, auch per Link oder vom anderen Gerät; Vorgabe `/auth/totp`) und `reset_path` (der Link
+zum Zurücksetzen, `?token=…`; Vorgabe `/auth/reset`) — jeweils ein Pfad der Anwendung oder eine absolute Adresse auf
+dem Host von `base_url` oder von `trusted_redirect_hosts`; ein fremder Host verhindert den Start. Mit den Vorgaben
+bedienst du `/auth/totp` und `/auth/reset` selbst, bevor du den Router einhängst.
 
 ```python
 import os
@@ -3496,7 +3499,7 @@ Bausteine für Seiten, die du selbst baust — Signaturen und Beschreibungen in
   `revoke_permission`, `delete_permission`, `app_permissions`, `PERMISSIONS_VALUE_MAX`.
 - **Vollständig headless Bibliothek** ([eigene Seiten für Registrierung, Zurücksetzen und Einrichtung](#eigene-seiten-für-registrierung-zurücksetzen-und-einrichtung-ganz-headless)):
   `register`, `request_password_reset`, `reset_password`, `magic_link_request`, `qr_start`, `totp_start`,
-  `setup_status`.
+  `totp_confirm_setup`, `setup_status`; die eigenen Seiten `totp_path` und `reset_path`.
 - **Mail- und Token-Abläufe:** `mail_configured`, `send_mail`, `create_magic_token` → `magic_url`
   → `peek_magic` / `redeem_magic`, `TOKEN_PATHS`, `require_public_base`, `create_signin_link`
   (Einmal-Anmeldelink ohne Mail, Adresse aus `base_url`).

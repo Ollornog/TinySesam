@@ -5,6 +5,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Headless TOTP confirmation** (T-182): `auth.totp_confirm_setup(request, response, code=…, csrf=…)` confirms the
+  authenticator `totp_start` began on an own page, with the checks of `POST /auth/totp/setup` — CSRF, session, fresh
+  confirmation, the `totp_setup` throttle and lock, the log line — through the same inner step the route uses. Tier B.
+- **Own pages for the second step and the reset link** (T-183): `totp_path` and `reset_path` (defaults `/auth/totp`,
+  `/auth/reset`) — a path of the application or an absolute address on the host of `base_url` or of
+  `trusted_redirect_hosts`; a foreign host, a query or a protocol-relative value stops the start. Example Ex2 headless
+  serves its own `/sign-in/code` and `/password/reset`. Tier B.
 - **The tenant in the gate** (T-176, ADR-20 point 9). Forward auth of a tenant sends `Remote-Tenant: <tenant ID>` and
   the gate token carries the signed claim `ts_tenant` — the tenant of the application's host (for `/auth/forward` the
   host in `X-Forwarded-Host`, so nginx and Traefik reach the right tenant), never a value from the request; slot

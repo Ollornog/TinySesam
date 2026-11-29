@@ -203,6 +203,10 @@ _DE: dict[str, str] = {
      "discards a cookie for a foreign domain — nobody would stay signed in."):
         ("cookie_domain={domain!r} umfasst den Host von base_url ({host}) nicht. Der Browser "
          "verwirft ein Cookie für eine fremde Domain — niemand bliebe angemeldet."),
+    ("{field}={value!r} is no page of this application: a path ('/…') or an absolute http(s) address on the host of "
+     "base_url or of trusted_redirect_hosts, without query or fragment — the {what} page."):
+        ("{field}={value!r} ist keine Seite dieser Anwendung: ein Pfad ('/…') oder eine absolute http(s)-Adresse auf "
+         "dem Host von base_url oder von trusted_redirect_hosts, ohne Query und Fragment — die Seite für {what}."),
     ("{field}={value!r} must begin with '/' — otherwise it is no path, and routes as well "
      "as links point nowhere."):
         ("{field}={value!r} muss mit '/' beginnen — sonst ist es kein Pfad, und Routen wie "

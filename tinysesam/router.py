@@ -248,19 +248,12 @@ def build_router(auth) -> APIRouter:
         # active factor with its own attempt bucket.
         if auth.store.has_confirmed_totp(u["id"]):
             raise HTTPException(409, auth.t("api.totp_active"))
-        # Throttle, own bucket and log as at every other OTP check (B2-12/R3-6).
-        # Own bucket, because setting up is not a sign-in: typos here must not fill the
-        # login lockout. Check and book in ONE step as everywhere else
-        # (R7-2): with `_is_totp_setup_locked()` beforehand and `_record_login()` afterwards the
-        # code check lay in between, and a parallel burst slipped past the limit.
+        # Throttle, bucket, log and the code check: one inner step shared with `totp_confirm_setup` (T-182).
         ip = auth.client_ip(request)
-        attempt = (auth._begin_attempt(u["username"], ip, "totp_setup")
-                   if auth._rate_ok(ip, login=False) else None)
-        if attempt is None:
+        checked = auth._totp_setup_check(u, ip, code)
+        if checked == "ratelimit":
             raise HTTPException(429, auth.t("api.too_many"))
-        ok = auth.totp_confirm(u["id"], code)
-        auth._record_login(u["username"], ip, ok, "totp_setup", attempt=attempt)
-        if not ok:
+        if checked != "ok":
             return JSONResponse({"ok": False, "other_sessions": 0})
         # B-9a: the recovery codes come with the factor, shown once on this page. Until now the setup
         # created none, and the account page greeted the fresh 2FA with "only 0 recovery codes left".

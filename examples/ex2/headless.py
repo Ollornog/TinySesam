@@ -2,15 +2,15 @@
 sign-in, registration, "forgot password" and the reset page, the sign-in link request, the cross-device sign-in and
 the authenticator setup. TinySesam runs as a library behind them (one trust boundary): the forms hand what the person
 typed to the building blocks (`login_password`, `login_totp`, `register`, `request_password_reset`, `reset_password`,
-`magic_link_request`, `qr_start`, `totp_start`, `setup_status`), which run the same checks as TinySesam's own pages.
+`magic_link_request`, `qr_start`, `totp_start`, `totp_confirm_setup`, `setup_status`), which run the same checks as
+TinySesam's own pages.
 
 TinySesam's router is still mounted, for what is no form of the application: the consent pages — the confirmation page
 of a sign-in link (a mail scanner's GET signs nobody in), the approval on the second device of a cross-device sign-in
-and the address confirmation — and the JSON endpoints the pages call (`/auth/qr/status`, `/auth/qr/finish`,
-`/auth/totp/setup`). `login_path="/login"` sends every sign-in the router asks for to the application's own page, and
-the application serves two of TinySesam's paths itself, before the router: `/auth/totp` (where every sign-in with an
-open second factor leads, also one by link or from another device) and `/auth/reset` (the path of the reset link,
-`TOKEN_PATHS`).
+and the address confirmation — and the JSON endpoints the pages call (`/auth/qr/status`, `/auth/qr/finish`).
+`login_path="/login"` sends every sign-in the router asks for to the application's own page, `totp_path` (T-183) every
+sign-in with an open second factor — also one by link or from another device — to its own `/sign-in/code`, and
+`reset_path` makes the reset link open its own `/password/reset`.
 
     python examples/ex2/headless.py --demo
 
@@ -41,6 +41,9 @@ PERMISSIONS = [
      "suggested_roles": ["docs-reader"]},
 ]
 DEMO_URL = "http://127.0.0.1:8003"
+#: The application's own pages for the second sign-in step and the reset link (T-183, `totp_path`, `reset_path`).
+TOTP_PAGE = "/sign-in/code"
+RESET_PAGE = "/password/reset"
 
 
 def config(db_path: str, **overrides) -> dict:
@@ -51,7 +54,7 @@ def config(db_path: str, **overrides) -> dict:
                   apps={APP: {"name": {"en": "Documents", "de": "Dokumente"}, "permissions": PERMISSIONS}},
                   allow_signup=True, password_reset_enabled=True, magiclink_enabled=True,
                   magiclink_self_request=True, qr_login_enabled=True, totp_enabled=True, passkey_enabled=False,
-                  login_path="/login", account_enabled=False)
+                  login_path="/login", totp_path=TOTP_PAGE, reset_path=RESET_PAGE, account_enabled=False)
     values.update(overrides)
     return values
 
@@ -124,20 +127,20 @@ def factory(auth: TinySesam) -> FastAPI:
         result = auth.login_password(request, username, password, next=next, csrf=csrf)
         if not result:
             return login_form(request, auth.safe_next(next, request), result.message, result.status)
-        # A second factor open? `next_url` is then `/auth/totp?next=…` — the application's own page below.
+        # A second factor open? `next_url` is then `/sign-in/code?next=…` (`totp_path`) — the own page below.
         resp = RedirectResponse(result.next_url, 303)
         result.set_cookie(resp)
         return resp
 
-    # The second step of every sign-in (password, sign-in link, cross-device) leads to /auth/totp — served here.
-    @app.get("/auth/totp", response_class=HTMLResponse)
+    # The second step of every sign-in (password, sign-in link, cross-device) leads to `totp_path` — this page.
+    @app.get(TOTP_PAGE, response_class=HTMLResponse)
     def totp_page(request: Request, next: str = "/", message: str = "", status: int = 200):
         fields = (f"<input type=hidden name=next value='{html.escape(auth.safe_next(next, request))}'>"
                   "<label>Code <input name=code inputmode=numeric autocomplete=one-time-code></label>")
-        return page(request, "Authenticator code", error(message) + form(request, "/auth/totp", fields, "Continue"),
+        return page(request, "Authenticator code", error(message) + form(request, TOTP_PAGE, fields, "Continue"),
                     status)
 
-    @app.post("/auth/totp", response_class=HTMLResponse)
+    @app.post(TOTP_PAGE, response_class=HTMLResponse)
     def totp_submit(request: Request, code: str = Form(""), next: str = Form("/"), csrf: str = Form("", alias="_csrf")):
         result = auth.login_totp(request, code, next=next, csrf=csrf)
         if not result:
@@ -183,14 +186,14 @@ def factory(auth: TinySesam) -> FastAPI:
             return forgot_page(request, message=result["message"], status=result["status"])
         return resp
 
-    # The reset link leads to /auth/reset?token=… — served here, before TinySesam's router.
-    @app.get("/auth/reset", response_class=HTMLResponse)
+    # The reset link leads to `reset_path`?token=… — this page.
+    @app.get(RESET_PAGE, response_class=HTMLResponse)
     def reset_page(request: Request, token: str = "", message: str = "", status: int = 200):
         fields = (f"<input type=hidden name=token value='{html.escape(token)}'>"
                   "<label>New password <input name=password type=password autocomplete=new-password></label>")
-        return page(request, "New password", error(message) + form(request, "/auth/reset", fields, "Save"), status)
+        return page(request, "New password", error(message) + form(request, RESET_PAGE, fields, "Save"), status)
 
-    @app.post("/auth/reset", response_class=HTMLResponse)
+    @app.post(RESET_PAGE, response_class=HTMLResponse)
     def reset_submit(request: Request, token: str = Form(""), password: str = Form(""),
                      csrf: str = Form("", alias="_csrf")):
         result = auth.reset_password(request, token=token, password=password, csrf=csrf)
@@ -253,15 +256,25 @@ def factory(auth: TinySesam) -> FastAPI:
         if not result["ok"]:
             return page(request, "Authenticator", error(result["message"]), result["status"])
         image = f"<img alt='' src='{html.escape(result['qr'])}'>" if result.get("qr") else ""
-        # The code goes to TinySesam's JSON endpoint (throttled, its own attempt bucket) — no page of TinySesam.
-        script = ("document.getElementById('confirm').addEventListener('submit',async e=>{e.preventDefault();"
-                  "const f=new FormData(e.target);const r=await fetch('/auth/totp/setup',{method:'POST',"
-                  "headers:{'X-CSRF-Token':f.get('_csrf')},body:new URLSearchParams({code:f.get('code')})});"
-                  "document.getElementById('state').textContent=r.ok?'Saved.':'Wrong code.'})")
         body = (f"<p>Secret: <code id=secret>{html.escape(result['secret'])}</code></p>{image}"
-                f"<form id=confirm>{csrf_field(request)}<label>Code <input name=code inputmode=numeric></label>"
-                "<button>Confirm</button></form><p id=state role=status></p>")
-        return page(request, "Authenticator", body, script=script)
+                + form(request, "/setup/totp/confirm", "<label>Code <input name=code inputmode=numeric></label>",
+                       "Confirm"))
+        return page(request, "Authenticator", body)
+
+    # The code goes to the building block `totp_confirm_setup` (T-182): throttled in its own attempt bucket, locked,
+    # logged like every sign-in step — no page and no JSON endpoint of TinySesam.
+    @app.post("/setup/totp/confirm", response_class=HTMLResponse)
+    def confirm_totp(request: Request, code: str = Form(""), csrf: str = Form("", alias="_csrf"),
+                     user=Depends(auth.require_user)):
+        carrier = HTMLResponse("")           # takes the renewed session cookie of a mandatory setup, if any
+        result = auth.totp_confirm_setup(request, carrier, code=code, csrf=csrf)
+        if not result["ok"]:
+            return page(request, "Authenticator", error(result["message"]), result["status"])
+        codes = "".join(f"<li><code>{html.escape(c)}</code></li>" for c in result["recovery_codes"])
+        done = page(request, "Authenticator", f"<p id=state role=status>Saved.</p><ol id=codes>{codes}</ol>")
+        for value in carrier.headers.getlist("set-cookie"):
+            done.headers.append("set-cookie", value)
+        return done
 
     app.include_router(auth.router())     # after the own routes: the consent pages and the JSON endpoints
     app.state.docs = docs

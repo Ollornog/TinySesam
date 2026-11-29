@@ -995,11 +995,12 @@ process. A server application never takes a secret itself; it sends the person t
 | Building block | Same checks as | Answers |
 |---|---|---|
 | `auth.register(request, response, username=…, password=…, email=…, invite=…, next=…, csrf=…)` | `POST /auth/register` | `signed_in` (the session cookie is on `response`) or `verify_sent` (a taken address answers the same) |
-| `auth.request_password_reset(request, response, email=…, csrf=…)` | `POST /auth/forgot` | one answer with and without an account; the link leads to `/auth/reset?token=…` |
+| `auth.request_password_reset(request, response, email=…, csrf=…)` | `POST /auth/forgot` | one answer with and without an account; the link leads to `reset_path?token=…` (default `/auth/reset`) |
 | `auth.reset_password(request, token=…, password=…, csrf=…)` | `POST /auth/reset` | `invalid` for a dead link before the password rule, `policy` keeps the link; success ends every session |
 | `auth.magic_link_request(request, response, email=…, next=…, csrf=…)` | `POST /auth/magic/request` | one answer with and without an account |
 | `auth.qr_start(request, next=…, csrf=…)` | `POST /auth/qr/start` | `code`, `secret`, `match`, `expires_at`, `approve_url`, `qr` |
 | `auth.totp_start(request, csrf=…)` | `POST /auth/totp/setup/start` | `secret`, `uri`, `qr`; `stepup`/`relogin` without a fresh confirmation, `active` with a confirmed TOTP |
+| `auth.totp_confirm_setup(request, response, code=…, next=…, csrf=…)` | `POST /auth/totp/setup` | `recovery_codes` (shown once), `other_sessions`; `invalid` for a wrong code, `ratelimit` (429) once the `totp_setup` bucket is full; in a mandatory setup the session becomes full and its cookie goes onto `response` (T-182) |
 | `auth.setup_status(user)` | — (reading) | `factors`, `recovery_codes`, `settable`, `missing` steps of the factor chain, `complete` |
 
 Each answers a JSON-ready dict with `ok`, `reason`, `status` (what the built-in route answers), `message` (translated)
@@ -1008,10 +1009,11 @@ or the header `X-CSRF-Token` — a missing token raises the usual 403. Pass the 
 mail goes out after it (never inside the request), and a registration that signs in sets the cookie on it. What stays
 TinySesam's are the consent pages: the confirmation page of a sign-in link (`/auth/magic/<token>`, a mail scanner's
 GET signs nobody in), the approval of a cross-device sign-in on the other device (`/auth/qr/approve`) and the address
-confirmation (`/auth/verify/<token>`). Two paths of TinySesam's pages carry links and redirects, so a fully own
-application serves them itself before it mounts the router: `/auth/totp` (every sign-in with an open second factor
-leads there, also one by link or from another device) and `/auth/reset` (the reset link). Set `login_path` to your
-sign-in page.
+confirmation (`/auth/verify/<token>`). Point the paths that carry links and redirects at your own pages (T-183):
+`login_path` (the sign-in), `totp_path` (every sign-in with an open second factor leads there, also one by link or from
+another device; default `/auth/totp`) and `reset_path` (the reset link, `?token=…`; default `/auth/reset`) — each a
+path of the application or an absolute address on the host of `base_url` or of `trusted_redirect_hosts`; a foreign
+host stops the start. With the defaults, serve `/auth/totp` and `/auth/reset` yourself before you mount the router.
 
 ```python
 import os
@@ -3408,7 +3410,7 @@ Building blocks for pages you build yourself — signatures and descriptions in
   `grant_permission`, `revoke_permission`, `delete_permission`, `app_permissions`, `PERMISSIONS_VALUE_MAX`.
 - **Fully headless library** ([own registration, reset and setup pages](#own-registration-reset-and-setup-pages-fully-headless-library)):
   `register`, `request_password_reset`, `reset_password`, `magic_link_request`, `qr_start`, `totp_start`,
-  `setup_status`.
+  `totp_confirm_setup`, `setup_status`; the own pages `totp_path` and `reset_path`.
 - **Mail and token flows:** `mail_configured`, `send_mail`, `create_magic_token` → `magic_url` →
   `peek_magic` / `redeem_magic`, `TOKEN_PATHS`, `require_public_base`, `create_signin_link` (one-time
   sign-in link without mail, address from `base_url`).

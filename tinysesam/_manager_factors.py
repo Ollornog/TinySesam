@@ -1186,7 +1186,7 @@ def _factor_entry(self, step, nxt="/") -> str:
     """The address of the input page for a factor step, with `next` attached."""
     from urllib.parse import quote
     base = {"password": self.cfg.login_path, "pin": "/auth/pin", "oidc": "/auth/oidc/start",
-            "passkey": self.cfg.login_path, "totp": "/auth/totp", "setup": "/auth/setup",
+            "passkey": self.cfg.login_path, "totp": self.cfg.totp_path or "/auth/totp", "setup": "/auth/setup",
             "password_change": "/auth/setup",
             "magic": "/auth/magic/request", "saml": "/auth/saml/login"}.get(step, self.cfg.login_path)
     return f"{base}?next={quote(nxt or '/', safe='/')}"

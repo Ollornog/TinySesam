@@ -999,6 +999,13 @@ class TinySesamConfig:
     # docs/HOME-NETWORK.md.
     base_url: str = ""
     login_path: str = "/auth/login"       # login page
+    # The pages a headless application serves itself (T-183) — TinySesam's own by default. `totp_path` is where every
+    # sign-in with an open TOTP step leads (`?next=…` attached; password, sign-in link, cross-device), `reset_path` the
+    # page the link of the "forgot password" mail opens (`?token=…` attached). Each is a path of this application
+    # (`/sign-in/code`, without the mount prefix, like login_path) or an absolute http(s) address on the host of base_url
+    # or of trusted_redirect_hosts — no query, no fragment; a foreign host stops the start.
+    totp_path: str = "/auth/totp"        # the page of the second sign-in step (see above)
+    reset_path: str = "/auth/reset"      # the page the reset link opens (see above)
     login_redirect: str = "/"             # target after a successful login
     logout_redirect: str = "/auth/login"  # target after logout
 

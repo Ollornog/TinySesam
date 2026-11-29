@@ -9,7 +9,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
-* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 13/28 erledigt
+* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 15/28 erledigt
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/9 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
@@ -198,8 +198,8 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-179](T-179-gateway-diagnose-knows-tenants.md)** gateway diagnose knows tenants · M-3
 * ☐ **[T-180](T-180-hourly-housekeeping-without-opening-every-tenant.md)** Hourly housekeeping without opening every tenant · M-3
 * ☐ **[T-181](T-181-api-surface-test-counts-an-added-response-header-a.md)** API surface test counts an added response header as additive · M-3
-* ☐ **[T-182](T-182-headless-building-block-for-the-totp-confirmation.md)** Headless building block for the TOTP confirmation with throttle · M-3
-* ☐ **[T-183](T-183-configurable-targets-for-the-totp-and-reset-pages.md)** Configurable targets for the TOTP and reset pages · M-3
+* ☑ **[T-182](T-182-headless-building-block-for-the-totp-confirmation.md)** Headless building block for the TOTP confirmation with throttle · M-3
+* ☑ **[T-183](T-183-configurable-targets-for-the-totp-and-reset-pages.md)** Configurable targets for the TOTP and reset pages · M-3
 * ☐ **[T-184](T-184-lint-configuration-for-tests.md)** Lint configuration for tests · M-3
 * ☐ **[T-185](T-185-rotate-the-key-of-a-tenant.md)** Rotate the key of a tenant · M-4
 * ☐ **[T-186](T-186-rate-limit-for-the-hoster-api.md)** Rate limit for the hoster API · M-4
