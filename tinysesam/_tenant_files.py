@@ -11,7 +11,6 @@ that file, and `restore_tenant` takes it back — into the same tenant only.
 """
 from __future__ import annotations
 
-import base64
 import os
 import shutil
 import sqlite3
@@ -19,45 +18,12 @@ from typing import Optional
 from urllib.parse import quote
 
 from . import keys as _keys
-from . import vault as _vault
 from ._hoster_store import MAIN, Refused, valid_tenant_id
+from ._tenant_base import instance_vault, ring_of, settings, wrap
 from .errors import ConfigError
 
 #: The note on every key of an export's key file: the tenant it belongs to.
 NOTE = "tenant:"
-
-
-def key_context(tenant_id: str, position: int) -> str:
-    return _vault.context("tenant_key.wrapped", tenant_id, position)
-
-
-def unwrap(instance: "_vault.Vault", tenant_id: str, position: int, wrapped: str) -> bytes:
-    plain = instance.decrypt(wrapped, key_context(tenant_id, position))
-    return base64.urlsafe_b64decode(str(plain).encode("ascii"))
-
-
-def wrap(instance: "_vault.Vault", tenant_id: str, position: int, material: bytes) -> str:
-    return instance.encrypt(base64.urlsafe_b64encode(material).decode("ascii"), key_context(tenant_id, position))
-
-
-def ring_of(instance: "_vault.Vault", tenant_id: str, wrapped: list) -> "_keys.Keyring":
-    """The vault keyring of a tenant from its wrapped keys (the active one first)."""
-    if not wrapped:
-        raise ConfigError(f"The tenant {tenant_id!r} has no key in the hoster database — its secrets cannot be read; "
-                          "it is not given a new one.")
-    materials = [unwrap(instance, tenant_id, i, w) for i, w in enumerate(wrapped)]
-    return _keys.Keyring(_keys.VAULT, [_keys.Key(_keys.fingerprint(_keys.VAULT, m), m) for m in materials], "tenant")
-
-
-def instance_vault(db_path: str, secrets_key_file: str = "") -> "_vault.Vault":
-    """The instance key as the service loads it — never created: a command that made one up would hand out a key the
-    service does not use."""
-    if not (os.environ.get(_keys.ENV[_keys.VAULT], "").strip() or secrets_key_file
-            or os.path.exists(db_path + ".key")):
-        raise ConfigError(f"No instance key: neither {_keys.ENV[_keys.VAULT]} nor secrets_key_file nor "
-                          f"{db_path}.key. Call it with the same environment as the service.")
-    return _vault.Vault(_keys.load_vault(db_path, secrets_key_file))
-
 
 def read_only(path: str) -> sqlite3.Connection:
     return sqlite3.connect(f"file:{quote(os.path.abspath(path))}?mode=ro", uri=True)
@@ -195,7 +161,6 @@ def load_config(spec: str):
 def tenant_target(cfg, tenant_id: str) -> tuple:
     """(database path, vault keyring) of a tenant for a maintenance command — the keyring unwrapped from the hoster
     database with the instance key (`main`: the instance key itself), never created."""
-    from .tenants import settings
     hoster_db, directory, _open_max = settings(cfg)
     instance = instance_vault(cfg.db_path, cfg.secrets_key_file)
     if tenant_id == MAIN:
@@ -233,7 +198,6 @@ def run(argv: list, prog: str = "tinysesam tenants") -> int:
     a = ap.parse_args(argv)
     try:
         cfg = load_config(a.config)
-        from .tenants import settings
         hoster_db = settings(cfg)[0]
         if a.action == "list":
             for tenant_id, name, state, hosts in hoster_rows(hoster_db):

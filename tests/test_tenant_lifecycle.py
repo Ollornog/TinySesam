@@ -249,7 +249,8 @@ def cli(*args, ok_code=0):
 
 
 listing = cli("tenants", "list", "--config", toml)
-assert "acme" in listing and "beta" in listing and "acme.example.com" in listing, listing
+rows = {line.split()[0]: line.split()[1:] for line in listing.splitlines() if line.strip()}
+assert rows["acme"] == ["active", "acme.example.com"] and rows["beta"][0] == "active", listing
 before = cli("keys", "list", "--db", os.path.join(D, "tenants", "acme.db"), ok_code=1)
 assert "No vault key" in before, before                         # the finding of M-3 S1: no `<tenant>.db.key`
 keys = cli("keys", "list", "--tenant", "acme", "--config", toml)

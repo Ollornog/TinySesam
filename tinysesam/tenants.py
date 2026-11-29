@@ -44,7 +44,9 @@ from collections import OrderedDict
 from typing import Any, Callable, Iterator, Optional
 from urllib.parse import urlsplit
 
+from . import _tenant_base as _base
 from . import _tenant_files as _files
+from ._tenant_base import settings
 from . import keys as _keys
 from . import security
 from . import vault as _vault
@@ -70,24 +72,11 @@ log = logging.getLogger("tinysesam")
 #: installation reads it to refuse switching off while other tenants exist.
 MARKER_SETTING = "tenants_hoster_db"
 
-#: Default of `tenants.open_max`: how many tenant databases stay open at once. Designed for 1,000 tenants per
-#: instance (ADR-20): the busiest stay open, the others open on their next request.
-OPEN_MAX_DEFAULT = 64
-
-
 #: The path prefix of the hoster API (T-172) on the hosts of the tenant `hoster`.
 HOSTER_API_PREFIX = "/auth/hoster/api"
 
 #: The key of the hoster API's application among the applications of the open tenant `hoster` (`_Open.apps`).
 _HOSTER_API = object()
-
-
-def settings(config) -> tuple[str, str, int]:
-    """(hoster database, tenant directory, open maximum) of `config.tenants` — the shape is checked by `config_check`."""
-    t = dict(config.tenants or {})
-    hoster_db = str(t.get("hoster_db") or "")
-    directory = str(t.get("directory") or "") or os.path.join(os.path.dirname(os.path.abspath(hoster_db)), "tenants")
-    return hoster_db, directory, int(t.get("open_max") or OPEN_MAX_DEFAULT)
 
 
 def public(info: dict) -> dict:
@@ -206,16 +195,16 @@ class Tenants:
     # ---------- the key of a tenant (T-171) ----------
     def _wrap(self, tenant_id: str, position: int, material: bytes) -> str:
         """A tenant key encrypted with the active instance key, bound to the tenant and its position (AAD)."""
-        return _files.wrap(self._instance, tenant_id, position, material)
+        return _base.wrap(self._instance, tenant_id, position, material)
 
     def _unwrap(self, tenant_id: str, position: int, wrapped: str) -> bytes:
-        return _files.unwrap(self._instance, tenant_id, position, wrapped)
+        return _base.unwrap(self._instance, tenant_id, position, wrapped)
 
     def _keyring(self, tenant_id: str):
         """The vault keyring of a tenant from its wrapped keys. None for `main` (it keeps the instance key)."""
         if tenant_id == MAIN:
             return None
-        return _files.ring_of(self._instance, tenant_id, self._hoster.wrapped_keys(tenant_id))
+        return _base.ring_of(self._instance, tenant_id, self._hoster.wrapped_keys(tenant_id))
 
     def _check_keys(self) -> None:
         """Every wrapped key opens with the instance keyring — otherwise the start stops (a wrong instance key, or the
