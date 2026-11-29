@@ -5,6 +5,16 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Sign-in per tenant within what the hoster allows** (T-174, ADR-20 point 7). The hoster allows methods per tenant
+  (`Tenants.set_tenant_sign_in_methods`: `passkey`, `password`, `totp`, `oidc`, `ldap`, `signup`; `[]` restricts
+  nothing), and within that list a tenant's sign-in is chosen (`Tenants.set_tenant_sign_in`): its methods (`totp` =
+  TOTP required after a password), its own OIDC provider (groups from the claim, accounts by `preferred_username`) and
+  its own LDAP directory. The provider's secret lives in the tenant's database encrypted with the tenant's key, never
+  in the hoster database or an answer (`Tenants.get_tenant_sign_in` shows only that it is set). A method the hoster
+  does not allow is off whatever was chosen; every change is checked like a configuration before it is stored. Hoster
+  API: `PUT …/tenants/{id}/sign_in_methods`, `GET|PUT …/tenants/{id}/sign_in`; a tenant now carries
+  `sign_in_methods`. SAML stays per instance. Without allowance and choice nothing changes. `docs/OPERATIONS.md`
+  "Managing tenants". Tier B.
 - **Hoster administrators and the hoster panel** (T-173, ADR-20 point 6). With `hoster_host` the administrators of the
   reserved tenant `hoster` manage the tenants in the browser at `/auth/hoster` on that host (library through
   `Tenants.app` and server alike): every tenant with ID, name, state, host names, quota and two numbers — accounts of

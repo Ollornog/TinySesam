@@ -97,14 +97,19 @@
       "tier": "B"
     },
     "export_tenant": {
+      "server": "library: one tenant's database with its own key as a file on the host; the server's way is the command line tinysesam tenants export",
       "sig": "(tenant_id: 'str', destination: 'str', *, actor: 'str' = '') -> 'dict'",
-      "tier": "B",
-      "server": "library: one tenant's database with its own key as a file on the host; the server's way is the command line tinysesam tenants export"
+      "tier": "B"
     },
     "get_tenant": {
       "server": "GET /auth/hoster/api/tenants/{tenant_id}",
       "sig": "(tenant_id: 'str') -> 'Optional[dict]'",
       "tier": "B"
+    },
+    "get_tenant_sign_in": {
+      "sig": "(tenant_id: 'str') -> 'dict'",
+      "tier": "B",
+      "server": "GET /auth/hoster/api/tenants/{tenant_id}/sign_in"
     },
     "list_tenants": {
       "server": "GET /auth/hoster/api/tenants",
@@ -122,9 +127,9 @@
       "tier": "B"
     },
     "restore_tenant": {
+      "server": "library: replaces one tenant's file from a backup on the host; the server's way is the command line tinysesam tenants restore",
       "sig": "(tenant_id: 'str', source: 'str', *, key_file: 'str' = '', actor: 'str' = '') -> 'dict'",
-      "tier": "B",
-      "server": "library: replaces one tenant's file from a backup on the host; the server's way is the command line tinysesam tenants restore"
+      "tier": "B"
     },
     "set_tenant_hosts": {
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/hosts",
@@ -135,6 +140,16 @@
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/quotas",
       "sig": "(tenant_id: 'str', quotas: 'dict', *, actor: 'str' = '') -> 'dict'",
       "tier": "B"
+    },
+    "set_tenant_sign_in": {
+      "sig": "(tenant_id: 'str', methods: 'Optional[list]', *, oidc: 'Optional[dict]' = None, ldap: 'Optional[dict]' = None, actor: 'str' = '') -> 'dict'",
+      "tier": "B",
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/sign_in"
+    },
+    "set_tenant_sign_in_methods": {
+      "sig": "(tenant_id: 'str', methods: 'list', *, actor: 'str' = '') -> 'dict'",
+      "tier": "B",
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/sign_in_methods"
     },
     "set_tenant_state": {
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/state",

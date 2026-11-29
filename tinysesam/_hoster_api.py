@@ -13,12 +13,15 @@ key, a session cookie or a key of any other tenant is no caller):
     PUT    /auth/hoster/api/tenants/{id}/state          set_tenant_state   {"state"}
     PUT    /auth/hoster/api/tenants/{id}/hosts          set_tenant_hosts   {"hosts"}
     PUT    /auth/hoster/api/tenants/{id}/quotas         set_tenant_quotas  {"quotas"}
+    PUT    /auth/hoster/api/tenants/{id}/sign_in_methods set_tenant_sign_in_methods {"sign_in_methods"}
+    GET    /auth/hoster/api/tenants/{id}/sign_in        get_tenant_sign_in
+    PUT    /auth/hoster/api/tenants/{id}/sign_in        set_tenant_sign_in {"methods", "oidc"?, "ldap"?}
     DELETE /auth/hoster/api/tenants/{id}?confirm={id}   delete_tenant
     GET    /auth/hoster/api/events?after=&limit=        tenant_events
 
 JSON only, `Cache-Control: no-store`, errors as `{"error": <code>, "error_description": …}` like the account and the
 permission API: `unauthenticated` 401, `not_hoster` 403, `not_found` 404, `invalid` 400, `taken`, `reserved`,
-`not_archived`, `confirm`, `in_use` 409. The events name the calling service account as `actor`.
+`not_archived`, `confirm`, `in_use`, `not_allowed` 409. The events name the calling service account as `actor`.
 """
 from __future__ import annotations
 
@@ -31,7 +34,8 @@ from fastapi.responses import JSONResponse
 from ._hoster_store import Refused
 
 #: HTTP status of a refused change by its code.
-STATUS = {"invalid": 400, "taken": 409, "reserved": 409, "not_archived": 409, "confirm": 409, "in_use": 409}
+STATUS = {"invalid": 400, "taken": 409, "reserved": 409, "not_archived": 409, "confirm": 409, "in_use": 409,
+          "not_allowed": 409}
 
 
 class HosterApiError(Exception):
@@ -131,6 +135,24 @@ def build(tenants, auth) -> Any:
     app.put(prefix + "/tenants/{tenant_id}/state")(setter("state", tenants.set_tenant_state))
     app.put(prefix + "/tenants/{tenant_id}/hosts")(setter("hosts", tenants.set_tenant_hosts))
     app.put(prefix + "/tenants/{tenant_id}/quotas")(setter("quotas", tenants.set_tenant_quotas))
+    app.put(prefix + "/tenants/{tenant_id}/sign_in_methods")(setter("sign_in_methods",
+                                                                     tenants.set_tenant_sign_in_methods))
+
+    @app.get(prefix + "/tenants/{tenant_id}/sign_in")
+    async def hoster_sign_in(request: Request, tenant_id: str):
+        async def work(actor):
+            return await asyncio.to_thread(tenants.get_tenant_sign_in, tenant_id)
+        return await run(request, work)
+
+    @app.put(prefix + "/tenants/{tenant_id}/sign_in")
+    async def hoster_set_sign_in(request: Request, tenant_id: str):
+        async def work(actor):
+            b = await body_of(request)
+            if "methods" not in b:
+                raise HosterApiError("invalid", 400, "a JSON object with 'methods'")
+            return await asyncio.to_thread(lambda: tenants.set_tenant_sign_in(
+                tenant_id, b["methods"], oidc=b.get("oidc"), ldap=b.get("ldap"), actor=actor))
+        return await run(request, work)
 
     @app.delete(prefix + "/tenants/{tenant_id}")
     async def hoster_delete(request: Request, tenant_id: str):

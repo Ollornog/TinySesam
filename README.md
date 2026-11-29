@@ -1863,7 +1863,10 @@ an archived tenant, only with its ID typed again; file and key are destroyed). A
 (403, its data stay), an archived one answers 404. `Tenants.export_tenant` writes one tenant's database with its own key
 as a single-tenant backup, `Tenants.restore_tenant` takes it back into the same tenant and leaves the others as they are
 (on the command line: `tinysesam tenants list|export|restore`). The reserved tenants `main` and `hoster`
-cannot be deleted and stay active. With `hoster_host` the hoster's administrators — administrators of the tenant
+cannot be deleted and stay active. Each tenant signs in its own way within what the hoster allows:
+`Tenants.set_tenant_sign_in_methods` (the hoster's list), `Tenants.set_tenant_sign_in` (the tenant's methods and its
+own OIDC provider or LDAP directory, the secret encrypted with the tenant's key) and `Tenants.get_tenant_sign_in`
+(T-174). With `hoster_host` the hoster's administrators — administrators of the tenant
 `hoster`, the first one from `tinysesam tenants admin` — manage the tenants in the browser at `/auth/hoster` on that
 host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"). Every change is an event — follow them with `Tenants.tenant_events`:
 
@@ -3398,8 +3401,9 @@ Building blocks for pages you build yourself — signatures and descriptions in
 - **Tenants** ([one instance, many customers](#tenants-one-instance-many-customers)): `Tenants` with `Tenants.app`
   (the ASGI application of all tenants), `Tenants.open` (one tenant's `auth` outside a request) and `Tenants.close`;
   the hoster methods `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`, `set_tenant_state`,
-  `set_tenant_hosts`, `set_tenant_quotas`, `delete_tenant` and `tenant_events` (served as the hoster API),
-  `export_tenant` and `restore_tenant`.
+  `set_tenant_hosts`, `set_tenant_quotas`, `set_tenant_sign_in_methods`, `get_tenant_sign_in`,
+  `set_tenant_sign_in`, `delete_tenant` and `tenant_events` (served as the hoster API), `export_tenant` and
+  `restore_tenant`.
 - **Your own routes and extension points:** `client_ip` (the real client address behind
   `trusted_proxies`), `json_body` (JSON body with the CSRF check for cookie clients), `browser_path`
   (links to TinySesam pages under a mount prefix), `flow_cookie_name`, `t` (translated text in
@@ -3492,7 +3496,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**174 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**175 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

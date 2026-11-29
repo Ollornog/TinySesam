@@ -33,7 +33,7 @@ from tinysesam import ConfigError, Tenants, TinySesam, TinySesamConfig  # noqa: 
 
 PW = "a long hoster password 4711"
 PROXY = ("127.0.0.1", 50000)
-FIELDS = {"id", "name", "state", "hosts", "quotas", "created_at", "changed_at"}
+FIELDS = {"id", "name", "state", "hosts", "quotas", "sign_in_methods", "created_at", "changed_at"}
 PANEL = "/auth/hoster"
 API = PANEL + "/panel/tenants"
 

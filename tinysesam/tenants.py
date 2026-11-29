@@ -46,6 +46,7 @@ from urllib.parse import urlsplit
 
 from . import _tenant_base as _base
 from . import _tenant_files as _files
+from . import _tenant_sign_in as _sign_in
 from ._tenant_base import settings
 from . import keys as _keys
 from . import security
@@ -59,6 +60,7 @@ from ._hoster_store import (
     Refused,
     checked_name,
     checked_quotas,
+    checked_sign_in_methods,
     host_form,
     host_forms,
     valid_tenant_id,
@@ -84,7 +86,8 @@ _HOSTER_PANEL = object()
 def public(info: dict) -> dict:
     """A tenant as the hoster methods and the hoster API give it: ID, name, state, host names (the primary one first),
     quotas and the two times — names and numbers only, nothing of its accounts."""
-    return {k: info[k] for k in ("id", "name", "state", "hosts", "quotas", "created_at", "changed_at")}
+    return {k: info[k] for k in ("id", "name", "state", "hosts", "quotas", "sign_in_methods", "created_at",
+                                 "changed_at")}
 
 
 def tenant_base_url(base_url: str, host: str) -> str:
@@ -211,6 +214,12 @@ class Tenants:
             return None
         return _base.ring_of(self._instance, tenant_id, self._hoster.wrapped_keys(tenant_id))
 
+    def _vault_of(self, tenant_id: str, keyring=None):
+        """The vault that encrypts a tenant's secrets at rest: its own key, the instance key for `main`."""
+        if tenant_id == MAIN:
+            return self._instance
+        return _vault.Vault(keyring if keyring is not None else self._keyring(tenant_id))
+
     def _check_keys(self) -> None:
         """Every wrapped key opens with the instance keyring — otherwise the start stops (a wrong instance key, or the
         previous one retired before the rewrap). Keys wrapped by a previous instance key are rewrapped with the active
@@ -239,11 +248,15 @@ class Tenants:
             raise ValueError(f"tenant ID {tenant_id!r}")
         return os.path.join(self._directory, f"{tenant_id}.db")
 
-    def _tenant_config(self, tenant_id: str, hosts: list) -> TinySesamConfig:
+    def _tenant_config(self, tenant_id: str, hosts: list, allowed: Optional[list] = None,
+                       choice: Optional[dict] = None) -> TinySesamConfig:
         """The configuration of one tenant: `main` keeps the configured one as it is (same file, same `base_url`, same
-        passkey RP ID); every other tenant gets its file, its `base_url`, RP ID and origins from its host names."""
+        passkey RP ID); every other tenant gets its file, its `base_url`, RP ID and origins from its host names. Its
+        sign-in (T-174) follows what the hoster allows (`allowed`) and what the tenant chose within it (`choice`) —
+        without either, the configured one."""
+        cfg = dataclasses.replace(self.cfg, **_sign_in.overrides(self.cfg, allowed or [], choice))
         if tenant_id == MAIN:
-            return dataclasses.replace(self.cfg, tenants={})
+            return dataclasses.replace(cfg, tenants={})
         base = tenant_base_url(self.cfg.base_url, hosts[0])
         port = urlsplit(base).port
         origins = [f"{urlsplit(base).scheme}://{h}" + (f":{port}" if port else "") for h in hosts]
@@ -253,7 +266,7 @@ class Tenants:
             # The hoster's own accounts (T-172, T-173): nobody registers into it, and its service accounts call the
             # hoster API with automation keys.
             extra = {"allow_signup": False, "apikey_enabled": True}
-        return dataclasses.replace(self.cfg, tenants={}, db_path=self._path(tenant_id), base_url=base,
+        return dataclasses.replace(cfg, tenants={}, db_path=self._path(tenant_id), base_url=base,
                                    rp_id=hosts[0], origin=origin, admin_claim_token_file="", secrets_key_file="",
                                    **extra)
 
@@ -264,12 +277,14 @@ class Tenants:
         info = self._hoster.tenant(tenant_id)
         if info is None:
             raise KeyError(tenant_id)
-        cfg = self._tenant_config(tenant_id, info["hosts"])
-        if tenant_id != MAIN and not create and not os.path.exists(cfg.db_path):
-            raise ConfigError(f"The database of the tenant {tenant_id!r} is missing ({cfg.db_path}) — restore it; it "
+        path = self._path(tenant_id)
+        if tenant_id != MAIN and not create and not os.path.exists(path):
+            raise ConfigError(f"The database of the tenant {tenant_id!r} is missing ({path}) — restore it; it "
                               "is not created anew.")
         from .manager import TinySesam
         keyring = self._keyring(tenant_id)
+        choice = _sign_in.read(path, tenant_id, self._vault_of(tenant_id, keyring))
+        cfg = self._tenant_config(tenant_id, info["hosts"], info["sign_in_methods"], choice)
         auth = TinySesam.__new__(TinySesam)
         auth._tenant = tenant_id                   # built as a tenant: read by the constructor (and by T-176 later)
         auth._tenant_keyring = keyring             # its own vault key (T-171); None for main
@@ -578,6 +593,67 @@ class Tenants:
             self._event("tenant.quotas", tenant_id, actor, quotas=quotas)
             return public(self._known(tenant_id))
 
+    def set_tenant_sign_in_methods(self, tenant_id: str, methods: list, *, actor: str = "") -> dict:
+        """The sign-in methods the hoster allows a tenant (T-174, ADR-20 point 7) — a list of `passkey`, `password`,
+        `totp`, `oidc`, `ldap`, `signup`; `[]` (the default) restricts nothing: the tenant signs in as the instance is
+        configured. A method left out is off for the tenant whatever it chose (`set_tenant_sign_in`) and whatever the
+        instance configures; nothing switches a method on by being allowed. Takes effect at the tenant's next
+        request."""
+        methods = checked_sign_in_methods(methods)
+        with self._manage:
+            info = self._known(tenant_id)
+            with self.open(tenant_id) as auth:          # the tenant's configuration must still hold (`invalid`)
+                choice = _sign_in.read(auth.cfg.db_path, tenant_id, auth.store.vault)
+            self._check_sign_in(tenant_id, info["hosts"], methods, choice)
+            self._hoster.update_tenant(tenant_id, sign_in_methods=methods)
+            self._drop(tenant_id)
+            self._event("tenant.sign_in_methods", tenant_id, actor, sign_in_methods=methods)
+            return public(self._known(tenant_id))
+
+    def _check_sign_in(self, tenant_id: str, hosts: list, allowed: list, choice: Optional[dict]) -> None:
+        """The configuration a tenant would run with passes the configuration check — else `invalid` with the
+        finding, and nothing is stored (a tenant must never be left with a configuration it cannot start with)."""
+        from .config_check import check_config
+        errors, _warnings = check_config(self._tenant_config(tenant_id, hosts, allowed, choice))
+        if errors:
+            raise Refused("invalid", "sign-in: " + "; ".join(str(e) for e in errors)[:300])
+
+    def get_tenant_sign_in(self, tenant_id: str) -> dict:
+        """A tenant's own sign-in as it chose it within what the hoster allows: `{"allowed", "methods", "oidc",
+        "ldap", "effective"}` — `methods` None while it keeps the configured one; a provider's secret only as
+        `client_secret_set` / `bind_password_set`, never its value. `effective`: what its sign-in pages offer now."""
+        info = self._known(tenant_id)
+        with self.open(tenant_id) as auth:
+            choice = _sign_in.read(auth.cfg.db_path, tenant_id, auth.store.vault)
+            cfg = auth.cfg
+        return {"allowed": info["sign_in_methods"], **_sign_in.shown(choice), "effective": _sign_in.effective(cfg)}
+
+    def set_tenant_sign_in(self, tenant_id: str, methods: Optional[list], *, oidc: Optional[dict] = None,
+                           ldap: Optional[dict] = None, actor: str = "") -> dict:
+        """Choose a tenant's sign-in within what the hoster allows (T-174, ADR-20 point 7): `methods` from
+        `passkey`, `password`, `totp` (required after a password), `oidc`, `ldap`, `signup` — each one allowed by the
+        hoster (`set_tenant_sign_in_methods`, else `not_allowed`); `None` goes back to the configured sign-in.
+        `oidc`: the tenant's own provider (`issuer`, `client_id`, `client_secret`, optional `name`, `scopes`,
+        `group_claim`, `group_role_map`, `allowed_groups`, `auto_create`) — groups come from the claim, accounts by
+        `preferred_username`. `ldap`: the tenant's own directory (`url`, `user_dn_template` or `bind_dn` +
+        `bind_password` + `user_base`, optional `start_tls`, `user_filter`, `attr_email`, `attr_name`, `group_attr`,
+        `group_role_map`, `allowed_groups`, `auto_create`). The secrets are stored in the tenant's database encrypted
+        with its own key; a provider or a secret left out keeps the stored one. Checked like a configuration before
+        anything is stored (`invalid` with the finding). Takes effect at the tenant's next request. Returns
+        `get_tenant_sign_in`."""
+        with self._manage:
+            info = self._known(tenant_id)
+            choice = _sign_in.checked(methods, oidc, ldap, info["sign_in_methods"])
+            with self.open(tenant_id) as auth:
+                vault = auth.store.vault
+                choice = _sign_in.keep_stored(choice, _sign_in.read(auth.cfg.db_path, tenant_id, vault), self.cfg)
+                self._check_sign_in(tenant_id, info["hosts"], info["sign_in_methods"], choice)
+                _sign_in.write(auth.store, tenant_id, choice)
+            self._drop(tenant_id)
+            self._event("tenant.sign_in", tenant_id, actor, methods=None if choice is None else choice["methods"],
+                        oidc=bool(choice and choice.get("oidc")), ldap=bool(choice and choice.get("ldap")))
+        return self.get_tenant_sign_in(tenant_id)
+
     def delete_tenant(self, tenant_id: str, *, confirm: str, actor: str = "") -> None:
         """Delete a tenant for good: its database and its key are destroyed, its host names and its ID become free.
         Only an `archived` tenant, only with its ID typed again as `confirm`, never a reserved one, never while a
@@ -637,8 +713,8 @@ class Tenants:
     def tenant_events(self, after: int = 0, limit: int = 100) -> list:
         """The changes of the tenant list since the event `after` (0: the oldest kept), oldest first, at most `limit`
         (1–1000): `{"id", "at", "event", "tenant_id", "actor", "data"}` with the events `tenant.created`,
-        `tenant.renamed`, `tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.exported`, `tenant.restored` and
-        `tenant.deleted`. An application
+        `tenant.renamed`, `tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.sign_in_methods`, `tenant.sign_in`,
+        `tenant.exported`, `tenant.restored` and `tenant.deleted`. An application
         follows the list by asking again with the last `id` it saw."""
         if isinstance(after, bool) or not isinstance(after, int) or after < 0:
             raise Refused("invalid", "after: a whole number from 0")
