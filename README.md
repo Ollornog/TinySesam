@@ -1863,7 +1863,9 @@ an archived tenant, only with its ID typed again; file and key are destroyed). A
 (403, its data stay), an archived one answers 404. `Tenants.export_tenant` writes one tenant's database with its own key
 as a single-tenant backup, `Tenants.restore_tenant` takes it back into the same tenant and leaves the others as they are
 (on the command line: `tinysesam tenants list|export|restore`). The reserved tenants `main` and `hoster`
-cannot be deleted and stay active. Every change is an event — follow them with `Tenants.tenant_events`:
+cannot be deleted and stay active. With `hoster_host` the hoster's administrators — administrators of the tenant
+`hoster`, the first one from `tinysesam tenants admin` — manage the tenants in the browser at `/auth/hoster` on that
+host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"). Every change is an event — follow them with `Tenants.tenant_events`:
 
 ```python
 import os
@@ -3490,7 +3492,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**172 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**174 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

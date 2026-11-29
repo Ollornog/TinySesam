@@ -400,14 +400,15 @@ class HosterStore:
 
 
 def other_tenants(path: str) -> Optional[list]:
-    """The tenants besides `main` in the hoster database at `path`, read without writing anything — None when the
-    file is missing. For the start of a single-tenant installation that was once switched to tenants (T-170)."""
+    """The customer tenants in the hoster database at `path` — every tenant but the reserved `main` and `hoster`
+    (T-173: the hoster's own accounts are no customer's) —, read without writing anything; None when the file is
+    missing. For the start of a single-tenant installation that was once switched to tenants (T-170)."""
     if not os.path.exists(path):
         return None
     from urllib.parse import quote
     db = sqlite3.connect(f"file:{quote(os.path.abspath(path))}?mode=ro", uri=True)
     try:
-        return [r[0] for r in db.execute("SELECT id FROM tenant WHERE id<>? ORDER BY id", (MAIN,))]
+        return [r[0] for r in db.execute("SELECT id FROM tenant WHERE id NOT IN (?, ?) ORDER BY id", RESERVED)]
     except sqlite3.Error:
         return None
     finally:

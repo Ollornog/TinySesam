@@ -1039,8 +1039,10 @@ another tenant does not open there, and the hoster database alone opens nothing.
 - **Deleting a tenant** removes its wrapped key with its file (the hoster database overwrites deleted rows,
   `secure_delete`).
 
-**Switching off** (remove the `[tenants]` table) works while `main` is the only tenant: the same file runs in the
-single-tenant mode again. With other tenants the start stops and names them (they would become unreachable). The
+**Switching off** (remove the `[tenants]` table) works while `main` is the only customer tenant: the same file runs in
+the single-tenant mode again. The reserved tenant `hoster` does not count (T-173) — it holds the hoster's own accounts,
+no customer's; its file and the hoster database stay where they are, and switching on again finds them. With other
+tenants the start stops and names them (they would become unreachable). The
 database of `main` records where its hoster database is (setting `tenants_hoster_db`); a hoster database that is gone
 is said once and not recreated.
 
@@ -1087,6 +1089,26 @@ as `actor` (`api:<name>`), and the hoster database keeps the newest 10,000 event
 `Cache-Control: no-store`; errors are `{"error": <code>, "error_description": …}`: `unauthenticated` 401, `not_hoster`
 403, `not_found` 404, `invalid` 400, `taken` (an ID or host name in use), `reserved`, `not_archived`, `confirm` (the
 typed ID does not match), `in_use` (a request uses the tenant) 409.
+
+**The hoster panel (T-173).** The hoster's administrators manage the tenants in the browser at
+`https://<hoster_host>/auth/hoster`. A hoster administrator is an **administrator of the tenant `hoster`**, signed in
+on its host through that tenant's own sign-in pages (with its sign-in methods and the step-up of `admin_require_mfa`).
+The first one comes from the command line — nobody registers into the tenant `hoster`:
+
+```bash
+tinysesam tenants admin --config /etc/tinysesam/server.toml olga   # owner of the tenant hoster; asks for a password
+```
+
+It creates the account if it is missing, makes it an owner of the tenant `hoster` (never of `main`) and sets its
+password with the rules of `tinysesam passwd` (`--stdin` for scripts). Further hoster administrators are created in
+the admin panel of the tenant `hoster` (`https://<hoster_host>/auth/admin`). The panel lists every tenant — ID, name,
+state, host names, quota and two numbers, the accounts of people and the service accounts, counted read-only in the
+tenant's file — and creates, renames, locks, archives, puts back into service and deletes (with the ID typed again)
+through the same methods as the hoster API; its events name the administrator (`panel:<name>`). What it never shows
+or does: an account, an address, a secret or an audit row of a tenant, and acting as a tenant's administrator — a
+session of the tenant `hoster` is unknown in every other tenant's database, so it opens nothing there; every tenant has
+administrators of its own. An API key is no panel caller (the hoster API is the way for keys), and on any other host
+the panel does not exist (`404`).
 
 - **ID and name.** The ID (lower-case letters, digits, inner hyphens, at most 32) names the tenant's file, binds its
   key and is the tenant the gate reports; it never changes. `rename_tenant` changes the display name.

@@ -22,6 +22,8 @@
                                      --tenant <id> --config <file>: a tenant's file with its own key (T-177)
     tenants list|export|restore --config <file.toml|mod:attr> [<id> <path>]
                                      the tenants of an instance: one tenant's export with its key, restore (T-177)
+    tenants admin --config <file> <user>
+                                     a hoster administrator: owner of the tenant hoster, with its password (T-173)
     diagnose [--config mod:attr] [--log F]  a redacted report and a prefilled bug-form link (T-79):
                                      no network request, nothing written, nothing sent — you check and submit
 
@@ -964,7 +966,7 @@ def main(argv=None):
             sys.exit(_keys(argv[1:]))
         elif cmd == "tenants":
             from ._tenant_files import run as _tenants_run
-            sys.exit(_tenants_run(argv[1:], prog="tinysesam tenants"))
+            sys.exit(_tenants_run(argv[1:], prog="tinysesam tenants", passwd=_passwd))
         elif cmd == "accounts":
             from ._accounts import run as _accounts_run
             sys.exit(_accounts_run(argv[1:], prog="tinysesam accounts"))
@@ -994,6 +996,7 @@ def main(argv=None):
                   "       python -m tinysesam keys list|rotate|reencrypt|retire --db <file> [--purpose P]\n"
                   "       python -m tinysesam keys list|reencrypt --tenant <id> --config <file.toml|mod:attr>\n"
                   "       python -m tinysesam tenants list|export|restore --config <file.toml|mod:attr> [<id> …]\n"
+                  "       python -m tinysesam tenants admin --config <file.toml|mod:attr> <user>\n"
                   "       python -m tinysesam accounts list|adopt|release|restore --db <file> [--app X]\n"
                   "       python -m tinysesam roles  list|create|delete --db <file> [--config mod:attr] [<role>]\n"
                   "       python -m tinysesam diagnose [--config module:attr] [--db <file>] [--log <file>]",

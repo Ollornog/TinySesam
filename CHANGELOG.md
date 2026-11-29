@@ -5,6 +5,18 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Hoster administrators and the hoster panel** (T-173, ADR-20 point 6). With `hoster_host` the administrators of the
+  reserved tenant `hoster` manage the tenants in the browser at `/auth/hoster` on that host (library through
+  `Tenants.app` and server alike): every tenant with ID, name, state, host names, quota and two numbers — accounts of
+  people and service accounts, counted read-only in its file — and create, rename, lock, archive, back into service and
+  delete (ID typed again) through the hoster methods, the events naming the administrator (`panel:<name>`). Never an
+  account, address, secret or audit row of a tenant, no acting as a tenant's administrator: a session of the tenant
+  `hoster` answers on every route of a tenant exactly like no cookie. Session only (an API key is refused — the hoster
+  API is the way for keys), CSRF and the step-up of `admin_require_mfa` as in the admin panel; on any other host the
+  panel does not exist. `tinysesam tenants admin --config … <user>` makes the first hoster administrator (owner of the
+  tenant `hoster`, password with the rules of `passwd`). **Switching tenants off** now works while `main` is the only
+  customer tenant — the reserved `hoster` no longer blocks it; its file and the hoster database stay for the next
+  switch-on. `docs/OPERATIONS.md` "The hoster panel".
 - **`diagnose` knows tenants** (T-179). With `[tenants]` the report lists the hoster database and, per tenant, its
   state, the schema of its file, its key source and whether the wrapped key opens with the instance key, and its update
   blockers; a broken key or a missing file shows on its tenant. Tenant IDs are numbered, not named.
