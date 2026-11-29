@@ -78,7 +78,7 @@ gateway = ["httpx>=0.27", "authlib>=1.9.1", "uvicorn>=0.30"]
 services = ["joserfc>=1.7.6"]
 # `ServiceClient.requests_auth()` of the reference client (tinysesam/client.py) hands `requests` an auth object; the
 # client itself speaks through the standard library, so `requests` is imported only there (T-137).
-client = ["requests>=2.32"]
+client = ["requests>=2.33"]
 # The end-to-end tool tools/oauth-e2e: what it imports beyond [all] (T-137; named after the tool, not `e2e` — the
 # unused-dependency check would read that as a dev group and still note the import in tools/).
 oauth-e2e = ["websockets>=15", "uvicorn>=0.30"]
