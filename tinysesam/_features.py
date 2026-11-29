@@ -29,7 +29,8 @@ FEATURES: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "magic_links": ("magiclink_enabled", ("_manager_links",), ("/auth/magic/",)),
     # Tenants (T-170): the switch is the table `tenants` (empty = off); `Tenants` builds one TinySesam per tenant.
     # The hoster API (T-172) is served by `Tenants.app` on the hosts of the tenant `hoster`, never by a tenant's router.
-    "tenants": ("tenants", ("tenants", "_hoster_store", "_hoster_api"), ("/auth/hoster/",)),
+    "tenants": ("tenants", ("tenants", "_hoster_store", "_hoster_api", "_tenant_base", "_tenant_files"),
+                ("/auth/hoster/",)),
 }
 
 #: Building blocks `load_enabled` imports up front — the package's own pure-Python modules. A module that needs an

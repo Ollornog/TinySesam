@@ -5,6 +5,15 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Tenant lifecycle at the door, export and restore of one tenant** (T-177, ADR-20 point 5). A `locked` tenant refuses
+  every request on its hosts with 403 (no sign-in, no session, no forward-auth answer; its data stay), an `archived`
+  one answers 404 like an unknown host and is skipped by housekeeping — neither opens the tenant's file.
+  `Tenants.export_tenant` writes a consistent copy of one tenant's database plus its own key as `<file>.key` (a
+  single-tenant backup that opens with `secrets_key_file`; `main` keeps the instance key and exports without one),
+  `Tenants.restore_tenant` checks a backup and takes it back into the same tenant with its key, leaving every other
+  tenant untouched (tier B). Command line: `tinysesam tenants list|export|restore --config …`, and `keys`/`gate-key`
+  take `--tenant <id>`: before, they looked for a `<tenant>.db.key` that never exists. `docs/OPERATIONS.md` "Managing
+  tenants".
 - **Managing tenants: the hoster methods and the hoster API** (T-172, ADR-20 points 4 and 5). TinySesam is the source
   of the tenant list: `Tenants.create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant` (the ID stays),
   `set_tenant_state` (`active`, `locked`, `archived`), `set_tenant_hosts` (the first is the primary host; a change takes

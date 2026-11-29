@@ -205,10 +205,16 @@ class HosterStore:
             return self.db.execute(sql, args).fetchall()
 
     # ---------- reading ----------
-    def tenant_by_host(self, host: str) -> Optional[str]:
-        """The tenant ID a host name belongs to — exact match on the stored form, None for an unknown host."""
-        r = self._one("SELECT tenant_id FROM tenant_host WHERE host=?", (host,))
-        return r["tenant_id"] if r else None
+    def lookup_host(self, host: str) -> Optional[tuple]:
+        """(tenant ID, state) of a host name — exact match on the stored form, None for an unknown host; one read, what
+        a request needs before it opens anything (T-177)."""
+        r = self._one("SELECT h.tenant_id, t.state FROM tenant_host h JOIN tenant t ON t.id = h.tenant_id "
+                      "WHERE h.host=?", (host,))
+        return (r["tenant_id"], r["state"]) if r else None
+
+    def states(self) -> dict:
+        """{tenant ID: state} of every tenant."""
+        return {r["id"]: r["state"] for r in self._all("SELECT id, state FROM tenant")}
 
     def tenant(self, tenant_id: str) -> Optional[dict]:
         r = self._one("SELECT * FROM tenant WHERE id=?", (tenant_id,))
@@ -337,6 +343,18 @@ class HosterStore:
                          "LIMIT ?", (int(after), int(limit)))
         return [{**{k: r[k] for k in ("id", "at", "event", "tenant_id", "actor")}, "data": json.loads(r["data"])}
                 for r in rows]
+
+    def replace_keys(self, tenant_id: str, wrapped: list) -> None:
+        """Replace every wrapped key of a tenant in one transaction (a restore brings the key of its export, T-177)."""
+        with self._lock:
+            try:
+                self.db.execute("DELETE FROM tenant_key WHERE tenant_id=?", (tenant_id,))
+                self.db.executemany("INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)",
+                                    [(tenant_id, i, w) for i, w in enumerate(wrapped)])
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
 
     def wrapped_keys(self, tenant_id: str) -> list:
         """The wrapped vault keys of a tenant, the active one first (T-171)."""

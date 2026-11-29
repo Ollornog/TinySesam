@@ -1085,6 +1085,16 @@ class Store(metaclass=_StoreParts):
                 out.append(f"SELECT COUNT(*) AS n FROM {table} WHERE {col} IS NOT NULL AND {col} NOT LIKE 'v2:%'")
         return tuple(out)
 
+    @classmethod
+    def ciphertext_kid_queries(cls) -> tuple:
+        """One `SELECT DISTINCT` per encrypted column: the key IDs its `v2` values name — for checking a backup
+        read-only before it is restored (T-177), with the same columns `ciphertext_counts` counts."""
+        out = []
+        for column, _select in cls.ENCRYPTED:
+            table, col = column.split(".")
+            out.append(f"SELECT DISTINCT substr({col}, 4, 12) FROM {table} WHERE {col} LIKE 'v2:%'")
+        return tuple(out)
+
     #: Prefix of the origin placeholders in `federated_identity.identifier` (see `TinySesam._WITHOUT_IDENTIFIER`).
     WITHOUT_IDENTIFIER = "~without-identifier:"
 

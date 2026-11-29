@@ -1033,7 +1033,8 @@ another tenant does not open there, and the hoster database alone opens nothing.
   no tenant file. `main` follows the single-tenant way — `tinysesam keys reencrypt --db <db_path>` — and once that is
   done the previous key may go. A wrapped key that does not open with the instance keyring stops the start.
 - **Back up the instance key and the hoster database together with the tenant files**: a tenant's file is useless
-  without its wrapped key and the instance key that opens it. A tenant whose wrapped key is missing is refused, never
+  without its wrapped key and the instance key that opens it — or take each tenant as an export with its own key
+  (`tinysesam tenants export`, below). A tenant whose wrapped key is missing is refused, never
   given a new key.
 - **Deleting a tenant** removes its wrapped key with its file (the hoster database overwrites deleted rows,
   `secure_delete`).
@@ -1096,10 +1097,38 @@ typed ID does not match), `in_use` (a request uses the tenant) 409.
 - **Quotas.** `max_accounts`: accounts of people the tenant may hold (service accounts do not count). Reached, every
   path that creates an account — panel, registration, invitation, provider sign-in, account API — is refused; the
   accounts that exist stay.
-- **Lifecycle.** `active`, `locked`, `archived` in either direction; the reserved tenants stay `active`. Deleting
-  works only from `archived`, only with the ID typed again, and never while a request uses the tenant: its database and
-  its wrapped key are destroyed, its ID and host names become free. What `locked` and `archived` do at a request comes
-  with T-177.
+- **Lifecycle (T-177).** `active`, `locked`, `archived` in either direction; the reserved tenants stay `active`.
+  - *locked*: every request on the tenant's hosts gets `403` (`{"detail": "Tenant locked"}`) — no sign-in, no session
+    counts, no forward-auth answer, so the applications behind the gate are closed too. The data stay; unlocked, the
+    sessions that were open count again.
+  - *archived*: the tenant is out of service — its hosts answer `404` like an unknown host, and housekeeping skips it.
+  - Neither stage opens the tenant's file at a request; `Tenants.open` (a job, an export) still reaches it.
+  - *deleted*: only from `archived`, only with the ID typed again, never while a request uses the tenant: its database
+    and its wrapped key are destroyed, its ID and host names become free.
+
+**Export and restore of one tenant (T-177).** `Tenants.export_tenant(tenant_id, destination)` writes a consistent copy
+of the tenant's database (also while it serves) and its own vault key beside it as `<destination>.key` (a keyring file,
+mode 0600, each key noted `tenant:<id>`): a single-tenant TinySesam backup that opens with `secrets_key_file` set to
+that file — what a customer who leaves takes along. `main` keeps the instance key, which wraps every tenant's key; its
+export carries no key file (back the instance key up on its own). `Tenants.restore_tenant(tenant_id, source)` takes an
+export back into **the same** tenant: it checks the backup first (readable, `integrity_check`, a schema this version
+knows, every stored secret under a key of the key file, the key file noted for this tenant), then replaces the
+tenant's file and rewraps the export's key with the instance key — also into a tenant deleted and created anew. Refused
+while a request uses the tenant; every other tenant's file, key and rows stay untouched. Both are events
+(`tenant.exported`, `tenant.restored`). On the command line, with the configuration of the service:
+
+```bash
+tinysesam tenants list    --config /etc/tinysesam/server.toml                      # ID, state, host names
+tinysesam tenants export  --config /etc/tinysesam/server.toml acme /backup/acme.db  # + /backup/acme.db.key
+tinysesam tenants restore --config /etc/tinysesam/server.toml acme /backup/acme.db  # service stopped
+tinysesam keys list       --config /etc/tinysesam/server.toml --tenant acme         # the tenant's own keys
+```
+
+`--config` takes the server's TOML file or `module:attr` (default `TINYSESAM_CONFIG`). The instance key comes from
+where the service takes it (`TINYSESAM_SECRETS_KEY`, `secrets_key_file`, `<db_path>.key`) and is never created. The
+key commands (`keys`, `gate-key`) take `--tenant <id>` instead of `--db`: they open the tenant's file with its key
+unwrapped from the hoster database (a tenant has no `<file>.key`); `keys rotate|retire --purpose vault` refuses for a
+tenant — its key lives wrapped in the hoster database.
 
 ## Updating: the schema baseline (two steps)
 

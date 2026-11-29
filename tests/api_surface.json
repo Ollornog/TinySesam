@@ -87,23 +87,28 @@
       "tier": "B"
     },
     "create_tenant": {
-      "sig": "(tenant_id: 'str', hosts: 'list', *, name: 'str' = '', quotas: 'Optional[dict]' = None, actor: 'str' = '') -> 'dict'",
       "server": "POST /auth/hoster/api/tenants",
+      "sig": "(tenant_id: 'str', hosts: 'list', *, name: 'str' = '', quotas: 'Optional[dict]' = None, actor: 'str' = '') -> 'dict'",
       "tier": "B"
     },
     "delete_tenant": {
-      "sig": "(tenant_id: 'str', *, confirm: 'str', actor: 'str' = '') -> 'None'",
       "server": "DELETE /auth/hoster/api/tenants/{tenant_id}",
+      "sig": "(tenant_id: 'str', *, confirm: 'str', actor: 'str' = '') -> 'None'",
       "tier": "B"
     },
+    "export_tenant": {
+      "sig": "(tenant_id: 'str', destination: 'str', *, actor: 'str' = '') -> 'dict'",
+      "tier": "B",
+      "server": "library: one tenant's database with its own key as a file on the host; the server's way is the command line tinysesam tenants export"
+    },
     "get_tenant": {
-      "sig": "(tenant_id: 'str') -> 'Optional[dict]'",
       "server": "GET /auth/hoster/api/tenants/{tenant_id}",
+      "sig": "(tenant_id: 'str') -> 'Optional[dict]'",
       "tier": "B"
     },
     "list_tenants": {
-      "sig": "() -> 'list'",
       "server": "GET /auth/hoster/api/tenants",
+      "sig": "() -> 'list'",
       "tier": "B"
     },
     "open": {
@@ -112,28 +117,33 @@
       "tier": "B"
     },
     "rename_tenant": {
-      "sig": "(tenant_id: 'str', name: 'str', *, actor: 'str' = '') -> 'dict'",
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/name",
+      "sig": "(tenant_id: 'str', name: 'str', *, actor: 'str' = '') -> 'dict'",
       "tier": "B"
     },
+    "restore_tenant": {
+      "sig": "(tenant_id: 'str', source: 'str', *, key_file: 'str' = '', actor: 'str' = '') -> 'dict'",
+      "tier": "B",
+      "server": "library: replaces one tenant's file from a backup on the host; the server's way is the command line tinysesam tenants restore"
+    },
     "set_tenant_hosts": {
-      "sig": "(tenant_id: 'str', hosts: 'list', *, actor: 'str' = '') -> 'dict'",
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/hosts",
+      "sig": "(tenant_id: 'str', hosts: 'list', *, actor: 'str' = '') -> 'dict'",
       "tier": "B"
     },
     "set_tenant_quotas": {
-      "sig": "(tenant_id: 'str', quotas: 'dict', *, actor: 'str' = '') -> 'dict'",
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/quotas",
+      "sig": "(tenant_id: 'str', quotas: 'dict', *, actor: 'str' = '') -> 'dict'",
       "tier": "B"
     },
     "set_tenant_state": {
-      "sig": "(tenant_id: 'str', state: 'str', *, actor: 'str' = '') -> 'dict'",
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/state",
+      "sig": "(tenant_id: 'str', state: 'str', *, actor: 'str' = '') -> 'dict'",
       "tier": "B"
     },
     "tenant_events": {
-      "sig": "(after: 'int' = 0, limit: 'int' = 100) -> 'list'",
       "server": "GET /auth/hoster/api/events",
+      "sig": "(after: 'int' = 0, limit: 'int' = 100) -> 'list'",
       "tier": "B"
     }
   },
