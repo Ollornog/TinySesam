@@ -286,5 +286,7 @@ assert not authb.has_permission(authb.get_user(tib), "docs.read", app="docs"), \
 assert authb.grant_permission("temp-role", "docs.read", app="docs", by="boss")
 assert authb.has_permission(authb.get_user(tib), "docs.read", app="docs"), "assigned anew, the role holds it again"
 authb.revoke_permission("temp-role", "docs.read", app="docs")
+authb.close()
+authb.cfg.available_roles = list(ROLES)          # a closed instance hears of it and does not reach for its database
 ok("(f) B-22: a role removed and re-added between two permission checks loses its assignments — setting the field "
    "is a look, and validate() after a change in place; assigned anew, it holds them again")

@@ -20,7 +20,8 @@ Limit of B-20: _known_roles notices a removed role only when a permission is che
   (weakly held, `_watch`), which looks at the roles at once (`_roles_seen_check` → `_known_roles`): a role that left
   suspends its assignments then. `validate()` takes the same look, for a list changed in place.
 - Acceptance: `tests/test_admin_permissions.py` (f) B-22 — removed and re-added by two assignments with no check in
-  between; removed in place, `validate()`, appended, `validate()`; assigned anew, held again. Mutations: 3, 3 red.
+  between; removed in place, `validate()`, appended, `validate()`; assigned anew, held again; a closed instance
+  does not reach for its database. Mutations: 4, 4 red.
 
 Decisions:
 

@@ -126,8 +126,9 @@ def _known_roles(self) -> set:
 
 def _roles_seen_check(self) -> None:
     """A role field of the configuration was set or `validate()` ran (B-22): look at the roles now, once a first look
-    has been taken — before it there is nothing to compare, and no assignment was evaluated yet."""
-    if self.__dict__.get("_roles_seen") is not None and getattr(self, "store", None) is not None:
+    has been taken — before it there is nothing to compare, and no assignment was evaluated yet. A closed instance
+    (`close()`) has no database to look into and nothing to protect any more."""
+    if self.__dict__.get("_roles_seen") is not None and not self.__dict__.get("_closed"):
         self._known_roles()
 
 
