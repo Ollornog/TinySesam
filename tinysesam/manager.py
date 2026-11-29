@@ -423,7 +423,7 @@ _PART_METHODS = {
         "_delegate_scopes", "_delegation", "_determine_current_user", "_first_owner", "_lock_audit",
         "_lock_effects", "_maybe_promote_admin", "_mercy", "_oidc_recheck", "_oidc_swap", "_pin_chain_step",
         "_purge_demo", "_precreated_by_mail", "_remember_oidc_session", "_renew_password", "_renew_session", "_renew_user",
-        "_reset_access", "_rotate_csrf", "_seed_demo", "_session_from_request", "_strip_delegate_roles",
+        "_refuse_over_quota", "_reset_access", "_rotate_csrf", "_seed_demo", "_session_from_request", "_strip_delegate_roles",
         "admin_claim_token", "admin_exists", "apply_idp_groups", "create_role", "create_user", "current_user",
         "delete_role", "delete_user", "get_user", "grant_mfa_enrollment", "has_role", "identifier_taken",
         "is_admin", "known_roles", "mfa_enrollment_allowed", "own_events", "pending_user",
@@ -508,6 +508,9 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: The tenant's own vault keyring (T-171), unwrapped by `Tenants`; None: the keyring from the environment, the
     #: configuration or next to the database.
     _tenant_keyring: Any = None
+    #: The quotas of the tenant (T-172): a callable `Tenants` sets that reads them fresh from the hoster database;
+    #: None without tenants.
+    _tenant_quota: Any = None
 
     def __init__(self, config: TinySesamConfig):
         self._bolt(config, on_setup=True)

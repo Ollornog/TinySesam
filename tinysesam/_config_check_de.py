@@ -1159,8 +1159,16 @@ _DE: dict[str, str] = {
         "idp_group_labels: eine Zuordnung Gruppe → Anzeigename",
     ("idp_group_labels: {g!r} — a group name and a display name of 1 to 80 characters without control characters"):
         ("idp_group_labels: {g!r} — ein Gruppenname und ein Anzeigename mit 1 bis 80 Zeichen ohne Steuerzeichen"),
-    "tenants: a table with hoster_db (and optionally directory, open_max) — or empty":
-        "tenants: eine Tabelle mit hoster_db (und wahlweise directory, open_max) — oder leer",
+    "tenants: a table with hoster_db (and optionally directory, open_max, hoster_host) — or empty":
+        "tenants: eine Tabelle mit hoster_db (und wahlweise directory, open_max, hoster_host) — oder leer",
+    ("tenants.hoster_host={v!r}: a host name without scheme or port — the host of the hoster API and the hoster panel "
+     "(the reserved tenant hoster)"):
+        ("tenants.hoster_host={v!r}: ein Hostname ohne Schema und Port — der Host der Hoster-API und des "
+         "Hoster-Panels (der reservierte Mandant hoster)"),
+    ("tenants.hoster_host is the host of base_url: the tenant hoster needs a host of its own, the host of base_url "
+     "belongs to the tenant main"):
+        ("tenants.hoster_host ist der Host von base_url: Der Mandant hoster braucht einen eigenen Host, der Host von "
+         "base_url gehört dem Mandanten main"),
     "tenants: unknown key(s) {keys} — the keys are {known}":
         "tenants: unbekannte(r) Schlüssel {keys} — die Schlüssel sind {known}",
     "tenants.hoster_db: the path of the hoster database file (created on the first start)":

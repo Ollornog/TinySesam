@@ -1852,8 +1852,37 @@ tenants.close()                        # Tenants.close
 ```
 
 Every tenant besides `main` encrypts its secrets at rest with a key of its own, kept only wrapped by the instance key
-in the hoster database. The server does the same from a `[tenants]` table in its TOML file. Creating and managing tenants follows with the
-hoster API (T-172).
+in the hoster database. The server does the same from a `[tenants]` table in its TOML file.
+
+**Managing tenants (T-172).** TinySesam is the source of the tenant list — your application keeps no list of its own,
+it asks TinySesam. The hoster methods of `Tenants`: `Tenants.create_tenant` (ID, host names — the first is the primary
+one —, name, quotas; its own database and key), `Tenants.list_tenants`, `Tenants.get_tenant`, `Tenants.rename_tenant`
+(the ID stays), `Tenants.set_tenant_state` (`active`, `locked`, `archived`), `Tenants.set_tenant_hosts`,
+`Tenants.set_tenant_quotas` (`max_accounts`: accounts of people the tenant may hold) and `Tenants.delete_tenant` (only
+an archived tenant, only with its ID typed again; file and key are destroyed). The reserved tenants `main` and `hoster`
+cannot be deleted and stay active. Every change is an event — follow them with `Tenants.tenant_events`:
+
+```python
+import os
+import tempfile
+
+from tinysesam import Tenants, TinySesamConfig
+
+tenants = Tenants(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "main.db"),
+                                  base_url="https://auth.example.com",
+                                  tenants={"hoster_db": os.path.join(tempfile.mkdtemp(), "hoster.db")}))
+acme = tenants.create_tenant("acme", ["acme.example.com"], name="ACME", quotas={"max_accounts": 50})
+tenants.set_tenant_state("acme", "archived")             # out of service
+tenants.delete_tenant("acme", confirm="acme")            # for good, only from archived
+seen = [e["event"] for e in tenants.tenant_events(after=0)]
+assert seen == ["tenant.created", "tenant.state", "tenant.deleted"]
+tenants.close()
+```
+
+With `hoster_host` in the `tenants` table the reserved tenant `hoster` gets that host name: its accounts are the
+hoster's (nobody registers there), and the server — and `Tenants.app` alike — answers the **hoster API**
+`/auth/hoster/api/*` on it for an automation key of a service account of that tenant. Routes, answers and error codes:
+`docs/OPERATIONS.md` ("Managing tenants").
 
 ## API keys & service/daemon accounts
 
@@ -3362,7 +3391,9 @@ Building blocks for pages you build yourself — signatures and descriptions in
 - **Approval confirmations of application actions:** `approval_jwks` (the key set behind `/auth/approvals/jwks.json`
   for the applications that check them — never the gate keys).
 - **Tenants** ([one instance, many customers](#tenants-one-instance-many-customers)): `Tenants` with `Tenants.app`
-  (the ASGI application of all tenants), `Tenants.open` (one tenant's `auth` outside a request) and `Tenants.close`.
+  (the ASGI application of all tenants), `Tenants.open` (one tenant's `auth` outside a request) and `Tenants.close`;
+  the hoster methods `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`, `set_tenant_state`,
+  `set_tenant_hosts`, `set_tenant_quotas`, `delete_tenant` and `tenant_events` (served as the hoster API).
 - **Your own routes and extension points:** `client_ip` (the real client address behind
   `trusted_proxies`), `json_body` (JSON body with the CSRF check for cookie clients), `browser_path`
   (links to TinySesam pages under a mount prefix), `flow_cookie_name`, `t` (translated text in
@@ -3455,7 +3486,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**170 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**171 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

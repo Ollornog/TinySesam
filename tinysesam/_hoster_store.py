@@ -22,7 +22,7 @@ from .store import now as _now
 #: State of the hoster schema (`PRAGMA user_version`). Raised by one with every change after the first release that
 #: carries it, together with one migration step.
 #:
-#: 1 — the start (T-170, T-171): `tenant`, `tenant_host` and `tenant_key`.
+#: 1 — the start (T-170, T-171, T-172): `tenant`, `tenant_host`, `tenant_key` and `tenant_event`.
 HOSTER_SCHEMA_VERSION = 1
 
 #: `PRAGMA application_id` of a hoster database ("TSHo"): a tenant database carries 0, so a path mix-up in the
@@ -37,6 +37,17 @@ RESERVED = (MAIN, HOSTER)
 
 #: The lifecycle stages of a tenant (ADR-20 point 5); what each one does at a request is T-177.
 STATES = ("active", "locked", "archived")
+
+#: The quotas a hoster sets per tenant (T-172) with their allowed range: `max_accounts` — accounts of people (service
+#: accounts do not count) the tenant may hold; reached, creating one more is refused on every path.
+QUOTAS = {"max_accounts": (1, 1_000_000)}
+
+#: The longest display name of a tenant.
+NAME_MAX = 100
+
+#: How many events the hoster database keeps (T-172): the newest ones; an application that follows the feed reads it
+#: more often than this many changes happen.
+EVENTS_KEPT = 10_000
 
 #: A tenant ID: lower-case letters, digits and inner hyphens, at most 32 characters. It is also the name of the
 #: tenant's file, so it can carry no path, dot or separator.
@@ -66,13 +77,64 @@ CREATE TABLE IF NOT EXISTS tenant_key (
     wrapped TEXT NOT NULL,
     PRIMARY KEY (tenant_id, position)
 );
+CREATE TABLE IF NOT EXISTS tenant_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    event TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL DEFAULT '{}'
+);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tenant_host_primary ON tenant_host(tenant_id) WHERE is_primary = 1;
 CREATE INDEX IF NOT EXISTS ix_tenant_host_tenant ON tenant_host(tenant_id);
 """
 
 
+class Refused(ValueError):
+    """A change of the tenant list that is refused (T-172): a `ValueError` with a code the hoster API answers with —
+    `invalid`, `taken`, `reserved`, `not_archived`, `confirm`, `in_use`."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
 def valid_tenant_id(value) -> bool:
     return isinstance(value, str) and TENANT_ID.fullmatch(value) is not None
+
+
+def host_forms(hosts) -> list:
+    """The stored forms of a list of host names — `ValueError` unless it is a non-empty list of distinct host names."""
+    if isinstance(hosts, str) or not isinstance(hosts, (list, tuple)):
+        raise Refused("invalid", f"host names {hosts!r}: a list of host names")
+    forms = [host_form(h) for h in hosts]
+    if not forms or "" in forms or len(set(forms)) != len(forms):
+        raise Refused("invalid", f"host names {hosts!r}: at least one, each a host name without scheme or port, no repeats")
+    return forms
+
+
+def checked_name(name) -> str:
+    """A tenant's display name: text up to `NAME_MAX` characters without control characters."""
+    if not isinstance(name, str) or len(name) > NAME_MAX or any(ord(c) < 32 or 127 <= ord(c) < 160 for c in name):
+        raise Refused("invalid", f"name: text of at most {NAME_MAX} characters without control characters")
+    return name.strip()
+
+
+def checked_quotas(quotas) -> dict:
+    """The quotas of a tenant: a dict of known keys (`QUOTAS`) with whole numbers in their range; `{}` = none."""
+    if quotas is None:
+        return {}
+    if not isinstance(quotas, dict):
+        raise Refused("invalid", "quotas: an object of " + ", ".join(QUOTAS))
+    out = {}
+    for key, value in quotas.items():
+        if key not in QUOTAS:
+            raise Refused("invalid", f"quotas: unknown key {str(key)[:40]!r} — known are " + ", ".join(QUOTAS))
+        low, high = QUOTAS[key]
+        if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+            raise Refused("invalid", f"quotas.{key}: a whole number from {low} to {high}")
+        out[key] = value
+    return out
 
 
 def host_form(value) -> str:
@@ -167,19 +229,19 @@ class HosterStore:
         return [r["id"] for r in self._all("SELECT id FROM tenant ORDER BY id")]
 
     # ---------- writing (internal until the hoster methods of T-172) ----------
-    def add_tenant(self, tenant_id: str, hosts: list, name: str = "", wrapped_keys: tuple = ()) -> None:
+    def add_tenant(self, tenant_id: str, hosts: list, name: str = "", wrapped_keys: tuple = (),
+                   quotas: Optional[dict] = None) -> None:
         """Register a tenant with its host names (the first is the primary one) and its wrapped vault keys (T-171), in
         one transaction. Raises `ValueError` for a bad ID or host and for a host or ID that is taken."""
         if not valid_tenant_id(tenant_id):
-            raise ValueError(f"tenant ID {tenant_id!r}: lower-case letters, digits and inner hyphens, at most 32")
-        forms = [host_form(h) for h in hosts or []]
-        if not forms or "" in forms or len(set(forms)) != len(forms):
-            raise ValueError(f"host names {hosts!r}: at least one, each a host name without scheme or port, no repeats")
+            raise Refused("invalid", f"tenant ID {tenant_id!r}: lower-case letters, digits and inner hyphens, at most 32")
+        forms = host_forms(hosts)
+        name, quotas = checked_name(name or ""), checked_quotas(quotas)
         t = _now()
         with self._lock:
             try:
-                self.db.execute("INSERT INTO tenant(id, name, created_at, changed_at) VALUES (?,?,?,?)",
-                                (tenant_id, str(name or ""), t, t))
+                self.db.execute("INSERT INTO tenant(id, name, quotas, created_at, changed_at) VALUES (?,?,?,?,?)",
+                                (tenant_id, name, json.dumps(quotas, sort_keys=True), t, t))
                 self.db.executemany("INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,?)",
                                     [(h, tenant_id, 1 if i == 0 else 0) for i, h in enumerate(forms)])
                 self.db.executemany("INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)",
@@ -187,7 +249,7 @@ class HosterStore:
                 self.db.commit()
             except sqlite3.IntegrityError as e:
                 self.db.rollback()
-                raise ValueError(f"tenant {tenant_id!r} or one of its host names {forms!r} is taken") from e
+                raise Refused("taken", f"tenant {tenant_id!r} or one of its host names {forms!r} is taken") from e
             except BaseException:
                 self.db.rollback()
                 raise
@@ -212,6 +274,69 @@ class HosterStore:
             except BaseException:
                 self.db.rollback()
                 raise
+
+    def set_hosts(self, tenant_id: str, hosts: list) -> list:
+        """Replace the host names of a tenant (the first is the primary one) in one transaction; returns the stored
+        forms. Raises `ValueError` for a bad host and for one that belongs to another tenant."""
+        forms = host_forms(hosts)
+        with self._lock:
+            try:
+                taken = [r[0] for r in self.db.execute(
+                    f"SELECT host FROM tenant_host WHERE tenant_id<>? AND host IN ({','.join('?' * len(forms))})",
+                    (tenant_id, *forms))]
+                if taken:
+                    raise Refused("taken", f"host name {taken[0]!r} belongs to another tenant")
+                self.db.execute("DELETE FROM tenant_host WHERE tenant_id=?", (tenant_id,))
+                self.db.executemany("INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,?)",
+                                    [(h, tenant_id, 1 if i == 0 else 0) for i, h in enumerate(forms)])
+                self.db.execute("UPDATE tenant SET changed_at=? WHERE id=?", (_now(), tenant_id))
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+        return forms
+
+    def update_tenant(self, tenant_id: str, **columns) -> None:
+        """Set `name`, `state` or `quotas` of a tenant (already checked by the caller)."""
+        if not columns or not set(columns) <= {"name", "state", "quotas"}:
+            raise ValueError(f"columns {sorted(columns)}")
+        values = {k: json.dumps(v, sort_keys=True) if k == "quotas" else v for k, v in columns.items()}
+        sets = ", ".join(f"{k}=?" for k in values)
+        with self._lock:
+            try:
+                self.db.execute(f"UPDATE tenant SET {sets}, changed_at=? WHERE id=?",
+                                (*values.values(), _now(), tenant_id))
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+
+    def quotas(self, tenant_id: str) -> dict:
+        r = self._one("SELECT quotas FROM tenant WHERE id=?", (tenant_id,))
+        return json.loads(r["quotas"] or "{}") if r else {}
+
+    # ---------- events (T-172) ----------
+    def add_event(self, event: str, tenant_id: str, actor: str = "", data: Optional[dict] = None) -> int:
+        """Record a change of the tenant list; the oldest events beyond `EVENTS_KEPT` go."""
+        with self._lock:
+            try:
+                cur = self.db.execute("INSERT INTO tenant_event(at, event, tenant_id, actor, data) VALUES (?,?,?,?,?)",
+                                      (_now(), event, tenant_id, str(actor or "")[:200],
+                                       json.dumps(data or {}, sort_keys=True)))
+                eid = int(cur.lastrowid or 0)
+                self.db.execute("DELETE FROM tenant_event WHERE id<=?", (eid - EVENTS_KEPT,))
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+        return eid
+
+    def events(self, after: int = 0, limit: int = 100) -> list:
+        """Events with an ID above `after`, oldest first, at most `limit`."""
+        rows = self._all("SELECT id, at, event, tenant_id, actor, data FROM tenant_event WHERE id>? ORDER BY id "
+                         "LIMIT ?", (int(after), int(limit)))
+        return [{**{k: r[k] for k in ("id", "at", "event", "tenant_id", "actor")}, "data": json.loads(r["data"])}
+                for r in rows]
 
     def wrapped_keys(self, tenant_id: str) -> list:
         """The wrapped vault keys of a tenant, the active one first (T-171)."""

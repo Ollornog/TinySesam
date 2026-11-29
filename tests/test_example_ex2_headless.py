@@ -292,7 +292,7 @@ D = tempfile.mkdtemp()
 tcfg = TinySesamConfig(**example.config(os.path.join(D, "main.db"), base_url="https://auth.example.com",
                                         tenants={"hoster_db": os.path.join(D, "hoster.db")}))
 tenants = Tenants(tcfg)
-tenants._add_tenant("acme", ["acme.example.com"], name="ACME")
+tenants.create_tenant("acme", ["acme.example.com"], name="ACME")
 asgi = tenants.app(example.factory)
 
 

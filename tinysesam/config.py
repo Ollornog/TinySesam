@@ -14,7 +14,10 @@ class TinySesamConfig:
     #: is built with `tinysesam.Tenants(config)` instead of `TinySesam(config)` (the server does that itself), and the
     #: keys are `hoster_db` (path of the hoster database — tenants, host names, state; created on the first start),
     #: `directory` (folder of the tenant databases, default `tenants/` next to the hoster database) and `open_max`
-    #: (how many tenant databases stay open at once, default 64; the others open on their next request). `db_path`
+    #: (how many tenant databases stay open at once, default 64; the others open on their next request) and
+    #: `hoster_host` (optional: the host name of the reserved tenant `hoster` — its accounts are the hoster's, and the
+    #: hoster API `/auth/hoster/api/*` answers there; without it the hoster methods of `Tenants` work in Python only,
+    #: T-172). `db_path`
     #: stays the installation's own database: it becomes the tenant `main` with the host of `base_url` (required) as its
     #: primary host name — switching on keeps every account, session and passkey. In the server's file: a table
     #: `[tenants]`. A request is matched to a tenant only by the exact host name from a peer in `trusted_proxies`; an

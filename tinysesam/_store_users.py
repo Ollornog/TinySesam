@@ -745,6 +745,12 @@ def count_managed(self, app_id: str) -> int:
     return int(row["n"]) if row else 0
 
 
+def count_people(self) -> int:
+    """How many accounts of people the database holds (service accounts do not count) — the tenant quota (T-172)."""
+    row = self._one("SELECT COUNT(*) AS n FROM users WHERE is_service=0")
+    return int(row["n"]) if row else 0
+
+
 def list_managed(self, app_id: str, after: int = 0, limit: int = 100) -> list:
     """The accounts of an application in id order, from `after` on (exclusive) — the account API filters what
     the application may see."""

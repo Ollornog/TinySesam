@@ -79,7 +79,8 @@ app = FastAPI()
 app.include_router(auth.router())
 TestClient(app).get("/auth/login")
 auth.close()
-print(sorted(m for m in sys.modules if m in ("tinysesam.tenants", "tinysesam._hoster_store")), sorted(os.listdir(d)))
+print(sorted(m for m in sys.modules if m in ("tinysesam.tenants", "tinysesam._hoster_store", "tinysesam._hoster_api")),
+      sorted(os.listdir(d)))
 """
 out = subprocess.run([sys.executable, "-c", PROBE], capture_output=True, text=True, timeout=120, cwd=ROOT,
                      env={**os.environ, "PYTHONPATH": ROOT})
@@ -132,7 +133,7 @@ ok("switching tenants on: the existing file (same inode) is the tenant main on t
    "session, API key and TOTP hold, base_url and passkey RP ID unchanged; the hoster database comes into being now")
 
 # ---------------------------------------------------------------- a second tenant is separate
-tenants._add_tenant("acme", ["acme.example.com", "login.acme.example"], name="ACME")
+tenants.create_tenant("acme", ["acme.example.com", "login.acme.example"], name="ACME")
 acme_c = client(asgi, "acme.example.com")
 where = acme_c.get("/where").json()
 assert where == {"db": os.path.join(D, "tenants", "acme.db"), "base_url": "https://acme.example.com"}, where
@@ -192,8 +193,8 @@ tenants._build = real_build
 # ---------------------------------------------------------------- a bounded set of open tenants
 tenants.close()
 small = Tenants(tenant_config(D, tenants={"open_max": 2}))
-small._add_tenant("beta", ["beta.example.com"])
-small._add_tenant("gamma", ["gamma.example.com"])
+small.create_tenant("beta", ["beta.example.com"])
+small.create_tenant("gamma", ["gamma.example.com"])
 small_app = small.app(factory)
 assert client(small_app, "auth.example.com").get("/where").status_code == 200
 first_main = small._cache["main"].auth
@@ -236,7 +237,8 @@ else:
     raise AssertionError("switched off with other tenants")
 again = Tenants(tenant_config(D))
 for t in ("acme", "beta", "gamma"):
-    again._remove_tenant(t)
+    again.set_tenant_state(t, "archived")
+    again.delete_tenant(t, confirm=t)
 assert not os.path.exists(os.path.join(D, "tenants", "acme.db")) and again._hoster.tenant_ids() == ["main"]
 again.close()
 off = TinySesam(TinySesamConfig(**base(D)))
@@ -257,7 +259,7 @@ ok("switching off: refused while other tenants exist; with only main the same fi
 E = tempfile.mkdtemp()
 moved = Tenants(TinySesamConfig(**{**base(E), "base_url": "https://auth.example.com:8443/sso"},
                                 tenants={"hoster_db": os.path.join(E, "hoster.db")}))
-moved._add_tenant("acme", ["acme.example.com"])
+moved.create_tenant("acme", ["acme.example.com"])
 with moved.open("acme") as a:
     assert a.cfg.base_url == "https://acme.example.com:8443/sso" and a.cfg.origin == "https://acme.example.com:8443"
 moved.close()
@@ -282,7 +284,7 @@ for bad_id, hosts in (("../x", ["x.example.com"]), ("Main", ["x.example.com"]), 
                       ("x", ["x.example.com:8443"]), ("x", ["192.0.2.1"]), ("x", ["auth.example.com"]), ("x", ["acme.example.com"]),
                       ("acme", ["new.example.com"])):
     try:
-        probe._add_tenant(bad_id, hosts)
+        probe.create_tenant(bad_id, hosts)
     except ValueError:
         continue
     raise AssertionError(f"accepted {bad_id!r} {hosts!r}")
@@ -338,7 +340,7 @@ try:
 finally:
     os.environ.pop("TINYSESAM_CONFIG")
     os.environ.update(saved)
-server.tenants._add_tenant("acme", ["acme.example.com"])
+server.tenants.create_tenant("acme", ["acme.example.com"])
 with server.tenants.open("acme") as a:
     a.create_user("bob", password=PW)
 with TestClient(server, base_url="http://localhost", client=PROXY) as health:

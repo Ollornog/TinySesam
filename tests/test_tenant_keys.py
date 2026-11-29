@@ -83,8 +83,8 @@ main_kids = kids_in(os.path.join(D, "main.db"))
 assert main_kids == {kid(K1)}, main_kids
 
 tenants = Tenants(config(D))
-tenants._add_tenant("acme", ["acme.example.com"])
-tenants._add_tenant("beta", ["beta.example.com"])
+tenants.create_tenant("acme", ["acme.example.com"])
+tenants.create_tenant("beta", ["beta.example.com"])
 with tenants.open("acme") as a:
     bob = a.create_user("bob", password=PW)
     secret_acme = a.totp_begin(bob)["secret"]
@@ -189,7 +189,8 @@ ok("a tenant whose wrapped key is missing is refused, not given a new key (nor a
 tenants = Tenants(config(D))
 with tenants.open("beta") as b:
     assert b.store.vault.active_kid == beta_kid
-tenants._remove_tenant("acme")
+tenants.set_tenant_state("acme", "archived")
+tenants.delete_tenant("acme", confirm="acme")
 assert [r[0] for r in rows(D)] == ["beta"] and not os.path.exists(os.path.join(D, "tenants", "acme.db"))
 with open(os.path.join(D, "hoster.db"), "rb") as fh:
     assert wrapped_acme.encode() not in fh.read()
