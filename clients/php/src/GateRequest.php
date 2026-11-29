@@ -22,10 +22,12 @@ final readonly class GateRequest
     /**
      * @param list<array{0: string, 1: string}> $fields one [name, value] pair per field line, values as octets
      * @param ?string $peer the peer's socket address (REMOTE_ADDR, never X-Forwarded-For); needed with trusted proxies
+     * @param ?string $host the request's Host (read only with a tenant map, spec section 3.5); null: the Host field
      */
     public function __construct(
         public array $fields,
         public ?string $peer = null,
+        public ?string $host = null,
     ) {
     }
 

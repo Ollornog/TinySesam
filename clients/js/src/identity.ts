@@ -62,6 +62,11 @@ export class Identity {
    * TinySesam sends none — which means "holds none", never "unknown".
    */
   readonly permissions: readonly string[];
+  /**
+   * The tenant of the request's host (spec section 3.5, Remote-Tenant or ts_tenant), checked against the gate's
+   * `tenants`; empty without a tenant mapping, whatever the request carries.
+   */
+  readonly tenant: string;
 
   constructor(fields: {
     user: string;
@@ -72,6 +77,7 @@ export class Identity {
     auth: string;
     accountKind: string;
     permissions?: string;
+    tenant?: string;
   }) {
     const problem = accountKindProblem(fields.accountKind, fields.auth);
     if (problem !== null) {
@@ -88,6 +94,7 @@ export class Identity {
     this.kind = auth === 'session' ? 'session' : 'token';
     this.accountKind = fields.accountKind as AccountKind;
     this.permissions = Object.freeze(parseGroups(fields.permissions ?? ''));
+    this.tenant = fields.tenant ?? '';
     Object.freeze(this);
   }
 
@@ -95,6 +102,21 @@ export class Identity {
    * Whether permission is one of the permissions, compared exactly (spec section 3.4): no case folding, no wildcard,
    * and neither `admin` nor a role implies one.
    */
+  /** The same identity with the checked tenant (spec section 3.5). @internal */
+  withTenant(tenant: string): Identity {
+    return new Identity({
+      user: this.user,
+      name: this.name,
+      email: this.email,
+      groups: this.groups.join(','),
+      id: this.id,
+      auth: this.auth,
+      accountKind: this.accountKind,
+      permissions: this.permissions.join(','),
+      tenant,
+    });
+  }
+
   hasPermission(permission: string): boolean {
     return this.permissions.includes(permission);
   }
@@ -131,6 +153,7 @@ export class Identity {
     kind: Kind;
     account_kind: AccountKind;
     permissions: string[];
+    tenant: string;
   } {
     return {
       user: this.user,
@@ -142,6 +165,7 @@ export class Identity {
       kind: this.kind,
       account_kind: this.accountKind,
       permissions: [...this.permissions],
+      tenant: this.tenant,
     };
   }
 }
@@ -175,8 +199,9 @@ function trimSpaces(s: string): string {
 }
 
 /**
- * The eight headers of header mode. TinySesam's forward_headers can rename them. `perms` (Remote-Permissions) is
- * optional on the wire: missing or empty means none (spec section 3.4).
+ * The eight headers of header mode, plus the tenant header. TinySesam's forward_headers can rename them. `perms`
+ * (Remote-Permissions) is optional on the wire: missing or empty means none (spec section 3.4). `tenant`
+ * (Remote-Tenant) is read only with a tenant mapping (spec section 3.5).
  */
 export interface HeaderNames {
   user: string;
@@ -187,6 +212,7 @@ export interface HeaderNames {
   auth: string;
   kind: string;
   perms: string;
+  tenant: string;
 }
 
 /** The names TinySesam sends unless forward_headers renames them. */
@@ -199,6 +225,7 @@ export const DEFAULT_HEADER_NAMES: Readonly<HeaderNames> = Object.freeze({
   auth: 'Remote-Auth',
   kind: 'Remote-Kind',
   perms: 'Remote-Permissions',
+  tenant: 'Remote-Tenant',
 });
 
 const SLOTS = ['user', 'name', 'email', 'groups', 'id', 'auth', 'kind', 'perms'] as const;
@@ -212,8 +239,11 @@ export function resolveHeaderNames(names: Partial<HeaderNames> | undefined): Rea
       out[slot] = v;
     }
   }
+  if (names?.tenant !== undefined) {
+    out.tenant = names.tenant;
+  }
   const seen = new Set<string>();
-  for (const slot of SLOTS) {
+  for (const slot of [...SLOTS, 'tenant'] as const) {
     const n = out[slot];
     if (typeof n !== 'string' || !isToken(n) || seen.has(n.toLowerCase())) {
       return null;

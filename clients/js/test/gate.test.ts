@@ -373,8 +373,8 @@ test('every header vector through a real Node HTTP server and the middleware', a
         problems.push(`${v.id}: ${status} ${body}`);
       } else {
         try {
-          // headers.json lists the identity without permissions (permissions.json checks those).
-          const { permissions: _held, ...rest } = JSON.parse(body);
+          // headers.json lists the identity without permissions and tenant (permissions.json, tenant.json).
+          const { permissions: _held, tenant: _tenant, ...rest } = JSON.parse(body);
           assert.deepStrictEqual(rest, v.expected.identity);
         } catch {
           problems.push(`${v.id}: ${body}`);

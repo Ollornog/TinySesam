@@ -13,6 +13,7 @@ use TinySesam\Gate\ApprovalExpect;
 use TinySesam\Gate\ApprovalVerifier;
 use TinySesam\Gate\Gate;
 use TinySesam\Gate\GateRequest;
+use TinySesam\Gate\HeaderNames;
 use TinySesam\Gate\Headers;
 use TinySesam\Gate\Identity;
 use TinySesam\Gate\Jwks\Fetcher;
@@ -21,6 +22,7 @@ use TinySesam\Gate\Jwks\JwksCache;
 use TinySesam\Gate\Jwks\MemoryStore;
 use TinySesam\Gate\KeySet;
 use TinySesam\Gate\Permissions;
+use TinySesam\Gate\StaticKeys;
 use TinySesam\Gate\Topbar;
 use TinySesam\Gate\Tests\Support\Vectors;
 
@@ -29,7 +31,7 @@ final class VectorsTest extends TestCase
 {
     /** Every file in spec/vectors/ must be run by one of these tests; a new file without a runner fails the suite. */
     private const array RUNNERS = ['account.json', 'approval.json', 'headers.json', 'jwks.json', 'keys.json',
-        'permissions.json', 'token.json', 'topbar.json'];
+        'permissions.json', 'tenant.json', 'token.json', 'topbar.json'];
 
     public function testEveryVectorFileHasARunnerAndItsFormat(): void
     {
@@ -135,7 +137,7 @@ final class VectorsTest extends TestCase
         $problems = [];
         // token.json and headers.json list the identity without permissions; permissions.json checks those.
         $plain = $identity->toArray();
-        unset($plain['permissions']);
+        unset($plain['permissions'], $plain['tenant']);  // permissions.json and tenant.json check those
         if (
             property_exists($expected, 'identity')
             && Vectors::normalize($plain) !== Vectors::normalize($expected->identity)
@@ -421,5 +423,88 @@ final class VectorsTest extends TestCase
         }
         self::assertSame([], $problems);
         self::assertGreaterThan(20, \count($doc->headers) + \count($doc->tokens) + \count($doc->register));
+    }
+
+    /**
+     * @return ?array<string, string>
+     */
+    private static function tenantMap(mixed $raw): ?array
+    {
+        if (!$raw instanceof \stdClass) {
+            return null;
+        }
+        $out = [];
+        foreach (get_object_vars($raw) as $host => $tenant) {
+            \assert(\is_string($tenant));
+            $out[(string) $host] = $tenant;
+        }
+
+        return $out;
+    }
+
+    public function testTenantVectors(): void
+    {
+        $doc = Vectors::load('tenant.json');
+        $problems = [];
+        $compare = static function (
+            string $id,
+            string $got,
+            ?Identity $identity,
+            \stdClass $expected,
+        ) use (&$problems): void {
+            $have = $got === 'ok' && $identity !== null
+                ? ['ok' => true, 'tenant' => $identity->tenant] : ['ok' => false, 'error' => $got];
+            if (Vectors::normalize($have) !== Vectors::normalize($expected)) {
+                $problems[] = "{$id}: " . Vectors::encode($have) . ', want ' . Vectors::encode($expected);
+            }
+        };
+        foreach ($doc->headers as $v) {
+            $in = $v->input;
+            $gate = Gate::headerMode(tenants: self::tenantMap($in->tenants));
+            $request = new GateRequest(Vectors::headerFields($in->headers), null, $in->host);
+            $identity = null;
+            $got = Vectors::outcome(static function () use ($gate, $request, &$identity): void {
+                $identity = $gate->identify($request);
+            });
+            $compare("headers/{$v->id}", $got, $identity, $v->expected);
+        }
+        foreach ($doc->tokens as $v) {
+            $in = $v->input;
+            $gate = Gate::tokenMode(
+                issuer: $in->issuer,
+                audience: $in->audience,
+                leewaySeconds: $in->leeway,
+                keySource: new StaticKeys(KeySet::fromJwks(Vectors::encode($in->jwks))),
+                clock: static fn (): int => $in->now,
+                tenants: self::tenantMap($in->tenants),
+            );
+            $identity = null;
+            $got = Vectors::outcome(static function () use ($gate, $in, &$identity): void {
+                $identity = $gate->verify($in->jws, $in->host)->identity;
+            });
+            $compare("tokens/{$v->id}", $got, $identity, $v->expected);
+        }
+        self::assertSame([], $problems);
+        self::assertGreaterThan(20, \count($doc->headers) + \count($doc->tokens));
+    }
+
+    public function testTenantMapConfigurationAndTheRenamedHeader(): void
+    {
+        $bad = [[], ['' => 'acme'], ['app.example.com' => 'Acme'], ['app.example.com' => ''],
+            ['app.example.com' => 'acme', 'APP.example.com.' => 'beta'], [0 => 'acme']];
+        foreach ($bad as $map) {
+            try {
+                Gate::headerMode(tenants: $map);
+                self::fail('tenants accepted: ' . Vectors::encode($map));
+            } catch (ConfigError) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->expectException(ConfigError::class);
+        $gate = Gate::headerMode(headerNames: new HeaderNames(tenant: 'X-Tenant'), tenants: ['a.example.com' => 'a']);
+        $request = new GateRequest([['Host', 'a.example.com'], ['Remote-User', 'u'], ['Remote-Kind', 'user'],
+            ['X-Tenant', 'a']]);
+        self::assertSame('a', $gate->identify($request)->tenant);
+        new HeaderNames(tenant: 'Remote-User');
     }
 }

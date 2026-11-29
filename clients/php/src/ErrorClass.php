@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace TinySesam\Gate;
 
 /**
- * Why a request was refused. The classes of the specification (spec/gate-client.md, sections 2.4, 4.3 and 4.5) exist
+ * Why a request was refused. The classes of the specification (spec/gate-client.md, sections 2.4, 3.5, 4.3, 4.5) exist
  * for logs and tests; to the application every one of them means the same: not authenticated.
  */
 enum ErrorClass: string
@@ -36,6 +36,8 @@ enum ErrorClass: string
     case Expired = 'expired';
     /** A key set document of the wrong shape. */
     case JwksInvalid = 'jwks_invalid';
+    /** With a tenant map: the host is not in it, or Remote-Tenant/ts_tenant is another tenant's (spec section 3.5). */
+    case Tenant = 'tenant';
     /** Approval check (spec/approval-token.md section 5): another action — do not carry it out. */
     case ApprovalType = 'approval_type';
     /** Approval check: other fields (a name, a JSON type or a value). */

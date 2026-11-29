@@ -36,9 +36,9 @@ final class MiddlewareTest extends TestCase
                 if ($id === null) {
                     return new Response(200, [], 'null');
                 }
-                // The identity as headers.json lists it: without permissions (permissions.json checks those).
+                // The identity as headers.json lists it: no permissions, no tenant (permissions.json, tenant.json).
                 $plain = $id->toArray();
-                unset($plain['permissions']);
+                unset($plain['permissions'], $plain['tenant']);
 
                 return new Response(200, [], Vectors::encode($plain));
             }
@@ -153,7 +153,7 @@ final class MiddlewareTest extends TestCase
                 $answer = json_decode($body, false);
                 $identity = $status === 200 && $answer instanceof \stdClass ? ($answer->identity ?? null) : null;
                 if ($identity instanceof \stdClass) {
-                    unset($identity->permissions); // headers.json lists the identity without them
+                    unset($identity->permissions, $identity->tenant); // headers.json lists it without them
                 }
                 if ($v->expected->ok === true) {
                     $want = Vectors::normalize($v->expected->identity);

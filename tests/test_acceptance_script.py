@@ -1,5 +1,5 @@
 """T-141: `deploy/forward-auth/acceptance.sh` — the operator's check of a gate from outside — catches a proxy that
-passes a client's own `Remote-Permissions` (or `Remote-Kind`) to the application.
+passes a client's own `Remote-Permissions`, `Remote-Tenant` (T-176) or `Remote-Kind` to the application.
 
 The script runs against a small stand-in for "proxy + echo application" on loopback (no Docker): it answers what a
 gate in front of an echo application answers — the sign-in redirect without a session, a share path that is open,
@@ -115,5 +115,15 @@ kind = run("Remote-Kind")
 assert kind.returncode == 1 and any("Remote-Kind" in z for z in kind.stdout.splitlines() if z.startswith("  FAIL")), \
     kind.stdout
 ok("counter-probe: a proxy that passes the client's Remote-Kind on still turns it red")
+
+tenant_checks = [z for z in good.stdout.splitlines() if "Remote-Tenant" in z]
+assert len(tenant_checks) == 3 and all(z.startswith("  ok") for z in tenant_checks), good.stdout
+leaky_tenant = run("Remote-Tenant")
+failed = [z for z in leaky_tenant.stdout.splitlines() if z.startswith("  FAIL")]
+assert leaky_tenant.returncode == 1 and len(failed) == 2 and all("Remote-Tenant" in z for z in failed), \
+    leaky_tenant.stdout
+assert any("share path" in z for z in failed) and any("with session" in z for z in failed), failed
+ok("T-176: three checks on a forged Remote-Tenant; a proxy that passes the client's Remote-Tenant on turns the script "
+   "red — on the share path and with a session")
 
 print("OK test_acceptance_script")

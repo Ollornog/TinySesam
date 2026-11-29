@@ -205,7 +205,9 @@ def code_of(text: str) -> str:
     return "\n".join(z.split("#", 1)[0] for z in text.splitlines())
 
 
-DEFAULT = list(TinySesam.FORWARD_HEADERS_DEFAULT.values())
+# Remote-Tenant (T-176) is sent only by a tenant, but every template strips and sets it like the default set.
+SLOTS = {**TinySesam.FORWARD_HEADERS_DEFAULT, "tenant": TinySesam._FORWARD_TENANT_HEADER}
+DEFAULT = list(SLOTS.values())
 CADDYFILES = ("deploy/forward-auth/Caddyfile", "deploy/forward-auth/Caddyfile.gate", "deploy/home-network/Caddyfile",
               "deploy/quickstart/Caddyfile")
 
@@ -266,7 +268,7 @@ def gate_fast_path_gaps(text: str) -> list:
     code = code_of(text)
     meta = re.search(r"meta_claims ([^\n]+)", code)
     gaps = []
-    for slot, h in TinySesam.FORWARD_HEADERS_DEFAULT.items():
+    for slot, h in SLOTS.items():
         if not meta or f"ts_{slot}" not in meta.group(1).split():
             gaps.append(f"meta_claims without ts_{slot}")
         if not re.search(rf"header_up {h} \{{http\.auth\.user\.ts_{slot}\}}", code):
@@ -291,7 +293,7 @@ _c = (ROOT / CADDYFILES[0]).read_text(encoding="utf-8")
 assert caddy_gaps(_c.replace("request_header -Remote-Auth", "", 1)), "Caddy rule blind for the strip"
 assert caddy_gaps(_c.replace("request_header @ts_auth Remote-Auth", "request_header @ts_auth X-Other", 1))
 _g = (ROOT / CADDYFILES[1]).read_text(encoding="utf-8")
-assert gate_fast_path_gaps(_g.replace(" ts_auth ts_kind ts_perms\n", " ts_kind ts_perms\n", 1)), \
+assert gate_fast_path_gaps(_g.replace(" ts_auth ts_kind ts_perms ts_tenant\n", " ts_kind ts_perms ts_tenant\n", 1)), \
     "gate rule blind for meta_claims"
 assert gate_fast_path_gaps(_g.replace("header_up Remote-Auth {http.auth.user.ts_auth}", "", 1))
 _n = (ROOT / "deploy/forward-auth/nginx.conf").read_text(encoding="utf-8")
@@ -304,7 +306,7 @@ assert traefik_gaps(_t.replace('          - "Remote-Auth"\n', "", 1)), "Traefik 
 # Remote-Kind (spec v2) the same way: the strip, the way back, the fast path, meta_claims, nginx, FastCGI, Traefik.
 assert caddy_gaps(_c.replace("request_header -Remote-Kind", "", 1)), "Caddy rule blind for the Remote-Kind strip"
 assert caddy_gaps(_c.replace("request_header @ts_kind Remote-Kind", "request_header @ts_kind X-Other", 1))
-assert gate_fast_path_gaps(_g.replace(" ts_kind ts_perms\n", " ts_perms\n", 1)), "gate rule blind for ts_kind in meta_claims"
+assert gate_fast_path_gaps(_g.replace(" ts_kind ts_perms ts_tenant\n", " ts_perms ts_tenant\n", 1)), "gate rule blind for ts_kind in meta_claims"
 assert gate_fast_path_gaps(_g.replace("header_up Remote-Kind {http.auth.user.ts_kind}", "", 1))
 assert nginx_gaps(_n.replace("proxy_set_header Remote-Kind $ts_kind;", "", 1))
 assert fastcgi_gaps(_p.replace('fastcgi_param HTTP_REMOTE_KIND   "";', "", 1))
@@ -313,11 +315,20 @@ assert traefik_gaps(_t.replace('          - "Remote-Kind"\n', "", 1))
 # Remote-Permissions (T-101) the same way.
 assert caddy_gaps(_c.replace("request_header -Remote-Permissions", "", 1)), "Caddy rule blind for Remote-Permissions"
 assert caddy_gaps(_c.replace("request_header @ts_perms Remote-Permissions", "request_header @ts_perms X-Other", 1))
-assert gate_fast_path_gaps(_g.replace(" ts_perms\n", "\n", 1)), "gate rule blind for ts_perms in meta_claims"
+assert gate_fast_path_gaps(_g.replace(" ts_perms ts_tenant\n", " ts_tenant\n", 1)), "gate rule blind for ts_perms in meta_claims"
 assert gate_fast_path_gaps(_g.replace("header_up Remote-Permissions {http.auth.user.ts_perms}", "", 1))
 assert nginx_gaps(_n.replace("proxy_set_header Remote-Permissions $ts_perms;", "", 1))
 assert fastcgi_gaps(_p.replace('fastcgi_param HTTP_REMOTE_PERMISSIONS "";', "", 1))
 assert fastcgi_gaps(_p.replace("fastcgi_param HTTP_REMOTE_PERMISSIONS $ts_perms;", "", 1))
 assert traefik_gaps(_t.replace('          - "Remote-Permissions"\n', "", 1))
+# Remote-Tenant (T-176) the same way.
+assert caddy_gaps(_c.replace("request_header -Remote-Tenant", "", 1)), "Caddy rule blind for Remote-Tenant"
+assert caddy_gaps(_c.replace("request_header @ts_tenant Remote-Tenant", "request_header @ts_tenant X-Other", 1))
+assert gate_fast_path_gaps(_g.replace(" ts_tenant\n", "\n", 1)), "gate rule blind for ts_tenant in meta_claims"
+assert gate_fast_path_gaps(_g.replace("header_up Remote-Tenant {http.auth.user.ts_tenant}", "", 1))
+assert nginx_gaps(_n.replace("proxy_set_header Remote-Tenant $ts_tenant;", "", 1))
+assert fastcgi_gaps(_p.replace('fastcgi_param HTTP_REMOTE_TENANT "";', "", 1))
+assert fastcgi_gaps(_p.replace("fastcgi_param HTTP_REMOTE_TENANT $ts_tenant;", "", 1))
+assert traefik_gaps(_t.replace('          - "Remote-Tenant"\n', "", 1))
 ok(f"A6 (templates): {len(CHECKS)} checks over Caddy ×4, the gate fast path, nginx, nginx/FastCGI and Traefik — "
    "every Remote-* incl. Remote-Auth stripped and set from TinySesam; self-probes see a missing line")

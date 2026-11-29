@@ -8,11 +8,12 @@ import { ActionReturnRefused, parseActionReturn } from '../src/action-return.ts'
 import { parseAdminAccounts } from '../src/admin-accounts.ts';
 import { createApprovalVerifier } from '../src/approval.ts';
 import { errorClassOf } from '../src/errors.ts';
-import { Gate } from '../src/gate.ts';
+import { createGate, Gate } from '../src/gate.ts';
 import { identityFromHeaders } from '../src/identity.ts';
-import { type FetchResult, JwksCache } from '../src/jwks.ts';
+import { type FetchResult, JwksCache, StaticKeys } from '../src/jwks.ts';
 import { keyId, parseGateKey, parseJwks } from '../src/keys.ts';
 import { registerRequest } from '../src/permissions.ts';
+import { resolveTenants } from '../src/tenant.ts';
 import { parseTopbar } from '../src/topbar.ts';
 import {
   type Json,
@@ -36,6 +37,7 @@ const RUNNERS = [
   'jwks.json',
   'keys.json',
   'permissions.json',
+  'tenant.json',
   'token.json',
   'topbar.json',
 ];
@@ -152,7 +154,7 @@ function identityProblems(id: string, identity: Json, expected: Json): string[] 
   if (expected.identity !== undefined) {
     try {
       // token.json and headers.json list the identity without permissions; permissions.json checks those.
-      const { permissions: _held, ...rest } = identity.toJSON();
+      const { permissions: _held, tenant: _tenant, ...rest } = identity.toJSON();
       assert.deepStrictEqual(rest, expected.identity);
     } catch {
       problems.push(`${id}: identity ${JSON.stringify(identity)}, want ${JSON.stringify(expected.identity)}`);
@@ -436,4 +438,73 @@ test('permission vectors', async (t) => {
   }
   assert.deepEqual(problems, []);
   t.diagnostic(`${doc.headers.length + doc.tokens.length + doc.register.length} permission vectors`);
+});
+
+test('tenant vectors', async (t) => {
+  const doc = loadVectors('tenant.json');
+  const problems: string[] = [];
+  const check = (id: string, run: () => Promise<Json>, expected: Json) =>
+    run()
+      .then(
+        (identity: Json) => ({ ok: true, tenant: identity.tenant }),
+        (err: unknown) => ({ ok: false, error: (err as { code?: string }).code ?? String(err) }),
+      )
+      .then((got) => {
+        if (JSON.stringify(got) !== JSON.stringify(expected)) {
+          problems.push(`${id}: ${JSON.stringify(got)}, want ${JSON.stringify(expected)}`);
+        }
+      });
+  for (const v of doc.headers as Json[]) {
+    const { input } = v;
+    const tenants = input.tenants === null ? {} : { tenants: input.tenants };
+    const gate = await createGate({ mode: 'header', ...tenants });
+    await check(
+      `headers/${v.id}`,
+      () => gate.identify({ headers: headerPairs(input.headers), host: input.host }),
+      v.expected,
+    );
+  }
+  for (const v of doc.tokens as Json[]) {
+    const { input } = v;
+    const keys = new StaticKeys(await parseJwks(JSON.stringify(input.jwks)));
+    const gate = new Gate({
+      mode: 'token',
+      rules: { issuer: input.issuer, audience: input.audience, leeway: input.leeway },
+      keys,
+      tenants: resolveTenants(input.tenants ?? undefined),
+      now: () => input.now,
+    });
+    await check(`tokens/${v.id}`, async () => (await gate.verify(input.jws, input.host)).identity, v.expected);
+  }
+  assert.deepEqual(problems, []);
+  t.diagnostic(`${doc.headers.length + doc.tokens.length} tenant vectors`);
+});
+
+test('tenant mapping: configuration errors and the renamed header', async () => {
+  for (const bad of [
+    {},
+    { '': 'acme' },
+    { 'app.example.com': 'Acme' },
+    { 'app.example.com': '' },
+    { 'app.example.com': 'acme', 'APP.example.com.': 'beta' },
+    ['app.example.com'],
+    { 'app.example.com': 7 },
+  ]) {
+    await assert.rejects(createGate({ mode: 'header', tenants: bad as Json }), /configuration/, JSON.stringify(bad));
+  }
+  await assert.rejects(createGate({ mode: 'header', headerNames: { tenant: 'Remote-User' } }), /configuration/);
+  const gate = await createGate({
+    mode: 'header',
+    headerNames: { tenant: 'X-Tenant' },
+    tenants: { 'a.example.com': 'a' },
+  });
+  const identity = await gate.identify({
+    headers: [
+      ['Host', 'a.example.com'],
+      ['Remote-User', 'u'],
+      ['Remote-Kind', 'user'],
+      ['X-Tenant', 'a'],
+    ],
+  });
+  assert.equal(identity.tenant, 'a');
 });

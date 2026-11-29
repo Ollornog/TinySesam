@@ -6,6 +6,7 @@
 use crate::error::{ConfigError, HeaderError};
 use crate::identity::{Identity, check_account_kind};
 use crate::strict::has_control;
+use crate::tenant::{TENANT_HEADER, TenantMap};
 use http::HeaderMap;
 use http::header::HeaderName;
 use std::net::IpAddr;
@@ -124,6 +125,8 @@ impl PeerNet {
 pub struct HeaderMode {
     names: HeaderNames,
     trusted: Option<Vec<PeerNet>>,
+    tenants: Option<TenantMap>,
+    tenant_header: String,
 }
 
 impl HeaderMode {
@@ -132,13 +135,19 @@ impl HeaderMode {
         HeaderMode {
             names: HeaderNames::default(),
             trusted: None,
+            tenants: None,
+            tenant_header: TENANT_HEADER.to_owned(),
         }
     }
 
     /// Renamed headers (TinySesam's `forward_headers`). Each name must be a valid, distinct header name.
     pub fn with_names(mut self, names: HeaderNames) -> Result<HeaderMode, ConfigError> {
         let mut seen: Vec<String> = Vec::new();
-        for slot in names.slots() {
+        for slot in names
+            .slots()
+            .into_iter()
+            .chain([self.tenant_header.as_str()])
+        {
             HeaderName::from_bytes(slot.as_bytes())
                 .map_err(|_| ConfigError::new(format!("invalid header name {slot:?}")))?;
             let lower = slot.to_ascii_lowercase();
@@ -148,6 +157,29 @@ impl HeaderMode {
             seen.push(lower);
         }
         self.names = names;
+        Ok(self)
+    }
+
+    /// Check the tenant (spec §3.5): `Remote-Tenant` must be the tenant of the request's host, and becomes
+    /// [`Identity::tenant`]; without a map the header is never read. The proxy must pass the original `Host`.
+    pub fn with_tenants(mut self, tenants: TenantMap) -> HeaderMode {
+        self.tenants = Some(tenants);
+        self
+    }
+
+    /// A renamed tenant header (TinySesam's `forward_headers` slot `tenant`); a valid name no other slot uses.
+    pub fn with_tenant_header(mut self, name: &str) -> Result<HeaderMode, ConfigError> {
+        HeaderName::from_bytes(name.as_bytes())
+            .map_err(|_| ConfigError::new(format!("invalid header name {name:?}")))?;
+        if self
+            .names
+            .slots()
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(name))
+        {
+            return Err(ConfigError::new(format!("header name {name:?} used twice")));
+        }
+        self.tenant_header = name.to_owned();
         Ok(self)
     }
 
@@ -174,7 +206,8 @@ impl HeaderMode {
     }
 
     /// The identity of a request from its headers. `peer` is the address of the directly connected client; it is
-    /// required when a trusted peer list is configured.
+    /// required when a trusted peer list is configured. With a tenant map the `Host` among the headers is the
+    /// request's host (HTTP/2: use [`identify_fields_for_host`](Self::identify_fields_for_host) with the authority).
     pub fn identify(
         &self,
         headers: &HeaderMap,
@@ -196,6 +229,20 @@ impl HeaderMode {
     where
         I: IntoIterator<Item = (&'a str, &'a [u8])>,
     {
+        self.identify_fields_for_host(fields, peer, None)
+    }
+
+    /// Like [`identify_fields`](Self::identify_fields) with the request's host given (spec §3.5); `None` takes the one
+    /// `Host` field among the fields. Read only with a tenant map.
+    pub fn identify_fields_for_host<'a, I>(
+        &self,
+        fields: I,
+        peer: Option<IpAddr>,
+        host: Option<&str>,
+    ) -> Result<Identity, HeaderError>
+    where
+        I: IntoIterator<Item = (&'a str, &'a [u8])>,
+    {
         if let Some(nets) = &self.trusted {
             match peer {
                 Some(p) if nets.iter().any(|n| n.contains(p)) => {}
@@ -204,7 +251,17 @@ impl HeaderMode {
         }
         let slots = self.names.slots();
         let mut raw: [Option<&[u8]>; 8] = [None; 8];
+        let (mut tenant_raw, mut tenant_twice): (Option<&[u8]>, bool) = (None, false);
+        let mut hosts: Vec<&[u8]> = Vec::new();
         for (name, value) in fields {
+            if self.tenants.is_some() {
+                if self.tenant_header.eq_ignore_ascii_case(name) {
+                    tenant_twice |= tenant_raw.is_some();
+                    tenant_raw = Some(value);
+                } else if name.eq_ignore_ascii_case("host") {
+                    hosts.push(value);
+                }
+            }
             if let Some(i) = slots.iter().position(|s| s.eq_ignore_ascii_case(name)) {
                 if raw[i].is_some() {
                     // A field that occurs more than once, also under different spellings: never join, never pick.
@@ -233,10 +290,32 @@ impl HeaderMode {
         // Spec v2, rules 6–8: missing, empty, not exactly user/service, or service with a session. A missing value
         // means TinySesam or the proxy template is older than spec v2 — refused, never taken as `user`.
         let account_kind = check_account_kind(&kind, &auth).ok_or(HeaderError::Header)?;
-        Ok(
-            Identity::new(user, name, email, &groups, id, &auth, account_kind)
-                .with_permissions(&permissions),
-        )
+        let mut identity = Identity::new(user, name, email, &groups, id, &auth, account_kind)
+            .with_permissions(&permissions);
+        if let Some(tenants) = &self.tenants {
+            // Rules 1–3 for the tenant header, then the tenant of the host (spec §3.5).
+            if tenant_twice {
+                return Err(HeaderError::Header);
+            }
+            let value = match tenant_raw {
+                Some(octets) => {
+                    let text = std::str::from_utf8(octets).map_err(|_| HeaderError::Header)?;
+                    if has_control(text) {
+                        return Err(HeaderError::Header);
+                    }
+                    text
+                }
+                None => "",
+            };
+            let from_fields = match hosts.as_slice() {
+                [one] => std::str::from_utf8(one).ok(),
+                _ => None,
+            };
+            identity.tenant = tenants
+                .check(value, host.or(from_fields))
+                .ok_or(HeaderError::Tenant)?;
+        }
+        Ok(identity)
     }
 }
 

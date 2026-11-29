@@ -31,7 +31,7 @@ The configuration fields are in [CONFIGURATION.md](CONFIGURATION.md): 189 of 236
 
 **`auth.store` is internals**: the storage layer of the built-in routes, without tier, without promise and without transition period — its methods can change with every release. What an app needs is listed below as a method of `TinySesam` (e.g. `set_disabled` instead of `auth.store.set_disabled`).
 
-**Status:** A 422 · B 363 names.
+**Status:** A 422 · B 365 names.
 
 ## A · Methods of `TinySesam`
 
@@ -898,17 +898,17 @@ At or after `exp + leeway`.
 
 `'expired'`
 
-### `GateClient(*, mode: 'str', trusted_proxies: 'Optional[Iterable[str]]' = None, header_names: 'Optional[Mapping[str, str]]' = None, issuer: 'Optional[str]' = None, audience: 'Optional[str]' = None, gate_keys: 'Optional[Iterable[str]]' = None, jwks_url: 'Optional[str]' = None, leeway: 'int' = 0, cookie_name: 'Optional[str]' = None, token_header: 'Optional[str]' = None)` — class
+### `GateClient(*, mode: 'str', trusted_proxies: 'Optional[Iterable[str]]' = None, header_names: 'Optional[Mapping[str, str]]' = None, issuer: 'Optional[str]' = None, audience: 'Optional[str]' = None, gate_keys: 'Optional[Iterable[str]]' = None, jwks_url: 'Optional[str]' = None, leeway: 'int' = 0, cookie_name: 'Optional[str]' = None, token_header: 'Optional[str]' = None, tenants: 'Optional[Mapping[str, str]]' = None)` — class
 
 Identifies requests in one explicitly chosen mode. Configuration errors raise `ConfigError` at construction.
 
-### `GateClient.identify(headers: 'Any', *, peer: 'Optional[str]' = None, now: 'Optional[int]' = None) -> 'Identity'`
+### `GateClient.identify(headers: 'Any', *, peer: 'Optional[str]' = None, now: 'Optional[int]' = None, host: 'Any' = None) -> 'Identity'`
 
 The identity of one request, or a `GateError`.
 
-### `GateClient.verify(jws: 'str', *, now: 'Optional[int]' = None) -> 'tuple[Identity, dict[str, Any]]'`
+### `GateClient.verify(jws: 'str', *, now: 'Optional[int]' = None, host: 'Any' = None) -> 'tuple[Identity, dict[str, Any]]'`
 
-Token mode: check one gate token without a request; the identity and the claims, or a `GateError`.
+Token mode: check one gate token without a request; the identity and the claims, or a `GateError`. With a tenant mapping `host` is the request's host (spec §3.5).
 
 ### `GateError(detail: 'str' = '', *, kid: 'str' = '')` — class
 
@@ -926,7 +926,7 @@ A malformed `Remote-*` header (a missing or malformed `Remote-Kind` included), o
 
 `'header'`
 
-### `Identity(user: 'str', name: 'str', email: 'str', groups: 'tuple[str, ...]', id: 'str', auth: 'str', kind: 'str', account_kind: 'str', permissions: 'tuple[str, ...]' = ()) -> None` — class
+### `Identity(user: 'str', name: 'str', email: 'str', groups: 'tuple[str, ...]', id: 'str', auth: 'str', kind: 'str', account_kind: 'str', permissions: 'tuple[str, ...]' = (), tenant: 'str' = '') -> None` — class
 
 Who the request is. Key your own records by `id`, the only value that survives a rename.
 
@@ -1021,6 +1021,14 @@ The signature has the wrong length or does not verify.
 ### `SignatureError.kind` — Constant
 
 `'signature'`
+
+### `TenantError(detail: 'str' = '', *, kid: 'str' = '')` — class
+
+With a tenant mapping (spec §3.5): the request's host is not in it, or `Remote-Tenant` / `ts_tenant` is missing or names another tenant than the host's.
+
+### `TenantError.kind` — Constant
+
+`'tenant'`
 
 ### `TokenError(detail: 'str' = '', *, kid: 'str' = '')` — class
 

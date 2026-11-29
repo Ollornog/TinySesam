@@ -183,6 +183,12 @@ as a person is `token` + `user`. `headerNames.kind` follows a renamed `forward_h
   automation key of the application's service account, scope `permissions:register`; it grants nothing);
   `registerRequest` checks a manifest without sending it (`ConfigError`), a refusal by TinySesam rejects with
   `RegistrationFailed`. `parseAccount` normalizes `permissions` (`app`, `names`).
+- **Tenants** (spec §3.5): `createGate({ mode: 'header', tenants: { 'acme.example.com': 'acme' } })` (token mode
+  alike) checks that `Remote-Tenant` / `ts_tenant` is the tenant of the request's `Host` and fills `identity.tenant`;
+  a missing one, another tenant's or a host outside the map is the class `tenant`. Without the map both are ignored.
+  The host comes from `GateRequest.host` or the `Host` field (`fromFetchRequest` takes the URL's); `verify(jws, host)`.
+  The proxy must pass the original `Host`. Token mode behind TinySesam's templates: `tokenHeader:
+  'X-TinySesam-Gate-Token'` (they strip the gate cookie; the default stays the cookie).
 - The groups of a token request (`identity.isSession()` false) are incomplete on purpose — never revoke or sync away a
   role because a token request lacks it. `requireSession()` / `'session'` guards routes that need the full picture.
 - Names may contain bidi overrides and zero-width characters: escape them in HTML and isolate bidi text.
