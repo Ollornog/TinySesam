@@ -51,6 +51,8 @@ state that stays.
 | [B-25](B-25-a-tenant-administrator-can-raise-rate-limit-max-ab.md) | A tenant administrator can raise rate_limit_max above the shared address budget | 1 |
 | [B-26](B-26-max-accounts-can-be-exceeded-by-concurrent-account.md) | max_accounts can be exceeded by concurrent account creation | 1 |
 | [T-192](T-192-a-tenant-trusts-only-its-own-redirect-hosts.md) | A tenant trusts only its own redirect hosts | 2 |
+| [T-195](T-195-upgrade-test-with-a-real-release-database.md) | Upgrade test with a real release database | 2 |
+| [T-196](T-196-copy-probe-for-an-update-backup-and-key.md) | Copy probe for an update: backup and key | 1 |
 
 Pulled in for S3 (maintainer, 2026-11-29): the two headless items of M-5 and the small bugs and hygiene items of M-7 — before the M-3 release instead of after 1.0. Added after S2 (2026-11-29): the three small tenant bugs B-24, B-25, B-26
 found in S2; the larger follow-ups went to [M-4](M-4-trust-hardening-and-launch.md) (T-185, T-186) and

@@ -1254,6 +1254,13 @@ tenant — its key lives wrapped in the hoster database.
 
 ## Updating: the schema baseline (two steps)
 
+**Try the update on a copy first.** Take the copy with `tinysesam backup --db auth.db copy/auth.db` — not `cp`: the
+database runs in WAL mode, and a plain copy of the file can miss what is still in `auth.db-wal`. Copy the key next to it
+too (`cp auth.db.key copy/auth.db.key`, mode 0600; or set the same `TINYSESAM_SECRETS_KEY` / `secrets_key_file`): without
+it the copy starts, but TOTP secrets, provider tokens and every other secret in the vault cannot be read. Then run
+`tinysesam diagnose --db copy/auth.db` and start the new version on the copy. `tests/test_upgrade_release.py` does
+exactly this with a database made by 0.30.0 (T-195).
+
 **One list per release series, worked through from yours up.** "Upgrading from 0.30.x" holds every break of 0.31.0;
 "Upgrading from 0.31.x" every break since 0.31.0 (the next release). Whoever comes from 0.30.x works through both lists,
 in this order; whoever is on 0.31.x only the second. A series without a breaking change has no list.

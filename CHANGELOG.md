@@ -120,6 +120,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   `main` on the host of `base_url` — switching on keeps accounts, sessions, passkeys, TOTP, API keys and links;
   switching off works while `main` is the only tenant. Without `tenants` nothing changes: one database, no hoster
   database, the tenant modules are never imported. `docs/OPERATIONS.md` "Switching tenants on".
+- **Upgrade test with a real release database** (T-195): `tests/test_upgrade_release.py` makes a database with the
+  code of v0.30.0 (`git archive` of the tag) — an account, a TOTP secret in the vault, an API key — and opens it with
+  this version: schema 29, the password verifies, the secret decrypts with the same `<db>.key`, the 0.30.x API key is
+  refused as `pre_pepper`; with `[tenants]` the file is `main`; a file stamped 25 is refused and stays byte for byte
+  untouched. A clone without the tag fails. `docs/OPERATIONS.md` "Updating" says how to try an update on a copy:
+  `tinysesam backup` (not `cp`, WAL) and `<db>.key` along (T-196).
 - **Acceptance: no tenant reaches another** (T-178, the done criterion of M-3). `tests/test_tenant_acceptance.py` tries
   every credential of one tenant — session, the five one-time links and the account API's sign-in link, API key (header
   and bearer), OAuth access and refresh token, authorization code and client, gate token, passkey, recovery code,
