@@ -33,6 +33,8 @@ pub enum TokenError {
     NotYetValid,
     /// At or after `exp + leeway` (step 10).
     Expired,
+    /// With a tenant map: the host is not in it, or `ts_tenant` is missing or another tenant's (spec §3.5).
+    Tenant,
 }
 
 impl TokenError {
@@ -51,6 +53,7 @@ impl TokenError {
             TokenError::Lifetime => "lifetime",
             TokenError::NotYetValid => "not_yet_valid",
             TokenError::Expired => "expired",
+            TokenError::Tenant => "tenant",
         }
     }
 }
@@ -73,15 +76,18 @@ pub enum HeaderError {
     Header,
     /// The request did not come from a configured trusted peer (spec §2.1, the optional peer list).
     UntrustedPeer,
+    /// With a tenant map: the host is not in it, or `Remote-Tenant` is missing or another tenant's (spec §3.5).
+    Tenant,
 }
 
 impl HeaderError {
-    /// The class name (`unauthenticated`, `header`, `untrusted_peer`).
+    /// The class name (`unauthenticated`, `header`, `untrusted_peer`, `tenant`).
     pub fn class(&self) -> &'static str {
         match self {
             HeaderError::Unauthenticated => "unauthenticated",
             HeaderError::Header => "header",
             HeaderError::UntrustedPeer => "untrusted_peer",
+            HeaderError::Tenant => "tenant",
         }
     }
 }

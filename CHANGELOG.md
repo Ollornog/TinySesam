@@ -5,6 +5,19 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **The tenant in the gate** (T-176, ADR-20 point 9). Forward auth of a tenant sends `Remote-Tenant: <tenant ID>` and
+  the gate token carries the signed claim `ts_tenant` — the tenant of the application's host (for `/auth/forward` the
+  host in `X-Forwarded-Host`, so nginx and Traefik reach the right tenant), never a value from the request; slot
+  `tenant` in `forward_headers` (renamable, never dropped; without tenants a configuration error). **One gate key per
+  instance**: every tenant signs with `main`'s keyring and serves the same JWKS; `tinysesam keys rotate --purpose gate
+  --tenant` refuses. A tenant issues gate tokens only for its own host names (aliases included, never `main`'s
+  `trusted_redirect_hosts`). Every proxy template strips a client's `Remote-Tenant` and sets TinySesam's
+  (`Caddyfile.gate`: `ts_tenant` in `meta_claims`), measured with real Caddy, nginx and Traefik;
+  `acceptance.sh` probes a forged one. Spec §3.5 and `spec/vectors/tenant.json` (error class `tenant`); the five gate
+  clients check the tenant against a mapping host → tenant ID (Python `GateClient(tenants=…)`, `Identity.tenant`,
+  `TenantError`; Go `Config.Tenants`, `VerifyHost`; Rust `TenantMap`; JS/TS and PHP `tenants`) and ignore it without
+  one. Without `[tenants]` nothing changes: no header, no claim, every earlier vector unchanged. `docs/OPERATIONS.md`
+  "The tenant in the gate".
 - **Tenants: isolation by construction** (T-175, ADR-20 points 10 and 11). Session cookies are host-only per tenant
   host, and a `cookie_domain` with tenants stops the start. A tenant's passkey RP ID is its primary host on every one of
   its hosts; aliases under its domain are passkey origins, an alias of another domain is none — before, such an alias

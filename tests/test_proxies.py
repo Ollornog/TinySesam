@@ -332,6 +332,7 @@ def request(port, path, host, head=None, cookies=None):
 #: What a client forges. TinySesam's own values must arrive instead, or nothing.
 FORGED = {"Remote-User": "admin", "Remote-Groups": "admin", "Remote-Id": "1", "Remote-Auth": "oauth",
           "Remote-Email": "boss@example.com", "Remote-Name": "Boss", "Remote-Kind": "service",
+          "Remote-Tenant": "beta",       # T-176: only TinySesam names a tenant (this one has none)
           "X-Original-URL": "https://evil.example/", "X-Forwarded-Host": "evil.example",
           # Aliases: a CGI/WSGI/PHP backend derives HTTP_REMOTE_USER from `Remote_User` and `Remote.User` too.
           "Remote_User": "admin", "Remote.Groups": "admin", "Remote_Kind": "service",
@@ -349,6 +350,7 @@ def app_header_checks(was, hd, *, auth_kind):
     assert hd.get("remote-id") == str(uid) and hd.get("remote-auth") == auth_kind, (was, hd)
     assert hd.get("remote-kind") == "user", (was, "Remote-Kind: the client's service or nothing", hd)
     assert hd.get("remote-name") == "Anna Example" and hd.get("remote-email", "") == "", (was, hd)
+    assert hd.get("remote-tenant", "") == "", (was, "a forged Remote-Tenant reaches the application (T-176)", hd)
     assert "x-original-url" not in hd, (was, "X-Original-URL from the client reaches the application", hd)
     assert hd.get("x-forwarded-host", "") != "evil.example", (was, "X-Forwarded-Host from the client", hd)
     assert "authorization" not in hd and "x-api-key" not in hd, (was, "a credential reaches the application", hd)
@@ -431,6 +433,7 @@ try:
     assert p.get("HTTP_X_ORIGINAL_URL", "") == "" and p.get("HTTP_X_FORWARDED_HOST", "") != "evil.example", p
     assert "tinysesam" not in p.get("HTTP_COOKIE", ""), p
     assert p.get("HTTP_X_TINYSESAM_GATE_TOKEN", "") == "", ("T-84: a gate token in header mode", p)
+    assert p.get("HTTP_REMOTE_TENANT", "") == "", ("T-176: the client's Remote-Tenant reaches PHP", p)
     st, h, a = request(NGP, "/intern/page.php", "example.com", {**FORGED, "Authorization": f"Bearer {API_KEY}"})
     p = php_params("nginx-path, API key", a)
     assert p.get("HTTP_REMOTE_AUTH") == "apikey" and p.get("HTTP_AUTHORIZATION", "") == "", p

@@ -11,7 +11,13 @@ import type { Identity } from './identity.ts';
 
 /** The gate's view of a Fetch request; `peer` is the socket address the runtime reports, if any. */
 export function fromFetchRequest(request: Request, peer?: string | null): GateRequest {
-  return { headers: [...request.headers], peer: peer ?? null };
+  let host: string | null = null;
+  try {
+    host = new URL(request.url).host;
+  } catch {
+    host = null;
+  }
+  return { headers: [...request.headers], peer: peer ?? null, host };
 }
 
 /** The identity of a Fetch request, or null (refusals go to the gate's logger). */

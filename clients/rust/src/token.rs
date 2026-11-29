@@ -4,6 +4,7 @@ use crate::error::{ConfigError, TokenError};
 use crate::identity::{Identity, check_account_kind};
 use crate::keys::{KeySet, PublicKey};
 use crate::strict::{b64url, has_control, json_object};
+use crate::tenant::TenantMap;
 use ed25519_dalek::Signature;
 use serde_json::{Map, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -45,6 +46,7 @@ pub struct TokenConfig {
     issuer: String,
     audience: String,
     leeway: u32,
+    tenants: Option<TenantMap>,
 }
 
 impl TokenConfig {
@@ -65,7 +67,15 @@ impl TokenConfig {
             issuer,
             audience,
             leeway: 0,
+            tenants: None,
         })
+    }
+
+    /// Check the tenant (spec §3.5): `ts_tenant` must be the tenant of the request's host (the `host` of the
+    /// `…_for_host` methods), and becomes [`Identity::tenant`]; without a map the claim is never read.
+    pub fn with_tenants(mut self, tenants: TenantMap) -> TokenConfig {
+        self.tenants = Some(tenants);
+        self
     }
 
     /// A clock leeway of at most 60 seconds; more is a configuration error.
@@ -94,19 +104,39 @@ impl TokenConfig {
         self.leeway
     }
 
-    /// Steps 7–10 for a pre-checked token and the key of its `kid`: signature, payload, claims.
+    /// Steps 7–10 for a pre-checked token and the key of its `kid`: signature, payload, claims. With a tenant map it
+    /// knows no host and refuses with [`TokenError::Tenant`]: use [`finish_for_host`](Self::finish_for_host).
     pub fn finish(
         &self,
         token: Unverified<'_>,
         key: &PublicKey,
         now: i64,
     ) -> Result<Verified, TokenError> {
+        self.finish_for_host(token, key, now, None)
+    }
+
+    /// [`finish`](Self::finish) for a request to `host` (its `Host` value, spec §3.5).
+    pub fn finish_for_host(
+        &self,
+        token: Unverified<'_>,
+        key: &PublicKey,
+        now: i64,
+        host: Option<&str>,
+    ) -> Result<Verified, TokenError> {
         key.0
             .verify_strict(token.signing_input.as_bytes(), &token.signature)
             .map_err(|_| TokenError::Signature)?;
         let claims = json_object(&token.payload).ok_or(TokenError::Malformed)?;
         self.check_claims(&claims, now)?;
-        let identity = identity_from_claims(&claims)?;
+        let mut identity = identity_from_claims(&claims)?;
+        if let Some(tenants) = &self.tenants {
+            let value = match claims.get("ts_tenant") {
+                None => "",
+                Some(Value::String(s)) if !has_control(s) => s.as_str(),
+                Some(_) => return Err(TokenError::Claims),
+            };
+            identity.tenant = tenants.check(value, host).ok_or(TokenError::Tenant)?;
+        }
         Ok(Verified {
             claims: Claims(claims),
             identity,
@@ -115,9 +145,20 @@ impl TokenConfig {
 
     /// The whole check against a key set: [`precheck`], the key of the `kid`, [`finish`](Self::finish).
     pub fn verify_with(&self, jws: &str, keys: &KeySet, now: i64) -> Result<Verified, TokenError> {
+        self.verify_with_for_host(jws, keys, now, None)
+    }
+
+    /// [`verify_with`](Self::verify_with) for a request to `host` (spec §3.5).
+    pub fn verify_with_for_host(
+        &self,
+        jws: &str,
+        keys: &KeySet,
+        now: i64,
+        host: Option<&str>,
+    ) -> Result<Verified, TokenError> {
         let token = precheck(jws)?;
         let key = keys.get(token.kid()).ok_or(TokenError::Kid)?.clone();
-        self.finish(token, &key, now)
+        self.finish_for_host(token, &key, now, host)
     }
 
     fn check_claims(&self, c: &Map<String, Value>, now: i64) -> Result<(), TokenError> {
@@ -366,6 +407,16 @@ impl TokenVerifier {
     /// Checks a token at a given time (seconds since the epoch).
     pub fn verify_at(&self, jws: &str, now: i64) -> Result<Verified, TokenError> {
         self.config.verify_with(jws, &self.keys, now)
+    }
+
+    /// Checks a token for a request to `host` (its `Host` value) at a given time — with a tenant map (spec §3.5).
+    pub fn verify_at_for_host(
+        &self,
+        jws: &str,
+        now: i64,
+        host: Option<&str>,
+    ) -> Result<Verified, TokenError> {
+        self.config.verify_with_for_host(jws, &self.keys, now, host)
     }
 
     /// The configuration.

@@ -1892,6 +1892,18 @@ hoster's (nobody registers there), and the server — and `Tenants.app` alike �
 `/auth/hoster/api/*` on it for an automation key of a service account of that tenant. Routes, answers and error codes:
 `docs/OPERATIONS.md` ("Managing tenants").
 
+**The tenant in the gate (T-176, ADR-20 point 9).** Forward auth of a tenant sends `Remote-Tenant: <tenant ID>` and the
+gate token carries the claim `ts_tenant` — the tenant of the application's host (for `/auth/forward` the host in
+`X-Forwarded-Host`, as nginx and Traefik send the check to TinySesam's own address), never a value from the request.
+`main` says `main`; without tenants neither exists. The forward-auth slot is `tenant` (renamable in `forward_headers`,
+never dropped; naming it without tenants is a configuration error). Every tenant signs its gate tokens with **one gate
+key per instance** — `main`'s, so one JWKS (`/auth/gate/jwks.json` on any host) serves every proxy and gate client, and
+`tinysesam keys rotate --purpose gate --db <db_path>` rotates it for all; tenants stay apart by `iss` (each tenant's
+base URL), `aud` (its host) and `ts_tenant`. A tenant issues gate tokens only for its own host names. The proxy templates
+strip a client's `Remote-Tenant` and set TinySesam's. In the application the gate clients check it against a tenant
+mapping (host → tenant ID) — `GateClient(..., tenants={"acme.example.com": "acme"})` and `identity.tenant` in Python,
+spec §3.5 for the other languages; a header or token of another tenant raises `gate_client.TenantError`.
+
 ## API keys & service/daemon accounts
 
 For **machine access** (scripts, other services, system daemons) — alongside the interactive login:
@@ -3191,6 +3203,13 @@ except gate_client.UntrustedPeer:
   with the automation key of the application's service account (`permissions:register`); it grants nothing.
   `register_request(…)` checks the manifest and builds the `PermissionRequest` without sending it; a manifest it
   refuses is a `ConfigError`, a refusal by TinySesam `RegistrationFailed` (`status`).
+- **Tenants** (spec §3.5, T-176): `GateClient(mode=…, tenants={"acme.example.com": "acme", "beta.example.com":
+  "beta"})` checks that `Remote-Tenant` / `ts_tenant` is the tenant of the request's `Host` and gives it as
+  `identity.tenant`; a missing one, another tenant's or a host outside the mapping raises `gate_client.TenantError`
+  (class `tenant`). Without the mapping both are ignored and `identity.tenant` is empty. The proxy must pass the
+  original `Host` (nginx: `proxy_set_header Host $host;`). In token mode issuer and audience stay one per client —
+  one client per tenant host, or header mode for many hosts. Behind TinySesam's templates token mode reads
+  `token_header="X-TinySesam-Gate-Token"` (the templates strip the gate cookie; the default stays the cookie).
 - **Approval confirmations**: the check lives in `tinysesam.approval_token.verify` (also without FastAPI);
   `approval_token.JWKSKeys("https://auth.example.com/auth/approvals/jwks.json")` fetches the approval key set for it
   and refuses the gate key set. A complete application: `examples/approvals/app.py`.
@@ -3496,7 +3515,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**176 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**177 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

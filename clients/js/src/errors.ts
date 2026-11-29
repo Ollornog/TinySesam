@@ -1,5 +1,5 @@
 /**
- * Why a request was refused. The classes of the specification (spec/gate-client.md, sections 2.4, 4.3 and 4.5) exist
+ * Why a request was refused. The classes of the specification (spec/gate-client.md, sections 2.4, 3.5, 4.3, 4.5) exist
  * for logs and tests; to the application every one of them means the same: not authenticated.
  */
 export type ErrorClass =
@@ -16,6 +16,7 @@ export type ErrorClass =
   | 'not_yet_valid' // before nbf - leeway
   | 'expired' // at or after exp + leeway
   | 'jwks_invalid' // a key set document of the wrong shape
+  | 'tenant' // with a tenant mapping: the host is not in it, or another tenant (spec section 3.5)
   // Classes of the approval check (spec/approval-token.md section 5): do not carry the action out.
   | 'approval_type' // another action
   | 'approval_fields' // other fields: a name, a JSON type or a value
@@ -41,6 +42,7 @@ export const ERROR_CLASSES: readonly ErrorClass[] = Object.freeze([
   'not_yet_valid',
   'expired',
   'jwks_invalid',
+  'tenant',
   'approval_type',
   'approval_fields',
   'subject',

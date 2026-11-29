@@ -129,6 +129,13 @@ def _kind_casefold(kind, error):
 
 
 #: name -> {attribute of gate_client: replacement, or a function of the original returning the replacement}
+def _tenant_casefold(value, host, tenants):
+    expected = tenants.get(gc._request_host(host))
+    if expected is None or not isinstance(value, str) or value.lower() != expected:
+        raise gc.TenantError("tenant")
+    return expected
+
+
 RELAXATIONS = {
     "alg_from_header": {"_check_alg": _nothing, "_check_signature_length": _alg_length,
                         "_verify_signature": _alg_verify},
@@ -165,6 +172,9 @@ RELAXATIONS = {
     "kind_any_value": {"_check_kind_value": lambda kind, error: kind},
     "kind_no_consistency": {"_check_kind_consistent": _nothing},
     "groups_no_trim": {"_trim_group": lambda part: part},
+    "tenant_any": {"_check_tenant": lambda value, host, tenants: value if isinstance(value, str) else ""},
+    "tenant_casefold": {"_check_tenant": lambda value, host, tenants: _tenant_casefold(value, host, tenants)},
+    "tenant_claim_loose": {"_check_tenant_claim": lambda claims: claims.get("ts_tenant")},
     "topbar_any_href": {"_safe_href": lambda href: isinstance(href, str)},
 }
 

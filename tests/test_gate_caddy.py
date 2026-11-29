@@ -280,6 +280,8 @@ try:
     # value with "" — closed. Pinned here for both the plain template and the gate template's way back.
     forged = {"Remote-User": "admin", "Remote-Groups": "admin", "Remote-Email": "chef@example.com",
               "Remote-Name": "Chef", "Remote-Id": "1", "Remote-Auth": "oauth", "Remote-Kind": "service",
+              # T-176: a tenant comes only from TinySesam (this one has none, so none arrives).
+              "Remote-Tenant": "beta",
               # T-84: a gate token in the header comes only from the proxy, and only in token mode (off here).
               "X-TinySesam-Gate-Token": "forged.by.client"}
     # F1 towards the application: a target the browser made up never reaches it (measured for every template below).
@@ -293,6 +295,7 @@ try:
         assert utf8(hd.get("Remote-Name")) == "Anna Ärger", (was, hd.get("Remote-Name"))
         assert hd.get("Remote-Auth") == "session", (was, hd.get("Remote-Auth"))       # T-75, the browser said oauth
         assert hd.get("Remote-Kind") == "user", (was, hd.get("Remote-Kind"))          # spec v2, the browser said service
+        assert "remote-tenant" not in {k.lower() for k in hd}, (was, "the client's Remote-Tenant (T-176)", hd)
         assert "x-tinysesam-gate-token" not in {k.lower() for k in hd}, (was, "a gate token header in header mode", hd)
         st, h, a = request("/h1-target", session, target_forged, port=port)
         assert st == 200 and not {"x-original-url", "x-original-uri"} & {k.lower() for k in a["header"]}, (was, a)
@@ -437,7 +440,7 @@ try:
     for i in range(10):
         st, h, a = request(f"/asset-{i}.js", with_gate, {"Remote-User": "admin", "Remote-Groups": "admin",
                                                          "Remote-Email": "chef@example.com", "Remote-Auth": "apikey",
-                                                         "Remote-Kind": "service",
+                                                         "Remote-Kind": "service", "Remote-Tenant": "beta",
                                                          "X-TinySesam-Gate-Token": "forged.by.client"})
         assert st == 200 and a["path"] == f"/asset-{i}.js", (st, a)
     assert FORWARD["n"] == before, f"{FORWARD['n'] - before} calls to TinySesam despite a valid gate cookie"
@@ -449,6 +452,8 @@ try:
     assert hd.get("Remote-Auth") == "session", hd.get("Remote-Auth")
     # Spec v2: the signed claim ts_kind, never the browser's `service`.
     assert hd.get("Remote-Kind") == "user", hd.get("Remote-Kind")
+    # T-176: a token without ts_tenant (no tenants) — the browser's Remote-Tenant never arrives, at most an empty one.
+    assert [v for k, v in hd.items() if k.lower() == "remote-tenant"] in ([], [""]), hd
     # Anna has no address — the claim is empty. The address from the browser must still not
     # get through: for that the template removes every Remote-* of the request before it sets it.
     assert hd.get("Remote-Email", "") == "", hd.get("Remote-Email")
@@ -950,6 +955,7 @@ try:
     assert len(lines) >= 19 and any("HSTS" in z for z in lines), a.stdout
     assert sum("Remote-Kind" in z for z in lines) == 3, a.stdout
     assert sum("Remote-Permissions" in z for z in lines) == 3, a.stdout       # T-141
+    assert sum("Remote-Tenant" in z for z in lines) == 3, a.stdout            # T-176
     ok(f"acceptance.sh against this setup: {len(lines)} checks passed")
     # Counter-check: the script must turn red when an expectation is wrong — here a path that is
     # closed but is given as a share. Otherwise “passed” would also be the answer of a script that
@@ -967,6 +973,8 @@ try:
     assert "FAIL with session: the application gets TinySesam's Remote-Kind, never a forged one" in a.stdout, a.stdout
     assert "FAIL a forged Remote-Permissions does not reach the application on the share path" in a.stdout, a.stdout
     assert "FAIL with session: a forged Remote-Permissions never reaches the application" in a.stdout, a.stdout
+    assert "FAIL a forged Remote-Tenant does not reach the application on the share path" in a.stdout, a.stdout
+    assert "FAIL with session: a forged Remote-Tenant never reaches the application" in a.stdout, a.stdout
     ok("counter-check: without a stripping proxy acceptance.sh sees the forged Remote-Kind and Remote-Permissions "
        "(share path and session, T-141)")
     tc.post("/auth/gate/resume", data={"next": f"http://app.example.com:{PORT}/"}, follow_redirects=False)

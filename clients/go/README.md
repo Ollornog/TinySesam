@@ -127,6 +127,12 @@ gate, err := tinysesam.New(tinysesam.Config{
   `permissions:register`; it grants nothing); `RegisterRequest` checks a manifest without sending it (`ErrManifest`),
   a refusal by TinySesam is a `*RegistrationError`. `ParseAccount` normalizes `Permissions` (`App`, `Names`). Example
   Ex1 (`examples/ex1`) registers at start and guards its routes by permission.
+- **Tenants** (spec §3.5): `Config{..., Tenants: map[string]string{"acme.example.com": "acme"}}` checks that
+  `Remote-Tenant` / `ts_tenant` is the tenant of `r.Host` and fills `Identity.Tenant`; a missing one, another tenant's
+  or a host outside the map is `ClassTenant` (`ErrTenant`). Without the map both are ignored. `Verify` knows no host —
+  with a map use `VerifyHost(ctx, jws, host)`. The proxy must pass the original `Host` (nginx:
+  `proxy_set_header Host $host;`). Token mode behind TinySesam's templates: `TokenHeader: "X-TinySesam-Gate-Token"`
+  (they strip the gate cookie; the default stays the cookie).
 
 - Key your own records by `ID` — the only value that survives a rename.
 - `HasRole(role)` compares exactly: no case folding, no Unicode normalization, and `admin` implies no other role.
