@@ -1037,6 +1037,13 @@ the idle one used longest ago closes (a tenant in use is never closed). The in-m
 tenants (each in its namespace, the per-address budget shared), so closing a tenant does not reset it. A registered tenant whose file is missing answers `503` and is **not**
 recreated empty — restore the file.
 
+**Housekeeping (T-180).** The server cleans up (expired sessions, flows, links, old attempts, the audit deadline) every
+hour without opening every tenant: a run cleans every tenant used since the last run, and of the others those not
+cleaned within a day — the longest ago first, at most one in 24 of all tenants per run, so a day of runs reaches every
+tenant (1,000 tenants: 42 a run). A tenant opened only for the housekeeping is the first to close again; the tenants
+requests are using keep their place among the open ones. A tenant whose housekeeping fails is tried again in the next
+run; an archived tenant is never cleaned. After a restart the day starts again.
+
 **A key per tenant (T-171).** Every tenant besides `main` encrypts its secrets at rest (TOTP secrets, provider tokens,
 its pepper kept in its database — not the gate key, which is the instance's, below) with a vault key of its own: 32 random bytes made when the tenant is
 created and kept only **wrapped** — encrypted with the instance key, bound to the tenant's ID — in the hoster database,

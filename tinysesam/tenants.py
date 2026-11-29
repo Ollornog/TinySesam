@@ -77,6 +77,11 @@ MARKER_SETTING = "tenants_hoster_db"
 #: The path prefix of the hoster API (T-172) on the hosts of the tenant `hoster`.
 HOSTER_API_PREFIX = "/auth/hoster/api"
 
+#: Housekeeping (T-180): every tenant is cleaned at least once in this many seconds, the ones in use every run. The
+#: tenants not used since their last run are spread over the day — a run opens at most `ceil(N / SWEEP_RUNS)` of them.
+SWEEP_SEC = 86400
+SWEEP_RUNS = 24
+
 #: The keys of the hoster API's and the hoster panel's applications among the applications of the open tenant `hoster`
 #: (`_Open.apps`).
 _HOSTER_API = object()
@@ -98,28 +103,7 @@ def tenant_base_url(base_url: str, host: str) -> str:
     return f"{parts.scheme}://{host}{port}{parts.path.rstrip('/')}"
 
 
-def refuse_switch_off(marker: str, db_path: str) -> None:
-    """Called by `TinySesam` when a database without tenants carries the marker of a hoster database: customer tenants
-    there → `ConfigError` (they would become unreachable); only `main` (and the reserved `hoster`, T-173: the hoster's
-    own accounts, no customer) → back to the single-tenant mode, said once. The hoster database and the file of
-    `hoster` stay where they are; switching on again finds them."""
-    from ._hoster_store import other_tenants
-    others = other_tenants(marker)
-    if others is None:
-        security.seclog.warning("The database %s was the tenant main of the hoster database %s, which is gone — "
-                                "starting without tenants.", db_path, marker)
-        return
-    if others:
-        shown = ", ".join(others[:10]) + (" …" if len(others) > 10 else "")
-        raise ConfigError(f"The database {db_path} is the tenant main of the hoster database {marker}, which holds "
-                          f"{len(others)} other tenant(s) ({shown}). Switching tenants off would leave them "
-                          "unreachable: keep [tenants] in the configuration (docs/OPERATIONS.md \"Switching tenants "
-                          "on\"), or delete the other tenants first.")
-    log.info("TinySesam: tenants switched off — %s was the only customer tenant (main) of %s; single-tenant mode with "
-             "the same file (the tenant hoster, if any, stays in the hoster database until tenants are on again).",
-             db_path, marker)
-
-
+# `refuse_switch_off` lives in `_hoster_store` (the constructor of `TinySesam` calls it without importing this module).
 class _TenantLimiter:
     """The in-memory rate limiter of one tenant (T-175, ADR-20 point 10), a view of the instance's one limiter.
 
@@ -172,6 +156,10 @@ class Tenants:
         self._opening = threading.Lock()       # one tenant database opens at a time: never two `TinySesam` per file
         self._cache: "OrderedDict[str, _Open]" = OrderedDict()
         self._stale: list = []                 # out of the set after a host change, still in use (`_drop`)
+        # Housekeeping (T-180): the tenants used since the last run, and when each was cleaned last (in memory — after a
+        # restart the sweep starts again, spread over the day).
+        self._used: set = set()
+        self._cleaned: dict = {}
         self._closed = False
         # One in-memory rate limiter for all tenants (ADR-20 point 10, T-175): each tenant's keys in a namespace of
         # their own (`_TenantLimiter`), the sign-in budget per address shared by all — and none of it reset when an
@@ -191,6 +179,7 @@ class Tenants:
             with self.open(MAIN) as main:
                 main.store.set_setting(MARKER_SETTING, os.path.abspath(self._hoster_db))
             self._register_hoster()
+            self._used.clear()                 # the start opened them, no request used them (T-180)
         except BaseException:
             self.close()
             raise
@@ -344,27 +333,36 @@ class Tenants:
                 security.read_hardening(_Main, "rate_limit_window_sec"))
 
     # ---------- open tenants ----------
-    def _lease(self, tenant_id: str) -> Optional[_Open]:
+    def _lease(self, tenant_id: str, cold: bool = False) -> Optional[_Open]:
         with self._lock:
             entry = self._cache.get(tenant_id)
             if entry is not None:
                 entry.leases += 1
-                self._cache.move_to_end(tenant_id)
+                if not cold:
+                    self._cache.move_to_end(tenant_id)
+                    self._used.add(tenant_id)
             return entry
 
-    def _acquire(self, tenant_id: str, create: bool = False) -> _Open:
+    def _acquire(self, tenant_id: str, create: bool = False, cold: bool = False) -> _Open:
+        """Lend a tenant's open entry, opening it when needed. `cold` (housekeeping, T-180): the use does not count as
+        a use — an open tenant keeps its place in the order of the set, a tenant opened for it goes to the front, so the
+        next eviction closes it and not one a request is using."""
         if self._closed:
             raise ConfigError("Tenants is closed")
-        entry = self._lease(tenant_id)
+        entry = self._lease(tenant_id, cold)
         if entry is not None:
             return entry
         with self._opening:
-            entry = self._lease(tenant_id)
+            entry = self._lease(tenant_id, cold)
             if entry is not None:
                 return entry
             entry = _Open(tenant_id, self._build(tenant_id, create), leases=1)
             with self._lock:
                 self._cache[tenant_id] = entry
+                if cold:
+                    self._cache.move_to_end(tenant_id, last=False)
+                else:
+                    self._used.add(tenant_id)
                 idle = self._evict()
         for e in idle:
             e.auth.close()
@@ -777,14 +775,33 @@ class Tenants:
             raise Refused("invalid", "limit: a whole number from 1 to 1000")
         return self._hoster.events(after, limit)
 
-    def _gc_all(self) -> None:
-        """`gc()` of every tenant (the server's housekeeping)."""
-        for tenant_id, state in sorted(self._hoster.states().items()):
-            if state == "archived":         # out of service: nothing runs in it (T-177)
-                continue
+    def _gc_due(self, now: float) -> list:
+        """The tenants one housekeeping run cleans (T-180): every tenant used since the last run, and of the others
+        those not cleaned within `SWEEP_SEC` — the longest ago first, at most `ceil(N / SWEEP_RUNS)` per run, so a
+        day of runs reaches every tenant without opening a thousand files at once. Archived tenants never (T-177)."""
+        with self._lock:
+            used, self._used = self._used, set()
+        active = sorted(t for t, state in self._hoster.states().items() if state != "archived")
+        self._cleaned = {t: v for t, v in self._cleaned.items() if t in active}      # deleted tenants drop out
+        due = [t for t in active if t in used]
+        rest = sorted((t for t in active if t not in used and now - self._cleaned.get(t, 0) >= SWEEP_SEC),
+                      key=lambda t: (self._cleaned.get(t, 0), t))
+        return due + rest[:-(-len(active) // SWEEP_RUNS)]
+
+    def _gc_all(self, now: Optional[float] = None) -> None:
+        """`gc()` of the tenants that are due (the server's housekeeping, every hour; `_gc_due`). A tenant opened only
+        for it is the first to close again; the tenants requests are using keep their place in the set. `now` for
+        tests."""
+        import time
+        now = time.time() if now is None else now
+        for tenant_id in self._gc_due(now):
             try:
-                with self.open(tenant_id) as auth:
-                    auth.gc()
+                entry = self._acquire(tenant_id, cold=True)
+                try:
+                    entry.auth.gc()
+                finally:
+                    self._release(entry)
+                self._cleaned[tenant_id] = now
             except Exception as e:   # noqa: BLE001 — one tenant's failure must not stop the others' housekeeping
                 security.seclog.error("Housekeeping (gc) of the tenant %s failed: %s: %s", tenant_id,
                                       type(e).__name__, e)

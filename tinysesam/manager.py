@@ -527,7 +527,7 @@ class TinySesam(metaclass=_BuildingBlocks):
         self.cfg = config
         self.store = Store(config.db_path)
         if tenant is None and self.store.get_setting("tenants_hoster_db"):
-            from .tenants import refuse_switch_off
+            from ._hoster_store import refuse_switch_off
             try:
                 refuse_switch_off(str(self.store.get_setting("tenants_hoster_db")), config.db_path)
             except ConfigError:
