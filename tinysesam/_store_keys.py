@@ -6,7 +6,6 @@ store as `self`, exactly as it did inside the class (T-112).
 
 from . import store as _store
 import base64
-from .keys import KID_LEN as _KID_LEN
 
 
 # ---------- the vault: context, re-encryption (T-48, T-54) ----------
@@ -21,10 +20,11 @@ def _open(self, value, column: str, *parts):
     return self.vault.decrypt(value, context(column, *parts))
 
 
-def reencrypt(self, *, limit: int = 0, progress=None) -> dict:
+def reencrypt(self, *, limit: int = 0, progress=None, tenant_id: str = "main") -> dict:
     """Rewrite stored secrets with the ACTIVE key and their context — after `keys rotate`. Compare-and-swap per
     row: a value the service changed meanwhile stays. `progress(column, done, total)`. Returns {column:
-    rewritten}."""
+    rewritten}. `tenant_id` names the tenant whose file this is (the context of its sign-in secrets, B-24): `main`
+    for the installation's own database, with or without tenants."""
     out = {}
     for column, select in self.ENCRYPTED:
         table, col = column.split(".")
@@ -43,16 +43,21 @@ def reencrypt(self, *, limit: int = 0, progress=None) -> dict:
             if progress is not None:
                 progress(column, done, len(rows))
         out[column] = done
+    # B-24: the tenant's sign-in choice (T-174) keeps its provider secret inside a JSON setting, not in a column.
+    from . import _tenant_sign_in
+    done = _tenant_sign_in.reencrypt(self, tenant_id)
+    if progress is not None and done:
+        progress("setting.tenant_sign_in", done, done)
+    out["setting.tenant_sign_in"] = done
     return out
 
 
 def ciphertext_counts(self) -> dict:
-    """{kid: number of stored values} over every encrypted column — what still needs which key."""
+    """{kid: number of stored values} over every encrypted column and the secrets of encrypted settings — what still
+    needs which key."""
     out: dict = {}
-    for column, _select in self.ENCRYPTED:
-        table, col = column.split(".")
-        for kid, n in self._all(f"SELECT substr({col}, 4, {_KID_LEN}), COUNT(*) FROM {table} "
-                                f"WHERE {col} LIKE 'v2:%' GROUP BY 1"):
+    for query in self.ciphertext_count_queries():
+        for kid, n in self._all(query):
             out[kid] = out.get(kid, 0) + int(n)
     return out
 

@@ -765,7 +765,7 @@ def _keys(argv) -> int:
                 print(f"  {column}: {done}/{total}", flush=True)
         try:
             store.extract_secrets()
-            result = store.reencrypt(progress=show)
+            result = store.reencrypt(progress=show, tenant_id=a.tenant or "main")
         except V.ConfigError as e:
             print(str(e), file=sys.stderr)
             return 1

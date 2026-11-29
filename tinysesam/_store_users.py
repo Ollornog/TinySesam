@@ -20,7 +20,7 @@ from typing import Optional
 # ---------- Users ----------
 def create_user(self, username, display_name=None, email=None, is_admin=False, roles=None,
                 is_service=False, email_verified=True, name_itself_chosen=False,
-                name_source=None, managed_by=None) -> int:
+                name_source=None, managed_by=None, max_people=None) -> int:
     """Create an account (raw building block; the checks are done by `TinySesam.create_user`).
 
     Raises `sqlite3.IntegrityError` if the name or address is already the identifier of another account
@@ -31,19 +31,36 @@ def create_user(self, username, display_name=None, email=None, is_admin=False, r
     Name and address belong to the account from this statement on: the watermarks (G2) arise in
     the same INSERT, as the highest id currently in `login_attempt` and `audit`. Likewise the
     marker `name_self_chosen` (G2-N) and the origin of the name (`name_source`) — between
-    creation and marker there is no sign-in that could bind the account via the name."""
+    creation and marker there is no sign-in that could bind the account via the name.
+
+    `max_people` (B-26, a tenant's quota): the account of a person comes into being only while fewer than that many
+    exist — counted in the same statement, so two creations at once cannot both pass; `QuotaReached` otherwise."""
     mail = norm_email(email)
+    guard = ""
+    params = [username, display_name or username, mail, 1 if email_verified else 0,
+              1 if is_admin else 0,
+              json.dumps(list(roles or [])), 1 if is_service else 0, _store._now(),
+              norm_identifier(username), norm_identifier(mail), 1 if name_itself_chosen else 0,
+              name_source or None, managed_by or None]
+    if max_people is not None and not is_service:
+        guard = " WHERE (SELECT COUNT(*) FROM users WHERE is_service=0) < ?"
+        params.append(int(max_people))
     cur = self._exec(
         "INSERT INTO users(username, display_name, email, email_verified, is_admin, roles, "
         "is_service, created_at, folded_name, folded_mail, name_attempt_from, mail_attempt_from, "
-        "name_audit_from, mail_audit_from, name_self_chosen, name_source, managed_by) VALUES (?,?,?,?,?,?,?,?,?,?,"
-        f"{self.WL_ATTEMPT},{self.WL_ATTEMPT},{self.WL_AUDIT},{self.WL_AUDIT},?,?,?)",
-        (username, display_name or username, mail, 1 if email_verified else 0,
-         1 if is_admin else 0,
-         json.dumps(list(roles or [])), 1 if is_service else 0, _store._now(),
-         norm_identifier(username), norm_identifier(mail), 1 if name_itself_chosen else 0,
-         name_source or None, managed_by or None))
+        "name_audit_from, mail_audit_from, name_self_chosen, name_source, managed_by) SELECT ?,?,?,?,?,?,?,?,?,?,"
+        f"{self.WL_ATTEMPT},{self.WL_ATTEMPT},{self.WL_AUDIT},{self.WL_AUDIT},?,?,?" + guard, tuple(params))
+    if not cur.rowcount:
+        raise QuotaReached(int(max_people))
     return cur.lastrowid
+
+
+class QuotaReached(Exception):
+    """The tenant's quota of accounts of people is reached (B-26) — raised by `create_user` with `max_people`."""
+
+    def __init__(self, limit: int):
+        super().__init__(f"the account quota of this tenant is reached ({limit})")
+        self.limit = limit
 
 
 def _set_identifier(self, user_id, column: str, value, bucket: str, proof=None) -> list:

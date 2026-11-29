@@ -127,6 +127,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   new numbers, except the earlier renumbering note below.
 
 ### Fixed
+- **Tenant mode: three guards** (B-24, B-25, B-26). `tinysesam keys reencrypt` rewrites the provider secret of a
+  tenant's sign-in choice (setting `tenant_sign_in`, T-174) and `keys retire` / `keys list` count it — before, retiring
+  the previous vault key after a rotation left `main`'s OIDC/LDAP secret undecryptable and `main` would not start. A
+  tenant's `rate_limit_max` above the instance's no longer widens the shared per-address sign-in budget (the instance's
+  value and window count; a lower one still applies), and the first address check of a fresh instance no longer
+  counts in the tenant's own namespace. The quota `max_accounts` is counted in the INSERT itself: two creations at once
+  can no longer exceed it.
 - **`keys list` and `diagnose` no longer say the approval key comes at start** (B-23). It comes into being at the
   first approval confirmation; `keys list` and `keys rotate|retire` said "TinySesam creates it on its next start",
   which stays untrue forever on an instance without approvals. `diagnose` now reports the approval key with the right

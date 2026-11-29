@@ -133,7 +133,18 @@ def _rate_ok(self, ip, login: bool = True) -> bool:
     bucket = security.ip_bucket(ip)
     # With tenants the budget of an address is the instance's, shared by every tenant (T-175): spraying sign-ins across
     # tenants meets one budget. Every other key of the tenant stays in its own namespace (`tenants._TenantLimiter`).
-    limiter = getattr(self.rl, "address", None) or self.rl
+    # `is None`, never `or`: an in-memory limiter without keys is falsy (`__len__`), and the first address check of a
+    # fresh instance then went into the tenant's own namespace — one attempt more per address (found with B-25).
+    limiter = getattr(self.rl, "address", None)
+    if limiter is None:
+        limiter = self.rl
+    instance = getattr(self.rl, "instance_budget", None)
+    if instance is not None:
+        # B-25: a tenant's administrator sets `rate_limit_max` for the tenant, never above the instance's — the bucket
+        # is shared, so a higher value would widen every tenant's budget for that address. The window is always the
+        # instance's: a bucket counted over another window is another bucket (Redis keys it by the window).
+        top, window = instance()
+        limit = min(limit, top)
     permitted = limiter.allow(bucket, limit, window)
     if permitted and bucket.endswith("/64"):
         permitted = limiter.allow("net48:" + security.ip_bucket(ip, 48), limit * security.RATE_NET48_FACTOR,
