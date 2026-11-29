@@ -56,6 +56,7 @@ state that stays.
 
 Pulled in for S3 (maintainer, 2026-11-29): the two headless items of M-5 and the small bugs and hygiene items of M-7 — before the M-3 release instead of after 1.0. Added after S2 (2026-11-29): the three small tenant bugs B-24, B-25, B-26
 found in S2; the larger follow-ups went to [M-4](M-4-trust-hardening-and-launch.md) (T-185, T-186) and
-[M-7](M-7-after-1-0.md) (T-187 to T-191).
+[M-7](M-7-after-1-0.md) (T-187 to T-191). Added in S3: T-192 (isolation of redirect hosts) and T-195/T-196 (upgrade
+test and copy probe); its larger follow-ups went to M-4 (T-193, T-194) and M-7 (T-197 to T-201).
 
 Sums: see `dokutool offen`.
