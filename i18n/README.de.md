@@ -1921,7 +1921,9 @@ des Mandanten und sein eigener OIDC-Anbieter oder sein LDAP-Verzeichnis, das Geh
 Mandanten verschlüsselt) und `Tenants.get_tenant_sign_in` (T-174). Mit `hoster_host` verwalten die Administratoren des Hosters —
 Administratoren des Mandanten `hoster`, der erste über `tinysesam tenants admin` — die Mandanten im Browser unter
 `/auth/hoster` auf diesem Host: nur Namen, Zustand und Zahlen, nie die Konten eines Mandanten (T-173,
-`docs/OPERATIONS.md` „The hoster panel“). Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
+`docs/OPERATIONS.md` „The hoster panel“). Als Weiterleitungsziel vertraut ein Mandant nur seinen eigenen Hostnamen —
+`trusted_redirect_hosts` bleibt die Liste von `main`; ein Anwendungs-Host eines Mandanten ist einer seiner Hostnamen
+(T-192). Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
 
 ```python
 import os

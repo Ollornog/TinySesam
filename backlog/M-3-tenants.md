@@ -50,6 +50,7 @@ state that stays.
 | [B-24](B-24-keys-reencrypt-skips-the-tenant-sign-in-setting-of.md) | keys reencrypt skips the tenant_sign_in setting of main | 1 |
 | [B-25](B-25-a-tenant-administrator-can-raise-rate-limit-max-ab.md) | A tenant administrator can raise rate_limit_max above the shared address budget | 1 |
 | [B-26](B-26-max-accounts-can-be-exceeded-by-concurrent-account.md) | max_accounts can be exceeded by concurrent account creation | 1 |
+| [T-192](T-192-a-tenant-trusts-only-its-own-redirect-hosts.md) | A tenant trusts only its own redirect hosts | 2 |
 
 Pulled in for S3 (maintainer, 2026-11-29): the two headless items of M-5 and the small bugs and hygiene items of M-7 — before the M-3 release instead of after 1.0. Added after S2 (2026-11-29): the three small tenant bugs B-24, B-25, B-26
 found in S2; the larger follow-ups went to [M-4](M-4-trust-hardening-and-launch.md) (T-185, T-186) and

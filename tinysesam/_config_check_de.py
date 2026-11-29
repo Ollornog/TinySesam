@@ -1177,6 +1177,12 @@ _DE: dict[str, str] = {
      "belongs to the tenant main"):
         ("tenants.hoster_host ist der Host von base_url: Der Mandant hoster braucht einen eigenen Host, der Host von "
          "base_url gehört dem Mandanten main"),
+    ("tenants: {field} names {value!r} — with tenants an absolute target lies on the host of base_url (every tenant "
+     "gets it on its primary host) or is a path; a target on another host belongs to the tenant main alone, and no "
+     "other tenant could follow it"):
+        ("tenants: {field} nennt {value!r} — mit Mandanten liegt ein absolutes Ziel auf dem Host von base_url (jeder "
+         "Mandant bekommt es auf seinem primären Host) oder ist ein Pfad; ein Ziel auf einem anderen Host gehört allein "
+         "dem Mandanten main, kein anderer Mandant könnte ihm folgen"),
     "tenants: unknown key(s) {keys} — the keys are {known}":
         "tenants: unbekannte(r) Schlüssel {keys} — die Schlüssel sind {known}",
     "tenants.hoster_db: the path of the hoster database file (created on the first start)":

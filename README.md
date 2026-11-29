@@ -1870,7 +1870,9 @@ cannot be deleted and stay active. Each tenant signs in its own way within what 
 own OIDC provider or LDAP directory, the secret encrypted with the tenant's key) and `Tenants.get_tenant_sign_in`
 (T-174). With `hoster_host` the hoster's administrators — administrators of the tenant
 `hoster`, the first one from `tinysesam tenants admin` — manage the tenants in the browser at `/auth/hoster` on that
-host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"). Every change is an event — follow them with `Tenants.tenant_events`:
+host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"). A
+tenant trusts only its own host names as redirect targets — `trusted_redirect_hosts` stays `main`'s; an application
+host of a tenant is one of its host names (T-192). Every change is an event — follow them with `Tenants.tenant_events`:
 
 ```python
 import os

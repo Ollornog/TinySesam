@@ -167,5 +167,60 @@ assert in_acme.status_code in (302, 303, 307) and in_beta.status_code == 400, (i
 ok("OAuth: one issuer per tenant (its base URL, endpoints under it); a client registered in acme is unknown in beta "
    "(not in its database, its authorize refuses it)")
 
+# ---------------------------------------------------------------- redirect hosts per tenant (T-192)
+tenants.close()
+F = tempfile.mkdtemp()
+apps = {"app.example.com": {"name": "Main app", "home": "/"}, "app.acme.example.com": {"name": "Acme app", "home": "/"}}
+for bad in ({"totp_path": "https://app.example.com/sign-in/code"},
+            {"topbar_links": [("Wiki", "https://app.example.com/wiki")]}):
+    try:
+        Tenants(config(tempfile.mkdtemp(), trusted_redirect_hosts=["app.example.com"], **bad))
+    except ConfigError as e:
+        assert "with tenants an absolute target lies on the host of base_url" in str(e), e
+    else:
+        raise AssertionError(f"{bad} accepted with tenants: no tenant but main could follow it")
+tenants = Tenants(config(F, trusted_redirect_hosts=["app.example.com"], forward_auth_enabled=True,
+                         forward_apps=apps, forward_frame_default="app.example.com",
+                         reset_path="https://auth.example.com/app/reset",
+                         topbar_links=[("Help", "https://auth.example.com/help")]))
+asgi = tenants.app(factory)
+tenants.create_tenant("acme", ["acme.example.com", "app.acme.example.com"])
+tenants.set_tenant_hosts("main", ["auth.example.com", "alias.example.com"])
+with tenants.open("acme") as a, tenants.open("main") as m:
+    a.create_user("ann", password=PW)
+    m.create_user("ann", password=PW)
+    for target in ("https://app.example.com/x", "https://auth.example.com/x", "https://alias.example.com/x"):
+        assert a.safe_next(target) == "/", ("acme trusts a host of main", target)
+        assert m.safe_next(target) == target, ("main lost a host of its own", target)
+    for target in ("https://app.acme.example.com/x", "https://acme.example.com/x"):
+        assert a.safe_next(target) == target, ("acme does not trust its own host", target)
+        assert m.safe_next(target) == "/", ("main trusts a host of acme", target)
+    from tinysesam import config_check
+    assert not config_check.link_next_ok(a.cfg, "https://app.example.com/welcome")
+    assert config_check.link_next_ok(a.cfg, "https://app.acme.example.com/welcome")
+    assert a.cfg.reset_path == "https://acme.example.com/app/reset", a.cfg.reset_path
+    assert m.cfg.reset_path == "https://auth.example.com/app/reset", m.cfg.reset_path
+    assert a.cfg.topbar_links == [("Help", "https://acme.example.com/help")], a.cfg.topbar_links
+    assert set(a.cfg.forward_apps) == {"app.acme.example.com"} and a.cfg.forward_frame_default == "", a.cfg.forward_apps
+    assert set(m.cfg.forward_apps) == set(apps) and m.cfg.forward_frame_default == "app.example.com"
+from tinysesam import _tenant_hosts  # noqa: E402
+clients = {"app.example.com:8443": {"client_id": "main-app"}, "app.acme.example.com": {"client_id": "acme-app"}}
+derived = _tenant_hosts.overrides(TinySesamConfig(base_url="https://auth.example.com", oidc_clients=clients), "acme",
+                                  ["acme.example.com", "app.acme.example.com"], "main")
+assert derived["oidc_clients"] == {"app.acme.example.com": {"client_id": "acme-app"}}, derived["oidc_clients"]
+for host, target, lands in (("acme.example.com", "https://app.example.com/x", False),
+                            ("acme.example.com", "https://app.acme.example.com/x", True),
+                            ("auth.example.com", "https://app.example.com/x", True),
+                            ("auth.example.com", "https://app.acme.example.com/x", False)):
+    r = client(asgi, host).post("/auth/login", data={"username": "ann", "password": PW, "next": target},
+                                follow_redirects=False)
+    assert r.status_code == 303, (host, r.status_code, r.text[:200])
+    assert (r.headers["location"] == target) is lands, (host, target, r.headers["location"])
+ok("redirect hosts per tenant (T-192): a tenant trusts its own host names only — next= to a host of main (configured "
+   "or alias) falls back on acme, to acme's alias it lands; main keeps its list and gains its aliases, a host of acme "
+   "is foreign to it; account-API targets alike; an absolute reset_path and top bar link on the host of base_url "
+   "follow acme to its primary host; forward_apps and oidc_clients keep only acme's hosts; an absolute target on another host is "
+   "refused at start with tenants")
+
 tenants.close()
 print("test_tenant_isolation: all green")
