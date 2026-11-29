@@ -183,11 +183,16 @@ def run(argv: list, prog: str = "tinysesam tenants") -> int:
     for name, text in (("list", "every tenant with state and host names (read-only)"),
                        ("export", "a consistent copy of one tenant's database plus <destination>.key (its own key) — "
                                   "also while the service runs; writes nothing else"),
-                       ("restore", "replace one tenant's database and key by an export — stop the service first")):
+                       ("restore", "replace one tenant's database and key by an export — stop the service first"),
+                       ("admin", "a hoster administrator (T-173): an owner account of the tenant hoster — created if "
+                                 "missing — and its password (the hoster panel's first sign-in)")):
         p = sub.add_parser(name, help=text, description=text)
         p.add_argument("--config", default="", help="the configuration with [tenants]: a TOML file of the server or "
                                                     "module:attr (default: TINYSESAM_CONFIG)")
-        if name != "list":
+        if name == "admin":
+            p.add_argument("username", help="the hoster administrator's username")
+            p.add_argument("--stdin", action="store_true", help="read the password from standard input")
+        elif name != "list":
             p.add_argument("tenant", help="the tenant ID")
         if name == "export":
             p.add_argument("destination", help="path of the copy (created; <destination>.key beside it)")
@@ -203,6 +208,11 @@ def run(argv: list, prog: str = "tinysesam tenants") -> int:
             for tenant_id, name, state, hosts in hoster_rows(hoster_db):
                 print(f"{tenant_id:<32} {state:<9} {', '.join(hosts)}" + (f"  ({name})" if name else ""))
             return 0
+        if a.action == "admin":
+            db = hoster_admin(cfg, a.username)
+            print(f"'{a.username}' is a hoster administrator (owner of the tenant hoster).", file=sys.stderr)
+            from .__main__ import _passwd
+            return _passwd([a.username, "--db", db] + (["--stdin"] if a.stdin else []))
         db, ring, hoster_db = tenant_target(cfg, a.tenant)
         if a.action == "export":
             out = export(db, a.destination, a.tenant, None if a.tenant == MAIN else ring)
@@ -235,3 +245,33 @@ def run(argv: list, prog: str = "tinysesam tenants") -> int:
     except (ConfigError, Refused, KeyError, OSError) as e:
         print(str(e), file=sys.stderr)
         return 1
+
+
+def hoster_admin(cfg, username: str) -> str:
+    """`tinysesam tenants admin` (T-173): make `username` an owner of the tenant `hoster` — created as an account of a
+    person when missing; `run` then sets its password with the rules of `tinysesam passwd`. The way to the first hoster
+    administrator on the server, where nobody registers into the tenant `hoster`. Needs `hoster_host`. Returns the
+    database of the tenant `hoster`."""
+    from ._hoster_store import HOSTER
+    from .store import Store, name_invalid
+    db, _ring, _hoster_db = tenant_target(cfg, HOSTER)
+    if not os.path.exists(db):
+        raise ConfigError(f"No database of the tenant hoster at {db} — set tenants.hoster_host and start the service "
+                          "once.")
+    if not username or len(username) > 150 or name_invalid(username) or username != username.strip():
+        raise ConfigError(f"username {username!r}: at most 150 characters, no control characters or outer spaces")
+    store = Store(db)
+    try:
+        user = store.get_user_by_name(username)
+        if user is not None and (user["is_service"] or user["disabled"]):
+            raise ConfigError(f"{username!r} is a service account or locked — a hoster administrator signs in")
+        if user is None:
+            uid = store.create_user(username, is_admin=True)
+            store.audit_log("user_created", username, None, "source=cli tenant=hoster")
+        else:
+            uid = user["id"]
+        store.set_owner(uid, True)
+        store.audit_log("owner_grant", username, None, "source=cli tenant=hoster")
+    finally:
+        store.close()
+    return db

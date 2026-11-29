@@ -13,8 +13,8 @@ The installation's own database (`db_path`) is the reserved tenant `main`, with 
 host name. Switching tenants on therefore keeps every account, session, passkey, TOTP setup, API key and open link of
 an existing installation as it was — nothing is copied, no row is migrated. Every other tenant has its file
 `<directory>/<tenant>.db` and a `base_url` built from its primary host name (scheme, port and path of the configured
-`base_url`). Switching off again is possible as long as `main` is the only tenant (`TinySesam` refuses to start on a
-`main` database whose hoster database names other tenants).
+`base_url`). Switching off again is possible as long as `main` is the only customer tenant — the reserved `hoster`
+does not count (T-173) — and `TinySesam` refuses to start on a `main` database whose hoster database names others.
 
 **Secrets at rest per tenant (T-171, ADR-20 point 8).** Every tenant besides `main` has a vault key of its own: 32
 random bytes made when the tenant is created, kept in the hoster database only wrapped — encrypted with the instance
@@ -75,8 +75,10 @@ MARKER_SETTING = "tenants_hoster_db"
 #: The path prefix of the hoster API (T-172) on the hosts of the tenant `hoster`.
 HOSTER_API_PREFIX = "/auth/hoster/api"
 
-#: The key of the hoster API's application among the applications of the open tenant `hoster` (`_Open.apps`).
+#: The keys of the hoster API's and the hoster panel's applications among the applications of the open tenant `hoster`
+#: (`_Open.apps`).
 _HOSTER_API = object()
+_HOSTER_PANEL = object()
 
 
 def public(info: dict) -> dict:
@@ -94,8 +96,10 @@ def tenant_base_url(base_url: str, host: str) -> str:
 
 
 def refuse_switch_off(marker: str, db_path: str) -> None:
-    """Called by `TinySesam` when a database without tenants carries the marker of a hoster database: other tenants
-    there → `ConfigError` (they would become unreachable); only `main` → back to the single-tenant mode, said once."""
+    """Called by `TinySesam` when a database without tenants carries the marker of a hoster database: customer tenants
+    there → `ConfigError` (they would become unreachable); only `main` (and the reserved `hoster`, T-173: the hoster's
+    own accounts, no customer) → back to the single-tenant mode, said once. The hoster database and the file of
+    `hoster` stay where they are; switching on again finds them."""
     from ._hoster_store import other_tenants
     others = other_tenants(marker)
     if others is None:
@@ -108,8 +112,9 @@ def refuse_switch_off(marker: str, db_path: str) -> None:
                           f"{len(others)} other tenant(s) ({shown}). Switching tenants off would leave them "
                           "unreachable: keep [tenants] in the configuration (docs/OPERATIONS.md \"Switching tenants "
                           "on\"), or delete the other tenants first.")
-    log.info("TinySesam: tenants switched off — %s was the only tenant (main) of %s; single-tenant mode with the same "
-             "file.", db_path, marker)
+    log.info("TinySesam: tenants switched off — %s was the only customer tenant (main) of %s; single-tenant mode with "
+             "the same file (the tenant hoster, if any, stays in the hoster database until tenants are on again).",
+             db_path, marker)
 
 
 @dataclasses.dataclass
@@ -402,12 +407,19 @@ class Tenants:
                 return
             try:
                 which: Any = factory
-                if tenant_id == HOSTER and _hoster_path(scope.get("path") or ""):
-                    which = _HOSTER_API             # the hoster API (T-172), for any factory: library and server
+                if tenant_id == HOSTER:
+                    # The hoster API (T-172) and the hoster panel (T-173) on the hoster's hosts, for any factory —
+                    # library and server alike; every other path is the factory's (the hoster's sign-in pages).
+                    path = scope.get("path") or ""
+                    if _hoster_path(path):
+                        which = _HOSTER_API
+                    elif _panel_path(path):
+                        which = _HOSTER_PANEL
                 with self._lock:
                     inner = entry.apps.get(which)
                 if inner is None:
-                    inner = self._hoster_api(entry.auth) if which is _HOSTER_API else factory(entry.auth)
+                    inner = (self._hoster_api(entry.auth) if which is _HOSTER_API else
+                             self._hoster_panel(entry.auth) if which is _HOSTER_PANEL else factory(entry.auth))
                     with self._lock:
                         inner = entry.apps.setdefault(which, inner)
                 await inner(scope, receive, send)
@@ -432,6 +444,33 @@ class Tenants:
         """The ASGI application of the hoster API for the open tenant `hoster` (`_hoster_api`)."""
         from ._hoster_api import build
         return build(self, hoster_auth)
+
+    def _hoster_panel(self, hoster_auth):
+        """The ASGI application of the hoster panel for the open tenant `hoster` (`_hoster_panel`, T-173)."""
+        from ._hoster_panel import build
+        return build(self, hoster_auth)
+
+    def _numbers(self, tenant_id: str) -> dict:
+        """The numbers of a tenant the hoster sees (T-173): `{"accounts", "services"}` — accounts of people and service
+        accounts, counted read-only in its file without opening its `TinySesam`; None each when the file cannot be
+        read. Nothing else of the file leaves this method."""
+        import sqlite3
+        from urllib.parse import quote
+        path = self._path(tenant_id)
+        if not os.path.exists(path):
+            return {"accounts": None, "services": None}
+        try:
+            db = sqlite3.connect(f"file:{quote(os.path.abspath(path))}?mode=ro", uri=True, timeout=2)
+        except sqlite3.Error:
+            return {"accounts": None, "services": None}
+        try:
+            people, services = db.execute("SELECT COALESCE(SUM(is_service=0), 0), COALESCE(SUM(is_service<>0), 0) "
+                                          "FROM users").fetchone()
+            return {"accounts": int(people), "services": int(services)}
+        except sqlite3.Error:
+            return {"accounts": None, "services": None}
+        finally:
+            db.close()
 
     def _event(self, event: str, tenant_id: str, actor: str, **data) -> None:
         self._hoster.add_event(event, tenant_id, actor, data)
@@ -641,6 +680,11 @@ class Tenants:
 
 def _hoster_path(path: str) -> bool:
     return path == HOSTER_API_PREFIX or path.startswith(HOSTER_API_PREFIX + "/")
+
+
+def _panel_path(path: str) -> bool:
+    from ._hoster_panel import is_panel_path
+    return is_panel_path(path)
 
 
 async def _not_found(scope, send, status: int = 404) -> None:

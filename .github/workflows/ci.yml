@@ -213,6 +213,12 @@ jobs:
         run: python tests/test_browser.py
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
+      # T-173: the hoster panel on the host of the reserved tenant hoster.
+      - name: Browser test of the hoster panel
+        if: matrix.suite == 'pages'
+        run: python tests/test_hoster_panel_browser.py
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
       # T-103: the shell component, the side layout (Ex2, library) and the shell on top (Ex1, Go behind a proxy).
       - name: Browser test of the shell
         if: matrix.suite == 'shell'

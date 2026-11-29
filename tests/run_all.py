@@ -66,7 +66,7 @@ CORES_VARIABLE = "CI_KERNE"
 JOBS_DEFAULT = 2
 
 #: The suites that drive Chrome — left out by `--no-browser` (the CI job `browser` runs each on its own).
-BROWSER_SUITES = ("test_browser.py", "test_shell_browser.py", "test_hybrid_browser.py")
+BROWSER_SUITES = ("test_browser.py", "test_shell_browser.py", "test_hybrid_browser.py", "test_hoster_panel_browser.py")
 
 #: These suites start FIRST in a parallel run — the slowest, measured 2026-09-27 (0.22.0).
 #: The list only determines WHEN a suite starts; result and order of the output stay

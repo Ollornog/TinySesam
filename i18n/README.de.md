@@ -1912,7 +1912,10 @@ Schlüssel werden vernichtet). Ein gesperrter Mandant verweigert jede Anfrage (4
 archivierter antwortet 404. `Tenants.export_tenant` schreibt die Datenbank eines Mandanten mit seinem eigenen Schlüssel
 als Einzel-Sicherung, `Tenants.restore_tenant` spielt sie in denselben Mandanten zurück und lässt die anderen, wie sie
 sind (auf der Kommandozeile: `tinysesam tenants list|export|restore`). Die reservierten Mandanten `main` und `hoster`
-lassen sich nicht löschen und bleiben aktiv. Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
+lassen sich nicht löschen und bleiben aktiv. Mit `hoster_host` verwalten die Administratoren des Hosters —
+Administratoren des Mandanten `hoster`, der erste über `tinysesam tenants admin` — die Mandanten im Browser unter
+`/auth/hoster` auf diesem Host: nur Namen, Zustand und Zahlen, nie die Konten eines Mandanten (T-173,
+`docs/OPERATIONS.md` „The hoster panel“). Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
 
 ```python
 import os
@@ -3580,7 +3583,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**172 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**174 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,
