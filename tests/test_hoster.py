@@ -31,7 +31,7 @@ from tinysesam.config_check import tenant_findings  # noqa: E402
 
 PW = "a long hoster password 4711"
 PROXY = ("127.0.0.1", 50000)
-FIELDS = {"id", "name", "state", "hosts", "quotas", "created_at", "changed_at"}
+FIELDS = {"id", "name", "state", "hosts", "quotas", "sign_in_methods", "created_at", "changed_at"}
 
 
 def ok(name):

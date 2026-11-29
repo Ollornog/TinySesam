@@ -98,6 +98,24 @@ def _a_font(part: str) -> bool:
     return len(s) <= 1 or any(s <= group for group in _FONT_GROUPS)
 
 
+def read_setting(path: str, key: str) -> Optional[str]:
+    """One setting of the database file at `path`, read-only and without opening a `Store` (no schema step, no
+    write) — None when the file, its table or the key is missing. For a tenant's sign-in, read before its `TinySesam`
+    is built (T-174)."""
+    import sqlite3
+    from urllib.parse import quote
+    if not os.path.exists(path):
+        return None
+    db = sqlite3.connect(f"file:{quote(os.path.abspath(path))}?mode=ro", uri=True, timeout=10)
+    try:
+        row = db.execute("SELECT value FROM setting WHERE key=?", (key,)).fetchone()
+    except sqlite3.OperationalError:     # a file without the table (a fresh one before its schema)
+        row = None
+    finally:
+        db.close()
+    return row[0] if row else None
+
+
 def name_invalid(name) -> bool:
     """Does a username contain control, format or separator characters (Cc/Cf/Zl/Zp)?
 

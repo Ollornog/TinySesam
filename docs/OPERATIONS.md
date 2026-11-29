@@ -1079,16 +1079,20 @@ cookie or a key of any other tenant is no caller, and on a tenant's host the hos
 | `PUT /auth/hoster/api/tenants/{id}/state` | `set_tenant_state` | `{"state": "active"\|"locked"\|"archived"}` | tenant |
 | `PUT /auth/hoster/api/tenants/{id}/hosts` | `set_tenant_hosts` | `{"hosts": [primary, …]}` | tenant |
 | `PUT /auth/hoster/api/tenants/{id}/quotas` | `set_tenant_quotas` | `{"quotas": {"max_accounts": n}}` | tenant |
+| `PUT /auth/hoster/api/tenants/{id}/sign_in_methods` | `set_tenant_sign_in_methods` | `{"sign_in_methods": [method, …]}` | tenant |
+| `GET /auth/hoster/api/tenants/{id}/sign_in` | `get_tenant_sign_in` | — | the tenant's sign-in |
+| `PUT /auth/hoster/api/tenants/{id}/sign_in` | `set_tenant_sign_in` | `{"methods", "oidc"?, "ldap"?}` | the tenant's sign-in |
 | `DELETE /auth/hoster/api/tenants/{id}?confirm={id}` | `delete_tenant` | the ID typed again | `{"deleted": id}` |
 | `GET /auth/hoster/api/events?after=&limit=` | `tenant_events` | last event ID seen, 1–1000 | `{"events": [event, …]}` |
 
-A tenant is `{"id", "name", "state", "hosts", "quotas", "created_at", "changed_at"}` — names and numbers, nothing of its
-accounts. An event is `{"id", "at", "event", "tenant_id", "actor", "data"}` with `tenant.created`, `tenant.renamed`,
-`tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.deleted`; the hoster API records the calling service account
+A tenant is `{"id", "name", "state", "hosts", "quotas", "sign_in_methods", "created_at", "changed_at"}` — names and
+numbers, nothing of its accounts. An event is `{"id", "at", "event", "tenant_id", "actor", "data"}` with `tenant.created`, `tenant.renamed`,
+`tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.sign_in_methods`, `tenant.sign_in`, `tenant.deleted`; the hoster API records the calling service account
 as `actor` (`api:<name>`), and the hoster database keeps the newest 10,000 events. Every answer is JSON with
 `Cache-Control: no-store`; errors are `{"error": <code>, "error_description": …}`: `unauthenticated` 401, `not_hoster`
 403, `not_found` 404, `invalid` 400, `taken` (an ID or host name in use), `reserved`, `not_archived`, `confirm` (the
-typed ID does not match), `in_use` (a request uses the tenant) 409.
+typed ID does not match), `in_use` (a request uses the tenant), `not_allowed` (a sign-in method the hoster does not
+allow) 409.
 
 **The hoster panel (T-173).** The hoster's administrators manage the tenants in the browser at
 `https://<hoster_host>/auth/hoster`. A hoster administrator is an **administrator of the tenant `hoster`**, signed in
@@ -1119,6 +1123,22 @@ the panel does not exist (`404`).
 - **Quotas.** `max_accounts`: accounts of people the tenant may hold (service accounts do not count). Reached, every
   path that creates an account — panel, registration, invitation, provider sign-in, account API — is refused; the
   accounts that exist stay.
+- **Sign-in per tenant (T-174).** Two levels. The hoster **allows** methods per tenant with
+  `set_tenant_sign_in_methods` — a list of `passkey`, `password`, `totp`, `oidc`, `ldap`, `signup`; `[]` (the default)
+  restricts nothing. Within it, the tenant's sign-in is **chosen** with `set_tenant_sign_in(tenant_id, methods,
+  oidc=…, ldap=…)`: its methods (`totp` = TOTP required after a password, through the factor chain), its own OIDC
+  provider (`issuer`, `client_id`, `client_secret`, optional `name`, `scopes`, `group_claim`, `group_role_map`,
+  `allowed_groups`, `auto_create` — groups come from the claim, accounts by `preferred_username`) and its own LDAP
+  directory (`url`, `user_dn_template` or `bind_dn` + `bind_password` + `user_base`, optional `start_tls`,
+  `user_filter`, `attr_email`, `attr_name`, `group_attr`, `group_role_map`, `allowed_groups`, `auto_create`). The
+  provider's secret is stored in the tenant's own database, encrypted with the tenant's key — never in the hoster
+  database, never in an answer (`get_tenant_sign_in` shows `client_secret_set` / `bind_password_set`); a provider or a
+  secret left out of a change keeps the stored one; `methods: null` goes back to the configured sign-in. A method the
+  hoster does not allow is off whatever was chosen and whatever the instance configures; being allowed switches
+  nothing on. Every change is checked like a configuration first (`invalid` with the finding, nothing stored) —
+  including an allowance that would leave a tenant without a way to sign in. It takes effect at the tenant's next
+  request. Without allowance and choice a tenant, and `main` of an existing installation, signs in exactly as
+  configured. SAML stays per instance.
 - **Lifecycle (T-177).** `active`, `locked`, `archived` in either direction; the reserved tenants stay `active`.
   - *locked*: every request on the tenant's hosts gets `403` (`{"detail": "Tenant locked"}`) — no sign-in, no session
     counts, no forward-auth answer, so the applications behind the gate are closed too. The data stay; unlocked, the

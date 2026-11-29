@@ -31,7 +31,7 @@ FEATURES: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     # The hoster API (T-172) and the hoster panel (T-173) are served by `Tenants.app` on the hosts of the tenant
     # `hoster`, never by a tenant's router.
     "tenants": ("tenants", ("tenants", "_hoster_store", "_hoster_api", "_hoster_panel", "_tenant_base",
-                            "_tenant_files"), ("/auth/hoster/",)),
+                            "_tenant_files", "_tenant_sign_in"), ("/auth/hoster/",)),
 }
 
 #: Building blocks `load_enabled` imports up front — the package's own pure-Python modules. A module that needs an

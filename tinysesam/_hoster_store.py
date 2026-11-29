@@ -42,6 +42,11 @@ STATES = ("active", "locked", "archived")
 #: accounts do not count) the tenant may hold; reached, creating one more is refused on every path.
 QUOTAS = {"max_accounts": (1, 1_000_000)}
 
+#: The sign-in methods a hoster allows a tenant (T-174, ADR-20 point 7) and a tenant chooses from: passkeys,
+#: password, TOTP as the second factor after a password (chosen: required), the tenant's own OIDC provider, the
+#: tenant's own LDAP directory, self-registration. SAML stays per instance.
+SIGN_IN_METHODS = ("passkey", "password", "totp", "oidc", "ldap", "signup")
+
 #: The longest display name of a tenant.
 NAME_MAX = 100
 
@@ -135,6 +140,16 @@ def checked_quotas(quotas) -> dict:
             raise Refused("invalid", f"quotas.{key}: a whole number from {low} to {high}")
         out[key] = value
     return out
+
+
+def checked_sign_in_methods(methods) -> list:
+    """A list of sign-in methods (`SIGN_IN_METHODS`), sorted and without repeats; `[]` is a valid list."""
+    if isinstance(methods, str) or not isinstance(methods, (list, tuple)):
+        raise Refused("invalid", "sign-in methods: a list of " + ", ".join(SIGN_IN_METHODS))
+    unknown = [str(m)[:40] for m in methods if m not in SIGN_IN_METHODS]
+    if unknown:
+        raise Refused("invalid", f"sign-in methods: unknown {unknown[0]!r} — known are " + ", ".join(SIGN_IN_METHODS))
+    return sorted(set(methods), key=SIGN_IN_METHODS.index)
 
 
 def host_form(value) -> str:
@@ -303,10 +318,11 @@ class HosterStore:
         return forms
 
     def update_tenant(self, tenant_id: str, **columns) -> None:
-        """Set `name`, `state` or `quotas` of a tenant (already checked by the caller)."""
-        if not columns or not set(columns) <= {"name", "state", "quotas"}:
+        """Set `name`, `state`, `quotas` or `sign_in_methods` of a tenant (already checked by the caller)."""
+        if not columns or not set(columns) <= {"name", "state", "quotas", "sign_in_methods"}:
             raise ValueError(f"columns {sorted(columns)}")
-        values = {k: json.dumps(v, sort_keys=True) if k == "quotas" else v for k, v in columns.items()}
+        values = {k: json.dumps(v, sort_keys=True) if k in ("quotas", "sign_in_methods") else v
+                  for k, v in columns.items()}
         sets = ", ".join(f"{k}=?" for k in values)
         with self._lock:
             try:
