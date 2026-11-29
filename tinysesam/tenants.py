@@ -51,7 +51,7 @@ from ._tenant_base import settings
 from . import keys as _keys
 from . import security
 from . import vault as _vault
-from ._hoster_store import (
+from ._hoster_store import (  # noqa: F401 — refuse_switch_off re-exported
     HOSTER,
     MAIN,
     RESERVED,
@@ -63,6 +63,7 @@ from ._hoster_store import (
     checked_sign_in_methods,
     host_form,
     host_forms,
+    refuse_switch_off,
     valid_tenant_id,
 )
 from .config import TinySesamConfig
@@ -103,28 +104,7 @@ def tenant_base_url(base_url: str, host: str) -> str:
     return f"{parts.scheme}://{host}{port}{parts.path.rstrip('/')}"
 
 
-def refuse_switch_off(marker: str, db_path: str) -> None:
-    """Called by `TinySesam` when a database without tenants carries the marker of a hoster database: customer tenants
-    there → `ConfigError` (they would become unreachable); only `main` (and the reserved `hoster`, T-173: the hoster's
-    own accounts, no customer) → back to the single-tenant mode, said once. The hoster database and the file of
-    `hoster` stay where they are; switching on again finds them."""
-    from ._hoster_store import other_tenants
-    others = other_tenants(marker)
-    if others is None:
-        security.seclog.warning("The database %s was the tenant main of the hoster database %s, which is gone — "
-                                "starting without tenants.", db_path, marker)
-        return
-    if others:
-        shown = ", ".join(others[:10]) + (" …" if len(others) > 10 else "")
-        raise ConfigError(f"The database {db_path} is the tenant main of the hoster database {marker}, which holds "
-                          f"{len(others)} other tenant(s) ({shown}). Switching tenants off would leave them "
-                          "unreachable: keep [tenants] in the configuration (docs/OPERATIONS.md \"Switching tenants "
-                          "on\"), or delete the other tenants first.")
-    log.info("TinySesam: tenants switched off — %s was the only customer tenant (main) of %s; single-tenant mode with "
-             "the same file (the tenant hoster, if any, stays in the hoster database until tenants are on again).",
-             db_path, marker)
-
-
+# `refuse_switch_off` lives in `_hoster_store` (the constructor of `TinySesam` calls it without importing this module).
 class _TenantLimiter:
     """The in-memory rate limiter of one tenant (T-175, ADR-20 point 10), a view of the instance's one limiter.
 

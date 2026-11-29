@@ -15,7 +15,8 @@ The provider secret of the sign-in choice of a tenant is encrypted with the tena
 ## Done (M-3 S3)
 
 - `Store.reencrypt` (and so `tinysesam keys reencrypt`) rewrites the provider secrets of the setting `tenant_sign_in`
-  (`_tenant_sign_in.reencrypt`, compare-and-swap on the setting); `--tenant <id>` names the context's tenant, `--db`
+  (`_tenant_sign_in.reencrypt`; a choice changed meanwhile stays — read again just before the write, through the
+  shared read path of settings); `--tenant <id>` names the context's tenant, `--db`
   is `main`.
 - `ciphertext_counts` (what `keys list` shows and `keys retire --purpose vault` refuses on) and
   `ciphertext_kid_queries` (the restore check of a tenant backup, T-177) read the secrets inside the setting through
