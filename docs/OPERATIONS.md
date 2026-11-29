@@ -1040,6 +1040,20 @@ primary host name with the scheme, port and path of the configured `base_url`; i
   one on any other host stops the start with tenants, since no tenant but `main` could follow it. `main` keeps its
   configured lists and also trusts its aliases.
 
+**Measured (T-178).** `tests/test_tenant_acceptance.py` tries every credential one tenant hands out — session, every
+one-time link, API key, OAuth access and refresh token, authorization code and client, gate token, passkey, recovery
+code, consent and service pairing code — on every route of another tenant, as a library (`Tenants.app`) and as the
+server built from a TOML file; each is worth nothing there and works in its own tenant. A database of a single-tenant
+installation keeps every credential and its schema stamp across switching tenants on and off. Each guard (the file of a
+tenant, unknown host, trusted proxy, `X-Forwarded-Host` for forward auth, redirect hosts, gate `iss` and `ts_tenant`,
+passkey RP ID, `cookie_domain`, the gate client's tenant mapping, the tenant's base URL) has a mutation that turns it red.
+
+**Not yet per tenant: OAuth resources.** `oauth_resources` is the instance's list and a resource may not lie on
+TinySesam's own address; forward auth decides on a resource host for the tenant that host belongs to. A tenant other
+than `main` therefore issues access tokens (in its own database, with its own issuer) that no resource accepts unless
+the resource's host is one of its own host names — the instance configuration cannot name one per tenant yet
+(T-193). Isolation holds: another tenant's token is unknown on every host.
+
 **Open databases.** A tenant's database opens on its first request and stays open while it is used; above `open_max`
 the idle one used longest ago closes (a tenant in use is never closed). The in-memory rate limiter is one for all
 tenants (each in its namespace, the per-address budget shared), so closing a tenant does not reset it. A registered tenant whose file is missing answers `503` and is **not**

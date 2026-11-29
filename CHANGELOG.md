@@ -120,6 +120,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   `main` on the host of `base_url` — switching on keeps accounts, sessions, passkeys, TOTP, API keys and links;
   switching off works while `main` is the only tenant. Without `tenants` nothing changes: one database, no hoster
   database, the tenant modules are never imported. `docs/OPERATIONS.md` "Switching tenants on".
+- **Acceptance: no tenant reaches another** (T-178, the done criterion of M-3). `tests/test_tenant_acceptance.py` tries
+  every credential of one tenant — session, the five one-time links and the account API's sign-in link, API key (header
+  and bearer), OAuth access and refresh token, authorization code and client, gate token, passkey, recovery code,
+  password, consent and service pairing code — on every route of another (beta → acme, beta → main, main → acme, the
+  hoster's session → acme), as a library and as the server from TOML: each answers as a forged credential of the same
+  shape and opens nothing; the counter-probe signs in with each in its own tenant, also after the housekeeping. A
+  single-tenant database keeps its credentials, answers and schema stamp across switching tenants on and off. Eleven
+  guards each have a mutation that turns the matrix red. `docs/OPERATIONS.md` "Switching tenants on".
 
 ### Changed
 - **A tenant trusts only its own host names** (T-192, ADR-20 point 10). Tenants other than `main` no longer inherit

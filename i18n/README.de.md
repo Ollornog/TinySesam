@@ -1923,7 +1923,8 @@ Administratoren des Mandanten `hoster`, der erste über `tinysesam tenants admin
 `/auth/hoster` auf diesem Host: nur Namen, Zustand und Zahlen, nie die Konten eines Mandanten (T-173,
 `docs/OPERATIONS.md` „The hoster panel“). Als Weiterleitungsziel vertraut ein Mandant nur seinen eigenen Hostnamen —
 `trusted_redirect_hosts` bleibt die Liste von `main`; ein Anwendungs-Host eines Mandanten ist einer seiner Hostnamen
-(T-192). Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
+(T-192). Ein Abnahmetest probiert jede Zugangsart eines Mandanten auf jeder Route eines anderen, als Bibliothek und
+als Server (T-178). Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
 
 ```python
 import os
@@ -3613,7 +3614,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**179 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**180 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,
