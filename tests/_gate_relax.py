@@ -173,7 +173,7 @@ RELAXATIONS = {
     "kind_no_consistency": {"_check_kind_consistent": _nothing},
     "groups_no_trim": {"_trim_group": lambda part: part},
     "tenant_any": {"_check_tenant": lambda value, host, tenants: value if isinstance(value, str) else ""},
-    "tenant_casefold": {"_check_tenant": lambda value, host, tenants: _tenant_casefold(value, host, tenants)},
+    "tenant_casefold": {"_check_tenant": _tenant_casefold},
     "tenant_claim_loose": {"_check_tenant_claim": lambda claims: claims.get("ts_tenant")},
     "topbar_any_href": {"_safe_href": lambda href: isinstance(href, str)},
 }
