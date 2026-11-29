@@ -1040,8 +1040,7 @@ hour without opening every tenant: a run cleans every tenant used since the last
 cleaned within a day — the longest ago first, at most one in 24 of all tenants per run, so a day of runs reaches every
 tenant (1,000 tenants: 42 a run). A tenant opened only for the housekeeping is the first to close again; the tenants
 requests are using keep their place among the open ones. A tenant whose housekeeping fails is tried again in the next
-run; an archived tenant is never cleaned. After a restart the day starts again. A library installation with tenants
-calls `tenants._gc_all()` from its own timer the same way.
+run; an archived tenant is never cleaned. After a restart the day starts again.
 
 **A key per tenant (T-171).** Every tenant besides `main` encrypts its secrets at rest (TOTP secrets, provider tokens,
 its gate key and pepper kept in its database) with a vault key of its own: 32 random bytes made when the tenant is
