@@ -163,6 +163,10 @@ reset link), the gate token for the application (token mode), and small fixes.
 - **Tests:** the API surface test counts a response header added to a forward scenario as an extension, a removed,
   renamed or changed one as a break (T-181); `test_quickstart` runs `acceptance.sh` with `ECHO=1`, so the forged
   `Remote-*` checks run against the real quickstart template (T-166).
+- **Tests:** the gate Caddy suite takes a Caddy as ready only when its own process listens on the port and nobody else
+  does — Caddy's SO_REUSEPORT lets a second listener share the port, and a TCP connect alone took it for the own Caddy;
+  the T-84 token-mode assertions now carry who listens, the Caddy log tail and TinySesam's last log line; the proxy
+  suite checks the port is free before a container starts (B-27, hardening — the cause of the one red is not proven).
 - **A tenant trusts only its own host names** (T-192, ADR-20 point 10). Tenants other than `main` no longer inherit
   `main`'s `trusted_redirect_hosts`: a `next=`, an account-API target or a `welcome_url` reaches only the tenant's
   primary host and its aliases (the hoster adds an application host with `Tenants.set_tenant_hosts`, the same list its

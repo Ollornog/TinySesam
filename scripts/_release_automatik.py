@@ -40,9 +40,16 @@ Minor und gehört einem Menschen. Erlaubt sind die Kategorien aus `changelog.erl
 Groß-/Kleinschreibung; ein Zusatz nach ` — ` an der Überschrift zählt nicht); Vorgabe je Sprache: en Fixed, Security,
 Dependencies · de Behoben, Sicherheit, Abhängigkeiten. `["*"]` schaltet die Prüfung ab. Gilt für `keepachangelog`.
 
+Minor und Major (seit 0.80.0): `vorbereiten --stufe minor|major --version X.Y.Z` schneidet sie über denselben Weg (PR der App
+→ Auto-Merge → `taggen`), nur semver und nur mit ausdrücklicher Freigabe: `--version` muss genau die berechnete Version
+sein (X.Y+1.0 bzw. X+1.0.0 auf den letzten Tag), und der Auslöser (GITHUB_ACTOR) ist kein Bot. Die Prüfung der Kategorien
+unter [Unreleased] entfällt (ein Mensch hat entschieden); der Inhalt wandert unter die neue Version. Die Eingaben `stufe` und
+`version` reicht `release.yml` des Repos durch; die Automatik selbst ruft nie mit Stufe, Patch bleibt vollautomatisch.
+
 Aufrufe (GH_TOKEN = App-Token; GITHUB_REPOSITORY wie in Actions):
 
     _release_automatik.py vorbereiten                       # Version + CHANGELOG, PR release/v<version>
+    _release_automatik.py vorbereiten --stufe minor|major --version X.Y.Z   # Minor/Major, nur mit ausdrücklicher Freigabe
     _release_automatik.py taggen --version X                # Stand von main prüfen, Tag v<X> setzen
     _release_automatik.py fc-pin --tag vX --ziel OWNER/REPO # Digests auflösen, Pin-PR im Ziel-Repo
     _release_automatik.py naechste                          # nur ausgeben, was `vorbereiten` schneiden würde
@@ -155,15 +162,25 @@ def _sv(v: str) -> tuple[int, int, int]:
     return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
-def naechste_version(schema: str, quelltext: str | None, tags: list[str], heute: datetime.date) -> str:
-    """Die Version des nächsten Patch-Release (ohne `v`).
+STUFEN = ("patch", "minor", "major")
+
+
+def naechste_version(schema: str, quelltext: str | None, tags: list[str], heute: datetime.date, stufe: str = "patch") -> str:
+    """Die Version des nächsten Release (ohne `v`); Vorgabe Patch.
+
+    `stufe` minor/major (seit 0.80.0, nur semver): X.Y+1.0 bzw. X+1.0.0 auf den letzten Tag. Das Schema datum kennt keine
+    Stufen.
 
     semver: Patch +1 auf den letzten Tag. Steht im Quelltext schon eine NEUERE Version als der letzte Tag, ist ein Release
     in Vorbereitung — dann setzt die Automatik aus (sie würde es sonst überholen). Ohne jeden Tag ebenso: das erste
     Release schneidet ein Mensch.
     datum: vJJJJ.MM.TT, gibt es den Tag schon, .1, .2 …
     """
+    if stufe not in STUFEN:
+        raise Fehler(f"stufe {stufe!r}: {', '.join(STUFEN)}")
     if schema == "datum":
+        if stufe != "patch":
+            raise Fehler(f"stufe {stufe}: das Schema datum kennt nur Patch")
         basis = heute.strftime("%Y.%m.%d")
         if f"v{basis}" not in tags:
             return basis
@@ -178,6 +195,10 @@ def naechste_version(schema: str, quelltext: str | None, tags: list[str], heute:
     if quelltext is not None and _sv(quelltext) > letzte:
         raise Fehler(f"Version im Quelltext {quelltext} ist neuer als der letzte Tag v{'.'.join(map(str, letzte))} — "
                      "ein Release ist in Vorbereitung, die Automatik setzt aus")
+    if stufe == "major":
+        return f"{letzte[0] + 1}.0.0"
+    if stufe == "minor":
+        return f"{letzte[0]}.{letzte[1] + 1}.0"
     return f"{letzte[0]}.{letzte[1]}.{letzte[2] + 1}"
 
 
@@ -226,7 +247,7 @@ def unreleased_unerlaubt(text: str, erlaubt: list[str]) -> list[str]:
 
 
 def changelog_eintragen(text: str, form: str, sprache: str, version: str, datum: str, eintraege: list[str],
-                        kopf: str | None = None) -> str:
+                        kopf: str | None = None, stufe: str = "patch") -> str:
     """Den Abschnitt des neuen Release in den CHANGELOG setzen.
 
     keepachangelog: Was unter [Unreleased]/[Unveröffentlicht] steht, gehört zu diesem Release (es liegt auf main) — es
@@ -240,6 +261,9 @@ def changelog_eintragen(text: str, form: str, sprache: str, version: str, datum:
     rumpf = f"{t['kopf']}\n\n{liste}" if eintraege else f"{t['leer']}\n"
     if form not in KOPF:
         raise Fehler(f"changelog.form {form!r}: keepachangelog oder datum")
+    # Minor/major (0.80.0): the section is what a human wrote under [Unreleased]; without Dependabot entries the "image
+    # rebuilt" category would be a false statement, so it stays out.
+    kat = "" if stufe != "patch" and not eintraege and form == "keepachangelog" else f"### {t['kategorie']}\n\n{rumpf}"
     zeile = (kopf or KOPF[form]).format(version=version, datum=datum, titel=t["titel"])
     if not zeile.startswith("## ") or "\n" in zeile:
         raise Fehler(f"changelog.kopf {kopf!r}: eine Zeile, beginnt mit `## `")
@@ -247,7 +271,7 @@ def changelog_eintragen(text: str, form: str, sprache: str, version: str, datum:
         # Hat das Werkzeug des Repos den Abschnitt schon geschlossen ([Unreleased] → [version]), kommt der Eintrag dort hinein.
         da = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n", text, re.M)
         if da:
-            neu = text[:da.end()] + f"\n### {t['kategorie']}\n\n{rumpf}" + text[da.end():]
+            neu = text[:da.end()] + (f"\n{kat}" if kat else "") + text[da.end():]
             if not UNVEROEFFENTLICHT.search(neu):
                 # Das Werkzeug hat [Unreleased] umbenannt statt ein leeres zu lassen: ohne den Kopf landen spätere
                 # Einträge im veröffentlichten Abschnitt (TinySesam v0.26.3/v0.27.1). Ein leeres kommt darüber.
@@ -261,12 +285,12 @@ def changelog_eintragen(text: str, form: str, sprache: str, version: str, datum:
             n = re.search(r"^## ", rest, re.M)
             offen = (rest[:n.start()] if n else rest).strip("\n")
             danach = rest[n.start():] if n else ""
-            abschnitt = neu_kopf + (offen + "\n\n" if offen else "") + f"### {t['kategorie']}\n\n{rumpf}\n"
+            abschnitt = neu_kopf + (offen + "\n\n" if offen else "") + (kat + "\n" if kat else "")
             return text[:m.end()] + "\n\n" + abschnitt + danach
         n = re.search(r"^## ", text, re.M)
         if not n:
             raise Fehler("CHANGELOG ohne Abschnitt `## ` — wohin der Eintrag gehört, ist unklar")
-        return text[:n.start()] + neu_kopf + f"### {t['kategorie']}\n\n{rumpf}\n" + text[n.start():]
+        return text[:n.start()] + neu_kopf + (kat + "\n" if kat else "") + text[n.start():]
     n = re.search(r"^## ", text, re.M)
     if not n:
         raise Fehler("CHANGELOG ohne Abschnitt `## ` — wohin der Eintrag gehört, ist unklar")
@@ -666,7 +690,11 @@ def _letzter_tag(root: str) -> str | None:
     return aus.strip() or None
 
 
-def vorbereiten(root: str, repo: str, basis: str, trocken: bool = False) -> str:
+def vorbereiten(root: str, repo: str, basis: str, trocken: bool = False, stufe: str = "patch", freigabe: str = "") -> str:
+    """Release-PR `release/v<version>`. Patch: vollautomatisch (Dependabot-Merge, Neubau). Minor/major (0.80.0): nur mit
+    ausdrücklicher Freigabe — `freigabe` ist die Zielversion, die ein Mensch nennt und die genau der berechneten
+    entsprechen muss (Tippfehler und falsche Stufe scheitern), und der Aufrufer ist kein Bot (die Automatik selbst ruft
+    nie mit Stufe). Der PR kommt wie beim Patch von der App, damit `taggen` ihn nimmt."""
     k = lade_konfig(root)
     dateien: dict[str, str] = {}
     quelltext = None
@@ -674,11 +702,17 @@ def vorbereiten(root: str, repo: str, basis: str, trocken: bool = False) -> str:
         vd = k["versionsdateien"][0]
         with open(os.path.join(root, vd["datei"]), encoding="utf-8") as fh:
             quelltext = version_in(fh.read(), vd["muster"], vd.get("alle", False))
-    version = naechste_version(k["schema"], quelltext, _tags(root), _heute())
+    version = naechste_version(k["schema"], quelltext, _tags(root), _heute(), stufe)
     if trocken:
         return version
+    if stufe != "patch":
+        if os.environ.get("GITHUB_ACTOR", "").endswith("[bot]"):
+            raise Fehler(f"stufe {stufe}: nur ein Mensch löst ein Minor- oder Major-Release aus, nicht {os.environ['GITHUB_ACTOR']}")
+        if freigabe.removeprefix("v") != version:
+            raise Fehler(f"stufe {stufe}: Freigabe fehlt oder passt nicht — das Release wäre v{version}, "
+                         f"die Eingabe `version` muss genau {version} heißen (war {freigabe!r})")
     cl0 = k.get("changelog")
-    if cl0 and cl0.get("form") == "keepachangelog":
+    if cl0 and cl0.get("form") == "keepachangelog" and stufe == "patch":
         with open(os.path.join(root, cl0["datei"]), encoding="utf-8") as fh:
             erlaubt = cl0.get("erlaubt") or ERLAUBT.get(cl0.get("sprache", "en"), ERLAUBT["en"])
             schlecht = unreleased_unerlaubt(fh.read(), erlaubt)
@@ -712,12 +746,15 @@ def vorbereiten(root: str, repo: str, basis: str, trocken: bool = False) -> str:
                 alt = fh.read()
         dateien[cl["datei"]] = changelog_eintragen(alt, cl["form"], cl.get("sprache", "en"), version,
                                                    _heute().isoformat(), _dependabot_seit(root, _letzter_tag(root)),
-                                                   cl.get("kopf"))
+                                                   cl.get("kopf"), stufe)
     if not dateien:
         raise Fehler("nichts zu ändern (weder Versionsdatei noch CHANGELOG) — ein Release-PR wäre leer")
     url = pr_oeffnen(repo, basis, zweigname("release", f"v{version}"), dateien, f"Release v{version}",
-                     f"Patch release v{version}, cut by the release automation after a Dependabot merge that changes the "
-                     "image. Only version files and the changelog change; the auto-merge checks that. After the merge "
+                     (f"Patch release v{version}, cut by the release automation after a Dependabot merge that changes the "
+                      "image." if stufe == "patch" else
+                      f"{stufe.capitalize()} release v{version}, cut by the release automation on explicit approval "
+                      f"(input `stufe={stufe}`, `version={version}`).")
+                     + " Only version files and the changelog change; the auto-merge checks that. After the merge "
                      "the tag follows, and the tag run publishes the image.")
     print(f"Release-PR v{version}: {url}")
     return version
@@ -1198,6 +1235,8 @@ def main(argv: list[str]) -> int:
     p.add_argument("--ausnahmen", "--exceptions", dest="ausnahmen", default=".github/abbild-ausnahmen.txt")
     p.add_argument("--dockerfile", action="append", default=[])
     p.add_argument("--version", default="")
+    # vorbereiten/naechste: patch (Vorgabe, vollautomatisch) | minor | major (0.80.0, nur mit --version = Zielversion).
+    p.add_argument("--stufe", "--level", dest="stufe", choices=STUFEN, default="patch")
     p.add_argument("--tag", default="")
     # --target: dieselbe Option englisch — Repos mit Englisch-Wächter über ihre Workflows (TinySesam) rufen sie so.
     p.add_argument("--ziel", "--target", dest="ziel", default="")
@@ -1213,12 +1252,12 @@ def main(argv: list[str]) -> int:
         if a.quellen:
             raise Fehler(f"{a.schritt}: unexpected arguments {a.quellen}")
         if a.schritt == "naechste":
-            print(vorbereiten(a.root, repo, a.basis, trocken=True))
+            print(vorbereiten(a.root, repo, a.basis, trocken=True, stufe=a.stufe))
             return 0
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
             raise Fehler("GITHUB_REPOSITORY fehlt oder ist unzulässig")
         if a.schritt == "vorbereiten":
-            vorbereiten(a.root, repo, a.basis)
+            vorbereiten(a.root, repo, a.basis, stufe=a.stufe, freigabe=a.version)
         elif a.schritt == "taggen":
             taggen(a.root, repo, a.version)
         elif a.schritt == "neubau":
