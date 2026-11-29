@@ -1942,6 +1942,19 @@ die des Hosters (dort registriert sich niemand), und der Server — ebenso `Tena
 **Hoster-API** `/auth/hoster/api/*` für einen Automations-Schlüssel eines Service-Kontos dieses Mandanten. Routen,
 Antworten und Fehlercodes: `docs/OPERATIONS.md` („Managing tenants“).
 
+**Der Mandant im Gate (T-176, ADR-20 Punkt 9).** Forward-Auth eines Mandanten sendet `Remote-Tenant: <Mandanten-ID>`,
+und das Gate-Token trägt den Claim `ts_tenant` — den Mandanten des Hosts der Anwendung (bei `/auth/forward` der Host aus
+`X-Forwarded-Host`, so wie nginx und Traefik die Prüfung an TinySesams eigene Adresse schicken), nie einen Wert aus der
+Anfrage. `main` sagt `main`; ohne Mandanten gibt es beides nicht. Der Forward-Auth-Slot heißt `tenant` (in
+`forward_headers` umbenennbar, nie weglassbar; ohne Mandanten ist er ein Konfigurationsfehler). Alle Mandanten signieren
+ihre Gate-Tokens mit **einem Gate-Schlüssel je Instanz** — dem von `main`: ein JWKS (`/auth/gate/jwks.json` auf jedem
+Host) für jeden Proxy und Gate-Client, und `tinysesam keys rotate --purpose gate --db <db_path>` rotiert ihn für alle;
+getrennt bleiben die Mandanten über `iss` (die Basis-URL des Mandanten), `aud` (sein Host) und `ts_tenant`. Ein Mandant
+stellt Gate-Tokens nur für seine eigenen Hostnamen aus. Die Proxy-Vorlagen entfernen ein `Remote-Tenant` des Clients und
+setzen das von TinySesam. In der Anwendung prüfen die Gate-Clients es gegen eine Mandantenzuordnung (Host →
+Mandanten-ID) — in Python `GateClient(..., tenants={"acme.example.com": "acme"})` und `identity.tenant`, für die anderen
+Sprachen Spec §3.5; ein Header oder Token eines anderen Mandanten wirft `gate_client.TenantError`.
+
 ## API-Keys & Service-/Daemon-Accounts
 
 Für **maschinellen Zugang** (Skripte, andere Dienste, System-Daemons) — parallel zum interaktiven Login:
@@ -3269,6 +3282,14 @@ except gate_client.UntrustedPeer:
   bei TinySesam mit dem Automations-Key des Dienstkontos der Anwendung (`permissions:register`); es vergibt nichts.
   `register_request(…)` prüft das Manifest und baut die `PermissionRequest`, ohne sie zu senden; ein abgelehntes
   Manifest ist ein `ConfigError`, eine Ablehnung durch TinySesam `RegistrationFailed` (`status`).
+- **Mandanten** (Spec §3.5, T-176): `GateClient(mode=…, tenants={"acme.example.com": "acme", "beta.example.com":
+  "beta"})` prüft, dass `Remote-Tenant` / `ts_tenant` der Mandant des `Host` der Anfrage ist, und liefert ihn als
+  `identity.tenant`; fehlt er, gehört er einem anderen Mandanten oder steht der Host nicht in der Zuordnung, kommt
+  `gate_client.TenantError` (Klasse `tenant`). Ohne Zuordnung werden beide ignoriert, `identity.tenant` ist leer. Der
+  Proxy muss den ursprünglichen `Host` weitergeben (nginx: `proxy_set_header Host $host;`). Im Token-Modus bleiben
+  Aussteller und Zielgruppe einer je Client — ein Client je Mandanten-Host, oder Header-Modus für viele Hosts. Hinter
+  TinySesams Vorlagen liest der Token-Modus `token_header="X-TinySesam-Gate-Token"` (die Vorlagen entfernen das
+  Gate-Cookie; Vorgabe bleibt das Cookie).
 - **Freigabe-Bestätigungen**: die Prüfung liegt in `tinysesam.approval_token.verify` (auch ohne FastAPI);
   `approval_token.JWKSKeys("https://auth.example.com/auth/approvals/jwks.json")` holt dafür den Freigabe-Schlüsselsatz
   und weist den Gate-Schlüsselsatz ab. Eine vollständige Anwendung: `examples/approvals/app.py`.
@@ -3587,7 +3608,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**177 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**178 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,

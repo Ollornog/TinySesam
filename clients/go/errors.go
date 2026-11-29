@@ -6,7 +6,7 @@ import "errors"
 // application every one of them means the same: not authenticated.
 type ErrorClass string
 
-// Error classes of the specification (spec/gate-client.md, sections 2.4, 4.5 and 4.3).
+// Error classes of the specification (spec/gate-client.md, sections 2.4, 4.5, 4.3 and 3.5).
 const (
 	ClassUnauthenticated ErrorClass = "unauthenticated" // header mode: no or empty Remote-User; token mode: no token
 	ClassHeader          ErrorClass = "header"          // a malformed Remote-* header, or a forbidden JWS header member
@@ -21,6 +21,7 @@ const (
 	ClassNotYetValid     ErrorClass = "not_yet_valid"   // before nbf - leeway
 	ClassExpired         ErrorClass = "expired"         // at or after exp + leeway
 	ClassJWKSInvalid     ErrorClass = "jwks_invalid"    // a key set document of the wrong shape
+	ClassTenant          ErrorClass = "tenant"          // with Config.Tenants: host not in it, or another tenant (3.5)
 )
 
 // Classes of this client beyond the specification.
@@ -65,6 +66,7 @@ var (
 	ErrNotYetValid     = &Error{Class: ClassNotYetValid}
 	ErrExpired         = &Error{Class: ClassExpired}
 	ErrJWKSInvalid     = &Error{Class: ClassJWKSInvalid}
+	ErrTenant          = &Error{Class: ClassTenant}
 	ErrUntrustedPeer   = &Error{Class: ClassUntrustedPeer}
 	ErrInternal        = &Error{Class: ClassInternal}
 )

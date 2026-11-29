@@ -341,9 +341,19 @@ impl<F: Fetch, C: CacheClock> JwksVerifier<F, C> {
     /// Checks a token at a given time for its claims; the cache keeps its own clock. A `kid` that fails the format
     /// check never triggers a fetch (spec §5 step 7).
     pub async fn verify_at(&self, jws: &str, now: i64) -> Result<Verified, TokenError> {
+        self.verify_at_for_host(jws, now, None).await
+    }
+
+    /// [`verify_at`](Self::verify_at) for a request to `host` (its `Host` value) — with a tenant map (spec §3.5).
+    pub async fn verify_at_for_host(
+        &self,
+        jws: &str,
+        now: i64,
+        host: Option<&str>,
+    ) -> Result<Verified, TokenError> {
         let token = precheck(jws)?;
         let key = self.keys.lookup(token.kid()).await?;
-        self.config.finish(token, &key, now)
+        self.config.finish_for_host(token, &key, now, host)
     }
 
     /// The remote keys.

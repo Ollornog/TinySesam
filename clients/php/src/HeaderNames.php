@@ -7,8 +7,9 @@ namespace TinySesam\Gate;
 use TinySesam\Gate\Internal\Strict;
 
 /**
- * The eight headers of header mode. TinySesam's forward_headers can rename them; a slot left out keeps its default.
- * `perms` (Remote-Permissions) is optional on the wire: missing or empty means none (spec section 3.4).
+ * The eight headers of header mode, plus the tenant header. TinySesam's forward_headers can rename them; a slot left
+ * out keeps its default. `perms` (Remote-Permissions) is optional on the wire: missing or empty means none (spec
+ * section 3.4). `tenant` (Remote-Tenant) is read only with a tenant map (spec section 3.5).
  */
 final readonly class HeaderNames
 {
@@ -24,9 +25,10 @@ final readonly class HeaderNames
         public string $auth = 'Remote-Auth',
         public string $kind = 'Remote-Kind',
         public string $perms = 'Remote-Permissions',
+        public string $tenant = 'Remote-Tenant',
     ) {
         $seen = [];
-        foreach ($this->slots() as $n) {
+        foreach ([...array_values($this->slots()), $this->tenant] as $n) {
             $lower = strtolower($n);
             if (!Strict::isToken($n) || isset($seen[$lower])) {
                 throw new ConfigError('invalid or repeated header name');

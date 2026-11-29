@@ -511,6 +511,10 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: The quotas of the tenant (T-172): a callable `Tenants` sets that reads them fresh from the hoster database;
     #: None without tenants.
     _tenant_quota: Any = None
+    #: The tenant's host names (T-176), primary first: the hosts its gate tokens are issued for; None without tenants.
+    _tenant_hosts: Any = None
+    #: The instance's gate keyring (T-176, ADR-20 point 9: one gate key per instance), lent by `Tenants`; None: own.
+    _tenant_gate_keyring: Any = None
 
     def __init__(self, config: TinySesamConfig):
         self._bolt(config, on_setup=True)
@@ -547,7 +551,8 @@ class TinySesam(metaclass=_BuildingBlocks):
         # Gate token (ADR-9, T-19) — since T-48 a random key of its own, never derived from the vault key: whoever
         # reads the vault key alone mints no gate token. Always loaded, even when the gate is off: `tinysesam
         # gate-key` should be able to prepare the proxy before the switch is flipped.
-        self._gate_keyring = _keys.load_stored(_keys.GATE, self.store, str(config.gate_key_file or ""))
+        self._gate_keyring = (self.__dict__.get("_tenant_gate_keyring")
+                              or _keys.load_stored(_keys.GATE, self.store, str(config.gate_key_file or "")))
         self._gate_key_name = _keys.gate_private(self._gate_keyring.active.material)
         # Approvals of application actions (stage B): the confirmations get a key of their OWN (purpose `approval`,
         # ADR-12) — never the gate key, which the proxy trusts without checking `typ`. Loaded (and on the first start
@@ -1321,6 +1326,9 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: can be renamed (`{"kind": "X-Account-Kind"}`), never dropped: failing closed at the client works only when the
     #: server always delivers the value. The account kind is no personal data, so it needs no switch to omit it.
     FORWARD_HEADERS_MANDATORY = ("kind",)
+    #: `Remote-Tenant` / claim `ts_tenant` (T-176, ADR-20 point 9): the tenant ID, slot `tenant`. Sent only by a tenant
+    #: of `Tenants` — always, renamable by `forward_headers`, never dropped; without tenants neither header nor claim.
+    _FORWARD_TENANT_HEADER = "Remote-Tenant"
     #: The value of `Remote-Kind` per value of `users.is_service` (a `NOT NULL DEFAULT 0` column). Anything else is
     #: refused, never guessed as `user`.
     _ACCOUNT_KINDS = {0: "user", 1: "service"}
@@ -1342,24 +1350,15 @@ class TinySesam(metaclass=_BuildingBlocks):
 
         Up to 0.18.0 it went out raw, and two things broke on it:
 
-        1. **Line breaks.** A display name like `"Bose\r\nX-Remote-Groups: admin"` — with OIDC
-           or SAML the name comes from the foreign IdP — would be header injection. `h11` does
-           catch it, but with `LocalProtocolError`: the response aborts, and the person
-           affected no longer gets through the forward auth at all. An injection thus becomes
-           a self-lockout with a cryptic message.
-        2. **Names beyond Latin-1.** HTTP headers are Latin-1; `"Иван"` or `"测试"` are
-           not encodable, and the ASGI server answers with 500. That is no attack, that is
-           a Tuesday in an international company — the user simply cannot use the protected
-           app.
+        1. **Line breaks.** A display name like `"Bose\r\nX-Remote-Groups: admin"` (from a foreign IdP) would be
+           header injection; `h11` catches it with `LocalProtocolError` and the person is locked out cryptically.
+        2. **Names beyond Latin-1.** `"Иван"` or `"测试"` are not encodable as Latin-1 and the ASGI server answered
+           500 — no attack, a Tuesday in an international company.
 
-        Control characters are dropped. The rest goes **always as UTF-8 over the wire** (the bytes
-        are passed through Latin-1-transparently) — lossless, and the downstream app reads
-        the header as UTF-8.
-
-        Deliberately *always*, not only in an emergency: switching depending on content would be the worse
-        solution. "Müller" would then arrive as Latin-1 and "Иван" as UTF-8, and no app could
-        know what it has. For pure ASCII — the normal case — nothing changes, because
-        ASCII has the same bytes in both encodings.
+        Control characters are dropped. The rest goes **always as UTF-8 over the wire** (the bytes passed through
+        Latin-1-transparently) — lossless, and the downstream app reads the header as UTF-8. Deliberately *always*:
+        switching by content would leave "Müller" as Latin-1 and "Иван" as UTF-8, and no app could know which it
+        has. Pure ASCII has the same bytes in both encodings.
         """
         clean = "".join(z for z in str(value or "") if z >= " " and z != "\x7f")
         return clean.encode("utf-8").decode("latin-1")

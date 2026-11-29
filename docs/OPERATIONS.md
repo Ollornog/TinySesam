@@ -1037,7 +1037,7 @@ tenants (each in its namespace, the per-address budget shared), so closing a ten
 recreated empty — restore the file.
 
 **A key per tenant (T-171).** Every tenant besides `main` encrypts its secrets at rest (TOTP secrets, provider tokens,
-its gate key and pepper kept in its database) with a vault key of its own: 32 random bytes made when the tenant is
+its pepper kept in its database — not the gate key, which is the instance's, below) with a vault key of its own: 32 random bytes made when the tenant is
 created and kept only **wrapped** — encrypted with the instance key, bound to the tenant's ID — in the hoster database,
 never in a file beside the tenant's database. The instance key is the vault keyring of `main`
 (`TINYSESAM_SECRETS_KEY`, `secrets_key_file` or `<db_path>.key`, as without tenants). So a tenant's file copied into
@@ -1056,6 +1056,32 @@ another tenant does not open there, and the hoster database alone opens nothing.
   given a new key.
 - **Deleting a tenant** removes its wrapped key with its file (the hoster database overwrites deleted rows,
   `secure_delete`).
+
+**The tenant in the gate (T-176, ADR-20 point 9).** Behind the proxy an application learns the tenant from TinySesam,
+signed, and keeps no host-to-tenant list of its own:
+
+- **Forward auth** of a tenant sends `Remote-Tenant: <tenant ID>`, and the gate token carries the claim `ts_tenant`
+  (`main` says `main`; without tenants neither exists). For `/auth/forward` and `/auth/verify` the tenant is the one of
+  the **application's host** in `X-Forwarded-Host` (from a peer in `trusted_proxies`): nginx's `auth_request` and
+  Traefik's `forwardAuth` send the check to TinySesam's own address, so its `Host` names no tenant. An unknown
+  application host gets `404`; without `X-Forwarded-Host` the `Host` decides. The forward-auth slot is `tenant`:
+  `forward_headers = {…, "tenant": "X-Tenant"}` renames it, it is never dropped, and naming it without tenants stops the
+  start.
+- **One gate key per instance:** every tenant signs its gate tokens with `main`'s gate keyring
+  (`TINYSESAM_GATE_KEY`, `gate_key_file` or `main`'s database) — one JWKS, served at `/auth/gate/jwks.json` on every
+  host, for every proxy and gate client. Rotate it on `main`: `tinysesam keys rotate --purpose gate --db <db_path>`
+  (with `--tenant` the command refuses). The tenants stay apart by `iss` (each tenant's base URL), `aud` (its host) and
+  `ts_tenant`, and a tenant issues gate tokens **only for its own host names** — `main`'s `trusted_redirect_hosts` and
+  `oidc_clients` are `main`'s. A tenant created before this version may still hold a gate key row of its own; it is no
+  longer read.
+- **The proxy templates** (Caddy, nginx, nginx-path, Traefik, quickstart, home network) strip a client's
+  `Remote-Tenant` and set TinySesam's; `Caddyfile.gate` names `ts_tenant` in `meta_claims` and sets the header on the
+  fast path (empty for a token without the claim). `deploy/forward-auth/acceptance.sh` with `ECHO=1` checks that a
+  forged `Remote-Tenant` never reaches the application.
+- **The application's gate client** checks the tenant against a mapping host → tenant ID (spec §3.5): a header or token
+  of another tenant, or a host outside the mapping, is refused (class `tenant`). It needs the original `Host` — nginx:
+  `proxy_set_header Host $host;` in the application's location (commented in `nginx.conf`). In token mode issuer and
+  audience stay one per client (one client per tenant host), or the application uses header mode for many hosts.
 
 **Switching off** (remove the `[tenants]` table) works while `main` is the only customer tenant: the same file runs in
 the single-tenant mode again. The reserved tenant `hoster` does not count (T-173) — it holds the hoster's own accounts,

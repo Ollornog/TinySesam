@@ -1,0 +1,652 @@
+{
+  "format": 2,
+  "kind": "tenant",
+  "spec": "spec/gate-client.md",
+  "generated_by": "scripts/_gate_vectors.py — do not edit by hand",
+  "defaults": {
+    "issuer": "https://auth.example.com",
+    "audience": "app.example.com",
+    "now": 1767225600
+  },
+  "tenants": {
+    "app.example.com": "acme",
+    "beta.example.com": "beta"
+  },
+  "headers": [
+    {
+      "id": "valid",
+      "attack": null,
+      "reason": "The headers /auth/forward of the tenant acme sends on its host: Remote-Tenant is the host's tenant.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": "acme"
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "tenant": "acme"
+      }
+    },
+    {
+      "id": "valid-host-form",
+      "attack": null,
+      "reason": "The request's host is compared without its port, in ASCII lower case, without a trailing dot.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": "acme"
+        },
+        "host": "APP.Example.com.:443",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "tenant": "acme"
+      }
+    },
+    {
+      "id": "no-mapping",
+      "attack": null,
+      "reason": "Without a tenant mapping the client ignores Remote-Tenant: the tenant is empty, nothing else changes.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": "acme"
+        },
+        "host": "app.example.com",
+        "tenants": null
+      },
+      "expected": {
+        "ok": true,
+        "tenant": ""
+      }
+    },
+    {
+      "id": "no-mapping-forged",
+      "attack": "tenant-mapping",
+      "reason": "Without a tenant mapping not even a malformed Remote-Tenant is read (a single-tenant application sees no change).",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": [
+            "x\u0001",
+            "beta"
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": null
+      },
+      "expected": {
+        "ok": true,
+        "tenant": ""
+      }
+    },
+    {
+      "id": "other-tenant",
+      "attack": "tenant-other-host",
+      "reason": "A Remote-Tenant of another host's tenant: refused.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": "beta"
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "case",
+      "attack": "tenant-other-host",
+      "reason": "Exact comparison: another case is another tenant.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": "ACME"
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "missing",
+      "attack": "tenant-missing",
+      "reason": "No Remote-Tenant with a mapping (a TinySesam without tenants, a proxy without the set line): refused, never taken as the host's.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": ""
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "empty",
+      "attack": "tenant-missing",
+      "reason": "An empty Remote-Tenant is a missing one.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": ""
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "host-unknown",
+      "attack": "tenant-other-host",
+      "reason": "A host the mapping does not name: refused, whatever the header says.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": "acme"
+        },
+        "host": "other.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "host-missing",
+      "attack": "tenant-other-host",
+      "reason": "No host at all: refused.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": "acme"
+        },
+        "host": "",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "twice",
+      "attack": "header-duplicate",
+      "reason": "Remote-Tenant twice: an error, never joined or picked.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": [
+            "acme",
+            "beta"
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "header"
+      }
+    },
+    {
+      "id": "control",
+      "attack": "header-injection",
+      "reason": "A control character in Remote-Tenant is refused, not stripped.",
+      "input": {
+        "headers": {
+          "Remote-User": "anna",
+          "Remote-Name": "Anna Berg",
+          "Remote-Email": "anna@example.com",
+          "Remote-Groups": "editors",
+          "Remote-Id": "1",
+          "Remote-Auth": "session",
+          "Remote-Kind": "user",
+          "Remote-Permissions": "",
+          "Remote-Tenant": "acme\u0001"
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "header"
+      }
+    },
+    {
+      "id": "no-user",
+      "attack": "header-missing-user",
+      "reason": "Without Remote-User the request is anonymous before any tenant check.",
+      "input": {
+        "headers": {
+          "Remote-Tenant": "beta"
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "unauthenticated"
+      }
+    }
+  ],
+  "tokens": [
+    {
+      "id": "token-valid",
+      "attack": null,
+      "reason": "The gate token /auth/forward of the tenant acme issues: ts_tenant is the host's tenant.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTkwMCwianRpIjoidGVuYW50LTAiLCJ0c191c2VyIjoiYW5uYSIsInRzX25hbWUiOiJBbm5hIEJlcmciLCJ0c19lbWFpbCI6ImFubmFAZXhhbXBsZS5jb20iLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3Blcm1zIjoiIiwidHNfdGVuYW50IjoiYWNtZSJ9.GCBDysWWY554TD2dVqkVlzQ_3AhoX_wmWmhX5R2jHHLMbPo1PDXeGQBHgrXwIQOjLhA6PwiHg8J-iguMWsEjDQ",
+        "now": 1767225610,
+        "leeway": 0,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "tenant": "acme"
+      }
+    },
+    {
+      "id": "token-no-mapping",
+      "attack": null,
+      "reason": "Without a tenant mapping the client ignores ts_tenant.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTkwMCwianRpIjoidGVuYW50LTAiLCJ0c191c2VyIjoiYW5uYSIsInRzX25hbWUiOiJBbm5hIEJlcmciLCJ0c19lbWFpbCI6ImFubmFAZXhhbXBsZS5jb20iLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3Blcm1zIjoiIiwidHNfdGVuYW50IjoiYWNtZSJ9.GCBDysWWY554TD2dVqkVlzQ_3AhoX_wmWmhX5R2jHHLMbPo1PDXeGQBHgrXwIQOjLhA6PwiHg8J-iguMWsEjDQ",
+        "now": 1767225610,
+        "leeway": 0,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": null
+      },
+      "expected": {
+        "ok": true,
+        "tenant": ""
+      }
+    },
+    {
+      "id": "token-no-mapping-type",
+      "attack": "tenant-mapping",
+      "reason": "Without a tenant mapping not even a ts_tenant of the wrong type is read.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTkwMCwianRpIjoidGVuYW50LXR5cGUtcGxhaW4tMCIsInRzX3VzZXIiOiJhbm5hIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJzZXNzaW9uIiwidHNfa2luZCI6InVzZXIiLCJ0c190ZW5hbnQiOjd9.kH1QDnXHzGKmX-_5Bflbk50h8YKkvqM8dJmH-1rmk65iS5Ujjh1KRhi_IYbi5QmffnBTswnKBhe1XT6nBGFICw",
+        "now": 1767225610,
+        "leeway": 0,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": null
+      },
+      "expected": {
+        "ok": true,
+        "tenant": ""
+      }
+    },
+    {
+      "id": "token-other-tenant",
+      "attack": "tenant-other-host",
+      "reason": "A token of the tenant beta for acme's host (signed with the instance key): refused.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTkwMCwianRpIjoidGVuYW50LWJldGEtMCIsInRzX3VzZXIiOiJhbm5hIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJzZXNzaW9uIiwidHNfa2luZCI6InVzZXIiLCJ0c190ZW5hbnQiOiJiZXRhIn0.iPmx2lj7q80rVpqY35TcFoSQIYajiYLKMl6V7Q-QLm-o4X0UEmD8kqUXfqLQKvRRFACPPIGp1omvgoGWBNJzDw",
+        "now": 1767225610,
+        "leeway": 0,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "token-other-host",
+      "attack": "audience",
+      "reason": "beta's token for beta's host on acme's host: the audience refuses it first.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJiZXRhLmV4YW1wbGUuY29tIiwic3ViIjoiMSIsImlhdCI6MTc2NzIyNTYwMCwibmJmIjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDAsImp0aSI6InRlbmFudC1iZXRhLWhvc3QtMCIsInRzX3VzZXIiOiJhbm5hIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJzZXNzaW9uIiwidHNfa2luZCI6InVzZXIiLCJ0c190ZW5hbnQiOiJiZXRhIn0.RYZlCNHO44a642_GQYCPYv405MtLwnEtV1fW-d5fRFHTa6NYeOQY_3awxyZSrMcrd0w5kqZCTBx22KeT6YX-Dw",
+        "now": 1767225610,
+        "leeway": 0,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "audience"
+      }
+    },
+    {
+      "id": "token-missing",
+      "attack": "tenant-missing",
+      "reason": "A token without ts_tenant (a TinySesam without tenants) with a mapping: refused.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTkwMCwianRpIjoidGVuYW50LXBsYWluLTAiLCJ0c191c2VyIjoiYW5uYSIsInRzX25hbWUiOiJBbm5hIEJlcmciLCJ0c19lbWFpbCI6ImFubmFAZXhhbXBsZS5jb20iLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3Blcm1zIjoiIn0.HQZbHWT58dJ8Iq0XdItyIoYKrWfYHswvkzebwaJLJOMZp4GHq1smeCLjA0S6-D7q38WD1LZQ5BqicfBDHza7BQ",
+        "now": 1767225610,
+        "leeway": 0,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "token-host-unknown",
+      "attack": "tenant-other-host",
+      "reason": "A host the mapping does not name.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTkwMCwianRpIjoidGVuYW50LTAiLCJ0c191c2VyIjoiYW5uYSIsInRzX25hbWUiOiJBbm5hIEJlcmciLCJ0c19lbWFpbCI6ImFubmFAZXhhbXBsZS5jb20iLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3Blcm1zIjoiIiwidHNfdGVuYW50IjoiYWNtZSJ9.GCBDysWWY554TD2dVqkVlzQ_3AhoX_wmWmhX5R2jHHLMbPo1PDXeGQBHgrXwIQOjLhA6PwiHg8J-iguMWsEjDQ",
+        "now": 1767225610,
+        "leeway": 0,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "other.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "token-type",
+      "attack": "claim-types",
+      "reason": "ts_tenant as a number is the wrong type.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTkwMCwianRpIjoidGVuYW50LXR5cGUtMCIsInRzX3VzZXIiOiJhbm5hIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJzZXNzaW9uIiwidHNfa2luZCI6InVzZXIiLCJ0c190ZW5hbnQiOjd9.ucA8pGVyXqHWnm8aLqZxDyQTjSRV-vmGX2wp_-zYejUlS9cLW37LpDPMgS1FyjjOyOWdWiFmIOYU8nslNwq2Ag",
+        "now": 1767225610,
+        "leeway": 0,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "claims"
+      }
+    },
+    {
+      "id": "token-control",
+      "attack": "unicode-control",
+      "reason": "A control character in ts_tenant is refused, not stripped.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTkwMCwianRpIjoidGVuYW50LWN0bC0wIiwidHNfdXNlciI6ImFubmEiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3RlbmFudCI6ImFjbWVcdTAwMDAifQ.9KwBsnoXsK_Cba8L2negZT4I0Ro8zE30rkG_iF9RPy19nH6ubH-YPNmua1ndyVLZvrbaqqugu6Dxu1FiXevcDw",
+        "now": 1767225610,
+        "leeway": 0,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "app.example.com",
+        "tenants": {
+          "app.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "claims"
+      }
+    }
+  ]
+}

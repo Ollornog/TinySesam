@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,7 +20,7 @@ const vectorDir = "../../spec/vectors"
 
 // Every file in spec/vectors/ must be run by one of these; a new file without a runner fails the suite.
 var vectorFiles = []string{"account.json", "approval.json", "headers.json", "jwks.json", "keys.json",
-	"permissions.json", "token.json", "topbar.json"}
+	"permissions.json", "tenant.json", "token.json", "topbar.json"}
 
 // The format each file must declare: approval.json belongs to spec/approval-token.md (version 1), the others to
 // spec/gate-client.md (version 2).
@@ -116,6 +117,7 @@ func checkIdentity(t *testing.T, id string, got *Identity, expected map[string]a
 		// token.json and headers.json list the identity without permissions; permissions.json checks those.
 		have := normalize(t, got).(map[string]any)
 		delete(have, "permissions")
+		delete(have, "tenant") // tenant.json checks it (spec section 3.5)
 		if !reflect.DeepEqual(have, want) {
 			t.Errorf("%s: identity %v, want %v", id, have, want)
 		}
@@ -606,4 +608,106 @@ func TestPermissionVectors(t *testing.T) {
 		t.Fatal("no permission vectors")
 	}
 	t.Logf("%d permission vectors", count)
+}
+
+func tenantMap(t *testing.T, raw any) map[string]string {
+	t.Helper()
+	if raw == nil {
+		return nil
+	}
+	out := map[string]string{}
+	for k, v := range raw.(map[string]any) {
+		out[k] = v.(string)
+	}
+	return out
+}
+
+func checkTenantResult(t *testing.T, id string, ident *Identity, err error, want map[string]any) {
+	t.Helper()
+	if want["ok"] != true {
+		if err == nil {
+			t.Errorf("%s: accepted, want %v", id, want["error"])
+		} else if got := ClassOf(err); string(got) != want["error"] {
+			t.Errorf("%s: class %q, want %q", id, got, want["error"])
+		}
+		return
+	}
+	if err != nil {
+		t.Errorf("%s: refused (%v), want ok", id, err)
+		return
+	}
+	if ident.Tenant != want["tenant"] {
+		t.Errorf("%s: tenant %q, want %v", id, ident.Tenant, want["tenant"])
+	}
+}
+
+func TestTenantVectors(t *testing.T) {
+	doc := loadVectors(t, "tenant.json")
+	count := 0
+	for _, raw := range doc["headers"].([]any) {
+		v := raw.(map[string]any)
+		in := v["input"].(map[string]any)
+		g, err := New(Config{Mode: HeaderMode, Tenants: tenantMap(t, in["tenants"])})
+		if err != nil {
+			t.Fatalf("headers/%s: %v", v["id"], err)
+		}
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Host = in["host"].(string)
+		r.Header = http.Header{}
+		for name, val := range in["headers"].(map[string]any) {
+			switch x := val.(type) {
+			case string:
+				r.Header[name] = []string{latin1(t, x)}
+			case []any:
+				for _, item := range x {
+					r.Header[name] = append(r.Header[name], latin1(t, item.(string)))
+				}
+			}
+		}
+		ident, err := g.Identify(r)
+		checkTenantResult(t, "headers/"+v["id"].(string), ident, err, v["expected"].(map[string]any))
+		count++
+	}
+	for _, raw := range doc["tokens"].([]any) {
+		v := raw.(map[string]any)
+		in := v["input"].(map[string]any)
+		g := tokenGate(t, in["jwks"], in["issuer"].(string), in["audience"].(string), num(t, in["leeway"]),
+			num(t, in["now"]))
+		m, err := checkTenantMap(tenantMap(t, in["tenants"]))
+		if err != nil {
+			t.Fatalf("tokens/%s: %v", v["id"], err)
+		}
+		g.tenants = m
+		ident, _, err := g.VerifyHost(context.Background(), in["jws"].(string), in["host"].(string))
+		checkTenantResult(t, "tokens/"+v["id"].(string), ident, err, v["expected"].(map[string]any))
+		count++
+	}
+	if count == 0 {
+		t.Fatal("no tenant vectors")
+	}
+	t.Logf("%d tenant vectors", count)
+}
+
+func TestTenantConfig(t *testing.T) {
+	for _, bad := range []map[string]string{{}, {"": "acme"}, {"app.example.com": "Acme"}, {"app.example.com": ""},
+		{"app.example.com": "acme", "APP.example.com.": "beta"}} {
+		if _, err := New(Config{Mode: HeaderMode, Tenants: bad}); err == nil {
+			t.Errorf("Tenants %v accepted", bad)
+		}
+	}
+	if _, err := New(Config{Mode: HeaderMode, HeaderNames: HeaderNames{Tenant: "Remote-User"}}); err == nil {
+		t.Error("the tenant header may be another slot's")
+	}
+	g, err := New(Config{Mode: HeaderMode, HeaderNames: HeaderNames{Tenant: "X-Tenant"},
+		Tenants: map[string]string{"a.example.com": "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "http://a.example.com/", nil)
+	r.Header.Set("Remote-User", "u")
+	r.Header.Set("Remote-Kind", "user")
+	r.Header.Set("X-Tenant", "a")
+	if id, err := g.Identify(r); err != nil || id.Tenant != "a" {
+		t.Errorf("renamed tenant header: %v %v", id, err)
+	}
 }

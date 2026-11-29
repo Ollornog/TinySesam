@@ -122,6 +122,9 @@ pub struct Identity {
     /// The account's permissions for this application (spec §3.4, `Remote-Permissions` / `ts_perms`), parsed like the
     /// groups; empty when TinySesam sends none — which means "holds none", never "unknown".
     pub permissions: Vec<String>,
+    /// The tenant of the request's host (spec §3.5, `Remote-Tenant` / `ts_tenant`), checked against the tenant map;
+    /// empty without one, whatever the request carries.
+    pub tenant: String,
 }
 
 impl Identity {
@@ -150,6 +153,7 @@ impl Identity {
             kind,
             account_kind,
             permissions: Vec::new(),
+            tenant: String::new(),
         }
     }
 

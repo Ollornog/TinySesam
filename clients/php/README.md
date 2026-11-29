@@ -192,6 +192,12 @@ came in, `accountKind` what the account is: a paired service acting as a person 
   application's service account, scope `permissions:register`; it grants nothing); `Permissions::request()` checks a
   manifest without sending it (`ConfigError`), a refusal by TinySesam throws `RegistrationFailed`. `Account::parse`
   carries `permissions`.
+- **Tenants** (spec section 3.5): `Gate::headerMode(tenants: ['acme.example.com' => 'acme'])` (or `tokenMode(...,
+  tenants: [...])`) checks that `Remote-Tenant` / `ts_tenant` is the tenant of the request's `Host` and fills
+  `$identity->tenant`; a missing one, another tenant's or a host outside the map is `ErrorClass::Tenant`. Without the
+  map both are ignored. `verify($jws, $host)` takes the host; `GateRequest` reads it from its `Host` field or its third
+  argument. The proxy must pass the original `Host`. Token mode behind TinySesam's templates:
+  `tokenHeader: 'X-TinySesam-Gate-Token'` (they strip the gate cookie; the default stays the cookie).
 - The groups of a token request (`$identity->isSession()` false) are incomplete on purpose — never revoke or sync away
   a role because a token request lacks it. `Requirement::session()` guards routes that need the full picture.
 - Names may contain bidi overrides and zero-width characters: escape them (`htmlspecialchars`) and isolate bidi text

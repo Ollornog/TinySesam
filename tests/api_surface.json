@@ -2266,15 +2266,15 @@
       "tier": "B"
     },
     "GateClient": {
-      "sig": "class (*, mode: 'str', trusted_proxies: 'Optional[Iterable[str]]' = None, header_names: 'Optional[Mapping[str, str]]' = None, issuer: 'Optional[str]' = None, audience: 'Optional[str]' = None, gate_keys: 'Optional[Iterable[str]]' = None, jwks_url: 'Optional[str]' = None, leeway: 'int' = 0, cookie_name: 'Optional[str]' = None, token_header: 'Optional[str]' = None)",
+      "sig": "class (*, mode: 'str', trusted_proxies: 'Optional[Iterable[str]]' = None, header_names: 'Optional[Mapping[str, str]]' = None, issuer: 'Optional[str]' = None, audience: 'Optional[str]' = None, gate_keys: 'Optional[Iterable[str]]' = None, jwks_url: 'Optional[str]' = None, leeway: 'int' = 0, cookie_name: 'Optional[str]' = None, token_header: 'Optional[str]' = None, tenants: 'Optional[Mapping[str, str]]' = None)",
       "tier": "B"
     },
     "GateClient.identify": {
-      "sig": "(headers: 'Any', *, peer: 'Optional[str]' = None, now: 'Optional[int]' = None) -> 'Identity'",
+      "sig": "(headers: 'Any', *, peer: 'Optional[str]' = None, now: 'Optional[int]' = None, host: 'Any' = None) -> 'Identity'",
       "tier": "B"
     },
     "GateClient.verify": {
-      "sig": "(jws: 'str', *, now: 'Optional[int]' = None) -> 'tuple[Identity, dict[str, Any]]'",
+      "sig": "(jws: 'str', *, now: 'Optional[int]' = None, host: 'Any' = None) -> 'tuple[Identity, dict[str, Any]]'",
       "tier": "B"
     },
     "GateError": {
@@ -2294,7 +2294,7 @@
       "tier": "B"
     },
     "Identity": {
-      "sig": "class (user: 'str', name: 'str', email: 'str', groups: 'tuple[str, ...]', id: 'str', auth: 'str', kind: 'str', account_kind: 'str', permissions: 'tuple[str, ...]' = ()) -> None",
+      "sig": "class (user: 'str', name: 'str', email: 'str', groups: 'tuple[str, ...]', id: 'str', auth: 'str', kind: 'str', account_kind: 'str', permissions: 'tuple[str, ...]' = (), tenant: 'str' = '') -> None",
       "tier": "B"
     },
     "Identity.has_permission": {
@@ -2387,6 +2387,14 @@
     },
     "SignatureError.kind": {
       "sig": "'signature'",
+      "tier": "B"
+    },
+    "TenantError": {
+      "sig": "class (detail: 'str' = '', *, kid: 'str' = '')",
+      "tier": "B"
+    },
+    "TenantError.kind": {
+      "sig": "'tenant'",
       "tier": "B"
     },
     "TokenError": {

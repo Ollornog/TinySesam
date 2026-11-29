@@ -148,7 +148,7 @@ def _bolt(self, config: TinySesamConfig, *, on_setup: bool) -> None:
     # header — silently, and visible only when debugging the foreign app. Header names are checked
     # against the permitted character set: a value with a line break would be header injection.
     if config.forward_headers:
-        permitted = set(self.FORWARD_HEADERS_DEFAULT)
+        permitted = set(self.FORWARD_HEADERS_DEFAULT) | {"tenant"}
         # First the shape, then the names. `{"user": None}` slipped through (`names or []`
         # turned it into an empty list) and later tipped EVERY forward-auth request into
         # a 500; `{"user": 123}` killed the constructor with a raw `TypeError` that
@@ -173,6 +173,15 @@ def _bolt(self, config: TinySesamConfig, *, on_setup: bool) -> None:
                     f"forward_headers[{slot!r}] is always sent (gate clients after spec v2 refuse a request "
                     f"without it) — rename it ({{{slot!r}: \"X-Account-Kind\"}}) or leave it out of the mapping "
                     f"to keep {self.FORWARD_HEADERS_DEFAULT[slot]!r}; an empty value cannot drop it")
+        # The tenant slot (T-176): renamable under tenants, never dropped there — and without tenants an invitation
+        # nobody reads (no header is ever sent), so it is refused instead of silently ignored.
+        if "tenant" in config.forward_headers:
+            if not self.__dict__.get("_tenant"):
+                raise ConfigError("forward_headers['tenant'] names Remote-Tenant, which only a tenant sends — "
+                                  "without [tenants] there is no tenant; leave the slot out")
+            if not config.forward_headers["tenant"]:
+                raise ConfigError("forward_headers['tenant'] is always sent with tenants — rename it or leave it out "
+                                  "of the mapping to keep 'Remote-Tenant'; an empty value cannot drop it")
         for slot, names in config.forward_headers.items():
             for name in ([names] if isinstance(names, str) else names or []):
                 if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", name):

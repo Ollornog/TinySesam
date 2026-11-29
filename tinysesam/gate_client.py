@@ -15,6 +15,9 @@ Two modes, chosen explicitly:
 - **token mode** (`GateClient(mode="token", issuer=…, audience=…, gate_keys=[…] or jwks_url=…)`): the client verifies
   the Ed25519-signed gate token itself and ignores every `Remote-*` header.
 
+Tenants (spec §3.5, T-176): with `tenants={host: tenant ID}` the client checks that `Remote-Tenant` / `ts_tenant` is the
+tenant of the request's host and gives it as `Identity.tenant`; without the mapping it ignores both.
+
 `WSGIMiddleware` and `ASGIMiddleware` identify every request and store the `Identity` (or `None`); the guards
 `require_auth`, `require_role`, `require_session` and `require_account_kind` answer 401/403 without a reason.
 
@@ -51,7 +54,7 @@ __all__ = [
     "DEFAULT_GATE_COOKIE", "GateClient", "Identity",
     "GateError", "Unauthenticated", "UntrustedPeer", "HeaderError", "InternalError", "TokenError", "MalformedToken",
     "KidError", "SignatureError", "KeyUnavailable", "ClaimsError", "IssuerError", "AudienceError", "LifetimeError",
-    "NotYetValid", "Expired",
+    "NotYetValid", "Expired", "TenantError",
     "WSGIMiddleware", "ASGIMiddleware", "require_auth", "require_role", "require_session", "require_account_kind",
     "guard_status",
     "current_identity", "Topbar", "TopbarLink", "TopbarApprovals", "TopbarFrame", "parse_topbar", "fetch_topbar",
@@ -77,6 +80,9 @@ _SLOTS = ("user", "name", "email", "groups", "id", "auth", "kind", "perms")
 _DEFAULT_HEADER_NAMES = {"user": "Remote-User", "name": "Remote-Name", "email": "Remote-Email",
                          "groups": "Remote-Groups", "id": "Remote-Id", "auth": "Remote-Auth", "kind": "Remote-Kind",
                          "perms": "Remote-Permissions"}
+#: The tenant header (spec §3.5): read only with a tenant mapping, renamable as the slot `tenant` of `header_names`.
+_DEFAULT_TENANT_HEADER = "Remote-Tenant"
+_TENANT_ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?")
 
 # Fetching the key set (spec §5).
 _FETCH_TIMEOUT = 5.0           # seconds for one fetch in total: connect, TLS, headers, body
@@ -191,6 +197,12 @@ class Expired(TokenError):
     kind = "expired"
 
 
+class TenantError(GateError):
+    """With a tenant mapping (spec §3.5): the request's host is not in it, or `Remote-Tenant` / `ts_tenant` is missing or
+    names another tenant than the host's."""
+    kind = "tenant"
+
+
 class _JWKSInvalid(GateError):
     """A key set document of the wrong shape (only ever a failed fetch for the application)."""
     kind = "jwks_invalid"
@@ -216,6 +228,9 @@ class Identity:
     #: The account's permissions for THIS application (spec §3.4, `Remote-Permissions` / `ts_perms`); empty when
     #: TinySesam sends none — never a reason to conclude anything but "holds none".
     permissions: tuple[str, ...] = ()
+    #: The tenant (spec §3.5, `Remote-Tenant` / `ts_tenant`) — checked against the client's tenant mapping for the
+    #: request's host; "" without a mapping, whatever the request carries.
+    tenant: str = ""
 
     def has_role(self, role: str) -> bool:
         """Exactly `role in groups`: no case folding, no normalization, `admin` implies nothing else."""
@@ -602,6 +617,63 @@ def _check_leeway(leeway: Any) -> int:
     return leeway
 
 
+# ---------- tenants (spec §3.5, T-176) ----------
+
+def _ascii_lower(text: str) -> str:
+    return "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in text)
+
+
+def _request_host(raw: Any) -> str:
+    """The host of a request as the tenant mapping compares it: the `Host` value without a port, ASCII lower case,
+    without a trailing dot — "" when there is none or it is not ASCII."""
+    if isinstance(raw, (bytes, bytearray)):
+        raw = bytes(raw).decode("latin-1")
+    if not isinstance(raw, str):
+        return ""
+    text = raw.strip()
+    if text.startswith("["):
+        text = text[: text.find("]") + 1] if "]" in text else ""
+    elif text.count(":") == 1:
+        name, port = text.split(":")
+        text = name if all("0" <= c <= "9" for c in port) else ""
+    if not text.isascii() or any(c <= " " or c == "\x7f" for c in text):
+        return ""
+    return _ascii_lower(text).rstrip(".")
+
+
+def _check_tenants(tenants: Any) -> dict[str, str]:
+    if not isinstance(tenants, Mapping) or not tenants:
+        raise ConfigError("tenants: a mapping host name → tenant ID with at least one entry — or leave it out (None)")
+    out: dict[str, str] = {}
+    for host, tenant in tenants.items():
+        key = _request_host(host) if isinstance(host, str) else ""
+        if not key:
+            raise ConfigError(f"tenants: {host!r} is no host name")
+        if key in out:
+            raise ConfigError(f"tenants: the host {key!r} twice")
+        if not isinstance(tenant, str) or not _TENANT_ID.fullmatch(tenant):
+            raise ConfigError(f"tenants[{host!r}]: not a tenant ID (a-z, 0-9, inner hyphens, at most 32)")
+        out[key] = tenant
+    return out
+
+
+def _check_tenant(value: Any, host: Any, tenants: Mapping[str, str]) -> str:
+    """The tenant of a request: `value` (Remote-Tenant / ts_tenant) must be exactly the tenant of the request's host."""
+    expected = tenants.get(_request_host(host))
+    if expected is None:
+        raise TenantError("the request's host is not in the tenant mapping")
+    if value != expected:
+        raise TenantError("Remote-Tenant/ts_tenant missing or another tenant than the host's")
+    return expected
+
+
+def _check_tenant_claim(claims: dict[str, Any]) -> Any:
+    value = claims.get("ts_tenant")
+    if value is not None and (not isinstance(value, str) or _has_control(value)):
+        raise ClaimsError("ts_tenant")
+    return value
+
+
 # ---------- header mode ----------
 
 def _decode_header(raw: bytes) -> str:
@@ -659,7 +731,10 @@ def _collect(pairs: Iterable[tuple[Any, Any]], wanted: Iterable[str]) -> dict[st
     return out
 
 
-def _identity_from_headers(pairs: Iterable[tuple[Any, Any]], names: Mapping[str, str]) -> Identity:
+def _identity_from_headers(pairs: Iterable[tuple[Any, Any]], names: Mapping[str, str],
+                           tenant: Optional[tuple[str, Any, Mapping[str, str]]] = None) -> Identity:
+    """`tenant` = (header name, request host, mapping) with a tenant mapping; without one the header is not read."""
+    pairs = list(pairs)
     found = _collect(pairs, names.values())
     values: dict[str, str] = {}
     for slot in _SLOTS:
@@ -670,8 +745,14 @@ def _identity_from_headers(pairs: Iterable[tuple[Any, Any]], names: Mapping[str,
         raise Unauthenticated()
     _check_remote_id(values.get("id", ""))
     account_kind = _account_kind(values.get("kind"), values.get("auth"), HeaderError)
-    return _identity(values["user"], values.get("name", ""), values.get("email", ""), values.get("groups", ""),
-                     values.get("id", ""), values.get("auth", ""), account_kind, values.get("perms", ""))
+    identity = _identity(values["user"], values.get("name", ""), values.get("email", ""), values.get("groups", ""),
+                         values.get("id", ""), values.get("auth", ""), account_kind, values.get("perms", ""))
+    if tenant is None:
+        return identity
+    name, host, mapping = tenant
+    raw = _collect(pairs, [name]).get(name.lower())
+    value = _check_header_controls(_decode_header(raw)) if raw is not None else None
+    return dataclasses.replace(identity, tenant=_check_tenant(value, host, mapping))
 
 
 def _pairs(headers: Any) -> list[tuple[Any, Any]]:
@@ -840,17 +921,21 @@ class GateClient:
 
     Header mode: `GateClient(mode="header", trusted_proxies=["127.0.0.1"], header_names=None)`.
     Token mode: `GateClient(mode="token", issuer=…, audience=…, gate_keys=[…] or jwks_url=…, leeway=0,
-    cookie_name=None or token_header=None)`.
+    cookie_name=None or token_header=None)` — behind TinySesam's proxy templates the token arrives in the header
+    `X-TinySesam-Gate-Token` (they strip the gate cookie): `token_header="X-TinySesam-Gate-Token"`.
+    Both modes: `tenants={"acme.example.com": "acme", …}` (spec §3.5) — the tenant must be the host's.
     """
 
     def __init__(self, *, mode: str, trusted_proxies: Optional[Iterable[str]] = None,
                  header_names: Optional[Mapping[str, str]] = None, issuer: Optional[str] = None,
                  audience: Optional[str] = None, gate_keys: Optional[Iterable[str]] = None,
                  jwks_url: Optional[str] = None, leeway: int = 0, cookie_name: Optional[str] = None,
-                 token_header: Optional[str] = None):
+                 token_header: Optional[str] = None, tenants: Optional[Mapping[str, str]] = None):
         if mode not in ("header", "token"):
             raise ConfigError('mode must be "header" or "token" — the client never guesses')
         self.mode = mode
+        self._tenants: Optional[dict[str, str]] = None if tenants is None else _check_tenants(tenants)
+        self._tenant_header = _DEFAULT_TENANT_HEADER
         self._names: dict[str, str] = dict(_DEFAULT_HEADER_NAMES)
         self._proxies: Optional[list[Any]] = None
         self._cache: Optional[_JWKSCache] = None
@@ -864,7 +949,12 @@ class GateClient:
             if given:
                 raise ConfigError(f"header mode takes no token settings: {', '.join(given)}")
             if header_names is not None:
+                header_names = dict(header_names)
+                if "tenant" in header_names:
+                    self._tenant_header = self._check_field(header_names.pop("tenant"), "header_names['tenant']")
                 self._names = self._check_names(header_names)
+                if self._tenant_header.lower() in {n.lower() for n in self._names.values()}:
+                    raise ConfigError("header_names: a header name used twice")
             if trusted_proxies is not None:
                 self._proxies = self._check_proxies(trusted_proxies)
             return
@@ -910,7 +1000,7 @@ class GateClient:
     def _check_names(self, header_names: Mapping[str, str]) -> dict[str, str]:
         unknown = sorted(set(header_names) - set(_SLOTS))
         if unknown:
-            raise ConfigError(f"header_names: unknown slot(s) {unknown}; slots are {', '.join(_SLOTS)}")
+            raise ConfigError(f"header_names: unknown slot(s) {unknown}; slots are {', '.join(_SLOTS)}, tenant")
         names = dict(_DEFAULT_HEADER_NAMES)
         for slot, name in header_names.items():
             names[slot] = self._check_field(name, f"header_names[{slot!r}]")
@@ -946,18 +1036,31 @@ class GateClient:
             address = address.ipv4_mapped
         return any(address in net for net in self._proxies)
 
-    def identify(self, headers: Any, *, peer: Optional[str] = None, now: Optional[int] = None) -> Identity:
+    def identify(self, headers: Any, *, peer: Optional[str] = None, now: Optional[int] = None,
+                 host: Any = None) -> Identity:
         """The identity of one request, or a `GateError`.
 
         `headers` is a mapping or a list of `(name, value)` pairs — keep repeated fields as separate pairs, the
         client refuses them. A value is bytes or a str of octets (one code point per byte, as WSGI delivers it).
-        `peer` is the address the connection came from (checked against `trusted_proxies` in header mode)."""
+        `peer` is the address the connection came from (checked against `trusted_proxies` in header mode). `host` is
+        the request's `Host` (read only with a tenant mapping; without `host` the `Host` among `headers` counts)."""
         pairs = _pairs(headers)
+        if self._tenants is not None and host is None:
+            host = self._host_of(pairs)
         if self.mode == "header":
             if not self._trusted(peer):
                 raise UntrustedPeer()
-            return _identity_from_headers(pairs, self._names)
-        return self.verify(self._token(pairs), now=now)[0]
+            tenant = None if self._tenants is None else (self._tenant_header, host, self._tenants)
+            return _identity_from_headers(pairs, self._names, tenant)
+        return self.verify(self._token(pairs), now=now, host=host)[0]
+
+    @staticmethod
+    def _host_of(pairs: list[tuple[Any, Any]]) -> Any:
+        try:
+            raw = _collect(pairs, ["Host"]).get("host")
+        except HeaderError:
+            return None                  # two Host fields: no host, so the tenant check refuses
+        return raw.decode("latin-1") if raw is not None else None
 
     def _token(self, pairs: list[tuple[Any, Any]]) -> str:
         if self._token_header:
@@ -984,8 +1087,9 @@ class GateClient:
             raise Unauthenticated()
         return values[0]
 
-    def verify(self, jws: str, *, now: Optional[int] = None) -> tuple[Identity, dict[str, Any]]:
-        """Token mode: check one gate token without a request; the identity and the claims, or a `GateError`."""
+    def verify(self, jws: str, *, now: Optional[int] = None, host: Any = None) -> tuple[Identity, dict[str, Any]]:
+        """Token mode: check one gate token without a request; the identity and the claims, or a `GateError`. With a
+        tenant mapping `host` is the request's host (spec §3.5)."""
         if self.mode != "token":
             raise ConfigError("verify() needs token mode")
         at = int(time.time()) if now is None else now
@@ -996,7 +1100,15 @@ class GateClient:
         else:
             lookup = self._static_lookup
         claims = _verify(jws, lookup, issuer=self._issuer, audience=self._audience, now=at, leeway=self._leeway)
-        return _identity_from_claims(claims), claims
+        identity = _identity_from_claims(claims)
+        if self._tenants is not None:
+            try:
+                value = _check_tenant_claim(claims)
+                identity = dataclasses.replace(identity, tenant=_check_tenant(value, host, self._tenants))
+            except GateError as e:
+                e.kid = _parse(jws).kid
+                raise
+        return identity, claims
 
     def _static_lookup(self, kid: str) -> bytes:
         public = self._keys.get(kid)
@@ -1010,9 +1122,10 @@ class GateClient:
         return self._cache is not None
 
     def _wanted(self) -> list[str]:
+        extra = ["Host"] if self._tenants is not None else []
         if self.mode == "header":
-            return list(self._names.values())
-        return [self._token_header] if self._token_header else ["Cookie"]
+            return list(self._names.values()) + ([self._tenant_header] if self._tenants is not None else []) + extra
+        return ([self._token_header] if self._token_header else ["Cookie"]) + extra
 
 
 def _identify_or_none(gate: GateClient, pairs: list[tuple[Any, Any]], peer: Optional[str]) -> Optional[Identity]:
