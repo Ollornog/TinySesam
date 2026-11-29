@@ -228,7 +228,7 @@ def _probe_readiness():
     intruder = socket.socket()
     intruder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
     try:
-        intruder.bind(("", PORT))
+        intruder.bind(("127.0.0.1", PORT))
     except OSError as e:
         intruder.close()
         return f"Caddy no longer allows a second listener on its port ({e.strerror}) — the shared port cannot happen"
