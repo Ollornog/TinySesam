@@ -45,6 +45,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from voraussetzung import braucht, braucht_modul  # noqa: E402
+import _port_owner  # noqa: E402
 
 # Static, runs without Docker too: nginx stands on the stable line (even minor), not on mainline (T-114).
 _nginx_ref = re.search(r"^FROM nginx:(\d+)\.(\d+)\.\d+-alpine@sha256:", pathlib.Path(__file__).resolve().parent.joinpath(
@@ -56,6 +57,7 @@ braucht(os.environ.get("TINYSESAM_PROXY_TESTS") == "1",
         "TINYSESAM_PROXY_TESTS not set — nginx and Traefik run in Docker (the CI job gate-caddy sets it)")
 braucht_modul("uvicorn")
 assert shutil.which("docker"), "TINYSESAM_PROXY_TESTS=1 but no docker"
+assert _port_owner.available(), "no /proc/net/tcp: the readiness check needs to see who listens on the proxy's port"
 
 import uvicorn  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
@@ -212,16 +214,23 @@ CONTAINERS = []
 
 def start(name: str, image: str, copies: list, port: int, command=()) -> str:
     """Create the container, copy the configuration in (owned by root there — no bind mount whose host permissions
-    the proxy's worker user would need), start it and wait for its port."""
+    the proxy's worker user would need), start it and wait for its port.
+
+    A TCP connect alone would also succeed against another process on that port (tests/_port_owner.py). The proxy runs
+    as root in its container, so its sockets cannot be matched to it from here; instead the port must be free right
+    before the start and carry exactly one listener once it answers."""
     cname = f"tsproxy-{name}-{os.getpid()}"
     docker("create", "--rm", "--network", "host", "--label", LABEL, "--name", cname, image, *command)
     CONTAINERS.append(cname)
     for src, dst in copies:
         docker("cp", src, f"{cname}:{dst}")
+    assert not _port_owner.listeners(port), f"{name}: port {port} taken before the start\n{_port_owner.evidence(port)}"
     docker("start", cname)
     for _ in range(150):
         try:
             socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            assert len(_port_owner.listeners(port)) == 1, \
+                f"{name}: more than one listener on port {port}\n{_port_owner.evidence(port)}"
             return cname
         except OSError:
             if docker("inspect", "-f", "{{.State.Running}}", cname, check=False).stdout.strip() != "true":
