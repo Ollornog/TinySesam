@@ -5,6 +5,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **`diagnose` knows tenants** (T-179). With `[tenants]` the report lists the hoster database and, per tenant, its
+  state, the schema of its file, its key source and whether the wrapped key opens with the instance key, and its update
+  blockers; a broken key or a missing file shows on its tenant. Tenant IDs are numbered, not named.
 - **Tenant lifecycle at the door, export and restore of one tenant** (T-177, ADR-20 point 5). A `locked` tenant refuses
   every request on its hosts with 403 (no sign-in, no session, no forward-auth answer; its data stay), an `archived`
   one answers 404 like an unknown host and is skipped by housekeeping — neither opens the tenant's file.
@@ -79,6 +82,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   one database per tenant, the gate as the source of the tenant list); M-4 trust, hardening and launch (was M-3), M-5
   1.0 (was M-4), M-7 after 1.0 (was M-5; M-6 is done and keeps its number). Every reference in the repository uses the
   new numbers, except the earlier renumbering note below.
+
+### Fixed
+- **`keys list` and `diagnose` no longer say the approval key comes at start** (B-23). It comes into being at the
+  first approval confirmation; `keys list` and `keys rotate|retire` said "TinySesam creates it on its next start",
+  which stays untrue forever on an instance without approvals. `diagnose` now reports the approval key with the right
+  words.
 
 ## [0.32.0] — 2026-11-28
 

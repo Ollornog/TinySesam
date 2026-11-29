@@ -739,7 +739,10 @@ def _keys(argv) -> int:
         for purpose in K.PURPOSES:
             ring = rings[purpose]
             if ring is None:
-                print(f"{purpose:<13} — none yet (TinySesam creates it on its next start)")
+                # The approval key comes into being at the first approval confirmation, the others at start (B-23).
+                when = ("at the first approval confirmation" if purpose == K.APPROVAL
+                        else "TinySesam creates it on its next start")
+                print(f"{purpose:<13} — none yet ({when})")
                 continue
             for i, k in enumerate(ring.keys):
                 state = "active  " if i == 0 else f"previous since {_when(k.since)}"
@@ -775,7 +778,9 @@ def _keys(argv) -> int:
     purpose = a.purpose
     ring = rings[purpose]
     if ring is None:
-        print(f"No {purpose} key yet — start TinySesam (this version) once, it creates it.", file=sys.stderr)
+        print(f"No {purpose} key yet — " + ("it comes into being at the first approval confirmation."
+                                           if purpose == K.APPROVAL else
+                                           "start TinySesam (this version) once, it creates it."), file=sys.stderr)
         return 1
     env = K.ENV[purpose]
     if ring.origin == "tenant" or (purpose == K.VAULT and a.tenant):

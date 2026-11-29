@@ -822,10 +822,100 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
             source = "database" if stored else "none yet (created on the first start)"
         lines.append(f"- Gate token: {'on' if gate_on else 'off'}, JWKS at /auth/gate/jwks.json: "
                      f"{'served' if gate_on else 'not served'}, key: {source}")
+        # The approval key comes into being lazily, at the first approval confirmation (`_approval_ring`), not at
+        # start (B-23): an instance without approvals has none, and that is no fault.
+        approval_file = getattr(cfg, "approval_key_file", "")
+        if os.environ.get(K.ENV[K.APPROVAL]):
+            source = "environment"
+        elif approval_file:
+            source = "approval_key_file (" + ("present" if os.path.exists(approval_file) else "file missing") + ")"
+        else:
+            stored = _scalar(db, "SELECT COUNT(*) FROM key_material WHERE purpose=?", (K.APPROVAL,))
+            source = "database" if stored else "none yet (created at the first approval confirmation)"
+        lines.append(f"- Approvals: {'on' if getattr(cfg, 'approvals_enabled', False) else 'off'}, key: {source}")
         lines.append(f"- Forward auth: {'on' if getattr(cfg, 'forward_auth_enabled', False) else 'off'}, OAuth: "
                      f"{'on' if getattr(cfg, 'oauth_enabled', False) else 'off'}")
     if db is not None:
         db.close()
+    if cfg is not None and getattr(cfg, "tenants", None):
+        lines += _tenants(cfg, red)
+    return lines
+
+
+#: At most this many tenants are listed one by one; the counts cover all of them.
+TENANTS_LISTED = 200
+
+
+def _tenants(cfg: Any, red: Redactor) -> list[str]:
+    """The tenants of an instance (T-179): the hoster database, and per tenant its state, the schema of its file, where
+    its key comes from and whether it opens, and its update blockers — read-only, without building a tenant. Tenant
+    IDs are customer names: the report numbers them in ID order (`tinysesam tenants list` shows the same order); only
+    the reserved `main` and `hoster` keep their names."""
+    from ._hoster_store import APPLICATION_ID, HOSTER_SCHEMA_VERSION, MAIN, RESERVED
+    from ._tenant_base import instance_vault, ring_of, settings
+    from .store import Store
+    try:
+        hoster_db, directory, open_max = settings(cfg)
+    except (TypeError, ValueError):
+        return ["- Tenants: on, but the tenants table cannot be read (see config_check)"]
+    for path in (hoster_db, os.path.abspath(hoster_db), directory, os.path.abspath(directory)):
+        red.register(path)
+    db = _readonly(hoster_db)
+    if db is None:
+        return ["- Tenants: on, hoster database not found (created on the first start)"]
+    lines: list[str] = []
+    try:
+        schema = _scalar(db, "PRAGMA user_version")
+        own = _scalar(db, "PRAGMA application_id") == APPLICATION_ID
+        rows = db.execute("SELECT id, state FROM tenant ORDER BY id").fetchall()
+        wrapped: dict = {}
+        for tenant_id, w in db.execute("SELECT tenant_id, wrapped FROM tenant_key ORDER BY tenant_id, position"):
+            wrapped.setdefault(tenant_id, []).append(w)
+    except sqlite3.Error as e:
+        db.close()
+        return [f"- Tenants: on, the hoster database cannot be read ({type(e).__name__})"]
+    db.close()
+    states = {s: sum(1 for _, st in rows if st == s) for s in ("active", "locked", "archived")}
+    lines.append(f"- Tenants: on, hoster database schema {schema} (this version: {HOSTER_SCHEMA_VERSION})"
+                 + ("" if own else " — NOT a hoster database (application_id)") + f", open_max {open_max}, "
+                 f"{len(rows)} tenant(s): " + ", ".join(f"{n} {s}" for s, n in states.items()))
+    try:
+        instance = instance_vault(cfg.db_path, getattr(cfg, "secrets_key_file", ""))
+    except Exception:            # noqa: BLE001 — no instance key here: the keys are listed as not checked
+        instance = None
+    broken = 0
+    for number, (tenant_id, state) in enumerate(rows, 1):
+        label = tenant_id if tenant_id in RESERVED else f"tenant {number}"
+        if tenant_id == MAIN:
+            key = "the instance key (as without tenants)"
+        elif not wrapped.get(tenant_id):
+            key, broken = "MISSING in the hoster database — the tenant is refused", broken + 1
+        elif instance is None:
+            key = "wrapped, not checked (no instance key here)"
+        else:
+            try:
+                ring_of(instance, tenant_id, wrapped[tenant_id])
+                key = "wrapped, opens with the instance key"
+            except Exception as e:   # noqa: BLE001 — InvalidTag, an unknown key ID or a planted value
+                key, broken = (f"wrapped, does NOT open with the instance key ({type(e).__name__}) — the start "
+                               "stops"), broken + 1
+        path = cfg.db_path if tenant_id == MAIN else os.path.join(directory, f"{tenant_id}.db")
+        tdb = _readonly(path)
+        if tdb is None:
+            file_state, blockers = "file missing — the tenant answers 503", "not checked"
+            broken += 1
+        else:
+            present = _scalar(tdb, "PRAGMA user_version")
+            file_state = f"schema {present}" + ("" if present == Store.SCHEMA_VERSION else
+                                                f" (this version: {Store.SCHEMA_VERSION})")
+            found = _update_blockers(tdb, present)
+            blockers = "none" if len(found) == 1 and "none" in found[0] else str(len(found) - 1)
+            tdb.close()
+        if number <= TENANTS_LISTED:
+            lines.append(f"  - {label}: {state}, {file_state}, key: {key}, update blockers: {blockers}")
+    if len(rows) > TENANTS_LISTED:
+        lines.append(f"  - … {len(rows) - TENANTS_LISTED} more tenant(s) not listed one by one")
+    lines.append(f"  - tenants numbered in ID order (`tinysesam tenants list`); {broken} with a broken key or file")
     return lines
 
 
