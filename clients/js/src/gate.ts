@@ -13,6 +13,7 @@ import { type Address, type Prefix, parseAddress, parsePrefix, prefixContains } 
 import { type Clock, type FetchFunction, httpFetcher, JwksCache, type KeySource, StaticKeys } from './jwks.ts';
 import { importPublicKey, staticKeySet } from './keys.ts';
 import { isToken } from './strict.ts';
+import { checkTenant, resolveTenants, tenantFromClaim, tenantFromHeaderValues } from './tenant.ts';
 import { type Claims, finishToken, identityFromClaims, MAX_LEEWAY, parseToken, type TokenRules } from './token.ts';
 
 /** The default name of the gate cookie (TinySesam's gate_cookie_name). */
@@ -31,6 +32,11 @@ export interface HeaderModeConfig {
   readonly trustedProxies?: readonly string[];
   /** Renamed headers when TinySesam's forward_headers renames them; a missing slot keeps the default name. */
   readonly headerNames?: Partial<HeaderNames>;
+  /**
+   * Host name → tenant ID (spec section 3.5, optional): Remote-Tenant must be the tenant of the request's Host, and
+   * becomes `identity.tenant`; without it the header is never read. The proxy must pass the original Host.
+   */
+  readonly tenants?: Readonly<Record<string, string>>;
   /** Receives one event per refused request (optional). */
   readonly logger?: RefusalLogger;
 }
@@ -58,8 +64,13 @@ export interface TokenModeConfig {
   readonly leewaySeconds?: number;
   /** The gate cookie; `__Host-tinysesam_gate` when not given. */
   readonly cookieName?: string;
-  /** Read the token from this request header instead of the cookie. */
+  /**
+   * Read the token from this request header instead of the cookie. Behind TinySesam's proxy templates:
+   * `X-TinySesam-Gate-Token` (they strip the gate cookie, spec section 4.2).
+   */
   readonly tokenHeader?: string;
+  /** Host name → tenant ID (spec section 3.5, optional): ts_tenant must be the tenant of the request's Host. */
+  readonly tenants?: Readonly<Record<string, string>>;
   /** Receives one event per refused request (optional). */
   readonly logger?: RefusalLogger;
 }
@@ -72,6 +83,8 @@ export interface GateRequest {
   readonly headers: HeaderPairs;
   /** The peer's socket address (not X-Forwarded-For); needed when trustedProxies is set. */
   readonly peer?: string | null | undefined;
+  /** The request's Host (read only with `tenants`); without it the Host among `headers` counts. */
+  readonly host?: string | null | undefined;
 }
 
 /** A verified gate token. */
@@ -80,7 +93,7 @@ export interface Verified {
   readonly claims: Claims;
 }
 
-const HEADER_KEYS = new Set(['mode', 'trustedProxies', 'headerNames', 'logger']);
+const HEADER_KEYS = new Set(['mode', 'trustedProxies', 'headerNames', 'tenants', 'logger']);
 const TOKEN_KEYS = new Set([
   'mode',
   'issuer',
@@ -91,6 +104,7 @@ const TOKEN_KEYS = new Set([
   'leewaySeconds',
   'cookieName',
   'tokenHeader',
+  'tenants',
   'logger',
 ]);
 
@@ -145,6 +159,7 @@ export class Gate {
   readonly #keys: KeySource | null;
   readonly #cookie: string;
   readonly #tokenHeader: string;
+  readonly #tenants: ReadonlyMap<string, string> | null;
   readonly #logger: RefusalLogger | undefined;
   readonly #now: Clock;
 
@@ -157,6 +172,7 @@ export class Gate {
     keys?: KeySource;
     cookie?: string;
     tokenHeader?: string;
+    tenants?: ReadonlyMap<string, string> | null;
     logger?: RefusalLogger | undefined;
     now?: Clock;
   }) {
@@ -167,6 +183,7 @@ export class Gate {
     this.#keys = parts.keys ?? null;
     this.#cookie = parts.cookie ?? DEFAULT_GATE_COOKIE;
     this.#tokenHeader = parts.tokenHeader ?? '';
+    this.#tenants = parts.tenants ?? null;
     this.#logger = parts.logger;
     this.#now = parts.now ?? (() => Math.floor(Date.now() / 1000));
     Object.freeze(this);
@@ -182,10 +199,17 @@ export class Gate {
         if (this.#proxies.length > 0 && !this.#trustedPeer(request.peer)) {
           throw new GateError('untrusted_peer');
         }
-        return identityFromHeaders(request.headers, this.#names ?? undefined);
+        const pairs = [...request.headers];
+        const identity = identityFromHeaders(pairs, this.#names ?? undefined);
+        if (this.#tenants === null) {
+          return identity;
+        }
+        const value = tenantFromHeaderValues(headerValues(pairs, this.#names?.tenant ?? 'Remote-Tenant'));
+        return identity.withTenant(checkTenant(value, this.#host(request, pairs), this.#tenants));
       }
-      const jws = this.#token(request.headers);
-      return (await this.verify(jws)).identity;
+      const pairs = [...request.headers];
+      const jws = this.#token(pairs);
+      return (await this.verify(jws, this.#tenants === null ? undefined : this.#host(request, pairs))).identity;
     } catch (err) {
       throw err instanceof GateError ? err : new GateError('internal', 'unexpected failure');
     }
@@ -201,8 +225,11 @@ export class Gate {
     }
   }
 
-  /** Checks a gate token in the order of spec section 4.4. Only for a gate in token mode. */
-  async verify(jws: string): Promise<Verified> {
+  /**
+   * Checks a gate token in the order of spec section 4.4. Only for a gate in token mode. With `tenants`, `host` is the
+   * request's Host and ts_tenant must be its tenant (spec section 3.5); without one it is not read.
+   */
+  async verify(jws: string, host?: string | null): Promise<Verified> {
     try {
       if (this.#rules === null || this.#keys === null) {
         throw new GateError('internal', 'verify needs token mode');
@@ -211,10 +238,28 @@ export class Gate {
       const token = parseToken(jws);
       const key = await this.#keys.lookup(token.kid);
       const claims = await finishToken(token, key, this.#rules, now);
-      return { identity: identityFromClaims(claims), claims };
+      const identity = identityFromClaims(claims);
+      if (this.#tenants === null) {
+        return { identity, claims };
+      }
+      try {
+        const value = tenantFromClaim(claims.raw as Record<string, unknown>);
+        return { identity: identity.withTenant(checkTenant(value, host, this.#tenants)), claims };
+      } catch (err) {
+        throw err instanceof GateError ? new GateError(err.code, undefined, token.kid) : err;
+      }
     } catch (err) {
       throw err instanceof GateError ? err : new GateError('internal', 'unexpected failure');
     }
+  }
+
+  /** The request's Host: given, or the one Host field among the headers (two are none). */
+  #host(request: GateRequest, pairs: HeaderPairs): string | null {
+    if (typeof request.host === 'string') {
+      return request.host;
+    }
+    const found = headerValues(pairs, 'host');
+    return found.length === 1 ? (found[0] ?? null) : null;
   }
 
   #trustedPeer(peer: string | null | undefined): boolean {
@@ -295,7 +340,7 @@ export async function createGate(config: GateConfig): Promise<Gate> {
         proxies.push(prefix);
       }
     }
-    return new Gate({ mode: 'header', names, proxies, logger });
+    return new Gate({ mode: 'header', names, proxies, tenants: resolveTenants(config.tenants), logger });
   }
   if (config.mode !== 'token') {
     throw new ConfigError('mode must be "header" or "token"');
@@ -351,5 +396,6 @@ export async function createGate(config: GateConfig): Promise<Gate> {
   } else {
     throw new ConfigError('token mode needs gateKeys or jwksUrl');
   }
-  return new Gate({ mode: 'token', rules: { issuer, audience, leeway }, keys, cookie, tokenHeader, logger });
+  const tenants = resolveTenants(config.tenants);
+  return new Gate({ mode: 'token', rules: { issuer, audience, leeway }, keys, cookie, tokenHeader, tenants, logger });
 }

@@ -9,6 +9,19 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   of the others, at most one in 24 of all tenants (the ones cleaned longest ago), so a day reaches every tenant; a tenant
   opened only for it closes first and the tenants in use keep their place among the open ones (`open_max`). Before,
   every run opened every tenant and churned the open set. `docs/OPERATIONS.md` "Housekeeping".
+- **The tenant in the gate** (T-176, ADR-20 point 9). Forward auth of a tenant sends `Remote-Tenant: <tenant ID>` and
+  the gate token carries the signed claim `ts_tenant` — the tenant of the application's host (for `/auth/forward` the
+  host in `X-Forwarded-Host`, so nginx and Traefik reach the right tenant), never a value from the request; slot
+  `tenant` in `forward_headers` (renamable, never dropped; without tenants a configuration error). **One gate key per
+  instance**: every tenant signs with `main`'s keyring and serves the same JWKS; `tinysesam keys rotate --purpose gate
+  --tenant` refuses. A tenant issues gate tokens only for its own host names (aliases included, never `main`'s
+  `trusted_redirect_hosts`). Every proxy template strips a client's `Remote-Tenant` and sets TinySesam's
+  (`Caddyfile.gate`: `ts_tenant` in `meta_claims`), measured with real Caddy, nginx and Traefik;
+  `acceptance.sh` probes a forged one. Spec §3.5 and `spec/vectors/tenant.json` (error class `tenant`); the five gate
+  clients check the tenant against a mapping host → tenant ID (Python `GateClient(tenants=…)`, `Identity.tenant`,
+  `TenantError`; Go `Config.Tenants`, `VerifyHost`; Rust `TenantMap`; JS/TS and PHP `tenants`) and ignore it without
+  one. Without `[tenants]` nothing changes: no header, no claim, every earlier vector unchanged. `docs/OPERATIONS.md`
+  "The tenant in the gate".
 - **Tenants: isolation by construction** (T-175, ADR-20 points 10 and 11). Session cookies are host-only per tenant
   host, and a `cookie_domain` with tenants stops the start. A tenant's passkey RP ID is its primary host on every one of
   its hosts; aliases under its domain are passkey origins, an alias of another domain is none — before, such an alias
@@ -118,6 +131,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   new numbers, except the earlier renumbering note below.
 
 ### Fixed
+- **Tenant mode: three guards** (B-24, B-25, B-26). `tinysesam keys reencrypt` rewrites the provider secret of a
+  tenant's sign-in choice (setting `tenant_sign_in`, T-174) and `keys retire` / `keys list` count it — before, retiring
+  the previous vault key after a rotation left `main`'s OIDC/LDAP secret undecryptable and `main` would not start. A
+  tenant's `rate_limit_max` above the instance's no longer widens the shared per-address sign-in budget (the instance's
+  value and window count; a lower one still applies), and the first address check of a fresh instance no longer
+  counts in the tenant's own namespace. The quota `max_accounts` is counted in the INSERT itself: two creations at once
+  can no longer exceed it.
 - **`keys list` and `diagnose` no longer say the approval key comes at start** (B-23). It comes into being at the
   first approval confirmation; `keys list` and `keys rotate|retire` said "TinySesam creates it on its next start",
   which stays untrue forever on an instance without approvals. `diagnose` now reports the approval key with the right

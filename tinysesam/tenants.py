@@ -133,9 +133,12 @@ class _TenantLimiter:
     1 of every other). The sign-in budget per address (`address`, read by `_rate_ok`) is the instance's: an address that
     sprays sign-ins across tenants meets one budget, the one a single-tenant instance gives it."""
 
-    def __init__(self, shared, tenant_id: str):
+    def __init__(self, shared, tenant_id: str, instance_budget=None):
         self.address = shared
         self.tenant_id = tenant_id
+        # (rate_limit_max, rate_limit_window_sec) of the instance — `main`'s hardening values (B-25): the shared
+        # per-address budget never exceeds them, whatever a tenant's administrator sets.
+        self.instance_budget = instance_budget
 
     def allow(self, key, max_requests: int, window_sec: int) -> bool:
         return self.address.allow(f"tenant:{self.tenant_id}:{key}", max_requests, window_sec)
@@ -183,6 +186,9 @@ class Tenants:
         # their own (`_TenantLimiter`), the sign-in budget per address shared by all — and none of it reset when an
         # idle tenant closes.
         self._rl: Any = None
+        # The instance's gate keyring (T-176, ADR-20 point 9): `main`'s, lent to every other tenant — one key, one
+        # JWKS for every proxy and gate client; the tenants stay apart by `iss`, `aud` and the signed `ts_tenant`.
+        self._gate: Any = None
         # The instance key wraps the tenant keys (T-171): the vault keyring of `main`, loaded as `main` loads it.
         self._instance = _vault.Vault(_keys.load_vault(config.db_path, config.secrets_key_file))
         # The hoster database comes into being when tenants are switched on; `main` is the installation's own file.
@@ -190,9 +196,10 @@ class Tenants:
         try:
             self._check_keys()
             self._register_main()
-            self._register_hoster()
+            # `main` opens before any other tenant: its gate keyring is the instance's (T-176).
             with self.open(MAIN) as main:
                 main.store.set_setting(MARKER_SETTING, os.path.abspath(self._hoster_db))
+            self._register_hoster()
             self._used.clear()                 # the start opened them, no request used them (T-180)
         except BaseException:
             self.close()
@@ -320,11 +327,31 @@ class Tenants:
         auth._tenant = tenant_id                   # built as a tenant: read by the constructor (and by T-176 later)
         auth._tenant_keyring = keyring             # its own vault key (T-171); None for main
         auth._tenant_quota = lambda: self._hoster.quotas(tenant_id)      # read fresh at every account (T-172)
+        auth._tenant_hosts = list(info["hosts"])   # the hosts its gate tokens are for (T-176)
+        if tenant_id != MAIN:
+            if self._gate is None:                 # `main` opens first at every start (`__init__`)
+                raise ConfigError("the gate key of the instance is not loaded — the tenant main opens first")
+            auth._tenant_gate_keyring = self._gate
         TinySesam.__init__(auth, cfg)
+        if tenant_id == MAIN:
+            self._gate = auth._gate_keyring
         if self._rl is None:
             self._rl = auth.rl
-        auth.rl = _TenantLimiter(self._rl, tenant_id)
+        auth.rl = _TenantLimiter(self._rl, tenant_id, self._instance_budget)
         return auth
+
+    def _instance_budget(self) -> tuple:
+        """(rate_limit_max, rate_limit_window_sec) of the instance (B-25): `main`'s hardening values, read from its file
+        read-only without opening it — only on a sign-in, a small read."""
+        from .store import read_setting
+
+        class _Main:
+            @staticmethod
+            def get_setting(key):
+                return read_setting(self.cfg.db_path, key)
+
+        return (security.read_hardening(_Main, "rate_limit_max"),
+                security.read_hardening(_Main, "rate_limit_window_sec"))
 
     # ---------- open tenants ----------
     def _lease(self, tenant_id: str, cold: bool = False) -> Optional[_Open]:
@@ -424,7 +451,14 @@ class Tenants:
                     "gets 404. Tenants are served only behind the proxy (enter its network in trusted_proxies).",
                     security.for_log(peer))
             return None
-        raw = next((v.decode("latin-1") for k, v in scope.get("headers") or () if k == b"host"), "")
+        headers = scope.get("headers") or ()
+        raw = next((v.decode("latin-1") for k, v in headers if k == b"host"), "")
+        if _forward_path(scope.get("path") or ""):
+            # The forward-auth check (T-176) decides about the APPLICATION's host, which the proxy names in
+            # X-Forwarded-Host: nginx's auth_request and Traefik's forwardAuth send it to TinySesam's own address as
+            # Host. The tenant of the decision is the tenant of that host — never another one's.
+            forwarded = next((v.decode("latin-1") for k, v in headers if k == b"x-forwarded-host"), "")
+            raw = forwarded.split(",")[0].strip() or raw
         host = host_form(security.host_name(raw))
         return self._hoster.lookup_host(host) if host else None
 
@@ -815,6 +849,15 @@ class Tenants:
 
 def _hoster_path(path: str) -> bool:
     return path == HOSTER_API_PREFIX or path.startswith(HOSTER_API_PREFIX + "/")
+
+
+#: The forward-auth routes (`_routes_forward`), with or without a mount prefix: their tenant is the one of the
+#: application's host in X-Forwarded-Host (T-176).
+_FORWARD_PATHS = ("/auth/forward", "/auth/verify")
+
+
+def _forward_path(path: str) -> bool:
+    return path.endswith(_FORWARD_PATHS)
 
 
 def _panel_path(path: str) -> bool:

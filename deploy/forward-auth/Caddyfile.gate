@@ -62,6 +62,7 @@ app.example.com {
 	request_header -Remote-Auth
 	request_header -Remote-Kind
 	request_header -Remote-Permissions
+	request_header -Remote-Tenant
 	# Nor a gate token in a header (T-84): only this proxy sets X-TinySesam-Gate-Token, for a host in token mode.
 	request_header -X-TinySesam-Gate-Token
 	# Nor a target the browser made up (F1): an X-Original-URL/-URI of its own reached the application, which
@@ -129,6 +130,7 @@ app.example.com {
 			header_up -Remote-Auth
 			header_up -Remote-Kind
 			header_up -Remote-Permissions
+			header_up -Remote-Tenant
 			header_up Cookie "(^|;)\s*(__Host-|__Secure-)?tinysesam_[^=;]*=[^;]*" ""
 			header_up Cookie "^[;\s]+" ""
 		}
@@ -158,7 +160,7 @@ app.example.com {
 			# every request falls back to the fallback path (safe, just slow).
 			audience_whitelist app.example.com
 			user_claims sub
-			meta_claims ts_user ts_name ts_email ts_groups ts_id ts_auth ts_kind ts_perms
+			meta_claims ts_user ts_name ts_email ts_groups ts_id ts_auth ts_kind ts_perms ts_tenant
 		}
 		reverse_proxy {$TS_APP_UPSTREAM:127.0.0.1:9000} {
 			# The client's credentials end here (A-3, see the first application upstream above).
@@ -179,6 +181,9 @@ app.example.com {
 			# The account's permissions for the application of this host (`apps[id].hosts`, T-101); empty for a host of no
 			# application or a token issued before the update.
 			header_up Remote-Permissions {http.auth.user.ts_perms}
+			# The tenant (T-176, ADR-20): only a TinySesam with tenants signs ts_tenant; without tenants the header goes
+			# out empty, and a gate client without a tenant mapping ignores it.
+			header_up Remote-Tenant {http.auth.user.ts_tenant}
 			# token mode (T-84): the gate cookie jwtauth has just verified, bare, for a gate client that checks it itself.
 			# header_up X-TinySesam-Gate-Token {http.request.cookie.__Host-tinysesam_gate}
 			# TinySesam's cookies do not reach the application — the gate cookie is also named
@@ -230,6 +235,7 @@ app.example.com {
 					@ts_auth not vars {rp.header.Remote-Auth} ""
 					@ts_kind not vars {rp.header.Remote-Kind} ""
 					@ts_perms not vars {rp.header.Remote-Permissions} ""
+					@ts_tenant not vars {rp.header.Remote-Tenant} ""
 					request_header @ts_user Remote-User {rp.header.Remote-User}
 					request_header @ts_name Remote-Name {rp.header.Remote-Name}
 					request_header @ts_email Remote-Email {rp.header.Remote-Email}
@@ -238,6 +244,7 @@ app.example.com {
 					request_header @ts_auth Remote-Auth {rp.header.Remote-Auth}
 					request_header @ts_kind Remote-Kind {rp.header.Remote-Kind}
 					request_header @ts_perms Remote-Permissions {rp.header.Remote-Permissions}
+					request_header @ts_tenant Remote-Tenant {rp.header.Remote-Tenant}
 					# token mode (T-84): the FRESH token — the request carries the expired one or none. Both lines.
 					# @ts_token not vars {rp.header.X-Tinysesam-Gate-Token} ""
 					# request_header @ts_token X-TinySesam-Gate-Token {rp.header.X-Tinysesam-Gate-Token}

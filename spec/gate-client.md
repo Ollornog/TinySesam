@@ -15,6 +15,13 @@ the identity carries `permissions` — the account's permissions for the applica
 `has_permission` and `register_permissions` (§3.4). The member is optional on the wire — missing means "none" — so a
 client without it still conforms to every earlier vector; `vectors/permissions.json` holds the new ones.
 
+**Additions within version 2 ([T-176](../backlog/T-176-the-tenant-in-the-gate-ts-tenant-remote-tenant-and.md)):**
+the identity carries `tenant` — the tenant of a TinySesam with tenants
+([ADR-20](../backlog/ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md)), from the header
+`Remote-Tenant` or the claim `ts_tenant` (§3.5). A client checks it only with a configured **tenant mapping** (host
+name → tenant ID) and ignores both without one, so a single-tenant application and every earlier vector see no change;
+`vectors/tenant.json` holds the new ones, with the error class `tenant`.
+
 A **gate client** is a small library inside an application that runs behind TinySesam's gate
 ([ADR-9](../backlog/ADR-9-gate-token-at-the-proxy.md)). It answers one question per request: *who is this, and may
 they do this?* It does not sign anyone in, holds no session and issues nothing. Sign-in, sessions, approvals per
@@ -52,6 +59,7 @@ Both modes produce the same **identity**:
 | `kind` | `session` or `token` | `session` only when `auth` is exactly `session`, otherwise `token` |
 | `account_kind` | `user` or `service` | what the account is: `service` for a service account, otherwise `user`; never empty |
 | `permissions` | list of strings | the account's permissions for this application, see §3.4; empty when none is sent |
+| `tenant` | string | the tenant of the request's host, see §3.5; empty without a tenant mapping |
 
 An application SHOULD key its own records by `id`, never by `user`, `name` or `email`.
 
@@ -67,7 +75,7 @@ The client cannot verify where a header came from. Header mode is only safe when
 the following, and a client's documentation MUST state them:
 
 1. The proxy **removes** every `Remote-User`, `Remote-Name`, `Remote-Email`, `Remote-Groups`, `Remote-Id`,
-   `Remote-Auth`, `Remote-Kind` and `Remote-Permissions` the client sent, on **every** path — including public share paths, where it then
+   `Remote-Auth`, `Remote-Kind`, `Remote-Permissions` and `Remote-Tenant` the client sent, on **every** path — including public share paths, where it then
    sets none. (A proxy template older than version 2 passes a client's `Remote-Kind` through unchanged; the client
    cannot tell. Hence the order: proxy first, then the applications.)
 2. The proxy sets each header only from TinySesam's answer (`/auth/forward`) or from the claims of a gate token it has
@@ -136,6 +144,7 @@ subset). Therefore:
 |---|---|
 | `unauthenticated` | no or empty `Remote-User` |
 | `header` | a repeated field, invalid UTF-8, a control character, a malformed `Remote-Id`, a missing or malformed `Remote-Kind`, `service` with `session` |
+| `tenant` | with a tenant mapping (§3.5): the host is not in it, or `Remote-Tenant` is missing or another tenant's |
 
 ## 3. Identity rules shared by both modes
 
@@ -192,6 +201,37 @@ never "unknown": TinySesam sends nothing for a host of no application and for an
   `orphaned` (lists of names) and checks labels and descriptions itself. `vectors/permissions.json` (`register`)
   fixes the request and the refusals.
 
+### 3.5 Tenant
+
+A TinySesam with tenants (ADR-20: one database per tenant, found by host name) names the tenant of every successful
+check: the header `Remote-Tenant` and the claim `ts_tenant` carry its **tenant ID** (`^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$`,
+e.g. `acme`; the installation's own database is the tenant `main`). TinySesam takes it from the application's host,
+never from the request; without tenants it sends neither. The proxy strips a client's `Remote-Tenant` like every other
+`Remote-*` header (§2.1).
+
+A client offers an optional **tenant mapping**: host name → tenant ID, from configuration (the hosts the application
+serves and the tenant of each — the same list as TinySesam's hoster database). The mapping is the application's second
+check (ADR-20 point 9): a header or token of another tenant never passes on a host of this one.
+
+- **Without a mapping** the client MUST NOT read `Remote-Tenant` or `ts_tenant`: no duplicate, encoding, control
+  character or type check, no error; `tenant` is empty. A single-tenant application sees no change.
+- **With a mapping**, after every other rule (header mode: after §2.2 rule 8; token mode: after §4.4 step 10):
+  1. The request's host is its `Host` (HTTP/2 `:authority`) as the proxy delivers it, without a port, in ASCII lower
+     case, without a trailing dot. A host that is missing, not ASCII, or not a key of the mapping → `tenant`.
+  2. Header mode: `Remote-Tenant` is read with §2.2 rules 1–3 (twice, invalid UTF-8 or a control character → `header`).
+     Token mode: a `ts_tenant` that is present but no string, or contains a control character → `claims`.
+  3. A missing or empty value, or one that is not exactly (§3.1) the mapping's tenant of the host → `tenant`.
+  4. `tenant` is that value.
+- The keys of the mapping are compared after the same normalization. An empty mapping, a key that is no host name, two
+  keys that are the same host, or a value that is no tenant ID is a configuration error. A client MAY let the header
+  name be configured like the others (TinySesam's `forward_headers` slot `tenant`).
+- The host is the one thing a client reads from the request here, and only to look up what it expects — never to
+  accept what it finds. In token mode issuer and audience stay configured (§4.4): an application in token mode that
+  serves several tenant hosts builds one client per host (each tenant has its own issuer, its base URL), or uses header
+  mode, where one client covers every host.
+- The proxy MUST pass the original `Host` to the application (Caddy and Traefik do by default; nginx:
+  `proxy_set_header Host $host;`) — otherwise every request fails with `tenant`, closed.
+
 ## 4. Token mode
 
 ### 4.1 The token
@@ -220,6 +260,7 @@ session with `gate_token_enabled`.
 | `jti` | string | a random identifier |
 | `ts_user`, `ts_name`, `ts_email`, `ts_groups`, `ts_id`, `ts_auth`, `ts_perms` | string | the identity; each only when the installation's `forward_headers` include that slot (`ts_perms`: the slot `perms`, §3.4) |
 | `ts_kind` | string | **mandatory since version 2:** `user` or `service`, in every token whatever `forward_headers` lists. A gate token is issued only for a session, so in practice it is always `user` |
+| `ts_tenant` | string | only from a TinySesam with tenants, and there always: the tenant ID (§3.5) |
 
 Unknown claims MUST be ignored. `ts_auth` of a gate token is always `session`; a token without `ts_auth` counts as kind
 `token` (§2.3). The identity of a valid token is: `user` = `ts_user`, `name` = `ts_name`, `email` = `ts_email`,
@@ -249,8 +290,12 @@ The proxy removes an `X-TinySesam-Gate-Token` sent by the client on every path, 
 application in header mode (the lines are commented out in the templates). TinySesam issues a gate token only for a
 browser session with `gate_token_enabled` at a protected host (§4.1): a request signed in with an API key, an OAuth
 token or an app password arrives without one, and a client in token mode answers it `unauthenticated`. A deployment
-that does not strip the gate cookie MAY configure the cookie as the source instead. Claims added later (such as a
-tenant) travel inside the token; the transport does not change.
+that does not strip the gate cookie MAY configure the cookie as the source instead. Claims added later (such as
+`ts_tenant`, §3.5) travel inside the token; the transport does not change.
+
+**The default source stays the cookie** (T-176, decided): switching a client's default to a header would silently move
+where it takes a credential from. Behind TinySesam's templates, therefore, a client in token mode MUST be configured
+with the header `X-TinySesam-Gate-Token`; a client's documentation SHOULD say so next to its token-mode example.
 
 ### 4.3 Keys
 
@@ -335,6 +380,7 @@ per vector.
 | `lifetime` | 10 | `exp − nbf` not in (0, 3600] |
 | `not_yet_valid` | 10 | before `nbf − leeway` |
 | `expired` | 10 | at or after `exp + leeway` |
+| `tenant` | after 10 | with a tenant mapping (§3.5): the host is not in it, or `ts_tenant` is missing or another tenant's — also `Remote-Tenant` in header mode |
 
 Every class means the same to the application: **not authenticated**. The classes exist for logs and tests.
 
@@ -733,6 +779,7 @@ request TinySesam answers carries `Remote-Kind`, the header vectors about other 
 | `jwks.json` | `sets`: a JWKS document → usable `kids` in order, or `error: jwks_invalid`; `scenarios`: steps with `now`, `jws` and a simulated `fetch` answer (`status`, `cache_control`, `body` or `body_text`, or `error`) → `expect` (`fetched`, `ok`, `error`). A client that fetches where no `fetch` is given fails the step |
 | `topbar.json` | §8: `input.topbar` → the normalized `expected.topbar` |
 | `account.json` | §8a: `input.account` (the body of a `200` answer) → the normalized `expected.account`; `action_urls` (§8c, the client's call): `input` `href`, `return`, `state` (a string or `null`) → `expected.url`, or `error: invalid`; `action_returns` (§8c, reading the way back): `input` `url`, `state` (a string or `null`) → `expected.return` (`{"action", "result"}` or `null`), or `error: invalid` / `error: state`; `admin_accounts` (§8b): `input.answer` (the body of a `200` answer) → the normalized `expected.admin` |
+| `tenant.json` | §3.5: `headers` (`input` `headers`, `host`, `tenants` — the mapping or `null` for none → `expected.tenant` or `error`) and `tokens` (as in `token.json` plus `host` and `tenants`, the same expectations). The identities of `token.json` and `headers.json` do not list `tenant`; this file does |
 | `permissions.json` | §3.4: `headers` (as in `headers.json`, `expected.permissions` + `has_permission`, or `error`), `tokens` (as in `token.json`, the same expectations) and `register` (`input` `base_url`, `app`, `permissions` → `expected.request` `method`, `url`, `body`, or `error: invalid`). The identities of `token.json` and `headers.json` do not list `permissions`; this file does |
 
 Every vector has an `id`, a `reason` and an `attack` class (`null` for a plain valid case). Every attack vector carries
@@ -794,6 +841,9 @@ three segments, a missing claim) are listed there with the reason. Each file nam
 | `permissions-parsing` | commas, spaces, empty and repeated entries, case, a prefix, `admin` — exact comparison, nothing implied |
 | `permissions-header` | `Remote-Permissions` twice, with a control character, invalid UTF-8; a `ts_perms` of the wrong type or with a control character |
 | `register-manifest` | manifests the client refuses before sending: names outside the rule, a name twice, too many entries, an application id outside the rule, a plain `http` base URL |
+| `tenant-mapping` | without a tenant mapping a malformed `Remote-Tenant` or `ts_tenant` is not read at all |
+| `tenant-other-host` | a tenant of another host, another case, a host the mapping does not name, no host |
+| `tenant-missing` | no or an empty `Remote-Tenant` / `ts_tenant` with a mapping (a TinySesam without tenants) |
 
 ### Relation to TinySesam's own check
 

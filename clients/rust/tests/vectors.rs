@@ -8,8 +8,8 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use tinysesam_gate::approval::{ApprovalConfig, ApprovalExpect, ApprovalVerifier, StoreFailed};
 use tinysesam_gate::{
-    FetchOutcome, HeaderMode, Identity, JwksCache, KeySet, TokenConfig, TokenError, account,
-    key_id, precheck, register_request, topbar,
+    FetchOutcome, HeaderMode, Identity, JwksCache, KeySet, TenantMap, TokenConfig, TokenError,
+    account, key_id, precheck, register_request, topbar,
 };
 
 #[test]
@@ -26,6 +26,7 @@ fn every_vector_file_has_a_runner() {
         "jwks.json",
         "keys.json",
         "permissions.json",
+        "tenant.json",
         "token.json",
         "topbar.json",
     ]
@@ -620,4 +621,95 @@ fn permissions() {
         }
     }
     report("permissions.json", count, 20, failures);
+}
+
+fn tenant_map(raw: &Value) -> Option<TenantMap> {
+    let map = raw.as_object()?;
+    Some(TenantMap::new(map.iter().map(|(k, v)| (k.as_str(), v.as_str().unwrap()))).unwrap())
+}
+
+fn tenant_outcome(result: Result<Identity, &'static str>, expected: &Value) -> Option<String> {
+    let got = match result {
+        Ok(identity) => serde_json::json!({"ok": true, "tenant": identity.tenant}),
+        Err(class) => serde_json::json!({"ok": false, "error": class}),
+    };
+    (&got != expected).then(|| format!("{got} ≠ {expected}"))
+}
+
+#[test]
+fn tenants() {
+    let doc = load("tenant.json");
+    let mut failures = Vec::new();
+    let mut count = 0;
+    for v in doc["headers"].as_array().unwrap() {
+        count += 1;
+        let (id, input) = (str_of(v, "id"), &v["input"]);
+        let mut mode = HeaderMode::trust_proxy();
+        if let Some(map) = tenant_map(&input["tenants"]) {
+            mode = mode.with_tenants(map);
+        }
+        let mut fields: Vec<(String, Vec<u8>)> = Vec::new();
+        for (name, value) in input["headers"].as_object().unwrap() {
+            match value {
+                Value::Array(list) => fields.extend(
+                    list.iter()
+                        .map(|x| (name.clone(), octets(x.as_str().unwrap()))),
+                ),
+                other => fields.push((name.clone(), octets(other.as_str().unwrap()))),
+            }
+        }
+        let result = mode
+            .identify_fields_for_host(
+                fields.iter().map(|(n, b)| (n.as_str(), b.as_slice())),
+                None,
+                Some(str_of(input, "host")),
+            )
+            .map_err(|e| e.class());
+        if let Some(m) = tenant_outcome(result, &v["expected"]) {
+            failures.push(format!("headers/{id}: {m}"));
+        }
+    }
+    for v in doc["tokens"].as_array().unwrap() {
+        count += 1;
+        let (id, input) = (str_of(v, "id"), &v["input"]);
+        let keys = KeySet::from_jwks(&input["jwks"]).unwrap();
+        let mut config =
+            TokenConfig::new(str_of(input, "issuer"), str_of(input, "audience")).unwrap();
+        if let Some(map) = tenant_map(&input["tenants"]) {
+            config = config.with_tenants(map);
+        }
+        let result = config
+            .verify_with_for_host(
+                str_of(input, "jws"),
+                &keys,
+                input["now"].as_i64().unwrap(),
+                Some(str_of(input, "host")),
+            )
+            .map(|verified| verified.identity)
+            .map_err(|e| e.class());
+        if let Some(m) = tenant_outcome(result, &v["expected"]) {
+            failures.push(format!("tokens/{id}: {m}"));
+        }
+    }
+    report("tenant.json", count, 20, failures);
+}
+
+#[test]
+fn tenant_header_renamed() {
+    let mode = HeaderMode::trust_proxy()
+        .with_tenants(TenantMap::new([("a.example.com", "a")]).unwrap())
+        .with_tenant_header("X-Tenant")
+        .unwrap();
+    let fields: [(&str, &[u8]); 4] = [
+        ("Host", b"a.example.com"),
+        ("Remote-User", b"u"),
+        ("Remote-Kind", b"user"),
+        ("X-Tenant", b"a"),
+    ];
+    assert_eq!(mode.identify_fields(fields, None).unwrap().tenant, "a");
+    assert!(
+        HeaderMode::trust_proxy()
+            .with_tenant_header("Remote-User")
+            .is_err()
+    );
 }

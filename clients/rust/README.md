@@ -154,6 +154,13 @@ how the request came in, `account_kind` what the account is: a paired service ac
   &manifest)` checks a manifest and builds the `PermissionRequest`; with the feature `jwks`,
   `register_permissions(&client, base, app, &manifest, api_key)` sends it (the automation key of the application's
   service account, scope `permissions:register`; it grants nothing). `account::normalize` carries `permissions`.
+- **Tenants** (spec §3.5): `HeaderMode::trust_proxy().with_tenants(TenantMap::new([("acme.example.com", "acme")])?)`
+  and `TokenConfig::with_tenants(…)` check that `Remote-Tenant` / `ts_tenant` is the tenant of the request's host and
+  fill `identity.tenant`; a missing one, another tenant's or a host outside the map is `HeaderError::Tenant` /
+  `TokenError::Tenant`. Without the map both are ignored. The host: the `Host` field (`identify_fields_for_host` takes it
+  explicitly, e.g. the HTTP/2 authority), in token mode `verify_with_for_host`, `verify_at_for_host`. The proxy must
+  pass the original `Host`. Token mode behind TinySesam's templates reads the header `X-TinySesam-Gate-Token` (they
+  strip the gate cookie; the default stays the cookie).
 - The groups of a token request (`kind == Token`) are incomplete on purpose — never revoke or sync away a role because
   a token request lacks it. `Requirement::Session` guards routes that need the full picture.
 - Names may contain bidi overrides and zero-width characters: escape them in HTML and isolate bidi text.

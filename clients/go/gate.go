@@ -58,8 +58,14 @@ type Config struct {
 	LeewaySeconds int
 	// CookieName (token mode): the gate cookie; DefaultGateCookie when empty.
 	CookieName string
-	// TokenHeader (token mode, optional): read the token from this request header instead of the cookie.
+	// TokenHeader (token mode, optional): read the token from this request header instead of the cookie. Behind
+	// TinySesam's proxy templates set it to "X-TinySesam-Gate-Token": they strip the gate cookie (spec section 4.2).
 	TokenHeader string
+
+	// Tenants (both modes, optional, spec section 3.5): host name → tenant ID. With it, Identify checks that
+	// Remote-Tenant or ts_tenant is the tenant of r.Host and reports it as Identity.Tenant (else ClassTenant); without
+	// it neither is read. The proxy must pass the original Host (nginx: proxy_set_header Host $host).
+	Tenants map[string]string
 
 	// Logger (optional) receives one line per refused request with the error class and, if well-formed, the kid —
 	// never the token, a claim or a header value. Nil logs nothing.
@@ -77,6 +83,7 @@ type Gate struct {
 	jwks        *jwksCache
 	cookie      string
 	tokenHeader string
+	tenants     map[string]string
 	now         func() int64
 
 	log *slog.Logger
@@ -85,6 +92,11 @@ type Gate struct {
 // New checks the configuration and builds a Gate.
 func New(cfg Config) (*Gate, error) {
 	g := &Gate{mode: cfg.Mode, log: cfg.Logger, now: func() int64 { return time.Now().Unix() }}
+	tenants, err := checkTenantMap(cfg.Tenants)
+	if err != nil {
+		return nil, err
+	}
+	g.tenants = tenants
 	tokenSettings := cfg.Issuer != "" || cfg.Audience != "" || len(cfg.GateKeys) > 0 || cfg.JWKSURL != "" ||
 		cfg.HTTPClient != nil || cfg.LeewaySeconds != 0 || cfg.CookieName != "" || cfg.TokenHeader != ""
 	switch cfg.Mode {
@@ -94,7 +106,7 @@ func New(cfg Config) (*Gate, error) {
 		}
 		g.names = cfg.HeaderNames.withDefaults()
 		seen := map[string]bool{}
-		for _, n := range g.names.list() {
+		for _, n := range append(g.names.list(), g.names.Tenant) {
 			if !validFieldName(n) {
 				return nil, configError("invalid header name")
 			}
@@ -214,13 +226,24 @@ func (g *Gate) Identify(r *http.Request) (id *Identity, err error) {
 		if len(g.proxies) > 0 && !g.trustedPeer(r.RemoteAddr) {
 			return nil, refuse(ClassUntrustedPeer, "")
 		}
-		return identityFromHeaders(r.Header, g.names)
+		id, err := identityFromHeaders(r.Header, g.names)
+		if err != nil || g.tenants == nil {
+			return id, err
+		}
+		value, err := tenantFromHeaders(r.Header, g.names.Tenant)
+		if err != nil {
+			return nil, err
+		}
+		if id.Tenant, err = checkTenant(value, r.Host, g.tenants); err != nil {
+			return nil, err
+		}
+		return id, nil
 	case TokenMode:
 		jws, err := g.token(r)
 		if err != nil {
 			return nil, err
 		}
-		id, _, err := g.Verify(r.Context(), jws)
+		id, _, err := g.VerifyHost(r.Context(), jws, r.Host)
 		return id, err
 	}
 	return nil, refuse(ClassInternal, "gate not built by New")
@@ -267,8 +290,14 @@ func (g *Gate) token(r *http.Request) (string, error) {
 }
 
 // Verify checks a gate token in the order of spec section 4.4 and returns the identity and the claims. Only for a
-// Gate in token mode.
+// Gate in token mode. With Config.Tenants it knows no host and refuses with ClassTenant: use [Gate.VerifyHost].
 func (g *Gate) Verify(ctx context.Context, jws string) (*Identity, *Claims, error) {
+	return g.VerifyHost(ctx, jws, "")
+}
+
+// VerifyHost is Verify for a request to host (its Host value): with Config.Tenants the token's ts_tenant must be the
+// tenant of host (spec section 3.5); without a mapping host is not read.
+func (g *Gate) VerifyHost(ctx context.Context, jws, host string) (*Identity, *Claims, error) {
 	if g.mode != TokenMode {
 		return nil, nil, refuse(ClassInternal, "Verify needs token mode")
 	}
@@ -293,7 +322,21 @@ func (g *Gate) Verify(ctx context.Context, jws string) (*Identity, *Claims, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	return identityFromClaims(c), c, nil
+	id := identityFromClaims(c)
+	if g.tenants != nil {
+		value, terr := tenantFromClaims(c)
+		if terr == nil {
+			id.Tenant, terr = checkTenant(value, host, g.tenants)
+		}
+		if terr != nil {
+			var e *Error
+			if errors.As(terr, &e) {
+				e.Kid = p.kid
+			}
+			return nil, nil, terr
+		}
+	}
+	return id, c, nil
 }
 
 type ctxKey struct{}

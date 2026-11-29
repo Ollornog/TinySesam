@@ -40,10 +40,18 @@ def _forward_response_headers(self, user, host: str = "") -> dict:
 
 def _forward_header_map(self) -> dict:
     """slot → header name(s): `config.forward_headers` (or the default), plus every mandatory slot it leaves out
-    under its default name (`FORWARD_HEADERS_MANDATORY`)."""
+    under its default name (`FORWARD_HEADERS_MANDATORY`).
+
+    The slot `tenant` (T-176, `Remote-Tenant`/`ts_tenant`) exists only for a tenant of `Tenants`, and there always —
+    a gate client with a tenant mapping refuses a request without it. Without tenants it is never sent (ADR-20
+    point 2: no claim, no header), whatever the mapping says."""
     fields = dict(self.cfg.forward_headers or self.FORWARD_HEADERS_DEFAULT)
     for slot in self.FORWARD_HEADERS_MANDATORY:
         fields.setdefault(slot, self.FORWARD_HEADERS_DEFAULT[slot])
+    if self.__dict__.get("_tenant"):
+        fields.setdefault("tenant", self._FORWARD_TENANT_HEADER)
+    else:
+        fields.pop("tenant", None)
     return fields
 
 
@@ -98,6 +106,8 @@ def _forward_values(self, user, host: str = "") -> dict:
         "kind": self._account_kind(user),
         # Only when the slot is sent: an own `forward_headers` without `perms` is never refused for the set's size.
         "perms": self._forward_permissions(user, host) if "perms" in self._forward_header_map() else "",
+        # T-176: the tenant this instance serves — its ID, set by `Tenants`; never read from the request.
+        "tenant": str(self.__dict__.get("_tenant") or ""),
     }
 
 
@@ -168,9 +178,17 @@ def _gate_hosts(self) -> set:
     """Hosts for which a gate token is issued: the protected ones (`trusted_redirect_hosts`,
     `oidc_clients`) and the own one from `base_url`. Not for any other — `X-Forwarded-Host`
     comes from the caller, and a token for a host that this installation does not protect at all
-    would have no purpose except an attacker's."""
+    would have no purpose except an attacker's.
+
+    A tenant (T-176): its own host names, from the hoster database. A tenant other than `main` issues for nothing
+    else — the configured lists are the installation's, i.e. `main`'s, and a token of tenant B for a host of `main`
+    would carry B's identity there."""
     from urllib.parse import urlsplit
-    hosts = {str(h).strip().lower().rstrip(".") for h in (self.cfg.trusted_redirect_hosts or []) if h}
+    tenant_hosts = self.__dict__.get("_tenant_hosts")
+    if tenant_hosts is not None and self.__dict__.get("_tenant") != "main":
+        return {str(h).strip().lower().rstrip(".") for h in tenant_hosts if h}
+    hosts = {str(h).strip().lower().rstrip(".") for h in (tenant_hosts or []) if h}
+    hosts |= {str(h).strip().lower().rstrip(".") for h in (self.cfg.trusted_redirect_hosts or []) if h}
     hosts |= {str(h).strip().lower().rstrip(".") for h in (self.cfg.oidc_clients or {}) if h}
     own = urlsplit(self.gate_issuer()).hostname
     if own:

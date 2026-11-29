@@ -59,8 +59,9 @@ def load(name):
         return json.load(f)
 
 
-FILES = ("keys.json", "token.json", "headers.json", "jwks.json", "topbar.json", "account.json", "permissions.json")
-TOKEN, HEADERS, JWKS, TOPBAR, ACCOUNT, PERMISSIONS = (load(n) for n in FILES[1:])
+FILES = ("keys.json", "token.json", "headers.json", "jwks.json", "topbar.json", "account.json", "permissions.json",
+         "tenant.json")
+TOKEN, HEADERS, JWKS, TOPBAR, ACCOUNT, PERMISSIONS, TENANT = (load(n) for n in FILES[1:])
 
 #: The attack classes the vectors must cover (spec/gate-client.md, "Attack classes"). Keep both lists equal.
 ATTACK_CLASSES = {
@@ -74,6 +75,7 @@ ATTACK_CLASSES = {
     "jwks-entry", "jwks-shape", "jwks-cache",
     "topbar-href", "topbar-types", "account-href", "account-types", "action-request", "action-return",
     "permissions-parsing", "permissions-header", "register-manifest",
+    "tenant-mapping", "tenant-other-host", "tenant-missing",
 }
 
 # ---------- 1. current ----------
@@ -104,7 +106,8 @@ all_vectors = ([("token", v) for v in TOKEN["vectors"]] + [("headers", v) for v 
                + [("account/action_urls", v) for v in ACCOUNT["action_urls"]]
                + [("account/action_returns", v) for v in ACCOUNT["action_returns"]]
                + [("account/admin_accounts", v) for v in ACCOUNT["admin_accounts"]]
-               + [(f"permissions/{part}", v) for part in ("headers", "tokens", "register") for v in PERMISSIONS[part]])
+               + [(f"permissions/{part}", v) for part in ("headers", "tokens", "register") for v in PERMISSIONS[part]]
+               + [(f"tenant/{part}", v) for part in ("headers", "tokens") for v in TENANT[part]])
 ids = [f"{kind}/{v['id']}" for kind, v in all_vectors]
 assert len(ids) == len(set(ids)), "duplicate vector ids"
 for kind, v in all_vectors:
@@ -120,7 +123,7 @@ for v in TOKEN["vectors"]:
 spec_text = generator._read(os.path.join(ROOT, "spec", "gate-client.md"))
 undocumented = sorted(c for c in ATTACK_CLASSES if f"`{c}`" not in spec_text)
 assert not undocumented, f"attack classes missing from spec/gate-client.md: {undocumented}"
-unknown_errors = sorted(c for c in ERRORS + HEADER_ERRORS + ("jwks_invalid",) if f"`{c}`" not in spec_text)
+unknown_errors = sorted(c for c in ERRORS + HEADER_ERRORS + ("jwks_invalid", "tenant") if f"`{c}`" not in spec_text)
 assert not unknown_errors, f"error classes missing from spec/gate-client.md: {unknown_errors}"
 ok(f"{len(all_vectors)} vectors, each with id and reason; all {len(ATTACK_CLASSES)} attack classes covered and "
    "named in the spec")
@@ -139,6 +142,7 @@ def identity_dict(identity):
     d = dataclasses.asdict(identity)
     d["groups"] = list(d["groups"])
     del d["permissions"]
+    del d["tenant"]          # tenant.json checks it (spec §3.5)
     return d
 
 
@@ -268,6 +272,28 @@ def run_perm_token(v, relax=frozenset()):
         return permission_result(v, lambda: client.verify(i["jws"], now=i["now"])[0])
 
 
+def tenant_result(identify):
+    try:
+        return {"ok": True, "tenant": identify().tenant}
+    except gc.GateError as e:
+        return {"ok": False, "error": e.kind}
+
+
+def run_tenant_headers(v, relax=frozenset()):
+    i = v["input"]
+    with relax_mod.relaxed(*relax):
+        client = gc.GateClient(mode="header", tenants=i["tenants"])
+        return tenant_result(lambda: client.identify(i["headers"], host=i["host"]))
+
+
+def run_tenant_token(v, relax=frozenset()):
+    i = v["input"]
+    with relax_mod.relaxed(*relax):
+        client = gc.GateClient(mode="token", issuer=i["issuer"], audience=i["audience"],
+                               gate_keys=gate_keys(i["jwks"]), leeway=i["leeway"], tenants=i["tenants"])
+        return tenant_result(lambda: client.verify(i["jws"], now=i["now"], host=i["host"])[0])
+
+
 def run_register(v, relax=frozenset()):
     i = v["input"]
     with relax_mod.relaxed(*relax):
@@ -313,6 +339,10 @@ def mismatches(relax=frozenset()) -> list:
         for v in PERMISSIONS[part]:
             if run(v, relax) != v["expected"]:
                 bad.append(f"permissions/{part}/" + v["id"])
+    for part, run in (("headers", run_tenant_headers), ("tokens", run_tenant_token)):
+        for v in TENANT[part]:
+            if run(v, relax) != v["expected"]:
+                bad.append(f"tenant/{part}/" + v["id"])
     return bad
 
 
@@ -330,7 +360,27 @@ ok(f"gate client: {len(TOKEN['vectors'])} token, {len(HEADERS['vectors'])} heade
    f"{len(ACCOUNT['vectors'])} account, {len(ACCOUNT['action_urls'])} action-address, "
    f"{len(ACCOUNT['action_returns'])} way-back, "
    f"{len(ACCOUNT['admin_accounts'])} administration, {sum(len(PERMISSIONS[k]) for k in ('headers', 'tokens', 'register'))} "
-   "permission vectors passed")
+   f"permission, {len(TENANT['headers']) + len(TENANT['tokens'])} tenant vectors passed")
+
+# Tenant mapping (spec §3.5): a configuration error stops the client at start-up.
+for bad_map in ({}, {"": "acme"}, {"app.example.com": "Acme"}, {"app.example.com": ""},
+                {"app.example.com": "acme", "APP.example.com.": "beta"}, ["app.example.com"], {"app.example.com": 7}):
+    for mode_cfg in (_mode for _mode in ({"mode": "header"},)):
+        try:
+            gc.GateClient(**mode_cfg, tenants=bad_map)
+        except ConfigError:
+            continue
+        raise AssertionError(f"tenants={bad_map!r} accepted")
+assert gc.GateClient(mode="header", header_names={"tenant": "X-Tenant"}, tenants={"a.example.com": "a"}).identify(
+    {"Remote-User": "u", "Remote-Kind": "user", "X-Tenant": "a"}, host="a.example.com").tenant == "a"
+try:
+    gc.GateClient(mode="header", header_names={"tenant": "Remote-User"})
+except ConfigError:
+    pass
+else:
+    raise AssertionError("header_names: the tenant header may be another slot's")
+ok("tenant mapping: an empty mapping, an invalid host or tenant ID and two equal hosts are configuration errors; the "
+   "tenant header is renamable")
 
 _token_cfg = {"mode": "token", "issuer": "https://auth.example.com", "audience": "app.example.com",
               "gate_keys": [load("keys.json")["keys"]["A"]["sign_key_base64"]]}
@@ -396,6 +446,7 @@ assert relax_mod.snapshot() == before, "a relaxation was not restored"
 # Every check function of the client has a relaxation: a check without one is a rule nobody measures.
 patched = {a for spec in relax_mod.RELAXATIONS.values() for a in spec}
 NOT_A_RULE = {"_check_claims", "_check_leeway", "_check_fetch_url",   # a sequence of checks, configuration checks
+              "_check_tenants",
               "_check_size"}                                          # relaxed through _MAX_TOKEN_BYTES
 checks = {n for n in vars(gc) if n.startswith("_check_") and callable(getattr(gc, n))}
 assert checks - patched - NOT_A_RULE == set(), f"checks without a relaxation: {sorted(checks - patched - NOT_A_RULE)}"

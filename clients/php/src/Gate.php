@@ -7,6 +7,7 @@ namespace TinySesam\Gate;
 use Psr\Log\LoggerInterface;
 use TinySesam\Gate\Internal\IpPrefix;
 use TinySesam\Gate\Internal\Strict;
+use TinySesam\Gate\Internal\Tenant;
 use TinySesam\Gate\Internal\Token;
 use TinySesam\Gate\Jwks\CurlFetcher;
 use TinySesam\Gate\Jwks\Fetcher;
@@ -28,6 +29,7 @@ final readonly class Gate
     /**
      * @param list<IpPrefix> $proxies
      * @param \Closure(): int $now
+     * @param ?array<string, string> $tenants
      */
     private function __construct(
         public string $mode,
@@ -41,6 +43,7 @@ final readonly class Gate
         private string $tokenHeader,
         private ?LoggerInterface $logger,
         private \Closure $now,
+        private ?array $tenants = null,
     ) {
     }
 
@@ -52,6 +55,9 @@ final readonly class Gate
      *                                      Recommended; the peer is the socket address, never X-Forwarded-For
      * @param ?HeaderNames $headerNames renamed headers when TinySesam's forward_headers renames them
      * @param ?LoggerInterface $logger receives one line per refused request: the class and the kid, never a value
+     * @param ?array<array-key, mixed> $tenants host name => tenant ID (spec section 3.5): Remote-Tenant must be the
+     *                                        tenant of the request's Host and becomes Identity::$tenant; without it
+     *                                        the header is never read. The proxy must pass the original Host
      *
      * @throws ConfigError
      */
@@ -59,6 +65,7 @@ final readonly class Gate
         ?array $trustedProxies = null,
         ?HeaderNames $headerNames = null,
         ?LoggerInterface $logger = null,
+        ?array $tenants = null,
     ): self {
         $proxies = [];
         if ($trustedProxies !== null) {
@@ -86,6 +93,7 @@ final readonly class Gate
             '',
             $logger,
             time(...),
+            Tenant::map($tenants),
         );
     }
 
@@ -101,12 +109,15 @@ final readonly class Gate
      *                         to a loopback address only
      * @param int $leewaySeconds clock leeway, 0 (the default) to 60
      * @param ?string $cookieName the gate cookie; `__Host-tinysesam_gate` when neither it nor $tokenHeader is given
-     * @param ?string $tokenHeader read the token from this request header instead of the cookie
+     * @param ?string $tokenHeader read the token from this request header instead of the cookie; behind TinySesam's
+     *                             proxy templates `X-TinySesam-Gate-Token` (they strip the gate cookie, spec 4.2)
      * @param ?Fetcher $fetcher fetches the key set (only with $jwksUrl); a {@see CurlFetcher} when not given
      * @param ?Store $store where the key set cache lives (only with $jwksUrl); see {@see Store} — under PHP-FPM give a
      *                      {@see Jwks\FileStore}
      * @param ?KeySource $keySource a key source of your own
      * @param ?\Closure(): int $clock the current time in seconds since the epoch, for tests
+     * @param ?array<array-key, mixed> $tenants host name => tenant ID (spec section 3.5): ts_tenant must be the
+     *                                         tenant of the request's Host
      *
      * @throws ConfigError
      */
@@ -123,6 +134,7 @@ final readonly class Gate
         ?KeySource $keySource = null,
         ?LoggerInterface $logger = null,
         ?\Closure $clock = null,
+        ?array $tenants = null,
     ): self {
         if ($issuer === '' || $audience === '') {
             throw new ConfigError('token mode needs issuer and audience');
@@ -180,6 +192,7 @@ final readonly class Gate
             $tokenHeader ?? '',
             $logger,
             $clock ?? time(...),
+            Tenant::map($tenants),
         );
     }
 
@@ -231,10 +244,17 @@ final readonly class Gate
                     throw new GateError(ErrorClass::UntrustedPeer);
                 }
 
-                return Headers::identity($request->fields, $this->names);
-            }
+                $identity = Headers::identity($request->fields, $this->names);
+                if ($this->tenants === null) {
+                    return $identity;
+                }
+                $value = Tenant::fromHeaderValues(Headers::values($request->fields, $this->names->tenant));
 
-            return $this->verify($this->token($request->fields))->identity;
+                return $identity->withTenant(Tenant::check($value, $this->host($request), $this->tenants));
+            }
+            $host = $this->tenants === null ? null : $this->host($request);
+
+            return $this->verify($this->token($request->fields), $host)->identity;
         } catch (GateError $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -255,11 +275,12 @@ final readonly class Gate
     }
 
     /**
-     * Checks a gate token in the order of spec section 4.4. Only for a gate in token mode.
+     * Checks a gate token in the order of spec section 4.4. Only for a gate in token mode. With a tenant map, $host is
+     * the request's Host and ts_tenant must be its tenant (spec section 3.5); without one it is not read.
      *
      * @throws GateError
      */
-    public function verify(#[\SensitiveParameter] string $jws): Verified
+    public function verify(#[\SensitiveParameter] string $jws, ?string $host = null): Verified
     {
         try {
             if ($this->keys === null) {
@@ -269,13 +290,33 @@ final readonly class Gate
             $token = Token::parse($jws);
             $key = $this->keys->lookup($token->kid);
             $claims = Token::finish($token, $key, $this->issuer, $this->audience, $this->leeway, $now);
+            $identity = Token::identity($claims);
+            if ($this->tenants !== null) {
+                try {
+                    $value = Tenant::fromClaims($claims->raw);
+                    $identity = $identity->withTenant(Tenant::check($value, $host, $this->tenants));
+                } catch (GateError $e) {
+                    throw $e->withKid($token->kid);
+                }
+            }
 
-            return new Verified(Token::identity($claims), $claims);
+            return new Verified($identity, $claims);
         } catch (GateError $e) {
             throw $e;
         } catch (\Throwable $e) {
             throw new GateError(ErrorClass::Internal, 'unexpected failure');
         }
+    }
+
+    /** The request's Host: given, or the one Host field among the fields (two are none). */
+    private function host(GateRequest $request): ?string
+    {
+        if ($request->host !== null) {
+            return $request->host;
+        }
+        $found = Headers::values($request->fields, 'Host');
+
+        return \count($found) === 1 ? $found[0] : null;
     }
 
     private function trustedPeer(?string $peer): bool

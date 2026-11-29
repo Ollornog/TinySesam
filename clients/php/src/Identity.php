@@ -35,11 +35,17 @@ final readonly class Identity
      *     ts_perms); empty when TinySesam sends none — which means "holds none", never "unknown".
      */
     public array $permissions;
+    /**
+     * The tenant of the request's host (spec section 3.5, Remote-Tenant or ts_tenant), checked against the gate's
+     * tenant map; empty without one, whatever the request carries.
+     */
+    public string $tenant;
 
     /**
      * @param string $groups the raw Remote-Groups or ts_groups value
      * @param string $accountKind the raw Remote-Kind or ts_kind value
      * @param string $permissions the raw Remote-Permissions or ts_perms value
+     * @param string $tenant the checked tenant (spec section 3.5)
      *
      * @throws GateError when the account kind is missing or invalid — an identity never exists without one
      */
@@ -52,6 +58,7 @@ final readonly class Identity
         string $auth,
         string $accountKind,
         string $permissions = '',
+        string $tenant = '',
     ) {
         $problem = AccountKind::problem($accountKind, $auth);
         if ($problem !== null) {
@@ -66,6 +73,23 @@ final readonly class Identity
         $this->kind = $this->auth === 'session' ? Kind::Session : Kind::Token;
         $this->accountKind = AccountKind::from($accountKind);
         $this->permissions = self::parseGroups($permissions);
+        $this->tenant = $tenant;
+    }
+
+    /** The same identity with the checked tenant (spec section 3.5). @internal */
+    public function withTenant(string $tenant): self
+    {
+        return new self(
+            $this->user,
+            $this->name,
+            $this->email,
+            implode(',', $this->groups),
+            $this->id,
+            $this->auth,
+            $this->accountKind->value,
+            implode(',', $this->permissions),
+            $tenant,
+        );
     }
 
     /**
@@ -114,6 +138,7 @@ final readonly class Identity
      *     kind: string,
      *     account_kind: string,
      *     permissions: list<string>,
+     *     tenant: string,
      * }
      */
     public function toArray(): array
@@ -128,6 +153,7 @@ final readonly class Identity
             'kind' => $this->kind->value,
             'account_kind' => $this->accountKind->value,
             'permissions' => $this->permissions,
+            'tenant' => $this->tenant,
         ];
     }
 

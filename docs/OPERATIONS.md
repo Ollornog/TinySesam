@@ -1026,7 +1026,8 @@ primary host name with the scheme, port and path of the configured `base_url`; i
   (account IDs, names, addresses of its throttles) lives in a namespace of its own; only the **sign-in budget per
   address** (`rate_limit_max` per `rate_limit_window_sec`) is one for the whole instance — an address that sprays
   sign-ins across tenants meets the budget a single-tenant instance gives it, and it is refused on the next tenant at
-  once.
+  once. The instance's values are `main`'s (its panel); a tenant's administrator may set a lower `rate_limit_max` for
+  the tenant, a higher one counts as the instance's, and the window is always the instance's (B-25).
 - **OAuth (MCP clients):** one issuer per tenant — its base URL, in its metadata and tokens; a client registered in one
   tenant is in that tenant's database only and unknown in every other.
 
@@ -1043,7 +1044,7 @@ requests are using keep their place among the open ones. A tenant whose housekee
 run; an archived tenant is never cleaned. After a restart the day starts again.
 
 **A key per tenant (T-171).** Every tenant besides `main` encrypts its secrets at rest (TOTP secrets, provider tokens,
-its gate key and pepper kept in its database) with a vault key of its own: 32 random bytes made when the tenant is
+its pepper kept in its database — not the gate key, which is the instance's, below) with a vault key of its own: 32 random bytes made when the tenant is
 created and kept only **wrapped** — encrypted with the instance key, bound to the tenant's ID — in the hoster database,
 never in a file beside the tenant's database. The instance key is the vault keyring of `main`
 (`TINYSESAM_SECRETS_KEY`, `secrets_key_file` or `<db_path>.key`, as without tenants). So a tenant's file copied into
@@ -1054,13 +1055,40 @@ another tenant does not open there, and the hoster database alone opens nothing.
 - **Rotating the instance key** (`tinysesam keys rotate --db <db_path>`, or a new `TINYSESAM_SECRETS_KEY` with the old
   one in `TINYSESAM_SECRETS_KEY_PREVIOUS`): the next start rewraps every tenant key with the new active key and touches
   no tenant file. `main` follows the single-tenant way — `tinysesam keys reencrypt --db <db_path>` — and once that is
-  done the previous key may go. A wrapped key that does not open with the instance keyring stops the start.
+  done the previous key may go. `reencrypt` rewrites the provider secret of a tenant's sign-in choice too (the setting
+  `tenant_sign_in`), and `keys retire` refuses a key that secret still needs (B-24). A wrapped key that does not open with the instance keyring stops the start.
 - **Back up the instance key and the hoster database together with the tenant files**: a tenant's file is useless
   without its wrapped key and the instance key that opens it — or take each tenant as an export with its own key
   (`tinysesam tenants export`, below). A tenant whose wrapped key is missing is refused, never
   given a new key.
 - **Deleting a tenant** removes its wrapped key with its file (the hoster database overwrites deleted rows,
   `secure_delete`).
+
+**The tenant in the gate (T-176, ADR-20 point 9).** Behind the proxy an application learns the tenant from TinySesam,
+signed, and keeps no host-to-tenant list of its own:
+
+- **Forward auth** of a tenant sends `Remote-Tenant: <tenant ID>`, and the gate token carries the claim `ts_tenant`
+  (`main` says `main`; without tenants neither exists). For `/auth/forward` and `/auth/verify` the tenant is the one of
+  the **application's host** in `X-Forwarded-Host` (from a peer in `trusted_proxies`): nginx's `auth_request` and
+  Traefik's `forwardAuth` send the check to TinySesam's own address, so its `Host` names no tenant. An unknown
+  application host gets `404`; without `X-Forwarded-Host` the `Host` decides. The forward-auth slot is `tenant`:
+  `forward_headers = {…, "tenant": "X-Tenant"}` renames it, it is never dropped, and naming it without tenants stops the
+  start.
+- **One gate key per instance:** every tenant signs its gate tokens with `main`'s gate keyring
+  (`TINYSESAM_GATE_KEY`, `gate_key_file` or `main`'s database) — one JWKS, served at `/auth/gate/jwks.json` on every
+  host, for every proxy and gate client. Rotate it on `main`: `tinysesam keys rotate --purpose gate --db <db_path>`
+  (with `--tenant` the command refuses). The tenants stay apart by `iss` (each tenant's base URL), `aud` (its host) and
+  `ts_tenant`, and a tenant issues gate tokens **only for its own host names** — `main`'s `trusted_redirect_hosts` and
+  `oidc_clients` are `main`'s. A tenant created before this version may still hold a gate key row of its own; it is no
+  longer read.
+- **The proxy templates** (Caddy, nginx, nginx-path, Traefik, quickstart, home network) strip a client's
+  `Remote-Tenant` and set TinySesam's; `Caddyfile.gate` names `ts_tenant` in `meta_claims` and sets the header on the
+  fast path (empty for a token without the claim). `deploy/forward-auth/acceptance.sh` with `ECHO=1` checks that a
+  forged `Remote-Tenant` never reaches the application.
+- **The application's gate client** checks the tenant against a mapping host → tenant ID (spec §3.5): a header or token
+  of another tenant, or a host outside the mapping, is refused (class `tenant`). It needs the original `Host` — nginx:
+  `proxy_set_header Host $host;` in the application's location (commented in `nginx.conf`). In token mode issuer and
+  audience stay one per client (one client per tenant host), or the application uses header mode for many hosts.
 
 **Switching off** (remove the `[tenants]` table) works while `main` is the only customer tenant: the same file runs in
 the single-tenant mode again. The reserved tenant `hoster` does not count (T-173) — it holds the hoster's own accounts,
@@ -1145,7 +1173,8 @@ the panel does not exist (`404`).
   primary host; their aliases may change.
 - **Quotas.** `max_accounts`: accounts of people the tenant may hold (service accounts do not count). Reached, every
   path that creates an account — panel, registration, invitation, provider sign-in, account API — is refused; the
-  accounts that exist stay.
+  accounts that exist stay. The quota is counted again in the statement that inserts the account (B-26): two
+  creations at once never take one place twice.
 - **Sign-in per tenant (T-174).** Two levels. The hoster **allows** methods per tenant with
   `set_tenant_sign_in_methods` — a list of `passkey`, `password`, `totp`, `oidc`, `ldap`, `signup`; `[]` (the default)
   restricts nothing. Within it, the tenant's sign-in is **chosen** with `set_tenant_sign_in(tenant_id, methods,

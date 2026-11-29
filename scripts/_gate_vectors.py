@@ -1694,6 +1694,8 @@ def build() -> dict:
                                               "admin_accounts": admin_account_vectors()}),
             # Last: it names the probe's host as an application for a moment (and assigns two permissions).
             "permissions.json": _file("permissions", permission_vectors(p)),
+            # The probe as a tenant for a moment (T-176): its forward headers and token carry the tenant.
+            "tenant.json": _file("tenant", tenant_vectors(p)),
         }
     finally:
         p.close()
@@ -1829,6 +1831,98 @@ def permission_vectors(p: Probe) -> dict:
     r("register-not-list", "A manifest that is no list.", ISSUER, PERM_APP, {"permissions": one},
       attack="register-manifest")
     return {"headers": headers_out, "tokens": tokens_out, "register": register_out}
+
+
+# ---------- tenants, spec §3.5 (T-176) ----------
+
+TENANT = "acme"
+TENANTS = {AUDIENCE: TENANT, "beta.example.com": "beta"}
+
+
+def tenant_vectors(p: Probe) -> dict:
+    """`headers` and `tokens`. The valid inputs come from TinySesam's own paths with the probe built as the tenant
+    `acme` for this file only (`_tenant`, as `Tenants` sets it); `tenants` is the client's mapping (`null`: none)."""
+    a = p.auth
+    a.__dict__["_tenant"] = TENANT
+    try:
+        anna_headers = p.headers("anna", host=AUDIENCE)
+        anna_token = p.token("anna", jti="tenant")
+    finally:
+        del a.__dict__["_tenant"]
+    assert anna_headers["Remote-Tenant"] == TENANT, anna_headers
+    assert claims_of(anna_token)["ts_tenant"] == TENANT
+    assert "Remote-Tenant" not in p.headers("anna", host=AUDIENCE), "a probe without tenants sends Remote-Tenant"
+    plain_headers = p.headers("anna", host=AUDIENCE)
+    plain_token = p.token("anna", jti="tenant-plain")
+    assert "ts_tenant" not in claims_of(plain_token)
+
+    headers_out: list = []
+
+    def h(vid, reason, headers, *, host=AUDIENCE, tenants=TENANTS, tenant=None, error=None, attack=None):
+        exp = {"ok": False, "error": error} if error else {"ok": True, "tenant": tenant}
+        headers_out.append({"id": vid, "attack": attack, "reason": reason,
+                            "input": {"headers": headers, "host": host, "tenants": tenants}, "expected": exp})
+
+    h("valid", "The headers /auth/forward of the tenant acme sends on its host: Remote-Tenant is the host's tenant.",
+      anna_headers, tenant=TENANT)
+    h("valid-host-form", "The request's host is compared without its port, in ASCII lower case, without a trailing "
+      "dot.", anna_headers, host="APP.Example.com.:443", tenant=TENANT)
+    h("no-mapping", "Without a tenant mapping the client ignores Remote-Tenant: the tenant is empty, nothing else "
+      "changes.", anna_headers, tenants=None, tenant="")
+    h("no-mapping-forged", "Without a tenant mapping not even a malformed Remote-Tenant is read (a single-tenant "
+      "application sees no change).", dict(plain_headers, **{"Remote-Tenant": ["x\x01", "beta"]}), tenants=None,
+      tenant="", attack="tenant-mapping")
+    h("other-tenant", "A Remote-Tenant of another host's tenant: refused.",
+      dict(anna_headers, **{"Remote-Tenant": "beta"}), error="tenant", attack="tenant-other-host")
+    h("case", "Exact comparison: another case is another tenant.", dict(anna_headers, **{"Remote-Tenant": "ACME"}),
+      error="tenant", attack="tenant-other-host")
+    h("missing", "No Remote-Tenant with a mapping (a TinySesam without tenants, a proxy without the set line): "
+      "refused, never taken as the host's.", plain_headers, error="tenant", attack="tenant-missing")
+    h("empty", "An empty Remote-Tenant is a missing one.", dict(plain_headers, **{"Remote-Tenant": ""}),
+      error="tenant", attack="tenant-missing")
+    h("host-unknown", "A host the mapping does not name: refused, whatever the header says.", anna_headers,
+      host="other.example.com", error="tenant", attack="tenant-other-host")
+    h("host-missing", "No host at all: refused.", anna_headers, host="", error="tenant", attack="tenant-other-host")
+    h("twice", "Remote-Tenant twice: an error, never joined or picked.",
+      dict(plain_headers, **{"Remote-Tenant": [TENANT, "beta"]}), error="header", attack="header-duplicate")
+    h("control", "A control character in Remote-Tenant is refused, not stripped.",
+      dict(plain_headers, **{"Remote-Tenant": TENANT + "\x01"}), error="header", attack="header-injection")
+    h("no-user", "Without Remote-User the request is anonymous before any tenant check.",
+      {"Remote-Tenant": "beta"}, error="unauthenticated", attack="header-missing-user")
+
+    tokens_out: list = []
+
+    def t(vid, reason, jws, *, host=AUDIENCE, tenants=TENANTS, tenant=None, error=None, attack=None,
+          audience=AUDIENCE):
+        exp = {"ok": False, "error": error} if error else {"ok": True, "tenant": tenant}
+        tokens_out.append({"id": vid, "attack": attack, "reason": reason,
+                           "input": {"jws": jws, "now": NOW + 10, "leeway": 0, "issuer": ISSUER, "audience": audience,
+                                     "jwks": jwks("A"), "host": host, "tenants": tenants}, "expected": exp})
+
+    ident = {"user": "anna", "groups": "editors", "id": str(p.users["anna"]), "auth": "session", "kind": "user"}
+    sub = str(p.users["anna"])
+    t("token-valid", "The gate token /auth/forward of the tenant acme issues: ts_tenant is the host's tenant.",
+      anna_token, tenant=TENANT)
+    t("token-no-mapping", "Without a tenant mapping the client ignores ts_tenant.", anna_token, tenants=None, tenant="")
+    t("token-no-mapping-type", "Without a tenant mapping not even a ts_tenant of the wrong type is read.",
+      issue("A", sub=sub, claims=dict(ident, tenant=7), jti="tenant-type-plain"), tenants=None, tenant="",
+      attack="tenant-mapping")
+    t("token-other-tenant", "A token of the tenant beta for acme's host (signed with the instance key): refused.",
+      issue("A", sub=sub, claims=dict(ident, tenant="beta"), jti="tenant-beta"), error="tenant",
+      attack="tenant-other-host")
+    t("token-other-host", "beta's token for beta's host on acme's host: the audience refuses it first.",
+      issue("A", sub=sub, claims=dict(ident, tenant="beta"), aud="beta.example.com", jti="tenant-beta-host"),
+      error="audience", attack="audience")
+    t("token-missing", "A token without ts_tenant (a TinySesam without tenants) with a mapping: refused.", plain_token,
+      error="tenant", attack="tenant-missing")
+    t("token-host-unknown", "A host the mapping does not name.", anna_token, host="other.example.com", error="tenant",
+      attack="tenant-other-host")
+    t("token-type", "ts_tenant as a number is the wrong type.",
+      issue("A", sub=sub, claims=dict(ident, tenant=7), jti="tenant-type"), error="claims", attack="claim-types")
+    t("token-control", "A control character in ts_tenant is refused, not stripped.",
+      issue("A", sub=sub, claims=dict(ident, tenant="acme\x00"), jti="tenant-ctl"), error="claims",
+      attack="unicode-control")
+    return {"tenants": TENANTS, "headers": headers_out, "tokens": tokens_out}
 
 
 def _read(path: str) -> str:

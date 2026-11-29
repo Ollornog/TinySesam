@@ -41,6 +41,9 @@ type Identity struct {
 	// Permissions are the account's permissions for this application (spec section 3.4, Remote-Permissions or
 	// ts_perms); never nil, empty when TinySesam sends none — which means "holds none", never "unknown".
 	Permissions []string `json:"permissions"`
+	// Tenant is the tenant of the request's host (spec section 3.5, Remote-Tenant or ts_tenant), checked against
+	// Config.Tenants; empty without a tenant mapping, whatever the request carries.
+	Tenant string `json:"tenant"`
 }
 
 // HasPermission reports whether permission is one of the permissions, compared exactly (spec section 3.4): no case
@@ -128,17 +131,19 @@ func ParseGroups(s string) []string {
 	return out
 }
 
-// HeaderNames are the eight headers of header mode. TinySesam's forward_headers can rename them; an empty field keeps
-// the default name. Permissions is optional on the wire: missing or empty means none (spec section 3.4).
+// HeaderNames are the eight headers of header mode, plus the tenant header. TinySesam's forward_headers can rename
+// them; an empty field keeps the default name. Permissions is optional on the wire: missing or empty means none (spec
+// section 3.4). Tenant is read only with Config.Tenants (spec section 3.5).
 type HeaderNames struct {
 	User, Name, Email, Groups, ID, Auth, Kind, Permissions string
+	Tenant                                                 string
 }
 
 // DefaultHeaderNames are the names TinySesam sends unless forward_headers renames them.
 var DefaultHeaderNames = HeaderNames{
 	User: "Remote-User", Name: "Remote-Name", Email: "Remote-Email",
 	Groups: "Remote-Groups", ID: "Remote-Id", Auth: "Remote-Auth", Kind: "Remote-Kind",
-	Permissions: "Remote-Permissions",
+	Permissions: "Remote-Permissions", Tenant: DefaultTenantHeader,
 }
 
 func (n HeaderNames) withDefaults() HeaderNames {
@@ -152,7 +157,7 @@ func (n HeaderNames) withDefaults() HeaderNames {
 	return HeaderNames{
 		User: pick(n.User, d.User), Name: pick(n.Name, d.Name), Email: pick(n.Email, d.Email),
 		Groups: pick(n.Groups, d.Groups), ID: pick(n.ID, d.ID), Auth: pick(n.Auth, d.Auth),
-		Kind: pick(n.Kind, d.Kind), Permissions: pick(n.Permissions, d.Permissions),
+		Kind: pick(n.Kind, d.Kind), Permissions: pick(n.Permissions, d.Permissions), Tenant: pick(n.Tenant, d.Tenant),
 	}
 }
 

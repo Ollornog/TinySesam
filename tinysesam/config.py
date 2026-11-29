@@ -223,7 +223,9 @@ class TinySesamConfig:
     # or `service` for a service account). Otherwise **field → header name** (or list of names); what is not listed
     # here is NOT set — except `kind`, which is always sent: left out, it goes under `Remote-Kind`; it can be renamed
     # (`{"kind": "X-Account-Kind"}`) but not dropped (gate clients after spec v2 refuse a request without it).
-    # Fields: user · name · email · groups · id · auth · kind.
+    # Fields: user · name · email · groups · id · auth · kind · perms · tenant. `tenant` (T-176, `Remote-Tenant`, claim
+    # `ts_tenant`: the tenant ID) exists only with `tenants` and is always sent there — renamable, never dropped;
+    # naming it without `tenants` is a configuration error.
     # The proxy must set EVERY configured header itself (overwrite) — otherwise it passes on one
     # of the same name sent by the browser (deploy/forward-auth/*).
     #   {"user": "X-WEBAUTH-USER"}                     → Grafana style, and nothing else
