@@ -5,6 +5,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Hourly housekeeping without opening every tenant** (T-180). A run cleans every tenant used since the last run and,
+  of the others, at most one in 24 of all tenants (the ones cleaned longest ago), so a day reaches every tenant; a tenant
+  opened only for it closes first and the tenants in use keep their place among the open ones (`open_max`). Before,
+  every run opened every tenant and churned the open set. `docs/OPERATIONS.md` "Housekeeping".
 - **Tenants: isolation by construction** (T-175, ADR-20 points 10 and 11). Session cookies are host-only per tenant
   host, and a `cookie_domain` with tenants stops the start. A tenant's passkey RP ID is its primary host on every one of
   its hosts; aliases under its domain are passkey origins, an alias of another domain is none — before, such an alias
