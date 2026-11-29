@@ -38,6 +38,8 @@ the inventory and the diet need the module cut) and after the core of
 | [T-124](T-124-crypto-inventory-and-post-quantum-readiness.md) | crypto inventory and PQ readiness | 5 | 8–12 |
 | [T-123](T-123-independent-review-external-penetration-test-or-human.md) | independent review (own share) | 3 | 6–10 |
 | [T-30](T-30-launch-plan.md) | launch plan | 5 | 8–12 |
+| [T-185](T-185-rotate-the-key-of-a-tenant.md) | rotate the key of a tenant | 3 | 4–6 |
+| [T-186](T-186-rate-limit-for-the-hoster-api.md) | rate limit for the hoster API | 1 | 1–2 |
 | **Sum** | | see `dokutool offen` | |
 
 The external review itself takes calendar time outside the project. Estimates, not measured.

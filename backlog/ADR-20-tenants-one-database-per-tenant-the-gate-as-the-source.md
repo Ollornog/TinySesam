@@ -93,6 +93,12 @@ cover the state that stays.
 - Grace before a deleted tenant's ID is free again: **none beyond the archive stage** (archiving is the grace).
 - SAML per tenant: **not now** (Entra works through OIDC).
 
+## Amendment (maintainer, 2026-11-29, after M-3 S2)
+
+- Point 7, "passkey (default)": **as long as the hoster sets nothing, a tenant signs in like the instance** (its
+  configuration). Nothing breaks when tenants are switched on, and it runs without the `passkey` extra. A hoster who
+  wants passkey only allows only `passkey` (`set_tenant_sign_in_methods`).
+
 ## Consequences
 
 - New hoster database with its own schema and stamp; tenant files use the existing schema and steps.

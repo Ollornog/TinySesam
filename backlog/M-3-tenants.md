@@ -47,7 +47,12 @@ state that stays.
 | [T-184](T-184-lint-configuration-for-tests.md) | Lint configuration for tests | 1 |
 | [T-182](T-182-headless-building-block-for-the-totp-confirmation.md) | Headless building block for the TOTP confirmation with throttle | 2 |
 | [T-183](T-183-configurable-targets-for-the-totp-and-reset-pages.md) | Configurable targets for the TOTP and reset pages | 3 |
+| [B-24](B-24-keys-reencrypt-skips-the-tenant-sign-in-setting-of.md) | keys reencrypt skips the tenant_sign_in setting of main | 1 |
+| [B-25](B-25-a-tenant-administrator-can-raise-rate-limit-max-ab.md) | A tenant administrator can raise rate_limit_max above the shared address budget | 1 |
+| [B-26](B-26-max-accounts-can-be-exceeded-by-concurrent-account.md) | max_accounts can be exceeded by concurrent account creation | 1 |
 
-Pulled in for S3 (maintainer, 2026-11-29): the two headless items of M-5 and the small bugs and hygiene items of M-7 — before the M-3 release instead of after 1.0.
+Pulled in for S3 (maintainer, 2026-11-29): the two headless items of M-5 and the small bugs and hygiene items of M-7 — before the M-3 release instead of after 1.0. Added after S2 (2026-11-29): the three small tenant bugs B-24, B-25, B-26
+found in S2; the larger follow-ups went to [M-4](M-4-trust-hardening-and-launch.md) (T-185, T-186) and
+[M-7](M-7-after-1-0.md) (T-187 to T-191).
 
 Sums: see `dokutool offen`.
