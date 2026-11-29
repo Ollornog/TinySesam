@@ -161,7 +161,8 @@ assert 429 in _codes, f"no throttling on the passkey login: {_codes}"
 ok_("B2-10: the passkey login is throttled like every other entry")
 
 # Protocol: an unknown key is a failed attempt and hits the fail2ban jail.
-import io as _io_b210, logging as _logging_b210                             # noqa: E402
+import io as _io_b210
+import logging as _logging_b210                             # noqa: E402
 from tinysesam import security as _sec_b210                                 # noqa: E402
 
 # Own instance: the throttling above deliberately sealed off the previous one.

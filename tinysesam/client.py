@@ -348,7 +348,8 @@ class ServiceClient:
         return TinySesamAuth()
 
     def requests_auth(self, resource: Optional[str] = None):
-        """A `requests` auth object: sets the bearer token, and after a 401 fetches a new one and tries once more."""
+        """A `requests` auth object: sets the bearer token, and after a 401 fetches a new one and tries once more.
+        Needs `requests` (`pip install "tinysesam[client]"`)."""
         import requests
         client = self
 

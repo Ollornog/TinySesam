@@ -265,3 +265,28 @@ auth9, app9, log9 = started(db4, list(ROLES))
 assert "temp-role" not in log9 and session(auth9, app9, boss4).get(
     "/auth/admin/api/permissions").json()["removed_roles"] == []
 ok("(f) B-19: an administrator withdraws the assignment of a removed role; the next start names nothing")
+
+# B-22: removed and re-added with NO permission check in between — setting the field is the look.
+authb, _appb = build(available_roles=ROLES + ["temp-role"])
+tib = int(authb.create_user("tia", password=PW, roles=["temp-role"]))
+assert authb.grant_permission("temp-role", "docs.read", app="docs", by="boss")
+assert authb.has_permission(authb.get_user(tib), "docs.read", app="docs")
+authb.cfg.available_roles = list(ROLES)
+authb.cfg.available_roles = ROLES + ["temp-role"]
+assert not authb.has_permission(authb.get_user(tib), "docs.read", app="docs"), \
+    "B-22: a role removed and re-added between two permission checks kept its assignment"
+# …and a list changed in place, then validate() (the documented step after a runtime change):
+assert authb.grant_permission("temp-role", "docs.read", app="docs", by="boss")
+authb.cfg.available_roles.remove("temp-role")
+authb.cfg.validate()
+authb.cfg.available_roles.append("temp-role")
+authb.cfg.validate()
+assert not authb.has_permission(authb.get_user(tib), "docs.read", app="docs"), \
+    "B-22: a role removed in place and seen by validate() kept its assignment"
+assert authb.grant_permission("temp-role", "docs.read", app="docs", by="boss")
+assert authb.has_permission(authb.get_user(tib), "docs.read", app="docs"), "assigned anew, the role holds it again"
+authb.revoke_permission("temp-role", "docs.read", app="docs")
+authb.close()
+authb.cfg.available_roles = list(ROLES)          # a closed instance hears of it and does not reach for its database
+ok("(f) B-22: a role removed and re-added between two permission checks loses its assignments — setting the field "
+   "is a look, and validate() after a change in place; assigned anew, it holds them again")

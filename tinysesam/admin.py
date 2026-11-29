@@ -383,10 +383,9 @@ def build_admin_router(auth) -> APIRouter:
         return actor_scope(request, delegates=True)
 
     pa = PanelActions(auth)
-    fits, visible, allowed, target = pa.fits, pa.visible, pa.allowed, pa.target
-    refused_roles, delegate_roles_in, owner_protection, log = (pa.refused_roles, pa.delegate_roles_in,
-                                                                pa.owner_protection, pa.log)
-    other_active_admins, roles_from = pa.other_active_admins, pa.roles_from
+    visible, target = pa.visible, pa.target
+    delegate_roles_in, owner_protection, log = pa.delegate_roles_in, pa.owner_protection, pa.log
+    roles_from = pa.roles_from
 
     def uview(u, apps=None, hint=False, sources=None, deliveries=None):
         managed = u["managed_by"] or None

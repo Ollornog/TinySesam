@@ -283,7 +283,7 @@ def demo(request: Request):
 
 @app.get("/demo/flows", response_class=HTMLResponse)
 def flows(request: Request):
-    lang, user = lang_of(request), auth.current_user(request)
+    lang = lang_of(request)
     t, c = TEXTS[lang], auth.cfg
     body = (f"<h1>{t['flows_h1']}</h1>"
             f"<p class=lead>{t['flows_lead'].format(ident=c.login_identifier, pin=c.pin_login)}</p>"

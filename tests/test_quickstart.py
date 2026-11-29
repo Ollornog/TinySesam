@@ -235,14 +235,18 @@ def accept(mode, auth_host, app_host, app_port):
         ok(f"{mode}: OAuth (T-36) — the resource metadata of {resource} come from the gateway, a Bearer request gets "
            "the 401 with its challenge instead of a redirect")
 
-        # The operator's own check, against the stack: deploy/forward-auth/acceptance.sh, from outside.
-        env = {**os.environ, "APP": f"https://{app_addr}", "SESSION": session,
+        # The operator's own check, against the stack: deploy/forward-auth/acceptance.sh, from outside — with ECHO=1
+        # (T-166): the quickstart's whoami reflects what it receives, so the script also proves that a forged
+        # Remote-Kind, Remote-Permissions or Remote-Tenant never reaches the application through the real template.
+        env = {**os.environ, "APP": f"https://{app_addr}", "SESSION": session, "ECHO": "1",
                "CURL_EXTRA": f"--cacert {root} --connect-to {app_host}:{app_port}:127.0.0.1:{stack.ports[app_port]}"}
         a = run("bash", str(ACCEPTANCE), check=False, timeout=120, env=env)
         assert a.returncode == 0 and "passed" in a.stdout and "FAIL" not in a.stdout, a.stdout + a.stderr
         lines = [z for z in a.stdout.splitlines() if z.startswith("  ok")]
         assert any("HSTS" in z for z in lines) == domain, (mode, a.stdout)
-        ok(f"{mode}: acceptance.sh against the stack — {len(lines)} checks passed")
+        assert any("Remote-Kind" in z for z in lines), ("ECHO=1: the forgery checks did not run", a.stdout)
+        ok(f"{mode}: acceptance.sh against the stack with ECHO=1 — {len(lines)} checks passed, the forged "
+           "Remote-* headers included")
     except BaseException:
         print(stack.logs(), file=sys.stderr)
         raise

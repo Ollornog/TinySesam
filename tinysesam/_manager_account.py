@@ -367,8 +367,9 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
     `pin` (bool or None); `sessions` ({count, items: created_at, last_seen, method, device, current, handle, end — the
     session handle and the action page that ends this session, T-105, None for the current one}); `programs` —
     `oauth`, `services`, `app_passwords` (lists of {name, created_at, last_used}, None when the feature is off),
-    `api_keys_active` (a number, None when keys are off) and `api_keys` (T-106: the keys it counts — not revoked, an
-    expired one shows by `expires_at` — {name, kind, created_at, last_used, expires_at}, None when keys are off); `approvals` ({pending} or None); `events` (T-106: the
+    `api_keys_active` (a number, None when keys are off: the keys that still sign in — neither revoked nor expired,
+    T-164) and `api_keys` (T-106: the keys not revoked — an expired one shows by `expires_at` — {name, kind,
+    created_at, last_used, expires_at}, None when keys are off); `approvals` ({pending} or None); `events` (T-106: the
     account page's own events, {at, event, by_admin}, newest first, at most 20); `admin` (T-106: {accounts: the path of
     the administration data on the application's host} for a person who administers accounts inside the area of the
     application of `app_host` — `user` from a browser session, `_via` "session" —, None for anyone else, without
@@ -439,8 +440,8 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
                           "expires_at": p["expires_at"]}
                          for p in self.list_app_passwords(uid) if not p["revoked"] and not p["expired"]]
     keys = self.store.count_active_api_keys(uid) if cfg.apikey_enabled else None
-    # T-106: the keys behind `api_keys_active` (not revoked; an expired one shows by its `expires_at`) — name, kind and
-    # times, never the prefix, the hash or the key.
+    # T-106: the keys not revoked (an expired one shows by its `expires_at`, `api_keys_active` no longer counts it,
+    # T-164) — name, kind and times, never the prefix, the hash or the key.
     api_keys = None
     if cfg.apikey_enabled:
         api_keys = [{"name": k["name"], "kind": k["kind"], "created_at": k["created_at"], "last_used": k["last_used"],

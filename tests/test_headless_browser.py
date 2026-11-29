@@ -280,7 +280,7 @@ async def part_own(p: Page) -> None:
     await p.until(shown, "no recovery codes")
     SECRETS.extend((await p.js("document.getElementById('rccodes').textContent")).split("\n"))
     await p.js("window.__old=true;document.getElementById('rcdone').click();true")
-    await p.until(f"window.__old===undefined&&document.readyState==='complete'&&location.pathname==='/auth/act/totp'"
+    await p.until("window.__old===undefined&&document.readyState==='complete'&&location.pathname==='/auth/act/totp'"
                   "&&document.getElementById('ts_back').dataset.state==='done'", "not back on the action page as done")
     assert auth.store.has_confirmed_totp(LOU)
     await back_with(p, "done", "totp")

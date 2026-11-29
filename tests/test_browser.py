@@ -559,8 +559,9 @@ async def run():
             await p.js(f"localStorage.setItem('ts-theme','{theme}')")
             await p.go("/", wait=1.6)
             assert await p.js("document.querySelectorAll('.cw .copy').length") == 2, theme
-            l = await p.js(lum)
-            assert (l > 0.85 if light else l < 0.2), f"code block in the {theme} theme: brightness {l:.2f}"
+            brightness = await p.js(lum)
+            assert (brightness > 0.85 if light else brightness < 0.2), \
+                f"code block in the {theme} theme: brightness {brightness:.2f}"
             # The button sits on its own line above the code — it does not overlap it.
             over = await p.js("""(function(){
                 const b=document.querySelector('.cw .copy').getBoundingClientRect(),
@@ -1874,7 +1875,7 @@ async def _own_dialogs(p):
     await p.js("window.fetch=window.__fetch;true")
     assert await p.js(f"!!document.getElementById('lk{carol}')"), \
         "panel: the key list refresh that came back late overwrote the sign-in link (shown only once)"
-    await p.js(f"document.querySelector('[data-on=copylink]').click();true")
+    await p.js("document.querySelector('[data-on=copylink]').click();true")
     await p.until(f"document.getElementById('lks{carol}').textContent==={json.dumps(t33.t('dlg.copied'))}",
                   "panel: the link's copy button says nothing")
     assert await ajs("navigator.clipboard.readText()") == await p.js(f"document.getElementById('lk{carol}').value")

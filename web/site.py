@@ -517,7 +517,7 @@ def build_pages() -> dict:
     nav = site_nav(LANGS[0])
     out = {}
     for name, page, css, body_of, title_key, desc_key in (
-            (INDEX, "index", INDEX_CSS, lambda l: index_body(l, nav), "title", "desc"),
+            (INDEX, "index", INDEX_CSS, lambda lang: index_body(lang, nav), "title", "desc"),
             (DEMO, "demo", _FLOWS_CSS + DEMO_CSS, demo_page_body, "demo_title", "demo_desc"),
             (FLOWS, "flows", _FLOWS_CSS + FLOW_CSS, flows_body, "flows_title", "flows_desc"),
             (LEGAL, "legal", LEGAL_CSS, legal_body, "legal_title", "legal_desc")):

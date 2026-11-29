@@ -272,7 +272,12 @@ os.remove(db)
 # service account or the password of the person signing in handed over for free. This is reproduced with
 # two real LDAP servers on loopback: A is the configured directory and answers with
 # a referral to B, B records what arrives at it.
-import importlib.util, socket, sys, threading, time, types
+import importlib.util
+import socket
+import sys
+import threading
+import time
+import types
 from tinysesam.ldap_ import LDAPClient
 
 SVC_DN, SVC_PW = "cn=svc,ou=services,dc=example,dc=com", "SERVICE-SECRET-123"
@@ -382,7 +387,8 @@ if HAS_LDAP3:
     # While at it, also measure that the discarded referral writes a log line — here against
     # a REAL ldap3, not against the stub further below (only that proves the referral
     # really appears in `Connection.result` and not merely in our assumption of it).
-    import io as _io2, logging as _logging2
+    import io as _io2
+    import logging as _logging2
     from tinysesam.security import seclog as _seclog2
     _buffer = _io2.StringIO()
     _check = _logging2.StreamHandler(_buffer)
@@ -540,7 +546,8 @@ ok("every connection sets auto_referrals=False, every server allowed_referral_ho
 # "wrong password". Whoever searches across several AD domains saw this for EVERY user after the update
 # and had nothing pointing to the cause: The Global Catalog hint was only in the source code
 # and in the CHANGELOG. Now the case writes a line to the security log.
-import io as _io, logging as _logging          # noqa: E402
+import io as _io
+import logging as _logging          # noqa: E402
 from tinysesam.security import seclog as _seclog  # noqa: E402
 
 # The referral address comes from a THIRD PARTY: a line break in it would be an additional,
@@ -745,7 +752,8 @@ ok("F-11: the operator releases the binding — a deliberate step, not a side ef
 # Without an identifier it stays with the name (legacy directories), but this is logged.
 db11b, auth11b, c11b = build(ldap_auto_create=True)
 auth11b.ldap = FakeLDAP({"without": {"password": "pw"}})     # no "id"
-import io as _io11, logging as _log11                                      # noqa: E402
+import io as _io11
+import logging as _log11                                      # noqa: E402
 from tinysesam import security as _sec11                                   # noqa: E402
 _sec11.once_report_reset()
 _buffer11 = _io11.StringIO()
@@ -893,7 +901,8 @@ auth23.ldap = FailureLDAP()
 # below); the flag's clock is set here so that the counter-check can let the pause expire.
 _clock23 = [1000.0]
 auth23._ldap_failure = FailureMarker(clock=lambda: _clock23[0])
-import io as _io23, logging as _log23                     # noqa: E402
+import io as _io23
+import logging as _log23                     # noqa: E402
 from tinysesam.security import seclog as _seclog23       # noqa: E402
 _buffer23 = _io23.StringIO()
 _check23 = _log23.StreamHandler(_buffer23)

@@ -238,22 +238,23 @@ panel_vectors(lib.app(factory), lib, "library (Tenants.app)")
 lib.close()
 
 # ---------------------------------------------------------------- switching off: hoster does not count
-O = tempfile.mkdtemp()
-t = Tenants(config(O))
+OFF_DIR = tempfile.mkdtemp()
+t = Tenants(config(OFF_DIR))
 assert [x["id"] for x in t.list_tenants()] == ["hoster", "main"]
 with t.open("main") as m:
     m.create_user("alice", password=PW)
 t.close()
-off = TinySesam(TinySesamConfig(**base(O)))
+off = TinySesam(TinySesamConfig(**base(OFF_DIR)))
 assert off.find_user("alice") is not None
 off.close()
-assert os.path.exists(os.path.join(O, "hoster.db")) and os.path.exists(os.path.join(O, "tenants", "hoster.db"))
-again = Tenants(config(O))                      # on again: the tenant hoster is still there, with its file
+assert os.path.exists(os.path.join(OFF_DIR, "hoster.db"))
+assert os.path.exists(os.path.join(OFF_DIR, "tenants", "hoster.db"))
+again = Tenants(config(OFF_DIR))            # on again: the tenant hoster is still there, with its file
 assert [x["id"] for x in again.list_tenants()] == ["hoster", "main"]
 again.create_tenant("acme", ["acme.example.com"])
 again.close()
 try:
-    TinySesam(TinySesamConfig(**base(O)))
+    TinySesam(TinySesamConfig(**base(OFF_DIR)))
 except ConfigError as e:
     assert "acme" in str(e) and "hoster" not in str(e).split("other tenant(s)")[1], e
 else:

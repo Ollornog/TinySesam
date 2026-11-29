@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -287,6 +288,17 @@ assert set(j["links"]) == {"account", "sessions", "totp", "passkeys", "devices",
                            "approvals"}, j["links"]
 ok("A11: per session created_at, last_seen, method, a coarse device ('Firefox · Linux', 'curl'), current; per program "
    "name, created_at, last_used; anchor links per section")
+
+# ══ A11b (T-164): an expired key is listed by its expires_at but no longer counted as active ═══════════════════
+expired = auth.create_api_key(anna, name="old", expires_days=1)
+auth.store._exec("UPDATE api_key SET expires_at=? WHERE id=?", (int(time.time()) - 10, expired["id"]))
+progs = ca.get("/auth/account.json").json()["programs"]
+assert progs["api_keys_active"] == 1, progs
+assert [k["name"] for k in progs["api_keys"]].count("old") == 1, progs["api_keys"]
+assert auth.verify_api_key(expired["key"]) == (None, None), "the expired key still signs in"
+auth.revoke_api_key(expired["id"])
+ok("A11b (T-164): an expired API key is listed with its expires_at, api_keys_active does not count it (it no longer "
+   "signs in)")
 
 # ══ A12: the library function for a wrapper — no request → current null; app_host → app= ═════════════════════
 v = auth.account_overview(auth.get_user(anna))

@@ -219,8 +219,15 @@ grant = auth.store.oauth_create_grant("probe-code", "probe-cli", ann, f"https://
 r = c.get("/auth/act/programs?app=docs")
 assert f"action='/auth/oauth/devices/{grant}/revoke'" in r.text and "closest('form.devrevoke')" in r.text, "by script"
 csrf = c.cookies.get(auth.csrf_cookie_name)
-r = c.post(f"/auth/oauth/devices/{grant}/revoke", data={"_csrf": csrf})
-assert r.status_code == 303 and auth.store.oauth_grant(grant)["revoked_at"], "the program is revoked"
+assert "headers:{'Accept':'application/json'}" in r.text, "the script asks for the answer, not the account page"
+r = c.post(f"/auth/oauth/devices/{grant}/revoke", data={"_csrf": csrf}, headers={"Accept": "application/json"})
+assert r.status_code == 200 and r.json() == {"ok": True} and "location" not in r.headers, (r.status_code, r.headers)
+assert auth.store.oauth_grant(grant)["revoked_at"], "the program is revoked"
+# T-165: one request — the script's answer is JSON, no redirect to the full account page; the plain form still goes there
+spare = auth.store.oauth_create_grant("probe-code-3", "probe-cli", ann, f"https://{APP_HOST}/mcp", "mcp", now,
+                                      "192.0.2.1", now + 3600, [("probe-token-hash-3", "refresh", "mcp", now + 3600)])
+r = c.post(f"/auth/oauth/devices/{spare}/revoke", data={"_csrf": csrf})
+assert r.status_code == 303 and r.headers["location"].endswith("/auth/account"), (r.status_code, r.headers)
 ok("F. done: ts_done=1 starts the way back as done; the TOTP setup comes back to the action page marked done; a "
    "program's revocation is sent by the page's script, which then marks the way back as done")
 

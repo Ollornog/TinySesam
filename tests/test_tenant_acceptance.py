@@ -580,8 +580,8 @@ def single_answers(asgi, host, found):
     return (session.status_code, session.json(), key.status_code, key.json(), link.status_code)
 
 
-O = tempfile.mkdtemp()
-plain = settings(O)
+OFF_DIR = tempfile.mkdtemp()
+plain = settings(OFF_DIR)
 single = TinySesam(TinySesamConfig(**plain))
 tom = single.create_user("tom", password=PW["main"])
 single.store.set_totp(tom, TOTP_SECRET, confirmed=True)
@@ -594,7 +594,7 @@ schema = stamp(plain["db_path"])
 assert before[0] == 200 and before[2] == 200 and before[4] == 200, before
 single.close()
 
-on = Tenants(TinySesamConfig(**plain, tenants=tenants_table(O)))
+on = Tenants(TinySesamConfig(**plain, tenants=tenants_table(OFF_DIR)))
 on_asgi = on.app(factory)
 on.create_tenant("acme", [HOSTS["acme"]])
 with on.open("acme") as a:

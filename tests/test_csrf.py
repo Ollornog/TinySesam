@@ -1,6 +1,7 @@
 """E2: CSRF protection (double-submit). CSRF is ON here (default)."""
 import os
-import tempfile, re
+import tempfile
+import re
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig

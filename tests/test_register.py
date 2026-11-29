@@ -1,6 +1,7 @@
 """Phase 6: registration (can be switched off) + e-mail verification + invitation (invite-only)."""
 import os
-import tempfile, re
+import tempfile
+import re
 from fastapi import FastAPI, Depends
 from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig
@@ -84,7 +85,8 @@ assert c.get(f"/auth/verify/{token}", follow_redirects=False).status_code == 400
 ok("signup_verify_email: own endpoint /auth/verify/{token}, redeemable once")
 
 # B5-18: An invalid token leaves a trace (audit + security log, NOT the login jail)
-import logging, io
+import logging
+import io
 from tinysesam import security as _sec
 _buffer = io.StringIO()
 _h = logging.StreamHandler(_buffer)
@@ -221,7 +223,8 @@ ok("A2: notices triggered by others do not block the owner's reset and sign-in l
 # ---------- Attack A3: invalid tokens do not fill the audit log ----------
 db, auth, app, sent, c = build(allow_signup=True, signup_verify_email=True, magiclink_enabled=True,
                                password_reset_enabled=True)
-import logging as _logging, io as _io
+import logging as _logging
+import io as _io
 from tinysesam import security as _sec2
 _buffer = _io.StringIO()
 _h = _logging.StreamHandler(_buffer)

@@ -2175,7 +2175,8 @@ tinysesam-client pair https://auth.example.com ABCD-EFGH-JKMN-PQRS
 #   schreibt $XDG_CONFIG_HOME/tinysesam/client.json (Modus 0600; wählbar mit --key-file oder TINYSESAM_CLIENT_KEY_FILE)
 ```
 
-**2. Die App aufrufen.** Aus der Shell oder aus Python mit `httpx` oder `requests`:
+**2. Die App aufrufen.** Aus der Shell oder aus Python mit `httpx` oder `requests` (`requests_auth()` braucht das
+Extra `client`: `pip install "tinysesam[services,client]"`):
 
 ```bash
 curl -H "Authorization: Bearer $(tinysesam-client token)" https://app.example.com/api/things

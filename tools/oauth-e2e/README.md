@@ -20,7 +20,7 @@ The browser is headless Chrome driven over CDP; its `Page.navigate` is a browser
 ADR-14).
 
 ```bash
-pip install -e ".[all]" uvicorn websockets pyotp
+pip install -e ".[all,oauth-e2e]"
 python tools/oauth-e2e/e2e.py            # throwaway directory; --work DIR --keep to look at it afterwards
 ```
 

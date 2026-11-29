@@ -1,6 +1,7 @@
 """TOTP (time-based 2FA) — pyotp; optional qrcode for the enrollment QR."""
 from __future__ import annotations
-import io, base64
+import io
+import base64
 
 import pyotp
 

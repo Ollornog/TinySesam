@@ -1268,5 +1268,9 @@ def add_routes(auth, r) -> None:
         g = auth.store.oauth_grant(grant_id)
         if g is not None and int(g["user_id"]) == int(user["id"]):
             srv.revoke_grant(int(grant_id), "user", auth.client_ip(request))
+        # The page's script asks for JSON (T-165): it reloads the page it is on, so following a redirect would only
+        # render the whole account page for nothing. The plain form (no script) still goes back to the account page.
+        if "application/json" in (request.headers.get("accept") or ""):
+            return JSONResponse({"ok": True})
         return RedirectResponse(auth.browser_path(request, "/auth/account"), 303)
 
