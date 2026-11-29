@@ -2,7 +2,7 @@
 id: M-3
 type: Milestone
 title: "Tenants — one instance for many customers, each with its own accounts and sign-in"
-status: offen
+status: erledigt
 rank: 3
 tags: [tenants, gateway, security, roadmap]
 created: 2026-11-28
@@ -18,6 +18,10 @@ library and as a server alike — and a single-tenant installation runs exactly 
 **Order in the roadmap:** after [M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md), before
 [M-4](M-4-trust-hardening-and-launch.md) (maintainer, 2026-11-28): the hardening and the independent review cover the
 state that stays.
+
+**Done 2026-11-29:** every task is done (sprints S1 to S3, closed by #490 and #500) and released as **0.33.0** — no
+break for a single installation (schema 29 unchanged). The acceptance matrix (T-178) and the upgrade test from a real
+release (T-195) are the measurement.
 
 ## Tasks
 

@@ -4,6 +4,22 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-11-29
+
+**No break for a single installation:** without `[tenants]` everything behaves as in 0.32.0 and the database stays at
+schema 29 — a 0.32.0 database opens unchanged, its API keys, links and recovery codes keep working. Whoever still runs
+below 0.30.0 goes through 0.30.x first (unchanged since 0.32.0).
+
+Milestone M-3: tenants ([ADR-20](backlog/ADR-20-tenants-one-database-per-tenant-the-gate-as-the-source.md)), optional.
+One instance serves many customers: each tenant is found by its host name and has its own database, accounts,
+administrators, sign-in choice and key for secrets at rest; switched on, the existing database becomes the tenant
+`main`. A hoster manages tenants through the hoster methods, the hoster API and the hoster panel without seeing their
+accounts; the gate hands the tenant to the application as `Remote-Tenant` / `ts_tenant` (all five gate clients). An
+acceptance matrix proves that no session, link, key, token or passkey of one tenant opens anything of another, as a
+library and as a server. Known limit: OAuth resources exist only for `main` for now (T-193). Also in this release:
+fully headless building blocks (registration, reset, setup, TOTP confirmation, own pages for the second step and the
+reset link), the gate token for the application (token mode), and small fixes.
+
 ### Added
 - **Headless TOTP confirmation** (T-182): `auth.totp_confirm_setup(request, response, code=…, csrf=…)` confirms the
   authenticator `totp_start` began on an own page, with the checks of `POST /auth/totp/setup` — CSRF, session, fresh
