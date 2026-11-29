@@ -51,7 +51,7 @@ from ._tenant_base import settings
 from . import keys as _keys
 from . import security
 from . import vault as _vault
-from ._hoster_store import (  # noqa: F401 — refuse_switch_off re-exported
+from ._hoster_store import (
     HOSTER,
     MAIN,
     RESERVED,
@@ -63,7 +63,6 @@ from ._hoster_store import (  # noqa: F401 — refuse_switch_off re-exported
     checked_sign_in_methods,
     host_form,
     host_forms,
-    refuse_switch_off,
     valid_tenant_id,
 )
 from .config import TinySesamConfig
