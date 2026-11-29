@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from voraussetzung import braucht, braucht_modul  # noqa: E402
+import _port_owner  # noqa: E402
 
 CADDY = os.environ.get("TINYSESAM_GATE_CADDY", "")
 if not CADDY and not os.environ.get("CI"):
@@ -42,6 +43,7 @@ if not CADDY and not os.environ.get("CI"):
     braucht(CADDY, f"Caddy with caddy-jwt missing: {_why}")
 braucht(CADDY, "TINYSESAM_GATE_CADDY not set (in CI the job gate-caddy builds it)")
 braucht_modul("uvicorn")
+braucht(_port_owner.available(), "no /proc/net/tcp: the readiness check needs to see who listens on Caddy's port")
 # Set means required: a wrong path or a Caddy without the plugin is an error, not a skip.
 assert os.access(CADDY, os.X_OK), f"TINYSESAM_GATE_CADDY={CADDY!r} is not an executable file"
 _module = subprocess.run([CADDY, "list-modules"], capture_output=True, text=True, timeout=30).stdout
@@ -153,13 +155,19 @@ SITES = {"Caddyfile.gate": ("\nauth.example.com {", "\napp.example.com {"),
 def start_caddy(templates_file="Caddyfile.gate", upstream=None, suffix="", transform=None):
     """Caddy needs a port that it binds itself — a bound socket cannot be
     passed on. So find a free one, release it and let Caddy bind; if that fails (another
-    process was faster), try again with the next one."""
+    process was faster), try again with the next one.
+
+    Ready means: THIS Caddy listens on the port and nobody else does (tests/_port_owner.py). A TCP connect is not
+    enough — Caddy sets SO_REUSEPORT, so a second listener on the same port takes part of the requests (measured
+    2026-11-29: a token-mode check got the header-mode Caddy's answer). A foreign listener beside or instead of the
+    own one costs this port: the Caddy is stopped, the evidence printed, and the next port tried."""
     template = (ROOT / "deploy/forward-auth" / templates_file).read_text(encoding="utf-8")
     if transform:
         template = transform(template)
     name = (os.path.basename(os.path.dirname(templates_file) or "forward-auth") + "-" + os.path.basename(templates_file)
             + suffix)
     auth_site, app_site = SITES[templates_file]
+    foreign = []
     for _ in range(5):
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
@@ -189,14 +197,19 @@ def start_caddy(templates_file="Caddyfile.gate", upstream=None, suffix="", trans
         for _ in range(100):
             if p.poll() is not None:
                 break
-            try:
-                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            seen = _port_owner.state(p.pid, port)
+            if seen == "ready":
                 return p, port
-            except OSError:
-                time.sleep(0.1)
+            if seen == "foreign":
+                foreign.append(_port_owner.evidence(port))
+                print(f"  ! {name}: a foreign listener on port {port} beside Caddy (pid {p.pid}), next port\n"
+                      f"{foreign[-1]}")
+                break
+            time.sleep(0.1)
         p.kill()
+        p.wait(timeout=10)
     with open(os.path.join(_tmp, name + ".log"), encoding="utf-8", errors="replace") as log:
-        raise RuntimeError("Caddy does not start: " + log.read()[-2000:])
+        raise RuntimeError("Caddy does not start: " + log.read()[-2000:] + "".join("\n" + e for e in foreign))
 
 
 _caddy, PORT = start_caddy()
@@ -205,6 +218,28 @@ _caddy, PORT = start_caddy()
 _caddy_plain, PORT_PLAIN = start_caddy("Caddyfile")
 #: The quickstart's Caddyfile (deploy/quickstart) — the plain forward auth in one file per stack, measured alike.
 _caddy_quick, PORT_QUICK = start_caddy("../quickstart/Caddyfile")
+
+
+def _probe_readiness():
+    """Self-probe of the readiness check: a second SO_REUSEPORT listener on the main Caddy's port (what Caddy itself
+    allows) must read as foreign, and the port as ready again once it is gone. No request is sent meanwhile."""
+    for proc, port in ((_caddy, PORT), (_caddy_plain, PORT_PLAIN), (_caddy_quick, PORT_QUICK)):
+        assert _port_owner.state(proc.pid, port) == "ready", _port_owner.evidence(port)
+    intruder = socket.socket()
+    intruder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    try:
+        intruder.bind(("127.0.0.1", PORT))
+    except OSError as e:
+        intruder.close()
+        return f"Caddy no longer allows a second listener on its port ({e.strerror}) — the shared port cannot happen"
+    intruder.listen(1)
+    try:
+        assert _port_owner.state(_caddy.pid, PORT) == "foreign", _port_owner.evidence(PORT)
+    finally:
+        intruder.close()
+    assert _port_owner.state(_caddy.pid, PORT) == "ready", _port_owner.evidence(PORT)
+    return "a second SO_REUSEPORT listener on Caddy's port reads as foreign, the port alone as ready"
+
 
 
 class _WithoutRedirect(urllib.request.HTTPRedirectHandler):
@@ -247,6 +282,8 @@ def utf8(value):
 
 
 try:
+    ok("readiness (own listener only): " + _probe_readiness())
+
     # ---------- without sign-in ----------
     st, h, _ = request("/start")
     assert st == 302 and "/auth/login?next=" in h["Location"], (st, dict(h))
@@ -630,6 +667,19 @@ try:
                                         gate_keys=[auth.gate_public_key()], token_header="X-TinySesam-Gate-Token")
         forged_tok = {"X-TinySesam-Gate-Token": signed(aud="wiki.example.com")}
 
+        caddy_logs = dict(zip((PORT_TOK, PORT_TOKP),
+                              ("forward-auth-Caddyfile.gate-token.log", "forward-auth-Caddyfile-token.log")))
+
+        def t84_evidence(port, path):
+            """What the next red needs (B-27): who listens on the port, the end of that Caddy's log, the last
+            line of TinySesam's log about the request."""
+            with open(os.path.join(_tmp, caddy_logs[port]), encoding="utf-8", errors="replace") as f:
+                tail = f.read()[-1500:]
+            mine = [line for line in _capture.lines if path in line or "forward" in line or "gate" in line]
+            return (f"\n{_port_owner.evidence(port)}\nend of {caddy_logs[port]}:\n{tail}\n"
+                    f"last matching TinySesam log line: {mine[-1] if mine else '(none)'} "
+                    f"(of {len(_capture.lines)}, the last: {_capture.lines[-1] if _capture.lines else '(none)'})")
+
         def token_at_app(a):
             values = [v for k, v in a["header"].items() if k.lower() == "x-tinysesam-gate-token"]
             assert len(values) <= 1, values
@@ -640,16 +690,18 @@ try:
             # (the plain template sets no gate cookie at the browser — there the token goes to the application only)
             st, h, a = request("/t84-back", session, forged_tok, port=port)
             fresh = token_at_app(a) if a else None
-            assert st == 200 and fresh and fresh != forged_tok["X-TinySesam-Gate-Token"], (was, st, a)
-            assert gate_cookie(h) == (fresh if port == PORT_TOK else None), (was, "not the browser's new token")
+            assert st == 200 and fresh and fresh != forged_tok["X-TinySesam-Gate-Token"], \
+                (was, st, a, t84_evidence(port, "/t84-back"))
+            assert gate_cookie(h) == (fresh if port == PORT_TOK else None), \
+                (was, "not the browser's new token", t84_evidence(port, "/t84-back"))
             assert reader.identify(a["header"]).user == "anna", was
             seen.add(fresh)
             # way back over an EXPIRED gate cookie: the fresh token, not the one the request carries
             st, h, a = request("/t84-expired", {**session, "__Host-tinysesam_gate": cases["expired"]}, forged_tok,
                                port=port)
             fresh = token_at_app(a) if a else None
-            assert st == 200 and fresh and fresh != cases["expired"], (was, st, a)
-            assert gate_cookie(h) == (fresh if port == PORT_TOK else None), was
+            assert st == 200 and fresh and fresh != cases["expired"], (was, st, a, t84_evidence(port, "/t84-expired"))
+            assert gate_cookie(h) == (fresh if port == PORT_TOK else None), (was, t84_evidence(port, "/t84-expired"))
             assert reader.identify(a["header"]).id == str(uid), was
             seen.add(fresh)
             # an API key signs in, but a gate token exists only for a session: none, and not the client's

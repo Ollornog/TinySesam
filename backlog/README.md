@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/11 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 97/120 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 98/121 erledigt
 
 ## Aufgaben
 
@@ -247,6 +247,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[B-24](B-24-keys-reencrypt-skips-the-tenant-sign-in-setting-of.md)** keys reencrypt skips the tenant_sign_in setting of main · M-3
 * ☑ **[B-25](B-25-a-tenant-administrator-can-raise-rate-limit-max-ab.md)** A tenant administrator can raise rate_limit_max above the shared address budget · M-3
 * ☑ **[B-26](B-26-max-accounts-can-be-exceeded-by-concurrent-account.md)** max_accounts can be exceeded by concurrent account creation · M-3
+* ☑ **[B-27](B-27-gate-caddy-test-takes-a-foreign-listener-for-its-caddy.md)** The gate Caddy test takes a foreign listener on its port for its own Caddy · M-7
 
 ## Entscheidungen (ADR)
 
