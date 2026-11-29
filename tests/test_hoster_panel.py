@@ -132,8 +132,9 @@ def panel_vectors(asgi, tenants, label, make=factory):
     csp = page.headers["content-security-policy"]
     nonce = re.search(r"'nonce-([^']+)'", csp).group(1)
     assert all(f'nonce="{nonce}"' in tag or f"nonce={nonce}" in tag
-               for tag in re.findall(r"<(?:script|style)\b[^>]*>", page.text)), "a script or style without the nonce"
-    assert not re.search(r"<[^>]+\son[a-z]+\s*=", page.text) and " style=" not in page.text, "an inline handler or style"
+               for tag in re.findall(r"<(?:script|style)\b[^>]*>", page.text, flags=re.I)), "a tag without the nonce"
+    assert not re.search(r"<[^>]+\son[a-z]+\s*=", page.text, flags=re.I) and " style=" not in page.text.lower(), \
+        "an inline handler or style"
     for banned in ("alert(", "confirm(", "prompt("):
         assert not re.search(r"(?<![A-Za-z.])" + re.escape(banned), page.text), f"a system dialog: {banned}"
     csrf = {"X-CSRF-Token": csrf_of(hana, csrf_name)}

@@ -174,7 +174,9 @@ def tenant_target(cfg, tenant_id: str) -> tuple:
     return os.path.join(directory, f"{tenant_id}.db"), ring_of(instance, tenant_id, wrapped), hoster_db
 
 
-def run(argv: list, prog: str = "tinysesam tenants") -> int:
+def run(argv: list, prog: str = "tinysesam tenants", passwd=None) -> int:
+    """`tinysesam tenants …`; `passwd` is the command line's `passwd` (`admin` sets the password with it — passed in,
+    so that this module does not import the command line)."""
     import argparse
     import sys
     ap = argparse.ArgumentParser(prog=prog, description="The tenants of an instance (T-177): list them, export one "
@@ -211,8 +213,10 @@ def run(argv: list, prog: str = "tinysesam tenants") -> int:
         if a.action == "admin":
             db = hoster_admin(cfg, a.username)
             print(f"'{a.username}' is a hoster administrator (owner of the tenant hoster).", file=sys.stderr)
-            from .__main__ import _passwd
-            return _passwd([a.username, "--db", db] + (["--stdin"] if a.stdin else []))
+            if passwd is None:
+                raise ConfigError("tenants admin: the password is set through the command line (tinysesam tenants "
+                                  "admin …)")
+            return passwd([a.username, "--db", db] + (["--stdin"] if a.stdin else []))
         db, ring, hoster_db = tenant_target(cfg, a.tenant)
         if a.action == "export":
             out = export(db, a.destination, a.tenant, None if a.tenant == MAIN else ring)

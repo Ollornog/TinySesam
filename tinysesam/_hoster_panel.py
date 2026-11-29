@@ -34,6 +34,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from . import dialog as _dialog
 from . import topbar as _topbar
+from ._hoster_api import STATUS, HosterApiError
 from ._hoster_store import Refused
 from .router import hardened_route
 from .templates import brand, favicon_link, inject_nonce
@@ -44,9 +45,6 @@ PANEL_PATH = "/auth/hoster"
 
 #: How many tenants one list request returns at most (the numbers are read from each tenant's file).
 PAGE_MAX = 100
-
-#: HTTP status of a refused change by its code (as the hoster API).
-STATUS = {"invalid": 400, "taken": 409, "reserved": 409, "not_archived": 409, "confirm": 409, "in_use": 409}
 
 #: The panel texts (`hoster.<key>` in `messages.py`).
 _KEYS = (
@@ -97,14 +95,17 @@ def build(tenants, auth) -> FastAPI:
         return body
 
     async def run(work) -> JSONResponse:
-        """A hoster method in a thread; a refusal as its code and text, an unknown tenant as 404."""
+        """A hoster method in a thread; a refusal as its code and the hoster methods' own text (as the hoster API
+        gives it), an unknown tenant as 404."""
         try:
-            out = await asyncio.to_thread(work)
-        except Refused as e:
-            return JSONResponse({"error": e.code, "detail": str(e)[:300]}, status_code=STATUS.get(e.code, 400),
-                                headers={"Cache-Control": "no-store"})
-        except KeyError:
-            return JSONResponse({"error": "not_found", "detail": auth.t("api.not_found")}, status_code=404,
+            try:
+                out = await asyncio.to_thread(work)
+            except Refused as e:
+                raise HosterApiError(e.code, STATUS.get(e.code, 400), str(e)[:300]) from None
+            except KeyError:
+                raise HosterApiError("not_found", 404, auth.t("api.not_found")) from None
+        except HosterApiError as e:
+            return JSONResponse({"error": e.code, "detail": e.detail or auth.t("hoster.err")}, status_code=e.status,
                                 headers={"Cache-Control": "no-store"})
         return JSONResponse(out, headers={"Cache-Control": "no-store"})
 

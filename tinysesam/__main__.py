@@ -966,7 +966,7 @@ def main(argv=None):
             sys.exit(_keys(argv[1:]))
         elif cmd == "tenants":
             from ._tenant_files import run as _tenants_run
-            sys.exit(_tenants_run(argv[1:], prog="tinysesam tenants"))
+            sys.exit(_tenants_run(argv[1:], prog="tinysesam tenants", passwd=_passwd))
         elif cmd == "accounts":
             from ._accounts import run as _accounts_run
             sys.exit(_accounts_run(argv[1:], prog="tinysesam accounts"))
