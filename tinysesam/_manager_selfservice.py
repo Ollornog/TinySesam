@@ -1,5 +1,6 @@
 """TinySesam building block: self-service for an application's own forms (T-108, the fully headless library) —
-registration, password reset, sign-in link and cross-device sign-in, the TOTP start and the setup status.
+registration, password reset, sign-in link and cross-device sign-in, the TOTP start and its confirmation (T-182), and
+the setup status.
 
 Library only (one trust boundary): the application's own page takes the password or the code in the same process; a
 server application never types a secret itself and sends the person to the action pages instead. Each public building
@@ -342,7 +343,7 @@ def request_password_reset(self, request: Request, response, *, email: str = "",
     throttle per IP, the checked public address, and one answer whether the address has an account or not.
     `{"ok", "reason", "status", "message", "next"}` with `reason` `ok`, `method_disabled` (no
     `password_reset_enabled`) or `ratelimit`. The mail goes out after `response` (the response you return); its link
-    leads to `/auth/reset?token=…` (`TOKEN_PATHS`) — serve that path with your own page and `reset_password`."""
+    leads to `reset_path` with `?token=…` (default `/auth/reset`, T-183) — your own page with `reset_password`."""
     self.require_csrf(request, self._csrf_sent_along(request, csrf))
     if not self.cfg.password_reset_enabled:
         return self._self_public(self._self_outcome("", "method_disabled", 404, self.t("api.not_found")))
@@ -469,6 +470,77 @@ def totp_start(self, request: Request, *, csrf: Optional[str] = None) -> dict:
     data = self.totp_begin(u["id"])
     out = self._self_public(self._self_outcome("", "ok", 200))
     out.update({"secret": data["secret"], "uri": data["uri"], "qr": data.get("qr")})
+    return out
+
+
+def _totp_setup_check(self, user, ip, code) -> str:
+    """The confirmation of a new authenticator, shared by `POST /auth/totp/setup` and `totp_confirm_setup` (T-182):
+    `"ok"`, `"invalid"` or `"ratelimit"`.
+
+    Throttle, own bucket and log as at every other OTP check (B2-12/R3-6). Own bucket, because setting up is not a
+    sign-in: typos here must not fill the login lockout. Check and book in ONE step as everywhere else (R7-2): with
+    `_is_totp_setup_locked()` beforehand and `_record_login()` afterwards the code check lay in between, and a parallel
+    burst slipped past the limit."""
+    attempt = (self._begin_attempt(user["username"], ip, "totp_setup")
+               if self._rate_ok(ip, login=False) else None)
+    if attempt is None:
+        return "ratelimit"
+    ok = self.totp_confirm(user["id"], code)
+    self._record_login(user["username"], ip, ok, "totp_setup", attempt=attempt)
+    return "ok" if ok else "invalid"
+
+
+def totp_confirm_setup(self, request: Request, response, *, code: str = "", next: str = "",
+                       csrf: Optional[str] = None) -> dict:
+    """Confirm the authenticator `totp_start` began, on an own page (T-182, library only) — the checks of
+    `POST /auth/totp/setup`: CSRF, a session of a person (never an API key) or the half session of a mandatory setup in
+    a factor chain, a fresh confirmation for a full session, no confirmed TOTP yet, and the sign-in building blocks'
+    throttle, lock and log line for the code (`totp_setup` bucket).
+
+    `{"ok", "reason", "status", "message", "next"}` plus, with `ok`, `recovery_codes` (shown once; `[]` with
+    `recovery_codes_enabled=False`) and `other_sessions` (the number of other sessions to offer ending). `reason`: `ok`,
+    `method_disabled` (404), `no_session` (401; 403 for an API key), `stepup`/`relogin` (403), `active` (409),
+    `invalid` (400, a wrong code) or `ratelimit` (429). In a mandatory setup the code IS the TOTP step: the session
+    becomes full and its new cookie goes onto `response`; `next` then is where the sign-in continues."""
+    self.require_csrf(request, self._csrf_sent_along(request, csrf))
+    if not self.cfg.totp_enabled:
+        return self._self_public(self._self_outcome("", "method_disabled", 404, self.t("api.not_found")))
+    full = self.session_user(request)
+    enrollment = None if full else self.totp_enrollment_user(request)
+    u = full or enrollment
+    if u is None:
+        if self.cfg.apikey_enabled and self._extract_api_key(request):
+            return self._self_public(self._self_outcome("", "no_session", 403, self.t("api.needs_session")))
+        return self._self_public(self._self_outcome("", "no_session", 401, self.t("api.not_signed_in")))
+    if full is not None:
+        why = self._fresh_enough(request, full)            # B-12: the same bolt as the route
+        if why == "stepup":
+            return self._self_public(self._self_outcome("", "stepup", 403, self.t("api.stepup")))
+        if why == "relogin":
+            return self._self_public(self._self_outcome("", "relogin", 403, self.t("api.stepup_relogin")))
+    if self.store.has_confirmed_totp(u["id"]):
+        return self._self_public(self._self_outcome("", "active", 409, self.t("api.totp_active")))
+    ip = self.client_ip(request)
+    checked = self._totp_setup_check(u, ip, code)
+    if checked == "ratelimit":
+        return self._self_public(self._self_outcome("", "ratelimit", 429, self.t("api.too_many")))
+    if checked != "ok":
+        return self._self_public(self._self_outcome("", "invalid", 400, self.t("err.code")))
+    codes = self.generate_recovery_codes(u["id"]) if self.cfg.recovery_codes_enabled else []
+    if not enrollment:
+        out = self._self_public(self._self_outcome(self.safe_next(next, request), "ok", 200))
+        out.update({"recovery_codes": codes, "other_sessions": self.count_other_sessions(request, u)})
+        return out
+    # The mandatory setup under the chain (A-1): the confirmation code IS the TOTP step — as the route does.
+    self._record_login(u["username"], ip, True, "totp")
+    session_token = request.cookies.get(self.session_cookie_name)
+    renewed = self.complete_totp(session_token)
+    if renewed:
+        self.set_cookie(response, renewed)
+    nxt = self._login_redirect_after(request, renewed or session_token, u["id"], self.safe_next(next, request))
+    out = self._self_public(self._self_outcome(nxt, "ok", 200))
+    out.update({"recovery_codes": codes,
+                "other_sessions": self.count_other_sessions(request, u, token=renewed) if renewed else 0})
     return out
 
 

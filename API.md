@@ -21,7 +21,7 @@ The tier is recorded per name in `tests/api_surface.json`. The guard `tests/test
 
 **Public is what the hand-written docs describe** (decided before 1.0): the READMEs, `CONFIGURATION.md`, `SECURITY.md` and `docs/OPERATIONS.md`. This page is generated and lists every name with its tier; being listed here alone is no promise. The guard checks that every tier-A/B Python name is named in those documents.
 
-The configuration fields are in [CONFIGURATION.md](CONFIGURATION.md): 189 of 236 in tier A, the others below at their tier.
+The configuration fields are in [CONFIGURATION.md](CONFIGURATION.md): 189 of 238 in tier A, the others below at their tier.
 
 **English, names as well as values** (since 0.22.0, without alias): The names of tiers A and B, their parameters and the keys and values they return or accept — result dicts, the `details` passed to `on_security_event`, the context of your own pages (`ctx["prefix"]`, `ctx["purpose"]`), the JSON responses of the routes, the kinds of API keys (`automation`, `human`). Since the last breaking pass before the freeze (PO decision 2026-10-29) the same holds for what operators and proxies read — query and form parameters, header and cookie names, logger names, the event words and keys of the security log, message ids — and audit and log lines are English as well. The lists old → new are in the CHANGELOG (0.22.0, [Unreleased]).
 
@@ -31,7 +31,7 @@ The configuration fields are in [CONFIGURATION.md](CONFIGURATION.md): 189 of 236
 
 **`auth.store` is internals**: the storage layer of the built-in routes, without tier, without promise and without transition period — its methods can change with every release. What an app needs is listed below as a method of `TinySesam` (e.g. `set_disabled` instead of `auth.store.set_disabled`).
 
-**Status:** A 422 · B 365 names.
+**Status:** A 422 · B 368 names.
 
 ## A · Methods of `TinySesam`
 
@@ -674,7 +674,7 @@ Request the change to a new address: confirmation link to the NEW one. Returns t
 
 ### `request_password_reset(request: 'Request', response, *, email: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'`
 
-"Forgot password" for an own form (T-108, library only) — the same checks as `POST /auth/forgot`: CSRF, throttle per IP, the checked public address, and one answer whether the address has an account or not. `{"ok", "reason", "status", "message", "next"}` with `reason` `ok`, `method_disabled` (no `password_reset_enabled`) or `ratelimit`. The mail goes out after `response` (the response you return); its link leads to `/auth/reset?token=…` (`TOKEN_PATHS`) — serve that path with your own page and `reset_password`.
+"Forgot password" for an own form (T-108, library only) — the same checks as `POST /auth/forgot`: CSRF, throttle per IP, the checked public address, and one answer whether the address has an account or not. `{"ok", "reason", "status", "message", "next"}` with `reason` `ok`, `method_disabled` (no `password_reset_enabled`) or `ratelimit`. The mail goes out after `response` (the response you return); its link leads to `reset_path` with `?token=…` (default `/auth/reset`, T-183) — your own page with `reset_password`.
 
 ### `require_public_base(request: 'Optional[Request]' = None, candidate: 'str' = '') -> 'str'`
 
@@ -760,6 +760,10 @@ Start the setup: returns the secret and the `otpauth://` address for the authent
 
 Complete the setup — only with a valid code is TOTP really on.
 
+### `totp_confirm_setup(request: 'Request', response, *, code: 'str' = '', next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'`
+
+Confirm the authenticator `totp_start` began, on an own page (T-182, library only) — the checks of `POST /auth/totp/setup`: CSRF, a session of a person (never an API key) or the half session of a mandatory setup in a factor chain, a fresh confirmation for a full session, no confirmed TOTP yet, and the sign-in building blocks' throttle, lock and log line for the code (`totp_setup` bucket).
+
 ### `totp_enrollment_user(request) -> 'Optional[dict]'`
 
 Who may set up TOTP **without** already being fully signed in? Otherwise None.
@@ -828,7 +832,7 @@ Value: `{'login': '/auth/magic/{t}', 'verify_email': '/auth/verify/{t}', 'invite
 
 ## B · `TinySesamConfig`
 
-Fields of this tier (meaning in [CONFIGURATION.md](CONFIGURATION.md)): `tenants`, `c22_stylesheet`, `page_layout`, `topbar_enabled`, `shell_layout`, `topbar_links`, `topbar_menu_links`, `brand_icon_title`, `role_levels`, `oidc_group_import`, `saml_group_import`, `ldap_group_import`, `oidc_group_import_filter`, `saml_group_import_filter`, `ldap_group_import_filter`, `idp_group_labels`, `app_password_default_days`, `app_password_allow_unlimited`, `gate_key_file`, `oauth_enabled`, `oauth_resources`, `oauth_access_token_ttl_sec`, `oauth_refresh_idle_days`, `oauth_refresh_max_days`, `oauth_refresh_grace_sec`, `oauth_pepper_file`, `oauth_service_clients`, `oauth_service_token_ttl_sec`, `oauth_service_key_days`, `oauth_pairing_minutes`, `oauth_pairing_consent_enabled`, `oauth_pairing_consent_minutes`, `hsts`, `totp_required`, `totp_app_hint`, `admin_delegates`, `approvals_enabled`, `approval_pending_sec`, `approval_open_per_account`, `approval_open_per_token`, `approval_requests_per_hour`, `approval_reject_limit`, `approval_pickup_sec`, `approval_token_ttl_sec`, `approval_app_requests_per_hour`, `approval_key_file`, `apps`.
+Fields of this tier (meaning in [CONFIGURATION.md](CONFIGURATION.md)): `tenants`, `c22_stylesheet`, `page_layout`, `topbar_enabled`, `shell_layout`, `topbar_links`, `topbar_menu_links`, `brand_icon_title`, `role_levels`, `oidc_group_import`, `saml_group_import`, `ldap_group_import`, `oidc_group_import_filter`, `saml_group_import_filter`, `ldap_group_import_filter`, `idp_group_labels`, `app_password_default_days`, `app_password_allow_unlimited`, `gate_key_file`, `oauth_enabled`, `oauth_resources`, `oauth_access_token_ttl_sec`, `oauth_refresh_idle_days`, `oauth_refresh_max_days`, `oauth_refresh_grace_sec`, `oauth_pepper_file`, `oauth_service_clients`, `oauth_service_token_ttl_sec`, `oauth_service_key_days`, `oauth_pairing_minutes`, `oauth_pairing_consent_enabled`, `oauth_pairing_consent_minutes`, `hsts`, `totp_required`, `totp_app_hint`, `admin_delegates`, `approvals_enabled`, `approval_pending_sec`, `approval_open_per_account`, `approval_open_per_token`, `approval_requests_per_hour`, `approval_reject_limit`, `approval_pickup_sec`, `approval_token_ttl_sec`, `approval_app_requests_per_hour`, `approval_key_file`, `apps`, `totp_path`, `reset_path`.
 
 ### `TinySesamConfig.enabled_methods() -> 'list[str]'`
 
@@ -1428,4 +1432,4 @@ The shipped fail2ban filters in `deploy/fail2ban/` are held against exactly thes
 
 ---
 
-152 methods, 3 properties, 10 constants, 7 methods of `TinySesamConfig`, 12 exports, of which 6 error types, 18 names on the result types `LoginResult`, `PasswordChangeResult` — generated from the docstrings and `tests/api_surface.json`.
+153 methods, 3 properties, 10 constants, 7 methods of `TinySesamConfig`, 12 exports, of which 6 error types, 18 names on the result types `LoginResult`, `PasswordChangeResult` — generated from the docstrings and `tests/api_surface.json`.

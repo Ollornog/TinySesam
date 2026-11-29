@@ -1474,6 +1474,19 @@ def _combinations(config, error: list, warnings: list) -> None:
                 "{field}={value!r} must begin with '/' — otherwise it is no path, and routes "
                 "as well as links point nowhere.",
                 field=slot, value=value))
+    # The own pages of a headless application (T-183): a path, or an address on an own host — a target on a foreign
+    # host would send every sign-in's second step, or every reset link, to someone else.
+    from ._config_check_base import _own_page_ok
+    _page_hosts = {security.host_name(h) for h in (getattr(config, "trusted_redirect_hosts", None) or []) if h}
+    _page_hosts |= {security.host_name(str(getattr(config, "base_url", "") or ""))} - {""}
+    for slot, what, page in (("totp_path", "TOTP", getattr(config, "totp_path", None)),
+                             ("reset_path", "password reset", getattr(config, "reset_path", None))):
+        if not _own_page_ok(page, _page_hosts):
+            error.append(_t(
+                config,
+                "{field}={value!r} is no page of this application: a path ('/…') or an absolute http(s) address on "
+                "the host of base_url or of trusted_redirect_hosts, without query or fragment — the {what} page.",
+                field=slot, value=page, what=what))
     # cookie_domain that does not cover the own host: the browser discards the cookie, every
     # sign-in "works" and the next click is the login page again.
     dom = str(getattr(config, "cookie_domain", "") or "").strip().lower().lstrip(".")

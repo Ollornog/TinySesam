@@ -293,6 +293,8 @@ FIELDS: dict[str, Any] = {
     "origin": REDACT,
     "base_url": REDACT,
     "login_path": REDACT,
+    "totp_path": REDACT,
+    "reset_path": REDACT,
     "login_redirect": REDACT,
     "logout_redirect": REDACT,
     "trusted_proxies": REDACT,

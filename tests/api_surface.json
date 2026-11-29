@@ -893,6 +893,11 @@
       "sig": "(user_id, code) -> 'bool'",
       "tier": "B"
     },
+    "totp_confirm_setup": {
+      "server": "library: the confirmation for an own page (T-182); the server's page is POST /auth/totp/setup",
+      "sig": "(request: 'Request', response, *, code: 'str' = '', next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'",
+      "tier": "B"
+    },
     "totp_disable": {
       "server": "POST /auth/totp/disable",
       "sig": "(user_id)",
@@ -1884,6 +1889,10 @@
       "field": "bool = True",
       "tier": "A"
     },
+    "reset_path": {
+      "field": "str = '/auth/reset'",
+      "tier": "B"
+    },
     "resource_cookie": {
       "field": "str = 'tinysesam_runlock'",
       "tier": "A"
@@ -2123,6 +2132,10 @@
     "totp_enabled": {
       "field": "bool = True",
       "tier": "A"
+    },
+    "totp_path": {
+      "field": "str = '/auth/totp'",
+      "tier": "B"
     },
     "totp_required": {
       "field": "bool = False",

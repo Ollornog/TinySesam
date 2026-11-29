@@ -101,6 +101,24 @@ def _frame_target_ok(href, hosts: set) -> bool:
     return False
 
 
+def _own_page_ok(value, hosts: set) -> bool:
+    """`totp_path`/`reset_path` (T-183): a path of the application (`/…`, not `//` or `/\\`), or an absolute http(s)
+    address without a user part whose host is one of `hosts` — never with a query, a fragment, white space or a control
+    character (a target goes into redirects and mails as it is)."""
+    from urllib.parse import urlsplit
+    if not isinstance(value, str) or not value or any(c in value for c in "?#") \
+            or any(c <= " " or c == "\x7f" for c in value):
+        return False
+    if value.startswith("/"):
+        return not value.startswith(("//", "/\\"))
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return False
+    return (parts.scheme in ("http", "https") and not parts.username and not parts.password
+            and (parts.hostname or "").rstrip(".") in hosts)
+
+
 def _t(config, template: str, **values) -> str:
     """Finding text in the language of `config.lang`: English (default) or German.
 

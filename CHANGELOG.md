@@ -5,6 +5,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Headless TOTP confirmation** (T-182): `auth.totp_confirm_setup(request, response, code=…, csrf=…)` confirms the
+  authenticator `totp_start` began on an own page, with the checks of `POST /auth/totp/setup` — CSRF, session, fresh
+  confirmation, the `totp_setup` throttle and lock, the log line — through the same inner step the route uses. Tier B.
+- **Own pages for the second step and the reset link** (T-183): `totp_path` and `reset_path` (defaults `/auth/totp`,
+  `/auth/reset`) — a path of the application or an absolute address on the host of `base_url` or of
+  `trusted_redirect_hosts`; a foreign host, a query or a protocol-relative value stops the start. Example Ex2 headless
+  serves its own `/sign-in/code` and `/password/reset`. Tier B.
 - **Hourly housekeeping without opening every tenant** (T-180). A run cleans every tenant used since the last run and,
   of the others, at most one in 24 of all tenants (the ones cleaned longest ago), so a day reaches every tenant; a tenant
   opened only for it closes first and the tenants in use keep their place among the open ones (`open_max`). Before,
