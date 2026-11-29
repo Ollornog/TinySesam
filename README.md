@@ -1872,7 +1872,8 @@ own OIDC provider or LDAP directory, the secret encrypted with the tenant's key)
 `hoster`, the first one from `tinysesam tenants admin` — manage the tenants in the browser at `/auth/hoster` on that
 host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"). A
 tenant trusts only its own host names as redirect targets — `trusted_redirect_hosts` stays `main`'s; an application
-host of a tenant is one of its host names (T-192). Every change is an event — follow them with `Tenants.tenant_events`:
+host of a tenant is one of its host names (T-192). An acceptance test tries every credential of one tenant on every
+route of another, as a library and as the server (T-178). Every change is an event — follow them with `Tenants.tenant_events`:
 
 ```python
 import os
@@ -3519,7 +3520,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**179 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**180 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

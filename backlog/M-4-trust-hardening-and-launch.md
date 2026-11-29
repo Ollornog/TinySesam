@@ -40,6 +40,8 @@ the inventory and the diet need the module cut) and after the core of
 | [T-30](T-30-launch-plan.md) | launch plan | 5 | 8–12 |
 | [T-185](T-185-rotate-the-key-of-a-tenant.md) | rotate the key of a tenant | 3 | 4–6 |
 | [T-186](T-186-rate-limit-for-the-hoster-api.md) | rate limit for the hoster API | 1 | 1–2 |
+| [T-193](T-193-oauth-resources-per-tenant.md) | OAuth resources per tenant | 3 | 4–6 |
+| [T-194](T-194-docker-acceptance-stack-with-two-tenants.md) | Docker acceptance stack with two tenants | 3 | 4–6 |
 | **Sum** | | see `dokutool offen` | |
 
 The external review itself takes calendar time outside the project. Estimates, not measured.

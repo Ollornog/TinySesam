@@ -9,8 +9,8 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
-* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 20/29 erledigt
-* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/9 erledigt
+* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 21/29 erledigt
+* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/11 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
 * ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 97/115 erledigt
@@ -194,7 +194,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-175](T-175-isolation-by-construction-cookies-passkey-rp-id-li.md)** Isolation by construction: cookies, passkey RP ID, limits and OAuth issuer per tenant · M-3
 * ☑ **[T-176](T-176-the-tenant-in-the-gate-ts-tenant-remote-tenant-and.md)** The tenant in the gate: ts_tenant, Remote-Tenant and the five gate clients · M-3
 * ☑ **[T-177](T-177-tenant-lifecycle-stages-export-and-restore-of-one.md)** Tenant lifecycle stages, export and restore of one tenant · M-3
-* ☐ **[T-178](T-178-acceptance-no-tenant-reaches-another-library-and-s.md)** Acceptance: no tenant reaches another, library and server · M-3
+* ☑ **[T-178](T-178-acceptance-no-tenant-reaches-another-library-and-s.md)** Acceptance: no tenant reaches another, library and server · M-3
 * ☑ **[T-179](T-179-gateway-diagnose-knows-tenants.md)** gateway diagnose knows tenants · M-3
 * ☑ **[T-180](T-180-hourly-housekeeping-without-opening-every-tenant.md)** Hourly housekeeping without opening every tenant · M-3
 * ☐ **[T-181](T-181-api-surface-test-counts-an-added-response-header-a.md)** API surface test counts an added response header as additive · M-3
@@ -209,6 +209,8 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-190](T-190-export-and-restore-of-a-tenant-through-the-hoster.md)** Export and restore of a tenant through the hoster API · M-7
 * ☐ **[T-191](T-191-related-origin-requests-for-alias-hosts-of-a-forei.md)** Related origin requests for alias hosts of a foreign domain · M-7
 * ☑ **[T-192](T-192-a-tenant-trusts-only-its-own-redirect-hosts.md)** A tenant trusts only its own redirect hosts · M-3
+* ☐ **[T-193](T-193-oauth-resources-per-tenant.md)** OAuth resources per tenant · M-4
+* ☐ **[T-194](T-194-docker-acceptance-stack-with-two-tenants.md)** Docker acceptance stack with two tenants · M-4
 
 ## Fehler
 

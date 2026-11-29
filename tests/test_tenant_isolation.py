@@ -219,8 +219,8 @@ for host, target, lands in (("acme.example.com", "https://app.example.com/x", Fa
 ok("redirect hosts per tenant (T-192): a tenant trusts its own host names only — next= to a host of main (configured "
    "or alias) falls back on acme, to acme's alias it lands; main keeps its list and gains its aliases, a host of acme "
    "is foreign to it; account-API targets alike; an absolute reset_path and top bar link on the host of base_url "
-   "follow acme to its primary host; forward_apps and oidc_clients keep only acme's hosts; an absolute target on another host is "
-   "refused at start with tenants")
+   "follow acme to its primary host; forward_apps and oidc_clients keep only acme's hosts; an absolute target on "
+   "another host is refused at start with tenants")
 
 tenants.close()
 print("test_tenant_isolation: all green")
