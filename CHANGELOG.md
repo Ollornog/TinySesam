@@ -122,6 +122,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   database, the tenant modules are never imported. `docs/OPERATIONS.md` "Switching tenants on".
 
 ### Changed
+- **A tenant trusts only its own host names** (T-192, ADR-20 point 10). Tenants other than `main` no longer inherit
+  `main`'s `trusted_redirect_hosts`: a `next=`, an account-API target or a `welcome_url` reaches only the tenant's
+  primary host and its aliases (the hoster adds an application host with `Tenants.set_tenant_hosts`, the same list its
+  gate tokens are issued for). `forward_apps`, `oidc_clients` and `forward_frame_default` apply to a tenant only for
+  its own hosts; an absolute `totp_path`, `reset_path` or top bar link on the host of `base_url` follows each tenant to
+  its primary host, one on another host stops the start with tenants. `main` keeps its lists and also trusts its
+  aliases. Without `[tenants]` nothing changes. `docs/OPERATIONS.md` "Switching tenants on".
 - **CI: the Go tool module moved from `.github/audit/` to `audit/`** (shared kit 0.78.0). GitHub rejects Dependabot
   pull requests for non-Actions ecosystems below `/.github/` with a 400, so the `gomod` entry could not open any. The
   pip files (`requirements.txt`, `tools.in`) stay in `.github/audit/`; `go.mod`/`go.sum` and the Dependabot `gomod`

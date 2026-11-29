@@ -1031,6 +1031,14 @@ primary host name with the scheme, port and path of the configured `base_url`; i
   the tenant, a higher one counts as the instance's, and the window is always the instance's (B-25).
 - **OAuth (MCP clients):** one issuer per tenant — its base URL, in its metadata and tokens; a client registered in one
   tenant is in that tenant's database only and unknown in every other.
+- **Redirect targets (T-192):** a tenant trusts its own host names only — the primary one and its aliases from the
+  hoster database. `trusted_redirect_hosts` is `main`'s list: no other tenant follows a `next=`, an account-API target
+  or a `welcome_url` to a host of `main`. An application host of a tenant is one of its host names
+  (`Tenants.set_tenant_hosts`) — the same list its forward-auth decisions are routed by and its gate tokens are issued
+  for. `forward_apps` and `oidc_clients` apply to a tenant only for its own hosts. An absolute `totp_path`,
+  `reset_path` or top bar link on the host of `base_url` follows every tenant to its primary host (as `base_url` does);
+  one on any other host stops the start with tenants, since no tenant but `main` could follow it. `main` keeps its
+  configured lists and also trusts its aliases.
 
 **Open databases.** A tenant's database opens on its first request and stays open while it is used; above `open_max`
 the idle one used longest ago closes (a tenant in use is never closed). The in-memory rate limiter is one for all

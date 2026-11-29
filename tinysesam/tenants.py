@@ -46,6 +46,7 @@ from urllib.parse import urlsplit
 
 from . import _tenant_base as _base
 from . import _tenant_files as _files
+from . import _tenant_hosts
 from . import _tenant_sign_in as _sign_in
 from ._tenant_base import settings
 from . import keys as _keys
@@ -268,6 +269,8 @@ class Tenants:
         sign-in (T-174) follows what the hoster allows (`allowed`) and what the tenant chose within it (`choice`) —
         without either, the configured one."""
         cfg = dataclasses.replace(self.cfg, **_sign_in.overrides(self.cfg, allowed or [], choice))
+        # Only its own host names (T-192): redirect targets, host-keyed tables and page targets.
+        cfg = dataclasses.replace(cfg, **_tenant_hosts.overrides(self.cfg, tenant_id, list(hosts), MAIN))
         if tenant_id == MAIN:
             return dataclasses.replace(cfg, tenants={})
         base = tenant_base_url(self.cfg.base_url, hosts[0])

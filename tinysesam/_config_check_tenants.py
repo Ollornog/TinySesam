@@ -54,6 +54,12 @@ def tenant_findings(config) -> list:
         error.append(_t(config, "tenants: cookie_domain={v!r} would carry one session cookie across the hosts of "
                                 "different tenants — with tenants the session cookies are host-only per tenant host; "
                                 "leave cookie_domain empty", v=config.cookie_domain))
+    from ._tenant_hosts import foreign_targets
+    for field, value in foreign_targets(config):
+        error.append(_t(config, "tenants: {field} names {value!r} — with tenants an absolute target lies on the host of "
+                                "base_url (every tenant gets it on its primary host) or is a path; a target on another "
+                                "host belongs to the tenant main alone, and no other tenant could follow it",
+                        field=field, value=value))
     if not db_path or db_path == ":memory:":
         error.append(_t(config, "tenants: db_path must be a file — it is the database of the tenant main"))
     base_host = security.host_name(getattr(config, "base_url", "") or "")
