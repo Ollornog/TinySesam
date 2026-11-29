@@ -1479,8 +1479,8 @@ def _combinations(config, error: list, warnings: list) -> None:
     from ._config_check_base import _own_page_ok
     _page_hosts = {security.host_name(h) for h in (getattr(config, "trusted_redirect_hosts", None) or []) if h}
     _page_hosts |= {security.host_name(str(getattr(config, "base_url", "") or ""))} - {""}
-    for slot, what in (("totp_path", "TOTP"), ("reset_path", "password reset")):
-        value = getattr(config, slot, None)
+    for slot, what, value in (("totp_path", "TOTP", getattr(config, "totp_path", None)),
+                              ("reset_path", "password reset", getattr(config, "reset_path", None))):
         if not _own_page_ok(value, _page_hosts):
             error.append(_t(
                 config,
