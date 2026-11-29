@@ -17,5 +17,5 @@ Follow-up of T-141. The forgery checks of deploy/forward-auth/acceptance.sh run 
 
 - `tests/test_quickstart.py` runs `acceptance.sh` with `ECHO=1` against the stack (the quickstart's whoami reflects
   the headers) and asserts the forged-`Remote-*` checks ran.
-- Mutation: the quickstart template without its `Remote-Kind` strip line turns the suite red (see the sprint report
-  for the local Docker run).
+- Mutation: `deploy/quickstart/Caddyfile` without `request_header -Remote-Tenant` turns the suite red (local Docker
+  run with images of the branch; the suite's own checks forge no `Remote-Tenant`, so only `ECHO=1` sees it) — 1, 1 red.
