@@ -34,7 +34,6 @@ automation key of a service account of that tenant — `Tenants.app` routes it t
 from __future__ import annotations
 
 import asyncio
-import base64
 import contextlib
 import dataclasses
 import logging
@@ -45,6 +44,7 @@ from collections import OrderedDict
 from typing import Any, Callable, Iterator, Optional
 from urllib.parse import urlsplit
 
+from . import _tenant_files as _files
 from . import keys as _keys
 from . import security
 from . import vault as _vault
@@ -204,30 +204,18 @@ class Tenants:
                 raise ConfigError(f"tenants.hoster_host: {e}") from e
 
     # ---------- the key of a tenant (T-171) ----------
-    @staticmethod
-    def _key_context(tenant_id: str, position: int) -> str:
-        return _vault.context("tenant_key.wrapped", tenant_id, position)
-
     def _wrap(self, tenant_id: str, position: int, material: bytes) -> str:
         """A tenant key encrypted with the active instance key, bound to the tenant and its position (AAD)."""
-        return self._instance.encrypt(base64.urlsafe_b64encode(material).decode("ascii"),
-                                      self._key_context(tenant_id, position))
+        return _files.wrap(self._instance, tenant_id, position, material)
 
     def _unwrap(self, tenant_id: str, position: int, wrapped: str) -> bytes:
-        plain = self._instance.decrypt(wrapped, self._key_context(tenant_id, position))
-        return base64.urlsafe_b64decode(str(plain).encode("ascii"))
+        return _files.unwrap(self._instance, tenant_id, position, wrapped)
 
     def _keyring(self, tenant_id: str):
         """The vault keyring of a tenant from its wrapped keys. None for `main` (it keeps the instance key)."""
         if tenant_id == MAIN:
             return None
-        wrapped = self._hoster.wrapped_keys(tenant_id)
-        if not wrapped:
-            raise ConfigError(f"The tenant {tenant_id!r} has no key in the hoster database — its secrets cannot be "
-                              "read; it is not given a new one.")
-        materials = [self._unwrap(tenant_id, i, w) for i, w in enumerate(wrapped)]
-        return _keys.Keyring(_keys.VAULT, [_keys.Key(_keys.fingerprint(_keys.VAULT, m), m) for m in materials],
-                             "tenant")
+        return _files.ring_of(self._instance, tenant_id, self._hoster.wrapped_keys(tenant_id))
 
     def _check_keys(self) -> None:
         """Every wrapped key opens with the instance keyring — otherwise the start stops (a wrong instance key, or the
@@ -376,9 +364,9 @@ class Tenants:
             self._release(entry)
 
     # ---------- requests ----------
-    def _tenant_of(self, scope) -> Optional[str]:
-        """The tenant of a request: the host name only from a peer in `trusted_proxies` (ADR-20 point 3), matched exactly
-        against the hoster database. None for anything else — and nothing of a tenant was opened."""
+    def _tenant_of(self, scope) -> Optional[tuple]:
+        """(tenant, state) of a request: the host name only from a peer in `trusted_proxies` (ADR-20 point 3), matched
+        exactly against the hoster database. None for anything else — and nothing of a tenant was opened."""
         peer = (scope.get("client") or ("", 0))[0] or ""
         if not security.is_trusted(peer, self.cfg.trusted_proxies):
             if security.report_once("tenant-peer:" + peer):
@@ -389,7 +377,7 @@ class Tenants:
             return None
         raw = next((v.decode("latin-1") for k, v in scope.get("headers") or () if k == b"host"), "")
         host = host_form(security.host_name(raw))
-        return self._hoster.tenant_by_host(host) if host else None
+        return self._hoster.lookup_host(host) if host else None
 
     def app(self, factory: Callable[[Any], Any]) -> Callable:
         """The ASGI application of all tenants: per request the tenant of the host name, its `TinySesam` opened on
@@ -406,9 +394,16 @@ class Tenants:
             if self._closed:
                 await _not_found(scope, send, status=503)
                 return
-            tenant_id = self._tenant_of(scope) if kind in ("http", "websocket") else None
-            if tenant_id is None:
+            route = self._tenant_of(scope) if kind in ("http", "websocket") else None
+            # The lifecycle at the door (T-177): an archived tenant is out of service — its hosts answer like an
+            # unknown one; a locked tenant refuses every request (no sign-in, no session, no forward-auth answer).
+            # Neither opens the tenant's file; its data stay as they are.
+            if route is None or route[1] == "archived":
                 await _not_found(scope, send)
+                return
+            tenant_id, state = route
+            if state == "locked":
+                await _not_found(scope, send, status=403)
                 return
             try:
                 entry = await asyncio.to_thread(self._acquire, tenant_id)
@@ -576,10 +571,46 @@ class Tenants:
                         os.remove(path + suffix)
             self._event("tenant.deleted", tenant_id, actor)
 
+    def export_tenant(self, tenant_id: str, destination: str, *, actor: str = "") -> dict:
+        """Write a consistent copy of one tenant's database to `destination` (mode 0600, also while it serves) and its
+        own vault key beside it as `<destination>.key` (a keyring file, mode 0600, each key noted `tenant:<id>`) —
+        together a single-tenant TinySesam backup that opens with `secrets_key_file` set to the key file and that
+        `restore_tenant` takes back. Any state, also archived. `main` keeps the instance key, which wraps every tenant's
+        key: its export carries no key file. Nothing is overwritten, nothing of another tenant is read. Returns
+        `{"file", "key_file", "bytes"}`."""
+        with self._manage:
+            self._known(tenant_id)
+            out = _files.export(self._path(tenant_id), destination, tenant_id, self._keyring(tenant_id))
+            self._event("tenant.exported", tenant_id, actor)
+        return out
+
+    def restore_tenant(self, tenant_id: str, source: str, *, key_file: str = "", actor: str = "") -> dict:
+        """Replace one tenant's database by a backup of it (`export_tenant`, `tinysesam backup`) and its key by the
+        key file of that export (`key_file`, default `<source>.key`; `main` keeps the instance key and takes none).
+        Checked before anything changes: the backup is readable and whole, of a schema this version knows, every
+        stored secret opens with the key, and the key file belongs to this tenant. Refused while a request uses the
+        tenant. Every other tenant — its file, its key, its rows in the hoster database — stays as it is. Returns
+        `{"accounts", "schema"}` of the restored file."""
+        with self._manage:
+            self._known(tenant_id)
+            ring = None
+            if tenant_id != MAIN:
+                ring = _files.key_file_ring(key_file or source + ".key", tenant_id)
+            found = _files.check_backup(source, ring)
+            with self._opening:        # no request or `open` builds it while its file and key change
+                self._drop(tenant_id, in_use_ok=False)
+                if ring is not None:
+                    self._hoster.replace_keys(tenant_id, [self._wrap(tenant_id, i, k.material)
+                                                          for i, k in enumerate(ring.keys)])
+                _files.replace_file(source, self._path(tenant_id))
+            self._event("tenant.restored", tenant_id, actor, **found)
+        return found
+
     def tenant_events(self, after: int = 0, limit: int = 100) -> list:
         """The changes of the tenant list since the event `after` (0: the oldest kept), oldest first, at most `limit`
         (1–1000): `{"id", "at", "event", "tenant_id", "actor", "data"}` with the events `tenant.created`,
-        `tenant.renamed`, `tenant.state`, `tenant.hosts`, `tenant.quotas` and `tenant.deleted`. An application
+        `tenant.renamed`, `tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.exported`, `tenant.restored` and
+        `tenant.deleted`. An application
         follows the list by asking again with the last `id` it saw."""
         if isinstance(after, bool) or not isinstance(after, int) or after < 0:
             raise Refused("invalid", "after: a whole number from 0")
@@ -589,7 +620,9 @@ class Tenants:
 
     def _gc_all(self) -> None:
         """`gc()` of every tenant (the server's housekeeping)."""
-        for tenant_id in self._hoster.tenant_ids():
+        for tenant_id, state in sorted(self._hoster.states().items()):
+            if state == "archived":         # out of service: nothing runs in it (T-177)
+                continue
             try:
                 with self.open(tenant_id) as auth:
                     auth.gc()
@@ -622,13 +655,14 @@ def _hoster_path(path: str) -> bool:
 
 
 async def _not_found(scope, send, status: int = 404) -> None:
-    """404 (or 503) without a page of any tenant — the request reached no tenant."""
+    """404 (403 for a locked tenant, 503) without a page of any tenant — the request reached no tenant."""
     if scope.get("type") == "websocket":
         await send({"type": "websocket.close", "code": 1008})
         return
     if scope.get("type") != "http":
         return
-    body = b'{"detail":"Not Found"}' if status == 404 else b'{"detail":"Service Unavailable"}'
+    body = {404: b'{"detail":"Not Found"}', 403: b'{"detail":"Tenant locked"}'}.get(
+        status, b'{"detail":"Service Unavailable"}')
     await send({"type": "http.response.start", "status": status,
                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
     await send({"type": "http.response.body", "body": body})

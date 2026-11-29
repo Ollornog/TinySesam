@@ -18,7 +18,10 @@
     accounts list|adopt|release|restore --db auth.db [--app X] [--config mod:attr]
                                      accounts of applications (account API): take over, release, cancel a deletion
     keys list|rotate|reencrypt|retire --db auth.db [--purpose vault|gate|oauth-pepper]
-                                     the installation's keys (T-48, ADR-12): rotation without data loss
+                                     the installation's keys (T-48, ADR-12): rotation without data loss;
+                                     --tenant <id> --config <file>: a tenant's file with its own key (T-177)
+    tenants list|export|restore --config <file.toml|mod:attr> [<id> <path>]
+                                     the tenants of an instance: one tenant's export with its key, restore (T-177)
     diagnose [--config mod:attr] [--log F]  a redacted report and a prefilled bug-form link (T-79):
                                      no network request, nothing written, nothing sent — you check and submit
 
@@ -645,7 +648,12 @@ def _delete(argv) -> int:
 
 
 def _key_args(ap) -> None:
-    ap.add_argument("--db", required=True, help="path to the TinySesam database (config.db_path)")
+    ap.add_argument("--db", default="", help="path to the TinySesam database (config.db_path); with tenants: "
+                                             "--tenant instead")
+    ap.add_argument("--tenant", default="", help="a tenant's database and its own key, unwrapped from the hoster "
+                                                 "database with the instance key (needs --config)")
+    ap.add_argument("--config", default="", help="with --tenant: the configuration with [tenants] (a TOML file of "
+                                                 "the server or module:attr; default TINYSESAM_CONFIG)")
     ap.add_argument("--secrets-key-file", default="", help="like config.secrets_key_file")
     ap.add_argument("--gate-key-file", default="", help="like config.gate_key_file")
     ap.add_argument("--oauth-pepper-file", default="", help="like config.oauth_pepper_file")
@@ -658,12 +666,22 @@ def _open_keys(a):
     import os
     from . import keys as K, vault as V
     from .store import Store
+    if a.tenant:
+        # A tenant (T-177): its file and its own key — wrapped in the hoster database, opened with the instance key
+        # of the configuration. Without this the commands looked for `<tenant>.db.key`, which never exists.
+        from ._tenant_files import load_config, tenant_target
+        a.db, tenant_ring, _hoster_db = tenant_target(load_config(a.config), a.tenant)
+    elif not a.db:
+        raise V.ConfigError("--db (the database) or --tenant with --config")
     if not os.path.exists(a.db):
         raise V.ConfigError(f"No database at {a.db}.")
-    if not (os.environ.get(K.ENV[K.VAULT], "").strip() or a.secrets_key_file or os.path.exists(a.db + ".key")):
+    if a.tenant:
+        rings: dict = {K.VAULT: tenant_ring}
+    elif not (os.environ.get(K.ENV[K.VAULT], "").strip() or a.secrets_key_file or os.path.exists(a.db + ".key")):
         raise V.ConfigError(f"No vault key: neither {K.ENV[K.VAULT]} nor --secrets-key-file nor {a.db}.key. "
                             f"Call it with the same environment as the service.")
-    rings: dict = {K.VAULT: K.load_vault(a.db, a.secrets_key_file)}
+    else:
+        rings = {K.VAULT: K.load_vault(a.db, a.secrets_key_file)}
     store = Store(a.db)
     store.vault = V.Vault(rings[K.VAULT])
     for purpose, path in ((K.GATE, a.gate_key_file), (K.PEPPER, a.oauth_pepper_file),
@@ -760,6 +778,10 @@ def _keys(argv) -> int:
         print(f"No {purpose} key yet — start TinySesam (this version) once, it creates it.", file=sys.stderr)
         return 1
     env = K.ENV[purpose]
+    if ring.origin == "tenant" or (purpose == K.VAULT and a.tenant):
+        print(f"The vault key of the tenant {a.tenant} is kept wrapped in the hoster database; this command does not "
+              "rotate or retire it.", file=sys.stderr)
+        return 1
     if ring.origin == "environment":
         print(f"The {purpose} key comes from {env}: change it there. Rotate: the new key into {env}, the old one "
               f"into {env}_PREVIOUS, restart{'; then `tinysesam keys reencrypt`' if purpose == K.VAULT else ''}. "
@@ -935,6 +957,9 @@ def main(argv=None):
             sys.exit(_gate_key(argv[1:]))
         elif cmd == "keys":
             sys.exit(_keys(argv[1:]))
+        elif cmd == "tenants":
+            from ._tenant_files import run as _tenants_run
+            sys.exit(_tenants_run(argv[1:], prog="tinysesam tenants"))
         elif cmd == "accounts":
             from ._accounts import run as _accounts_run
             sys.exit(_accounts_run(argv[1:], prog="tinysesam accounts"))
@@ -962,6 +987,8 @@ def main(argv=None):
                   "       python -m tinysesam delete --db <file> <user> [--yes]\n"
                   "       python -m tinysesam gate-key --db <file> [--jwks]\n"
                   "       python -m tinysesam keys list|rotate|reencrypt|retire --db <file> [--purpose P]\n"
+                  "       python -m tinysesam keys list|reencrypt --tenant <id> --config <file.toml|mod:attr>\n"
+                  "       python -m tinysesam tenants list|export|restore --config <file.toml|mod:attr> [<id> …]\n"
                   "       python -m tinysesam accounts list|adopt|release|restore --db <file> [--app X]\n"
                   "       python -m tinysesam roles  list|create|delete --db <file> [--config mod:attr] [<role>]\n"
                   "       python -m tinysesam diagnose [--config module:attr] [--db <file>] [--log <file>]",

@@ -1908,8 +1908,11 @@ primäre —, Name, Kontingente; eigene Datenbank und eigener Schlüssel), `Tena
 `Tenants.rename_tenant` (die ID bleibt), `Tenants.set_tenant_state` (`active`, `locked`, `archived`),
 `Tenants.set_tenant_hosts`, `Tenants.set_tenant_quotas` (`max_accounts`: wie viele Konten von Personen der Mandant
 haben darf) und `Tenants.delete_tenant` (nur ein archivierter Mandant, nur mit erneut eingetippter ID; Datei und
-Schlüssel werden vernichtet). Die reservierten Mandanten `main` und `hoster` lassen sich nicht löschen und bleiben
-aktiv. Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
+Schlüssel werden vernichtet). Ein gesperrter Mandant verweigert jede Anfrage (403, seine Daten bleiben), ein
+archivierter antwortet 404. `Tenants.export_tenant` schreibt die Datenbank eines Mandanten mit seinem eigenen Schlüssel
+als Einzel-Sicherung, `Tenants.restore_tenant` spielt sie in denselben Mandanten zurück und lässt die anderen, wie sie
+sind (auf der Kommandozeile: `tinysesam tenants list|export|restore`). Die reservierten Mandanten `main` und `hoster`
+lassen sich nicht löschen und bleiben aktiv. Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
 
 ```python
 import os
@@ -3479,7 +3482,7 @@ Bausteine für Seiten, die du selbst baust — Signaturen und Beschreibungen in
   (die ASGI-Anwendung aller Mandanten), `Tenants.open` (das `auth` eines Mandanten außerhalb einer Anfrage) und
   `Tenants.close`; die Hoster-Methoden `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`,
   `set_tenant_state`, `set_tenant_hosts`, `set_tenant_quotas`, `delete_tenant` und `tenant_events` (als Hoster-API
-  ausgeliefert).
+  ausgeliefert), `export_tenant` und `restore_tenant`.
 - **Eigene Routen und Erweiterungspunkte:** `client_ip` (die echte Client-Adresse hinter
   `trusted_proxies`), `json_body` (JSON-Body mit CSRF-Prüfung für Cookie-Clients), `browser_path` (Links
   auf TinySesam-Seiten unter einem Montage-Präfix), `flow_cookie_name`, `t` (übersetzter Text in
@@ -3577,7 +3580,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**171 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**172 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,
