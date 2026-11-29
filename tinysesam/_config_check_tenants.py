@@ -50,6 +50,10 @@ def tenant_findings(config) -> list:
     elif hoster_host and host_form(hoster_host) == host_form(security.host_name(getattr(config, "base_url", "") or "")):
         error.append(_t(config, "tenants.hoster_host is the host of base_url: the tenant hoster needs a host of its "
                                 "own, the host of base_url belongs to the tenant main"))
+    if str(getattr(config, "cookie_domain", "") or "").strip():
+        error.append(_t(config, "tenants: cookie_domain={v!r} would carry one session cookie across the hosts of "
+                                "different tenants — with tenants the session cookies are host-only per tenant host; "
+                                "leave cookie_domain empty", v=config.cookie_domain))
     if not db_path or db_path == ":memory:":
         error.append(_t(config, "tenants: db_path must be a file — it is the database of the tenant main"))
     base_host = security.host_name(getattr(config, "base_url", "") or "")

@@ -120,6 +120,22 @@ def refuse_switch_off(marker: str, db_path: str) -> None:
              db_path, marker)
 
 
+class _TenantLimiter:
+    """The in-memory rate limiter of one tenant (T-175, ADR-20 point 10), a view of the instance's one limiter.
+
+    Every key of the tenant lives in a namespace of its own: an account ID, a name or an address of one tenant never
+    shares a bucket with another tenant's (a mail throttle of account 1 in one tenant would otherwise hold back account
+    1 of every other). The sign-in budget per address (`address`, read by `_rate_ok`) is the instance's: an address that
+    sprays sign-ins across tenants meets one budget, the one a single-tenant instance gives it."""
+
+    def __init__(self, shared, tenant_id: str):
+        self.address = shared
+        self.tenant_id = tenant_id
+
+    def allow(self, key, max_requests: int, window_sec: int) -> bool:
+        return self.address.allow(f"tenant:{self.tenant_id}:{key}", max_requests, window_sec)
+
+
 @dataclasses.dataclass
 class _Open:
     """A tenant's open `TinySesam`, the applications built for it (per factory), and the requests using it."""
@@ -154,8 +170,9 @@ class Tenants:
         self._cache: "OrderedDict[str, _Open]" = OrderedDict()
         self._stale: list = []                 # out of the set after a host change, still in use (`_drop`)
         self._closed = False
-        # One in-memory rate limiter for all tenants (ADR-20 point 10): a per-address budget that spans the tenants,
-        # and one that closing an idle tenant does not reset.
+        # One in-memory rate limiter for all tenants (ADR-20 point 10, T-175): each tenant's keys in a namespace of
+        # their own (`_TenantLimiter`), the sign-in budget per address shared by all — and none of it reset when an
+        # idle tenant closes.
         self._rl: Any = None
         # The instance key wraps the tenant keys (T-171): the vault keyring of `main`, loaded as `main` loads it.
         self._instance = _vault.Vault(_keys.load_vault(config.db_path, config.secrets_key_file))
@@ -259,7 +276,11 @@ class Tenants:
             return dataclasses.replace(cfg, tenants={})
         base = tenant_base_url(self.cfg.base_url, hosts[0])
         port = urlsplit(base).port
-        origins = [f"{urlsplit(base).scheme}://{h}" + (f":{port}" if port else "") for h in hosts]
+        # Passkeys (T-175): the RP ID is the primary host on every host of the tenant; an alias counts as a passkey
+        # origin only under the primary host's domain (`sso.acme.example.com` for `acme.example.com`) — a browser
+        # refuses the RP ID on an origin of another domain, so such an alias signs in by the other methods.
+        origins = [f"{urlsplit(base).scheme}://{h}" + (f":{port}" if port else "") for h in hosts
+                   if h == hosts[0] or h.endswith("." + hosts[0])]
         origin: Any = origins if len(origins) > 1 else origins[0]     # `origin` takes one origin or a list
         extra: dict = {}
         if tenant_id == HOSTER:
@@ -292,7 +313,7 @@ class Tenants:
         TinySesam.__init__(auth, cfg)
         if self._rl is None:
             self._rl = auth.rl
-        auth.rl = self._rl
+        auth.rl = _TenantLimiter(self._rl, tenant_id)
         return auth
 
     # ---------- open tenants ----------

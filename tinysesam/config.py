@@ -690,6 +690,7 @@ class TinySesamConfig:
     #: every host under this domain: Anyone can set a session cookie for the whole domain
     #: and so push the browser into someone else's account (known limitation, SECURITY.md).
     #: Empty protects against that only as long as the session cookie carries `__Host-` (`cookie_host_prefix`).
+    #: With `tenants` it must stay empty: the session cookies are host-only per tenant host (T-175).
     cookie_domain: str = ""
     #: `__Host-` prefix for session, CSRF and unlock cookie (H-1). Only takes effect where the
     #: browser allows it: `cookie_secure=True`, `cookie_domain` empty, `cookie_path="/"`. The
