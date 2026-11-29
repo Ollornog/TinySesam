@@ -1124,6 +1124,11 @@ tinysesam tenants restore --config /etc/tinysesam/server.toml acme /backup/acme.
 tinysesam keys list       --config /etc/tinysesam/server.toml --tenant acme         # the tenant's own keys
 ```
 
+`tinysesam diagnose` (and the gateway's `diagnose`) knows tenants (T-179): with `[tenants]` it reports the hoster
+database and, per tenant, its state, the schema of its file, where its key comes from and whether it opens with the
+instance key, and its update blockers — a broken key or a missing file shows on its tenant. Tenant IDs are numbered in
+ID order (`tinysesam tenants list` shows the same order), so the report names no customer.
+
 `--config` takes the server's TOML file or `module:attr` (default `TINYSESAM_CONFIG`). The instance key comes from
 where the service takes it (`TINYSESAM_SECRETS_KEY`, `secrets_key_file`, `<db_path>.key`) and is never created. The
 key commands (`keys`, `gate-key`) take `--tenant <id>` instead of `--db`: they open the tenant's file with its key

@@ -354,7 +354,63 @@ assert "security/advisories/new" in contact and "blank_issues_enabled" in contac
 ok("bug.yml: a field for every section of the report, private reporting named")
 
 
-# --- 7. help -------------------------------------------------------------------------------------------------------------
+# --- 7. tenants (T-179) and the approval key (B-23) -----------------------------------------------------------------------
+
+from tinysesam import Tenants  # noqa: E402
+
+TD = tempfile.mkdtemp()
+tcfg = TinySesamConfig(db_path=os.path.join(TD, "main.db"), base_url="https://auth.example.com", cookie_secure=False,
+                       passkey_enabled=False, tenants={"hoster_db": os.path.join(TD, "hoster.db")})
+with Tenants(tcfg) as tenants:
+    tenants.create_tenant("customer-alpha", ["alpha.example.com"])
+    tenants.create_tenant("customer-beta", ["beta.example.com"])
+    tenants.set_tenant_state("customer-beta", "locked")
+report = D.render(D.build_report(tcfg, mode="library", source="test", db_path=tcfg.db_path))
+assert "- Tenants: on, hoster database schema 1 (this version: 1)" in report, report
+assert "3 tenant(s): 2 active, 1 locked, 0 archived" in report, report
+assert "  - tenant 1: active, schema" in report and "  - tenant 2: locked, schema" in report, report
+assert "  - main: active" in report and "key: the instance key" in report, report
+assert report.count("wrapped, opens with the instance key") == 2 and "0 with a broken key or file" in report, report
+assert "customer-alpha" not in report and "customer-beta" not in report and TD not in report, "tenant IDs or paths"
+import sqlite3  # noqa: E402
+
+hdb = sqlite3.connect(os.path.join(TD, "hoster.db"))
+w = hdb.execute("SELECT wrapped FROM tenant_key WHERE tenant_id='customer-beta'").fetchone()[0]
+hdb.execute("UPDATE tenant_key SET wrapped=? WHERE tenant_id='customer-beta'", (w[:-6] + ("A" * 6 if w[-6:] != "A" * 6
+                                                                                         else "B" * 6),))
+hdb.commit()
+hdb.close()
+report = D.render(D.build_report(tcfg, mode="library", source="test", db_path=tcfg.db_path))
+assert "  - tenant 1: active" in report and "tenant 1: active, schema" in report
+beta_line = next(line for line in report.splitlines() if line.startswith("  - tenant 2:"))
+assert "does NOT open with the instance key" in beta_line and "1 with a broken key or file" in report, report
+alpha_line = next(line for line in report.splitlines() if line.startswith("  - tenant 1:"))
+assert "opens with the instance key" in alpha_line and "NOT" not in alpha_line, alpha_line
+os.remove(os.path.join(TD, "tenants", "customer-alpha.db"))
+report = D.render(D.build_report(tcfg, mode="library", source="test", db_path=tcfg.db_path))
+assert "tenant 1: active, file missing" in report and "2 with a broken key or file" in report, report
+plain = D.render(D.build_report(dataclasses.replace(tcfg, tenants={}), mode="library", source="test",
+                                db_path=tcfg.db_path))
+assert "Tenants" not in plain
+ok("diagnose with tenants: the hoster database, per tenant state, schema, key source and blockers — IDs numbered, "
+   "a broken key and a missing file shown on their tenant; without tenants no such section")
+
+assert "- Approvals: off, key: none yet (created at the first approval confirmation)" in plain, plain
+assert "created on the first start" not in plain.split("- Approvals")[1].splitlines()[0]
+fresh = os.path.join(tempfile.mkdtemp(), "fresh.db")
+TinySesam(TinySesamConfig(db_path=fresh, cookie_secure=False, passkey_enabled=False)).close()
+code, out = run(main, ["keys", "list", "--db", fresh])
+approval = next(line for line in out.splitlines() if line.startswith("approval"))
+assert code == 0 and "at the first approval confirmation" in approval and "next start" not in approval, out
+gate = next(line for line in out.splitlines() if line.startswith("gate"))
+assert "none yet" not in gate, out                     # the gate key does come into being at start
+code, out = run(main, ["keys", "retire", "--db", fresh, "--purpose", "approval"])
+assert code == 1 and "first approval confirmation" in out, out
+ok("B-23: keys list, keys retire and diagnose say the approval key comes at the first approval confirmation, not at "
+   "start")
+
+
+# --- 8. help -------------------------------------------------------------------------------------------------------------
 
 code, out = run(main, ["--help"])
 assert code == 0 and "diagnose" in out, out
