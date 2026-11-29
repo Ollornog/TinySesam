@@ -5,6 +5,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Tenants: isolation by construction** (T-175, ADR-20 points 10 and 11). Session cookies are host-only per tenant
+  host, and a `cookie_domain` with tenants stops the start. A tenant's passkey RP ID is its primary host on every one of
+  its hosts; aliases under its domain are passkey origins, an alias of another domain is none — before, such an alias
+  with passkeys on stopped the tenant from starting (503). Every in-memory throttle key of a tenant lives in its own
+  namespace — before, account 1 of one tenant shared mail and notice throttles with account 1 of every other — while
+  the sign-in budget per address is one for the whole instance (an address spraying across tenants is refused on the
+  next tenant at once); lockouts stay in the tenant's file. OAuth: one issuer per tenant, clients unknown across
+  tenants. `docs/OPERATIONS.md` "Isolation by construction".
 - **Sign-in per tenant within what the hoster allows** (T-174, ADR-20 point 7). The hoster allows methods per tenant
   (`Tenants.set_tenant_sign_in_methods`: `passkey`, `password`, `totp`, `oidc`, `ldap`, `signup`; `[]` restricts
   nothing), and within that list a tenant's sign-in is chosen (`Tenants.set_tenant_sign_in`): its methods (`totp` =

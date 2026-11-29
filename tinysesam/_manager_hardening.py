@@ -131,9 +131,12 @@ def _rate_ok(self, ip, login: bool = True) -> bool:
     counted per /128, one subscriber had 2^64 buckets (follow-up of attack round A-4). IPv4 stays per address."""
     limit, window = self._sec("rate_limit_max"), self._sec("rate_limit_window_sec")
     bucket = security.ip_bucket(ip)
-    permitted = self.rl.allow(bucket, limit, window)
+    # With tenants the budget of an address is the instance's, shared by every tenant (T-175): spraying sign-ins across
+    # tenants meets one budget. Every other key of the tenant stays in its own namespace (`tenants._TenantLimiter`).
+    limiter = getattr(self.rl, "address", None) or self.rl
+    permitted = limiter.allow(bucket, limit, window)
     if permitted and bucket.endswith("/64"):
-        permitted = self.rl.allow("net48:" + security.ip_bucket(ip, 48), limit * security.RATE_NET48_FACTOR,
+        permitted = limiter.allow("net48:" + security.ip_bucket(ip, 48), limit * security.RATE_NET48_FACTOR,
                                   window)
     if not permitted:
         self._rejected(None, ip, "ratelimit", login=login)

@@ -1,0 +1,171 @@
+"""Isolation by construction (T-175, ADR-20 points 10 and 11): cookies, passkey RP ID, limits and the OAuth issuer per
+tenant — each guard with a test that fails without it.
+
+What it proves:
+- session cookies are host-only per tenant host: a sign-in on a tenant's host sets no `Domain`; a `cookie_domain` with
+  tenants is a configuration error (it would carry one cookie across tenants);
+- the passkey RP ID of a tenant is its primary host on every one of its hosts; its passkey origins are the primary host
+  and the aliases under its domain — an alias of another domain is none (and no longer stops the tenant's start);
+  another tenant's RP ID is its own;
+- in-memory limits: every key of a tenant lives in its own namespace (an account ID or a name of one tenant never
+  shares a bucket with another's), the per-address sign-in budget is one for the whole instance — measured with two
+  tenants: an address that spent its budget on one tenant is refused on the other at once; lockouts live in the
+  tenant's file (a name locked in one tenant signs in in another);
+- OAuth: one issuer per tenant (its base URL, also in the metadata), a client registered in one tenant is unknown in
+  another.
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from fastapi import FastAPI  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from tinysesam import ConfigError, Tenants, TinySesamConfig  # noqa: E402
+
+PW = "a long tenant password 4711"
+PROXY = ("127.0.0.1", 50000)
+HAS_PASSKEY = importlib.util.find_spec("webauthn") is not None
+
+
+def ok(name):
+    print(f"  ✓ {name}")
+
+
+def factory(auth):
+    app = FastAPI()
+    app.include_router(auth.router())
+    return app
+
+
+def client(asgi, host):
+    return TestClient(asgi, base_url=f"http://{host}", client=PROXY)
+
+
+def at(asgi, host, address):
+    """A client on `host` whose address is `address` — behind the trusted proxy, as X-Forwarded-For."""
+    return TestClient(asgi, base_url=f"http://{host}", client=PROXY, headers={"X-Forwarded-For": address})
+
+
+def config(folder, **kw):
+    return TinySesamConfig(**{**dict(db_path=os.path.join(folder, "main.db"), base_url="https://auth.example.com",
+                                     cookie_secure=False, csrf_enabled=False, passkey_enabled=HAS_PASSKEY, lang="en"),
+                                **kw},
+                           tenants={"hoster_db": os.path.join(folder, "hoster.db")})
+
+
+# ---------------------------------------------------------------- cookies
+D = tempfile.mkdtemp()
+for domain in (".example.com", "acme.example.com"):
+    try:
+        Tenants(config(tempfile.mkdtemp(), cookie_domain=domain))
+    except ConfigError as e:
+        assert "cookie_domain" in str(e) and "host-only" in str(e), e
+    else:
+        raise AssertionError(f"cookie_domain={domain!r} accepted with tenants")
+tenants = Tenants(config(D))
+asgi = tenants.app(factory)
+tenants.create_tenant("acme", ["acme.example.com", "login.acme.example", "sso.acme.example.com"])
+tenants.create_tenant("beta", ["beta.example.com"])
+for tid in ("acme", "beta"):
+    with tenants.open(tid) as auth:
+        auth.create_user("ann", password=PW)
+        cookie_name = auth.session_cookie_name
+r = client(asgi, "acme.example.com").post("/auth/login", data={"username": "ann", "password": PW},
+                                          follow_redirects=False)
+assert r.status_code == 303, r.status_code
+session = [v for k, v in r.headers.multi_items() if k == "set-cookie" and v.startswith(cookie_name + "=")]
+assert session and all("domain=" not in v.lower() for v in session), session
+ok("session cookies host-only per tenant host: no Domain on a tenant's sign-in; cookie_domain with tenants is a "
+   "configuration error (also one that names a tenant's host)")
+
+# ---------------------------------------------------------------- passkey RP ID on alias hosts
+with tenants.open("acme") as a, tenants.open("beta") as b:
+    assert a.cfg.rp_id == "acme.example.com" and b.cfg.rp_id == "beta.example.com", (a.cfg.rp_id, b.cfg.rp_id)
+    assert a.cfg.origin == ["https://acme.example.com", "https://sso.acme.example.com"], a.cfg.origin
+    assert b.cfg.origin == "https://beta.example.com"
+if HAS_PASSKEY:
+    for host in ("acme.example.com", "sso.acme.example.com", "login.acme.example"):
+        r = client(asgi, host).post("/auth/passkey/login/begin", json={})
+        assert r.status_code == 200 and r.json()["rpId"] == "acme.example.com", (host, r.status_code, r.text[:200])
+    r = client(asgi, "beta.example.com").post("/auth/passkey/login/begin", json={})
+    assert r.json()["rpId"] == "beta.example.com"
+    ok("passkey RP ID: the tenant's primary host on every one of its hosts; passkey origins the primary host and its "
+       "aliases under the primary's domain — an alias of another domain is no passkey origin (the browser would refuse "
+       "the RP ID there) and the tenant still starts with it; another tenant's RP ID is its own")
+else:
+    print("  · without the extra [passkey] the passkey routes are not served (the [all] run drives them)")
+
+# ---------------------------------------------------------------- limits
+with tenants.open("acme") as a, tenants.open("beta") as b:
+    assert a.rl.allow("change-account:1", 1, 60) and not a.rl.allow("change-account:1", 1, 60)
+    assert b.rl.allow("change-account:1", 1, 60), "account 1 of beta shares a bucket with account 1 of acme"
+    assert a.rl.allow("lockout_notice:ann", 1, 60) and b.rl.allow("lockout_notice:ann", 1, 60)
+    for auth in (a, b):
+        auth.set_security("rate_limit_max", 3)
+ok("in-memory keys per tenant: an account ID or a name of one tenant never shares a bucket with another's")
+
+spray = {"username": "nobody", "password": "wrong password 1234"}
+answers = []
+for host in ("acme.example.com",) * 3 + ("beta.example.com",) * 2:
+    r = at(asgi, host, "203.0.113.5").post("/auth/login", data=spray, follow_redirects=False)
+    answers.append(r.status_code)
+assert 429 not in answers[:3] and answers[3:] == [429, 429], answers
+with tenants.open("main") as m:
+    m.set_security("rate_limit_max", 3)
+other = at(asgi, "beta.example.com", "203.0.113.6")
+assert other.post("/auth/login", data=spray, follow_redirects=False).status_code == 401, "another address was refused"
+ok(f"one sign-in budget per address across tenants, measured with two: 3 attempts on acme ({answers[:3]}), then beta "
+   f"refuses the same address at once ({answers[3:]}); another address is not touched")
+
+for tid in ("main", "acme", "beta"):
+    with tenants.open(tid) as auth:
+        auth.set_security("rate_limit_max", 1000)
+        auth.set_security("max_login_attempts", 3)
+locked = at(asgi, "acme.example.com", "203.0.113.7")
+for i in range(3):
+    locked.post("/auth/login", data={"username": "ann", "password": f"wrong {i} password"}, follow_redirects=False)
+r = locked.post("/auth/login", data={"username": "ann", "password": PW}, follow_redirects=False)
+assert r.status_code == 429, ("the lockout of acme's ann did not hold", r.status_code)
+r = at(asgi, "beta.example.com", "203.0.113.7").post(
+    "/auth/login", data={"username": "ann", "password": PW}, follow_redirects=False)
+assert r.status_code == 303, ("beta's ann is locked by acme's lockout", r.status_code)
+ok("lockouts live in the tenant's file: ann locked in acme signs in in beta")
+
+# ---------------------------------------------------------------- OAuth issuer and clients
+tenants.close()
+E = tempfile.mkdtemp()
+tenants = Tenants(config(E, oauth_enabled=True, forward_auth_enabled=True, csrf_enabled=True,
+                         oauth_resources=["https://app.example.com/mcp"]))
+asgi = tenants.app(factory)
+tenants.create_tenant("acme", ["acme.example.com"])
+tenants.create_tenant("beta", ["beta.example.com"])
+meta = {h: client(asgi, h).get("/.well-known/oauth-authorization-server").json()
+        for h in ("acme.example.com", "beta.example.com", "auth.example.com")}
+assert meta["acme.example.com"]["issuer"] == "https://acme.example.com", meta["acme.example.com"]
+assert meta["beta.example.com"]["issuer"] == "https://beta.example.com"
+assert meta["auth.example.com"]["issuer"] == "https://auth.example.com"
+assert meta["acme.example.com"]["token_endpoint"] == "https://acme.example.com/auth/oauth/token"
+reg = at(asgi, "acme.example.com", "203.0.113.9").post(
+    "/auth/oauth/register", json={"redirect_uris": ["http://127.0.0.1:8765/callback"], "client_name": "probe",
+                                  "token_endpoint_auth_method": "none"})
+assert reg.status_code in (200, 201), (reg.status_code, reg.text[:300])
+cid = reg.json()["client_id"]
+with tenants.open("acme") as a, tenants.open("beta") as b:
+    assert a.store.oauth_client(cid) is not None, "the client is not in acme"
+    assert b.store.oauth_client(cid) is None, "acme's client is known in beta"
+q = {"response_type": "code", "client_id": cid, "redirect_uri": "http://127.0.0.1:8765/callback",
+     "code_challenge": "x" * 43, "code_challenge_method": "S256", "state": "s"}
+in_acme = client(asgi, "acme.example.com").get("/auth/oauth/authorize", params=q, follow_redirects=False)
+in_beta = client(asgi, "beta.example.com").get("/auth/oauth/authorize", params=q, follow_redirects=False)
+assert in_acme.status_code in (302, 303, 307) and in_beta.status_code == 400, (in_acme.status_code, in_beta.status_code)
+ok("OAuth: one issuer per tenant (its base URL, endpoints under it); a client registered in acme is unknown in beta "
+   "(not in its database, its authorize refuses it)")
+
+tenants.close()
+print("test_tenant_isolation: all green")

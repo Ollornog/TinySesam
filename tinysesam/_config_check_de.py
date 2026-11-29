@@ -1165,6 +1165,10 @@ _DE: dict[str, str] = {
      "(the reserved tenant hoster)"):
         ("tenants.hoster_host={v!r}: ein Hostname ohne Schema und Port — der Host der Hoster-API und des "
          "Hoster-Panels (der reservierte Mandant hoster)"),
+    ("tenants: cookie_domain={v!r} would carry one session cookie across the hosts of different tenants — with tenants "
+     "the session cookies are host-only per tenant host; leave cookie_domain empty"):
+        ("tenants: cookie_domain={v!r} trüge ein Sitzungs-Cookie über die Hosts verschiedener Mandanten — mit Mandanten "
+         "sind die Sitzungs-Cookies host-only je Mandanten-Host; cookie_domain leer lassen"),
     ("tenants.hoster_host is the host of base_url: the tenant hoster needs a host of its own, the host of base_url "
      "belongs to the tenant main"):
         ("tenants.hoster_host ist der Host von base_url: Der Mandant hoster braucht einen eigenen Host, der Host von "

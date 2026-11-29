@@ -1014,9 +1014,25 @@ Traefik do by default, nginx with `proxy_set_header Host $host`). Every other te
 primary host name with the scheme, port and path of the configured `base_url`; its passkey RP ID is that host name.
 `/healthz` of the server answers for any host and writes the hoster database.
 
+**Isolation by construction (T-175).** What a tenant gets apart from every other, without a filter to forget:
+
+- **Session cookies are host-only** on each tenant host: a sign-in sets no `Domain`. A `cookie_domain` with tenants
+  stops the start — one cookie for a whole domain would travel between the hosts of different tenants.
+- **Passkeys:** the RP ID is the tenant's primary host, on every one of its hosts. An alias under the primary host's
+  domain (`sso.acme.example.com` for `acme.example.com`) is a passkey origin too; an alias of another domain is not —
+  a browser refuses the RP ID there, so such an alias signs in by the tenant's other methods. A new primary host means
+  passkeys registered on the old one no longer sign in (register them again).
+- **Limits:** failed attempts and lockouts are counted in the tenant's own file. In memory, every key of a tenant
+  (account IDs, names, addresses of its throttles) lives in a namespace of its own; only the **sign-in budget per
+  address** (`rate_limit_max` per `rate_limit_window_sec`) is one for the whole instance — an address that sprays
+  sign-ins across tenants meets the budget a single-tenant instance gives it, and it is refused on the next tenant at
+  once.
+- **OAuth (MCP clients):** one issuer per tenant — its base URL, in its metadata and tokens; a client registered in one
+  tenant is in that tenant's database only and unknown in every other.
+
 **Open databases.** A tenant's database opens on its first request and stays open while it is used; above `open_max`
-the idle one used longest ago closes (a tenant in use is never closed). The in-memory rate limit is one for all
-tenants, so closing a tenant does not reset it. A registered tenant whose file is missing answers `503` and is **not**
+the idle one used longest ago closes (a tenant in use is never closed). The in-memory rate limiter is one for all
+tenants (each in its namespace, the per-address budget shared), so closing a tenant does not reset it. A registered tenant whose file is missing answers `503` and is **not**
 recreated empty — restore the file.
 
 **A key per tenant (T-171).** Every tenant besides `main` encrypts its secrets at rest (TOTP secrets, provider tokens,

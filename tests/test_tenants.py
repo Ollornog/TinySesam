@@ -142,12 +142,14 @@ assert acme_c.get("/who", cookies=session).status_code == 401
 assert acme_c.get("/who", headers={"X-API-Key": api_key}).status_code == 401
 with tenants.open("acme") as a:
     assert a.store.user_count() == 0 and a.cfg.rp_id == "acme.example.com"
-    assert a.cfg.origin == ["https://acme.example.com", "https://login.acme.example"]
+    # T-175: an alias of another domain is no passkey origin (the browser refuses the RP ID there).
+    assert a.cfg.origin == "https://acme.example.com", a.cfg.origin
     bob = a.create_user("bob", password=PW)
     assert a.get_user(bob)["username"] == "bob"
     assert a.rl is not None
 with tenants.open("main") as m:
-    assert m.find_user("bob") is None and m.rl is a.rl
+    # one limiter for the instance: each tenant a view of it (T-175), the per-address budget shared
+    assert m.find_user("bob") is None and m.rl is not a.rl and m.rl.address is a.rl.address
 bob_login = acme_c.post("/auth/login", data={"username": "bob", "password": PW}, follow_redirects=False)
 bob_session = dict(bob_login.cookies)
 assert acme_c.get("/who", cookies=bob_session).json()["user"] == "bob"
