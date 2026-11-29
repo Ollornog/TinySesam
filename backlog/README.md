@@ -9,7 +9,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
-* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 15/28 erledigt
+* ☐ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 18/28 erledigt
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/9 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
@@ -234,9 +234,9 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[B-21](B-21-brand-icon-path-in-the-shell-resolves-on-the-application-host.md)** A brand_icon path in the shell logo resolves on the application's host · M-2
 * ☐ **[B-22](B-22-role-removed-and-re-added-between-two-permission-c.md)** Role removed and re-added between two permission checks stays unnoticed · M-3
 * ☑ **[B-23](B-23-keys-list-and-diagnose-say-the-approval-key-is-cre.md)** keys list and diagnose say the approval key is created at start · M-3
-* ☐ **[B-24](B-24-keys-reencrypt-skips-the-tenant-sign-in-setting-of.md)** keys reencrypt skips the tenant_sign_in setting of main · M-3
-* ☐ **[B-25](B-25-a-tenant-administrator-can-raise-rate-limit-max-ab.md)** A tenant administrator can raise rate_limit_max above the shared address budget · M-3
-* ☐ **[B-26](B-26-max-accounts-can-be-exceeded-by-concurrent-account.md)** max_accounts can be exceeded by concurrent account creation · M-3
+* ☑ **[B-24](B-24-keys-reencrypt-skips-the-tenant-sign-in-setting-of.md)** keys reencrypt skips the tenant_sign_in setting of main · M-3
+* ☑ **[B-25](B-25-a-tenant-administrator-can-raise-rate-limit-max-ab.md)** A tenant administrator can raise rate_limit_max above the shared address budget · M-3
+* ☑ **[B-26](B-26-max-accounts-can-be-exceeded-by-concurrent-account.md)** max_accounts can be exceeded by concurrent account creation · M-3
 
 ## Entscheidungen (ADR)
 

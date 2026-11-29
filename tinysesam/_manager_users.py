@@ -205,12 +205,16 @@ def _create_account(self, username, password=None, is_admin=False, roles=None, d
             error.field = key_name
             error.owner_id = int(owner["id"])
             raise error
-    self._refuse_over_quota(is_service)
+    limit = self._refuse_over_quota(is_service)
+    from ._store_users import QuotaReached
     try:
         uid = self.store.create_user(username, display_name, email, is_admin, roles, is_service,
                                      email_verified=email_verified,
                                      name_itself_chosen=name_itself_chosen,
-                                     name_source=name_source, managed_by=managed_by)
+                                     name_source=name_source, managed_by=managed_by, max_people=limit)
+    except QuotaReached:
+        # B-26: another creation took the last place between the check and the INSERT — the INSERT counted again.
+        raise self._quota_error(limit) from None
     except sqlite3.IntegrityError as error_db:
         # Race (G12c): between the check above and the INSERT a concurrent
         # request claimed the identifier, and the database rejects (identifier trigger, UNIQUE on
@@ -233,20 +237,26 @@ def _create_account(self, username, password=None, is_admin=False, roles=None, d
     return uid
 
 
-def _refuse_over_quota(self, is_service) -> None:
+def _refuse_over_quota(self, is_service):
     """A tenant's quota `max_accounts` (T-172, set by the hoster): reached, no further account of a person comes
     into being — on every path, since every creation ends in `_create_account`. Service accounts do not count.
-    Without tenants (`_tenant_quota` None) nothing is read."""
+    Without tenants (`_tenant_quota` None) nothing is read. Returns the quota (None: none) — the INSERT counts again in
+    the same statement (B-26), so two creations at once cannot both take the last place."""
     quota = self.__dict__.get("_tenant_quota")
     if quota is None or is_service:
-        return
+        return None
     limit = quota().get("max_accounts")
     if limit is not None and self.store.count_people() >= int(limit):
-        security.seclog.warning("Account not created: the tenant %s holds %s accounts, its quota max_accounts",
-                                self.__dict__.get("_tenant"), limit)
-        error = ConfigError(f"the account quota of this tenant is reached ({limit})")
-        error.field = "quota"
-        raise error
+        raise self._quota_error(limit)
+    return None if limit is None else int(limit)
+
+
+def _quota_error(self, limit) -> ConfigError:
+    security.seclog.warning("Account not created: the tenant %s holds %s accounts, its quota max_accounts",
+                            self.__dict__.get("_tenant"), limit)
+    error = ConfigError(f"the account quota of this tenant is reached ({limit})")
+    error.field = "quota"
+    return error
 
 
 # Roles (optional). Whoever only needs "signed in or not" uses require_user.

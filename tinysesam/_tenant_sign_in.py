@@ -107,6 +107,34 @@ def write(store, tenant_id: str, choice: Optional[dict]) -> None:
     store.set_setting(SETTING, json.dumps(data, sort_keys=True))
 
 
+def secret_paths() -> list:
+    """The JSON paths of the encrypted values in the setting (`$.oidc.client_secret`, `$.ldap.bind_password`) — for
+    counting the key IDs they name (`Store.ciphertext_counts`, the restore check of a backup)."""
+    return [f"$.{kind}.{key}" for kind, key in SECRETS.items()]
+
+
+def reencrypt(store, tenant_id: str) -> int:
+    """Rewrite the secrets of a tenant's stored choice with the ACTIVE vault key (B-24) — `tinysesam keys reencrypt`
+    after a rotation, so retiring the previous key leaves the provider secret readable. Compare-and-swap on the whole
+    setting: a choice the service changed meanwhile stays. Returns the number of secrets rewritten."""
+    raw = store.get_setting(SETTING)
+    if not raw:
+        return 0
+    data = json.loads(raw)
+    done = 0
+    for kind, key in SECRETS.items():
+        value = (data.get(kind) or {}).get(key)
+        if value and store.vault.needs_rewrite(value):
+            context = _context(tenant_id, kind, key)
+            data[kind][key] = store.vault.encrypt(store.vault.decrypt(value, context), context)
+            done += 1
+    if done:
+        changed = store._exec("UPDATE setting SET value=? WHERE key=? AND value=?",
+                              (json.dumps(data, sort_keys=True), SETTING, raw)).rowcount
+        done = done if changed else 0
+    return done
+
+
 def read(path: str, tenant_id: str, vault) -> Optional[dict]:
     """A tenant's choice from its database (read-only, before its `TinySesam` is built), the secrets decrypted —
     None when it has none."""

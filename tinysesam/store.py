@@ -1103,14 +1103,29 @@ class Store(metaclass=_StoreParts):
         return tuple(out)
 
     @classmethod
-    def ciphertext_kid_queries(cls) -> tuple:
-        """One `SELECT DISTINCT` per encrypted column: the key IDs its `v2` values name — for checking a backup
-        read-only before it is restored (T-177), with the same columns `ciphertext_counts` counts."""
+    def _ciphertext_places(cls) -> list:
+        """(value expression, FROM and WHERE) of every place a `v2` value is stored: each encrypted column, and each
+        secret inside an encrypted setting (B-24: the provider secret of a tenant's sign-in choice, T-174)."""
+        from ._tenant_sign_in import SETTING, secret_paths
         out = []
         for column, _select in cls.ENCRYPTED:
             table, col = column.split(".")
-            out.append(f"SELECT DISTINCT substr({col}, 4, 12) FROM {table} WHERE {col} LIKE 'v2:%'")
-        return tuple(out)
+            out.append((col, f"FROM {table} WHERE {col} LIKE 'v2:%'"))
+        for path in secret_paths():
+            value = f"(CASE WHEN json_valid(value) THEN json_extract(value, '{path}') END)"
+            out.append((value, f"FROM setting WHERE key = '{SETTING}' AND {value} LIKE 'v2:%'"))
+        return out
+
+    @classmethod
+    def ciphertext_count_queries(cls) -> tuple:
+        """`SELECT kid, COUNT(*)` per place (`_ciphertext_places`) — what `ciphertext_counts` sums."""
+        return tuple(f"SELECT substr({v}, 4, 12), COUNT(*) {rest} GROUP BY 1" for v, rest in cls._ciphertext_places())
+
+    @classmethod
+    def ciphertext_kid_queries(cls) -> tuple:
+        """One `SELECT DISTINCT` per place: the key IDs its `v2` values name — for checking a backup read-only before
+        it is restored (T-177), with the same places `ciphertext_counts` counts."""
+        return tuple(f"SELECT DISTINCT substr({v}, 4, 12) {rest}" for v, rest in cls._ciphertext_places())
 
     #: Prefix of the origin placeholders in `federated_identity.identifier` (see `TinySesam._WITHOUT_IDENTIFIER`).
     WITHOUT_IDENTIFIER = "~without-identifier:"
