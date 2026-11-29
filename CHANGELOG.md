@@ -136,7 +136,7 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   guards each have a mutation that turns the matrix red. `docs/OPERATIONS.md` "Switching tenants on".
 
 ### Changed
-- **Optional imports declared** (T-137): extra `client` for `ServiceClient.requests_auth()` (`requests`), extra
+- **Optional imports declared** (T-137): extra `client` for `ServiceClient.requests_auth()` (`requests>=2.33`, the first release without known advisories), extra
   `oauth-e2e` for the end-to-end tools (`websockets`, `uvicorn`); the unused-dependency check notes neither any more.
 - **Lint rule set** (T-184): `[tool.ruff]` in `pyproject.toml` — ruff's classic rules (E4, E7, E9, F) named
   explicitly, line length 120, `tests/` may import after `sys.path` and keep one-line probes; the 45 findings are fixed
