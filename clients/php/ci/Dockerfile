@@ -1,7 +1,7 @@
 # The image scripts/check.sh runs the PHP gate client in when the machine has no PHP 8.4+ with ext-sodium and Composer
 # (the CI workflow client-php builds it too and runs clients/php/ci.sh inside, so the image is checked on every pull
 # request). The newest stable PHP, pinned by digest; Dependabot (`docker`, /clients/php/ci) moves the pins.
-FROM composer:2.11.2@sha256:cd3a90dc5624c59a2f9ddf80dad08569f06416db31de519024f249d63bca554b AS composer
+FROM composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 AS composer
 
 FROM php:8.6.0-cli-trixie@sha256:9bc69093cdff73d2dcf12bc34f4c308b8496a27dc3e6a4d0c332877289c6bf13
 # unzip: Composer unpacks the dist archives with it (the image has no zip extension). mbstring: PHPUnit needs it, and
