@@ -21,17 +21,30 @@ key, a session cookie or a key of any other tenant is no caller):
 
 JSON only, `Cache-Control: no-store`, errors as `{"error": <code>, "error_description": …}` like the account and the
 permission API: `unauthenticated` 401, `not_hoster` 403, `not_found` 404, `invalid` 400, `taken`, `reserved`,
-`not_archived`, `confirm`, `in_use`, `not_allowed` 409. The events name the calling service account as `actor`.
+`not_archived`, `confirm`, `in_use`, `not_allowed` 409, `too_many` 429. The events name the calling service account as
+`actor`.
+
+A limiter of its own (T-186), like the permission API's: `PER_ADDRESS_MINUTE` requests per minute and calling address
+(IPv6 per /64), counted before the key is checked, and `PER_KEY_MINUTE` per minute and key, after it — beyond either
+429 `too_many` with `Retry-After`. Another address or another key keeps its own budget.
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from . import security
 from ._hoster_store import Refused
+
+#: Requests per minute and calling address (IPv6 per /64), before the key is checked (T-186).
+PER_ADDRESS_MINUTE = 300
+#: Requests per minute and key, after it is checked (T-186) — the hoster's tooling, also a bulk import, stays below it
+#: by backing off on 429.
+PER_KEY_MINUTE = 120
 
 #: HTTP status of a refused change by its code.
 STATUS = {"invalid": 400, "taken": 409, "reserved": 409, "not_archived": 409, "confirm": 409, "in_use": 409,
@@ -70,7 +83,19 @@ def build(tenants, auth) -> Any:
         body = {"error": e.code}
         if e.detail:
             body["error_description"] = e.detail
-        return JSONResponse(body, status_code=e.status, headers=no_store)
+        return JSONResponse(body, status_code=e.status,
+                            headers={**no_store, **({"Retry-After": "60"} if e.status == 429 else {})})
+
+    def throttle(request: Request, key=None) -> None:
+        """429 beyond the budget of the address (`key` None) or of the key (T-186). The limiter keeps only a digest
+        of the key, never the key."""
+        if key is None:
+            bucket, most, per = f"hoster_api_address:{security.ip_bucket(auth.client_ip(request))}", \
+                PER_ADDRESS_MINUTE, "address"
+        else:
+            bucket, most, per = f"hoster_api_key:{hashlib.sha256(key.encode()).hexdigest()[:32]}", PER_KEY_MINUTE, "key"
+        if not auth.rl.allow(bucket, most, 60):
+            raise HosterApiError("too_many", 429, f"at most {most} requests per minute and {per}")
 
     async def body_of(request: Request) -> dict:
         try:
@@ -84,7 +109,9 @@ def build(tenants, auth) -> Any:
     async def run(request: Request, work) -> JSONResponse:
         """The caller first, then the work; a refusal as its code, an unknown tenant as 404."""
         try:
+            throttle(request)
             actor = caller(auth, request)
+            throttle(request, auth._extract_api_key(request))
             try:
                 out = await work("api:" + actor)
             except Refused as e:

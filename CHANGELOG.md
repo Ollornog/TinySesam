@@ -19,6 +19,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   Event `tenant.key_rotated`.
 
 ### Security
+- **Rate limit for the hoster API** (T-186): `/auth/hoster/api/*` no longer relies on the key check alone — 300
+  requests per minute and address (IPv6 per /64, counted before the key is checked) and 120 per minute and key; beyond
+  either `429 too_many` with `Retry-After`, another address or key unaffected.
 - **Rust gate client lockfile** (B-28): `curve25519-dalek` 5.0.0 → 5.1.0 (RUSTSEC-2026-0620, AVX-512 scalar multiplication
   bug) and `sha2` 0.11.2 → 0.11.3 (yanked); `cargo audit` is green again.
 
