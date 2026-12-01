@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from voraussetzung import braucht_modul  # noqa: E402
 braucht_modul("onelogin", extra="saml")
-braucht_modul("authlib", extra="oidc")
+braucht_modul("joserfc", extra="oidc")
 braucht_modul("cryptography")
 braucht_modul("lxml")
 

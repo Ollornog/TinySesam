@@ -437,6 +437,12 @@ class Page:
         await self.until("!(window.__tsAnswered && window.__tsAnswered.isConnected)", "the dialog did not close")
 
 
+
+#: T-110: "svg" when the QR image under `sel` is an SVG data address that the browser decoded and drew at its size.
+QR_DRAWN = ("(q=>!q?'missing':!q.complete?'loading':q.naturalWidth<21?'not drawn ('+q.naturalWidth+')':"
+            "q.getBoundingClientRect().width<100?'too small':q.src.indexOf('data:image/svg+xml;base64,')===0?'svg':"
+            "'other: '+q.src.slice(0,30))(document.querySelector('{sel}'))")
+
 async def until_py(cond, why, tries=80):
     """Wait for a condition on the server side (a store value) — the browser answers asynchronously."""
     for _ in range(tries):
@@ -822,6 +828,10 @@ async def t33_alternatives(p):
     assert re.fullmatch(r"[A-Z0-9]{8}", code or ""), code
     assert await p.js("!!document.querySelector('img.qr')") == has_qr, \
         f"QR image {'missing although [qr] is installed' if has_qr else 'without the extra [qr]'}"
+    if has_qr:
+        # T-110: the QR is an SVG data address now — it must decode and draw, not only stand in the page.
+        drawn = await p.js(QR_DRAWN.format(sel="img.qr"))
+        assert drawn == "svg", f"QR image not drawn as SVG: {drawn}"
     shown = await p.js("document.querySelector('.qrcode').textContent")
     assert shown == f"{code[:4]}-{code[4:]}", shown
     assert await p.js("document.body.innerText.indexOf(document.querySelector('#tsqr [name=secret]').value)") == -1, \
@@ -869,6 +879,9 @@ async def t33_alternatives(p):
     assert url.startswith(T33 + "/auth/magic/"), f"no link shown: {url!r}"
     assert await p.js("!!document.querySelector('#view img.qr')") == has_qr, \
         f"panel QR image {'missing although [qr] is installed' if has_qr else 'without the extra [qr]'}"
+    if has_qr:
+        drawn = await p.js(QR_DRAWN.format(sel="#view img.qr"))
+        assert drawn == "svg", f"panel QR image not drawn as SVG: {drawn}"
     assert t33.store.open_token(carol, "login"), "no open sign-in token for the account"
     viol = await p.js("JSON.stringify(window.__csp===undefined?['(no Listener)']:window.__csp)")
     assert viol == "[]", f"CSP violation in the admin panel: {viol}"

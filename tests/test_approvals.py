@@ -466,7 +466,7 @@ else:
 # ══ the provider: max_age=0, auth_time of this approval ═════════════════════════════════════════════════════════
 import importlib.util  # noqa: E402
 
-if all(importlib.util.find_spec(m) is not None for m in ("authlib", "httpx")):
+if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
     IDP = "https://idp.example.com"
 
     class _Claims(dict):

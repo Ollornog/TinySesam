@@ -233,14 +233,12 @@ try:
     # dependency round (`uv pip compile --resolution=lowest-direct` + OSV batch) and is frozen
     # here. So this test does NOT keep the world up to date — it makes sure that the
     # once-measured floor does not slip again.
-    MEASURED_FLOOR = {          # as of 2026-09-22, authlib 2026-10-28; source OSV.dev
+    MEASURED_FLOOR = {          # as of 2026-09-22, joserfc 2026-11-20; source OSV.dev
         "fastapi": (0, 133, 0),        # only from here on is starlette >= 1.3.1 allowed
         # Host-header check, UNC paths in StaticFiles, method dispatch, form() limits; declared directly since 2026-11-27.
         "starlette": (1, 3, 1),
         "python-multipart": (0, 0, 31),
-        # 1.6.12: GHSA-5357-c2jx-v7qh et al. (algorithm confusion). 1.9.1: CVE-2026-96760,
-        # CVE-2026-114614 to -114618 and -114620 (fixes in 1.8.0, 1.9.0 and 1.9.1).
-        "authlib": (1, 9, 1),
+        # authlib (floor 1.9.1) left with T-110: joserfc checks the ID tokens now.
         # T-60 (2026-11-20): 1.7.6 fixes the last advisory (GHSA-9pg5-8c7x-5hfx, compact JWS size guard; before it
         # GHSA-gg9x-qcx2-xmrh empty HMAC key 1.6.8, GHSA-jpxq-7h8p-2q76 JWE recipients 1.7.5).
         "joserfc": (1, 7, 6),
@@ -251,7 +249,7 @@ try:
 
     measured = []
     for line in (META.get_all("Requires-Dist") or []):
-        # "authlib>=1.6.12; extra == \"oidc\"" → name, lower bound
+        # "joserfc>=1.7.6; extra == \"oidc\"" → name, lower bound
         request = line.split(";", 1)[0].strip()
         hit = _re_pkg.match(r"^([A-Za-z0-9._-]+)\s*(?:\[[^\]]*\])?\s*>=\s*([0-9.]+)", request)
         if not hit:

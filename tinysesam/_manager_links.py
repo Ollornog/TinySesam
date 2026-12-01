@@ -213,7 +213,7 @@ def create_signin_link(self, user_id, ttl_min=None, next="/") -> dict:
 
     `ttl_min` defaults to `magiclink_ttl_min`; allowed are 1 minute to `signin_link_max_ttl_min` (default 24 h,
     T-51 — NIST SP 800-63B-4 §4.2.2). Returns
-    `{"url", "expires_at", "qr"}` — `qr` is a PNG data URI of the link, or None without the
+    `{"url", "expires_at", "qr"}` — `qr` is an SVG data URI of the link, or None without the
     extra `[qr]`. The plaintext exists only in this return value; the database holds the hash.
     Audit `signin_link_issue` under the account, with `actor=` when an admin issues it.
 

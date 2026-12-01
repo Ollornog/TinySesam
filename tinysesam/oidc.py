@@ -1,6 +1,6 @@
 """OIDC (authorization code flow) for a generic provider (PocketID, Keycloak, …).
 
-httpx for discovery/token, authlib.jose for ID-token verification (signature against JWKS +
+httpx for discovery/token, joserfc for ID-token verification (signature against JWKS +
 iss/aud/exp). state, nonce and the PKCE verifier (S256) are kept short-lived in the store (flow),
 not in the client → CSRF/replay-proof, an intercepted code cannot be redeemed without the verifier.
 Both libs are the optional extra `[oidc]`.
@@ -11,6 +11,7 @@ import hashlib
 import sqlite3
 import time
 import secrets
+import warnings
 from urllib.parse import urlencode
 
 from fastapi import Form, HTTPException, Request
@@ -28,11 +29,11 @@ def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":
     """Turn a bare import error into a message that says what to do.
 
     The extras are deliberately imported LAZILY here (only on use). The price for that was,
-    until 0.18.0, a `ModuleNotFoundError: authlib` in the middle of the sign-in process — for the
+    until 0.18.0, a `ModuleNotFoundError` in the middle of the sign-in process — for the
     operator a defect, although only one line was missing in the install command."""
     return errors.MissingExtra(
         "The extra [oidc] is not installed (pip install 'tinysesam[oidc]') — "
-        f"missing: {e.name or 'authlib'}.", extra="oidc")
+        f"missing: {e.name or 'joserfc'}.", extra="oidc")
 
 
 def _hash(value: str) -> str:
@@ -136,7 +137,7 @@ class OIDCClient:
     #: make sense here, since the secret would be a public key. This is exactly what the
     #: algorithm confusion aims at: the attacker sets `alg: HS256`, signs with the public
     #: key from the JWKS as the HMAC secret and writes whatever `sub` they want.
-    #: Whoever extends the list must stay with asymmetric algorithms — `_decoder()` rejects
+    #: Whoever extends the list must stay with asymmetric algorithms — `_registry()` rejects
     #: everything else.
     ID_TOKEN_ALGS = ("RS256", "RS384", "RS512", "PS256", "PS384", "PS512",
                      "ES256", "ES384", "ES512", "EdDSA")
@@ -185,7 +186,7 @@ class OIDCClient:
         if self._jwks is None or old_enough or enforce:
             try:
                 import httpx
-                from authlib.jose import JsonWebKey
+                from joserfc.jwk import KeySet
             except ModuleNotFoundError as e:
                 raise _missing_extra(e) from e
             response = httpx.get(self.meta()["jwks_uri"], timeout=10)
@@ -198,33 +199,56 @@ class OIDCClient:
                 raise errors.ConfigError(
                     f"OIDC: JWKS at {self.meta()['jwks_uri']} answers with {status} instead of 200 "
                     "— nothing cached, the next login asks again.")
-            self._jwks = JsonWebKey.import_key_set(response.json())
+            self._jwks = KeySet.import_key_set(response.json())
             self._jwks_when = time.time()
         return self._jwks
 
-    def _decoder(self):
-        """The JWT decoder for the ID token — with a **fixed** algorithm list.
+    def _registry(self):
+        """The JWS registry for the ID token — with a **fixed** algorithm list.
 
-        `authlib.jose.jwt` is a ready-made decoder with a default set, and this set contains
-        HS256. If no algorithm is named, the **token's header** picks how verification is done —
-        the decision thus lies with the sender. Up to authlib 1.3.0 a valid ID token could be
-        forged this way with the public key as HMAC secret
-        (GHSA-5357-c2jx-v7qh); the countermeasure there covers only some key formats.
-        The installed version must not be the question: here the set is set explicitly.
+        A decoder without a named list lets the **token's header** pick how verification is done — the decision
+        then lies with the sender. Up to authlib 1.3.0 (the library before joserfc, T-110) a valid ID token could be
+        forged this way with the public key as HMAC secret (GHSA-5357-c2jx-v7qh). joserfc's default would be its
+        "recommended" set, which holds HS256 as well. The installed version must not be the question: here the set
+        is named explicitly. `strict_check_header=False`: a provider may put header fields joserfc does not know
+        (`x5t#S256`, vendor fields) — they carry no meaning here, and refusing them would break sign-ins that
+        worked; `crit` with an unknown name is still refused.
         """
         try:
-            from authlib.jose import JsonWebToken
+            from joserfc.jws import JWSRegistry
         except ModuleNotFoundError as e:
             raise _missing_extra(e) from e
         # Fail-closed against a later extension (also from a subclass): anything
         # that is not an RSA, PSS, ECDSA or EdDSA algorithm would manage without a private key.
         foreign = [a for a in self.ID_TOKEN_ALGS if not str(a).startswith(("RS", "PS", "ES", "Ed"))]
-        if foreign:
+        if foreign or not self.ID_TOKEN_ALGS:
             raise errors.ConfigError(
-                f"OIDC: ID_TOKEN_ALGS names {foreign}. The ID token is checked against the provider's "
+                f"OIDC: ID_TOKEN_ALGS names {foreign or 'nothing'}. The ID token is checked against the provider's "
                 "public JWKS — an HMAC algorithm (HS*) or 'none' would thereby turn the "
                 "public key into the signing secret. Asymmetric algorithms only.")
-        return JsonWebToken(list(self.ID_TOKEN_ALGS))
+        return JWSRegistry(algorithms=list(self.ID_TOKEN_ALGS), strict_check_header=False)
+
+    def _verify(self, id_token: str, keys, registry=None) -> dict:
+        """Signature, algorithm, `iss`, `aud`, `exp` (required) and `iat`/`nbf` of an ID token — its claims or an
+        exception. `azp` and the nonce are the caller's (`_check_audience`, `exchange`).
+
+        `exp` is mandatory (F-25): a JWT library checks expiry only if the claim is THERE — an ID token without
+        `exp` would be valid forever. OIDC Core 2 requires it ("REQUIRED"), a provider that omits it is defective
+        or the token is not from it. `exp`, `iat` and `nbf` are measured with `CLOCK_TOLERANCE` (F-26)."""
+        try:
+            from joserfc import jwt
+            from joserfc.errors import SecurityWarning
+        except ModuleNotFoundError as e:
+            raise _missing_extra(e) from e
+        with warnings.catch_warnings():
+            # joserfc warns on `EdDSA` (deprecated by RFC 9864) — accepted on purpose for older providers.
+            warnings.filterwarnings("ignore", message="EdDSA is deprecated", category=SecurityWarning)
+            token = jwt.decode(id_token, keys, registry=registry or self._registry())
+        jwt.JWTClaimsRegistry(leeway=self.CLOCK_TOLERANCE,
+                              iss={"essential": True, "value": self.meta()["issuer"]},
+                              aud={"essential": True, "value": self.client_id},
+                              exp={"essential": True}).validate(token.claims)
+        return token.claims
 
     def _jwks_refreshable(self) -> bool:
         """May an unscheduled re-fetch happen now? (Throttling against foreign load.)"""
@@ -268,7 +292,7 @@ class OIDCClient:
             import httpx
         except ModuleNotFoundError as e:
             raise _missing_extra(e) from e
-        decoder = self._decoder()
+        registry = self._registry()
         data = {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri,
                  "client_id": self.client_id, "client_secret": self.client_secret}
         if code_verifier:
@@ -276,14 +300,8 @@ class OIDCClient:
         tok = httpx.post(self.meta()["token_endpoint"], timeout=15, data=data).json()
         if "id_token" not in tok:
             raise HTTPException(502, t("api.oidc_token", reason=tok.get("error", "?")))
-        # `exp` is mandatory (F-25). authlib checks expiry only if the claim is THERE — an
-        # ID token without `exp` was thus valid forever. OIDC Core 2 requires it ("REQUIRED"), a
-        # provider that omits it is defective or the token is not from it.
-        options = {"iss": {"essential": True, "value": self.meta()["issuer"]},
-                    "aud": {"essential": True, "value": self.client_id},
-                    "exp": {"essential": True}}
         try:
-            claims = decoder.decode(tok["id_token"], self._jwkset(), claims_options=options)
+            claims = self._verify(tok["id_token"], self._jwkset(), registry)
         except Exception:
             # If the signature fails, the most likely reason is a key rotation
             # at the provider: the token names a `kid` that our set does not know yet. Fetch
@@ -293,9 +311,7 @@ class OIDCClient:
                 raise
             security.seclog.warning(
                 "OIDC: ID token not verifiable — fetching JWKS again (key rotation?).")
-            claims = decoder.decode(tok["id_token"], self._jwkset(enforce=True),
-                                    claims_options=options)
-        claims.validate(leeway=self.CLOCK_TOLERANCE)  # exp/iat/nbf, with clock tolerance (F-26)
+            claims = self._verify(tok["id_token"], self._jwkset(enforce=True), registry)
         self._check_audience(claims, t)
         if nonce and claims.get("nonce") != nonce:
             raise HTTPException(400, t("api.oidc_nonce"))
@@ -340,12 +356,8 @@ class OIDCClient:
             return "error", {}, {**tok, "error": error_code or f"http_{response.status_code}"}
         claims: dict = {}
         if tok.get("id_token"):
-            options = {"iss": {"essential": True, "value": self.meta()["issuer"]},
-                        "aud": {"essential": True, "value": self.client_id},
-                        "exp": {"essential": True}}
             try:
-                checked = self._decoder().decode(tok["id_token"], self._jwkset(), claims_options=options)
-                checked.validate(leeway=self.CLOCK_TOLERANCE)
+                checked = self._verify(tok["id_token"], self._jwkset())
                 self._check_audience(checked, lambda key_name, **fmt: key_name)
             except Exception:   # noqa: BLE001 — a token we cannot verify does not count
                 return "error", {}, {"error": "id_token"}
@@ -364,7 +376,7 @@ class OIDCClient:
     def _check_audience(self, claims, t) -> None:
         """`aud` and `azp` per OIDC Core 3.1.3.7, points 3 to 5 (F-15).
 
-        The decoder only checks that the own `client_id` **occurs** in `aud`. A token may,
+        `_verify` only checks that the own `client_id` **occurs** in `aud`. A token may,
         however, name several recipients, and then only `azp` (authorized party) says whom it was
         issued for. Without this check TinySesam accepts a token made for a **different**
         application of the same provider that merely names us as well — token substitution.
@@ -373,8 +385,8 @@ class OIDCClient:
         Exactly three rules, and all three were missing:
         * several `aud` → `azp` is mandatory,
         * `azp` present → it must be the own `client_id`,
-        * the own `client_id` must be in `aud` (the decoder covers that, here once more
-          as a floor — `claims_options` can be set from outside).
+        * the own `client_id` must be in `aud` (`_verify` covers that, here once more
+          as a floor — a subclass may change `_verify`).
 
         Since T-14 this weighs heavier: with several clients of the **same** installation, the
         token of app A would otherwise also be good for app B, and the approval per client would be bypassed.

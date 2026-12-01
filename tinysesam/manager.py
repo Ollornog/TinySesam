@@ -266,7 +266,7 @@ def _proof_on_account(user) -> bool:
 #: method. The test now checks AGAINST this table.
 SWITCH_REQUIRES_EXTRA = {
     "passkey_enabled": ("webauthn", "passkey"),
-    "oidc_enabled": ("authlib", "oidc"),
+    "oidc_enabled": ("joserfc", "oidc"),
     "saml_enabled": ("onelogin", "saml"),
     "ldap_enabled": ("ldap3", "ldap"),
 }

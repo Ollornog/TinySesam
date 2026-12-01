@@ -7,7 +7,7 @@ only when the switch is on) nor through `TinySesam` (its methods load on first u
 `tests/test_store_parts.py` starts an application with the features off and proves that none of these modules is
 loaded and none of these routes exists.
 
-Heavy optional libraries (python3-saml, authlib, webauthn, ldap3, qrcode) are imported inside their feature's
+Heavy optional libraries (python3-saml, joserfc, webauthn, ldap3, qrcode) are imported inside their feature's
 functions, never at the top of a module every start imports.
 """
 from __future__ import annotations

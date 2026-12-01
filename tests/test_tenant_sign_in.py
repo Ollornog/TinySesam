@@ -41,7 +41,7 @@ PROXY = ("127.0.0.1", 50000)
 CLIENT_PROBE = "acme-client-probe-4711"
 FIELDS = ("passkey_enabled", "password_enabled", "totp_enabled", "login_chain", "allow_signup", "oidc_enabled",
           "ldap_enabled", "oidc_issuer", "oidc_client_id", "oidc_client_secret", "ldap_url")
-HAS_IDP = all(importlib.util.find_spec(m) for m in ("authlib", "uvicorn", "cryptography"))
+HAS_IDP = all(importlib.util.find_spec(m) for m in ("joserfc", "httpx", "uvicorn", "cryptography"))
 
 
 def ok(name):
@@ -184,7 +184,7 @@ if idp is not None:
     ok("acme's own provider: kim signs in through it (a real provider on a loopback port), the account by "
        "preferred_username, the group acme-staff a role; the account exists in acme only")
 else:
-    print("  · without authlib/uvicorn the round through acme's provider is not driven (the [all] run drives it)")
+    print("  · without joserfc/httpx/uvicorn the round through acme's provider is not driven (the [all] run drives it)")
 
 # ---------------------------------------------------------------- the secret at rest
 raw = sqlite3.connect(os.path.join(D, "tenants", "acme.db")).execute(

@@ -143,12 +143,43 @@ assert row["purpose"] == "login" and row["user_id"] == bob and row["email"] is N
 ok("admin issues a link without a mailer: absolute address from base_url, TTL as asked")
 
 try:
-    import qrcode  # noqa: F401
-    assert str(res["qr"]).startswith("data:image/png;base64,"), str(res["qr"])[:40]
-    ok("admin link comes with a QR code (extra [qr] installed)")
+    import qrcode
 except ImportError:
     assert res["qr"] is None
     ok("admin link without QR code (extra [qr] missing) — link only")
+else:
+    assert str(res["qr"]).startswith("data:image/svg+xml;base64,"), str(res["qr"])[:40]
+    ok("admin link comes with a QR code (extra [qr] installed)")
+
+    # T-110: the QR is SVG drawn from qrcode's matrix, without Pillow. The path, read back module by module, must be
+    # exactly the matrix qrcode computes for the link — otherwise the picture scans as something else, or not at all.
+    import base64 as _b64
+    import subprocess as _sp
+    import sys as _sys
+    _svg = _b64.b64decode(res["qr"].split(",", 1)[1]).decode()
+    _code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
+    _code.add_data(res["url"])
+    _code.make(fit=True)
+    _matrix = _code.get_matrix()
+    _n = len(_matrix)
+    _drawn = [[False] * _n for _ in range(_n)]
+    for _x, _y, _run in re.findall(r"M(\d+) (\d+)h(\d+)v1h-\3z", re.search(r" d='([^']*)'", _svg).group(1)):
+        for _i in range(int(_run)):
+            _drawn[int(_y)][int(_x) + _i] = True
+    assert _drawn == _matrix, "the SVG path is not the QR matrix of the link"
+    assert f"viewBox='0 0 {_n} {_n}'" in _svg, _svg[:120]
+    # Strict CSP and design rules: no style attribute, no script, no colour but the quiet zone's white.
+    assert "style" not in _svg and "<script" not in _svg and "on" not in re.sub(r"[^ ]+='[^']*'", "", _svg), _svg[:200]
+    assert set(re.findall(r"#[0-9a-fA-F]{3,6}\b", _svg)) == {"#fff"}, re.findall(r"#[0-9a-fA-F]{3,6}\b", _svg)
+    # Without Pillow (and without pypng): the QR still comes — measured in a process where both cannot be imported.
+    _probe = _sp.run([_sys.executable, "-c", "import sys; sys.modules['PIL'] = None; sys.modules['png'] = None\n"
+                      "from tinysesam import totp; u = totp.qr_data_uri('https://auth.example.com/x')\n"
+                      "assert u and u.startswith('data:image/svg+xml;base64,'), u\n"
+                      "assert not any(m == 'PIL' or m.startswith('PIL.') for m in sys.modules if sys.modules[m])"],
+                     capture_output=True, text=True,
+                     cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    assert _probe.returncode == 0, _probe.stderr[-800:]
+    ok("the QR is SVG: the path is exactly qrcode's matrix, no style/script/colour, drawn without Pillow")
 
 line = audit_events(auth, "signin_link_issue")
 assert line and line[0]["username"] == "bob" and "actor=admin" in (line[0]["detail"] or "") \

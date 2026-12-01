@@ -2651,7 +2651,7 @@ TinySesam-On-Behalf-Of: 17
 
 ```json
 {"id": 42, "username": "lena", "signin_url": "https://auth.example.com/auth/magic/…", "expires_at": 1767229800,
- "qr": "data:image/png;base64,…", "user": {"id": 42, "state": "active", "roles": ["example-member"], "…": "…"}}
+ "qr": "data:image/svg+xml;base64,…", "user": {"id": 42, "state": "active", "roles": ["example-member"], "…": "…"}}
 ```
 
 | Route | Scope | What |

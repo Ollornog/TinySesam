@@ -309,17 +309,17 @@ FIELDS: dict[str, Any] = {
 EXTRAS: dict[str, tuple[str, ...]] = {
     "argon2": ("argon2-cffi",),
     "qr": ("qrcode",),
-    "oidc": ("httpx", "authlib"),
+    "oidc": ("httpx", "joserfc"),
     "passkey": ("webauthn",),
     "ldap": ("ldap3",),
     "redis": ("redis",),
     "saml": ("python3-saml",),
-    "gateway": ("httpx", "authlib", "uvicorn"),
+    "gateway": ("httpx", "joserfc", "uvicorn"),
     "services": ("joserfc",),
 }
 #: Distributions whose version helps to reproduce a bug.
-PACKAGES = ("fastapi", "starlette", "cryptography", "uvicorn", "httpx", "authlib", "webauthn", "ldap3",
-            "python3-saml", "redis", "argon2-cffi", "joserfc")
+PACKAGES = ("fastapi", "starlette", "cryptography", "uvicorn", "httpx", "joserfc", "webauthn", "ldap3",
+            "python3-saml", "redis", "argon2-cffi", "qrcode")
 
 ISSUE_URL = "https://github.com/Ollornog/TinySesam/issues/new"
 #: GitHub refuses longer addresses; below this the link carries everything, above it sections go out as a note.

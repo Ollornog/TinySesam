@@ -10,6 +10,7 @@ This suite runs without a network: discovery, token endpoint and JWKS are stand-
 """
 from __future__ import annotations
 
+import importlib
 import re
 import sys
 import time
@@ -22,11 +23,16 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from voraussetzung import braucht_modul  # noqa: E402
 
-braucht_modul("authlib", extra="oidc")
+braucht_modul("joserfc", extra="oidc")
 braucht_modul("httpx")
 
 from tinysesam.oidc import OIDCClient  # noqa: E402
 from _kit.report import Report  # noqa: E402
+
+# Sections 1 and 3 put a stand-in for `joserfc.jwk` into sys.modules; whatever imports it later would bind to the
+# stand-in. Load the real modules that depend on it first.
+for _module in ("joserfc.jwk", "joserfc.jws", "joserfc.jwt", "joserfc.errors"):
+    importlib.import_module(_module)
 
 r = Report("OIDC — JWKS and key rotation")
 
@@ -49,7 +55,7 @@ def counting_fetching(c):
     """Put a counter under `_jwkset`, without rebuilding the cache logic."""
     module = sys.modules["tinysesam.oidc"]
 
-    class FakeJWK:
+    class FakeKeySet:
         @staticmethod
         def import_key_set(data):
             return f"set-{data['nr']}"
@@ -66,15 +72,15 @@ def counting_fetching(c):
         return FakeResponse(len(fetches))
 
     fake_httpx = types.SimpleNamespace(get=fake_get)
-    fake_jose = types.SimpleNamespace(JsonWebKey=FakeJWK)
+    fake_jwk = types.SimpleNamespace(KeySet=FakeKeySet)
     sys.modules["httpx"] = fake_httpx
-    sys.modules["authlib.jose"] = fake_jose
+    sys.modules["joserfc.jwk"] = fake_jwk
     return module
 
 
 c = fresh_client()
 real_httpx = sys.modules.get("httpx")
-real_jose = sys.modules.get("authlib.jose")
+real_jwk = sys.modules.get("joserfc.jwk")
 counting_fetching(c)
 try:
     first = c._jwkset()
@@ -93,10 +99,10 @@ try:
 finally:
     if real_httpx is not None:
         sys.modules["httpx"] = real_httpx
-    if real_jose is not None:
-        sys.modules["authlib.jose"] = real_jose
+    if real_jwk is not None:
+        sys.modules["joserfc.jwk"] = real_jwk
     else:
-        sys.modules.pop("authlib.jose", None)
+        sys.modules.pop("joserfc.jwk", None)
 
 # ---------- 2) The throttle against foreign load ----------
 c2 = fresh_client()
@@ -111,19 +117,14 @@ r.check("after the minimum interval it is allowed again", c2._jwks_refreshable()
 # ---------- 3) The actual case: rotation in the middle of operation ----------
 # `exchange()` fetches a token, verifies it against the set, and is to
 # fetch anew ONCE on a signature error and try again.
-class FakeClaims(dict):
-    def validate(self, *a, **k):
-        pass
-
-
 def make_exchange_environment(c, attempts):
-    """httpx.post returns an id_token; jwt.decode fails with the first set and succeeds with the second."""
+    """httpx.post returns an id_token; the verification fails with the first set and succeeds with the second."""
 
     class FakeResponse:
         def json(self):
             return {"id_token": "tok", "access_token": "at"}
 
-    class FakeJWK:
+    class FakeKeySet:
         @staticmethod
         def import_key_set(data):
             return data["set"]
@@ -137,27 +138,25 @@ def make_exchange_environment(c, attempts):
                 return {"set": state["current_set"]}
         return A()
 
-    def fake_decode(token, key_name, claims_options=None):
+    def fake_verify(token, key_name, registry=None):
         attempts.append(key_name)
         if key_name != "new":
             raise ValueError("bad signature: unknown kid")
         # `aud` belongs here since `exchange()` checks the audience (F-15): a token without a
         # matching `aud` is none for us, and the stand-in is to reproduce a valid one.
-        return FakeClaims({"sub": "u1", "nonce": None, "aud": c.client_id})
+        return {"sub": "u1", "nonce": None, "aud": c.client_id}
 
     sys.modules["httpx"] = types.SimpleNamespace(post=lambda *a, **k: FakeResponse(), get=fake_get)
-    # `exchange` builds its decoder itself (with a fixed algorithm list, see section 4) —
-    # the stand-in must reproduce it, otherwise this section tests an import error.
-    fake_jwt = types.SimpleNamespace(decode=fake_decode)
-    sys.modules["authlib.jose"] = types.SimpleNamespace(
-        JsonWebKey=FakeJWK, JsonWebToken=lambda algs: fake_jwt, jwt=fake_jwt)
+    sys.modules["joserfc.jwk"] = types.SimpleNamespace(KeySet=FakeKeySet)
+    # Only the verification is replaced: the cache, the re-fetch and its throttle are the real ones.
+    c._verify = fake_verify
     return state
 
 
 c3 = fresh_client()
 attempts = []
 real_httpx = sys.modules.get("httpx")
-real_jose = sys.modules.get("authlib.jose")
+real_jwk = sys.modules.get("joserfc.jwk")
 state = make_exchange_environment(c3, attempts)
 try:
     c3._jwks, c3._jwks_when = "alt", time.time() - c3.JWKS_MIN_GAP - 1
@@ -184,25 +183,25 @@ try:
 finally:
     if real_httpx is not None:
         sys.modules["httpx"] = real_httpx
-    if real_jose is not None:
-        sys.modules["authlib.jose"] = real_jose
+    if real_jwk is not None:
+        sys.modules["joserfc.jwk"] = real_jwk
     else:
-        sys.modules.pop("authlib.jose", None)
+        sys.modules.pop("joserfc.jwk", None)
 
 # ---------- 4) Algorithm confusion: the token does not determine how it is verified ----------
-# `authlib.jose.jwt` is a decoder WITH a default set, and that contains HS256. If no method is named
-# on decoding, the **header of the token** decides how verification is done — that is, the
-# sender. Up to authlib 1.3.0 this allowed forging an ID token with the public key as
-# HMAC secret (GHSA-5357-c2jx-v7qh); the floor in `pyproject.toml` was at 1.3, an
-# installation with a lockfile got exactly this version. The lasting bolt is not the
-# version but the own list: `OIDCClient.ID_TOKEN_ALGS` (B4-1 from T-13).
+# A JWT decoder has a default set, and joserfc's ("recommended") contains HS256, like authlib's did. If no
+# method is named on decoding, the **header of the token** decides how verification is done — that is, the
+# sender. Up to authlib 1.3.0 (the library before joserfc, T-110) this allowed forging an ID token with the
+# public key as HMAC secret (GHSA-5357-c2jx-v7qh). The lasting bolt is not the version but the own list:
+# `OIDCClient.ID_TOKEN_ALGS` (B4-1 from T-13).
 import base64  # noqa: E402
 import hashlib  # noqa: E402
 import hmac  # noqa: E402
 import json  # noqa: E402
 
-from authlib.jose import JsonWebKey as _JWK  # noqa: E402
-from authlib.jose import jwt as _default_decoder  # noqa: E402
+from joserfc import jwt as _jwt  # noqa: E402
+from joserfc.jwk import KeySet as _KeySet, RSAKey as _RSAKey  # noqa: E402
+from joserfc.jws import JWSRegistry as _JWSRegistry  # noqa: E402
 from tinysesam import errors as _err4  # noqa: E402
 
 r.check("the list names no symmetric method and no 'none'",
@@ -212,7 +211,7 @@ r.check("the list names no symmetric method and no 'none'",
 c6 = fresh_client()
 try:
     c6.ID_TOKEN_ALGS = ("RS256", "HS256")
-    c6._decoder()
+    c6._registry()
     watched = False
 except _err4.ConfigError:
     watched = True
@@ -246,17 +245,25 @@ def _oidc_environment(jwks_document, id_token):
         get=lambda *a, **k: Response(jwks_document))
 
 
-private = _JWK.generate_key("RSA", 2048, {"kid": "k1"}, is_private=True)
-JWKS_RSA = {"keys": [private.as_dict(is_private=False)]}
+private = _RSAKey.generate_key(2048, {"kid": "k1"})
+JWKS_RSA = {"keys": [private.as_dict(private=False)]}
 PAYLOAD = {"iss": META["issuer"], "aud": "cid", "sub": "u1", "nonce": "n1",
             "iat": int(time.time()), "exp": int(time.time()) + 600}
-OPTIONS = {"iss": {"essential": True, "value": META["issuer"]},
-            "aud": {"essential": True, "value": "cid"}}
+
+
+#: Only to BUILD a token with `crit` (joserfc refuses to sign a header it would not accept itself).
+_jws_lenient = _JWSRegistry(strict_check_header=False)
+_jws_lenient.header_registry["x-vendor"] = _jws_lenient.header_registry["kid"]
+
+
+def _rs256(payload: dict, key=None, kid: str = "k1") -> str:
+    """A real RS256 token — what the provider sends (or, with a foreign key, an impostor)."""
+    return _jwt.encode({"alg": "RS256", "kid": kid}, payload, key or private)
 
 real_httpx4 = sys.modules.get("httpx")
 try:
     # a) The legitimate path stays open: a real RS256 token goes through `exchange`.
-    real = _default_decoder.encode({"alg": "RS256", "kid": "k1"}, dict(PAYLOAD), private).decode()
+    real = _rs256(dict(PAYLOAD))
     c7 = fresh_client()
     _oidc_environment(JWKS_RSA, real)
     claims, _tok = c7.exchange("code", "https://app.example.com/cb", "n1")
@@ -265,7 +272,7 @@ try:
 
     # b) The attack: same JWKS, but `alg: HS256` with the public key as
     #    HMAC secret. The attacker knows the JWKS — it is publicly retrievable.
-    public = json.dumps(private.as_dict(is_private=False), separators=(",", ":")).encode()
+    public = json.dumps(private.as_dict(private=False), separators=(",", ":")).encode()
     forged = _hs256(public, {**PAYLOAD, "sub": "attacker"})
     c8 = fresh_client()
     _oidc_environment(JWKS_RSA, forged)
@@ -278,30 +285,28 @@ try:
             "the public key would then be the signing secret")
 
     # c) Precondition — and at the same time the proof that the list WORKS and does not just stand there:
-    #    the same attack against a key set in which authlib's default decoder actually
-    #    executes HMAC. The default accepts the token, TinySesam's decoder does not.
-    #    Without the fixed list in `_decoder()` both lines would be equal — and this test red.
+    #    the same attack against a key set in which joserfc's default decoder actually
+    #    executes HMAC. The default accepts the token, TinySesam's verification does not.
+    #    Without the fixed list in `_registry()` both lines would be equal — and this test red.
     secret_text = b"0123456789abcdef0123456789abcdef"
     jwks_oct = {"keys": [{"kty": "oct", "kid": "k1", "k": _b64(secret_text).decode()}]}
     tok_oct = _hs256(secret_text, {**PAYLOAD, "sub": "attacker"})
-    sentence = _JWK.import_key_set(jwks_oct)
+    sentence = _KeySet.import_key_set(jwks_oct)
     try:
-        default = _default_decoder.decode(tok_oct, sentence, claims_options=OPTIONS)
-        default.validate()
-        default_took_an = default.get("sub") == "attacker"
+        default_took_an = _jwt.decode(tok_oct, sentence).claims.get("sub") == "attacker"
     except Exception:
         default_took_an = False
-    r.check("precondition: authlib's default decoder accepts exactly this HS256 token",
+    r.check("precondition: joserfc's default decoder accepts exactly this HS256 token",
             default_took_an,
-            "without this precondition the next test measures nothing — then it would be down to authlib")
+            "without this precondition the next test measures nothing — then it would be down to joserfc")
 
     c9 = fresh_client()
     try:
-        c9._decoder().decode(tok_oct, sentence, claims_options=OPTIONS)
+        c9._verify(tok_oct, sentence)
         own_took_an = True
     except Exception:
         own_took_an = False
-    r.check("TinySesam's decoder rejects the same token", not own_took_an,
+    r.check("TinySesam's verification rejects the same token", not own_took_an,
             "the algorithm list has no effect — `alg` in the header decides again")
 finally:
     if real_httpx4 is not None:
@@ -409,7 +414,7 @@ r.check("and the same issuer — a second provider is not intended",
         {_reg[k].issuer for k in _reg.names()} == {"https://id.example.com"})
 
 # ---------- 7) F-15: aud and azp according to OIDC Core 3.1.3.7 ----------
-# The decoder only checks that the own client_id OCCURS in `aud`. A token may name several
+# `_verify` only checks that the own client_id OCCURS in `aud`. A token may name several
 # recipients — then only `azp` says who it was made for. Without this check TinySesam
 # accepts a token issued for ANOTHER application of the same provider
 # that merely names us as well (token substitution). Since T-14 this weighs double: with several clients
@@ -421,7 +426,7 @@ _c15 = fresh_client()
 
 def _audience_error(**claims):
     try:
-        _c15._check_audience(FakeClaims(claims), lambda k, **f: k)
+        _c15._check_audience(dict(claims), lambda k, **f: k)
         return None
     except _HTTPException as e:
         return e.detail
@@ -515,25 +520,24 @@ def _pkce_environment(id_token):
 
 real_httpx9 = sys.modules.get("httpx")
 try:
-    _tok9 = _default_decoder.encode({"alg": "RS256", "kid": "k1"}, dict(PAYLOAD), private).decode()
+    _tok9 = _rs256(dict(PAYLOAD))
     _pkce_environment(_tok9)
     fresh_client().exchange("code", "https://app.example.com/cb", "n1", code_verifier=_v)
     r.check("exchange sends the code_verifier to the token endpoint",
             _posts and _posts[-1].get("code_verifier") == _v, _posts)
 
     # ---------- 10) F-25: an ID token without `exp` does not hold forever ----------
-    def _swap(payload):
-        tok = _default_decoder.encode({"alg": "RS256", "kid": "k1"}, payload, private).decode()
-        _pkce_environment(tok)
+    def _swap(payload, key=None, token=None, nonce="n1"):
+        _pkce_environment(token or _rs256(payload, key))
         try:
-            fresh_client().exchange("code", "https://app.example.com/cb", "n1")
+            fresh_client().exchange("code", "https://app.example.com/cb", nonce)
             return None
         except Exception as e:           # noqa: BLE001 — every rejection counts as "no" here
             return type(e).__name__
 
     _without_exp = {k: v for k, v in PAYLOAD.items() if k != "exp"}
     r.check("F-25: an ID token WITHOUT exp is rejected", _swap(_without_exp) is not None,
-            "authlib checks exp only if the claim is present — the token would hold forever")
+            "a JWT library checks exp only if the claim is present — the token would hold forever")
     r.check("F-25: control — with exp the same token goes through", _swap(dict(PAYLOAD)) is None)
 
     # ---------- 11) F-26: a few seconds of clock skew at the provider do not block a login ----------
@@ -545,6 +549,63 @@ try:
             _swap({**PAYLOAD, "iat": _t + 3600, "nbf": _t + 3600}) is not None)
     r.check("F-26: an expired token (exp beyond the tolerance) stays rejected",
             _swap({**PAYLOAD, "iat": _t - 600, "exp": _t - OIDCClient.CLOCK_TOLERANCE - 30}) is not None)
+    r.check("F-26: …and a token expired a moment ago is still within the tolerance",
+            _swap({**PAYLOAD, "iat": _t - 600, "exp": _t - 20}) is None,
+            "without leeway a provider clock running behind ends sign-ins")
+    r.check("F-26: nbf alone far in the future stays rejected",
+            _swap({**PAYLOAD, "nbf": _t + 3600}) is not None)
+
+    # ---------- 13) T-110: every rule of the ID token check, one at a time ----------
+    # The verification moved from authlib to joserfc (T-110). Each line below breaks exactly one rule on an
+    # otherwise valid token, through the real `exchange()`; the control above (`_swap(dict(PAYLOAD)) is None`)
+    # shows the token is valid without the break. Mutation proof: remove the rule in tinysesam/oidc.py and the
+    # matching line turns red.
+    _other_key = _RSAKey.generate_key(2048, {"kid": "k1"})
+    r.check("T-110: a token signed with a foreign key under the known kid is rejected (signature)",
+            _swap(dict(PAYLOAD), key=_other_key) is not None)
+    r.check("T-110: a foreign issuer is rejected (iss)",
+            _swap({**PAYLOAD, "iss": "https://attacker.example"}) is not None)
+    r.check("T-110: a token without iss is rejected (iss is essential)",
+            _swap({k: v for k, v in PAYLOAD.items() if k != "iss"}) is not None)
+    r.check("T-110: a token for another client is rejected (aud)",
+            _swap({**PAYLOAD, "aud": "other-client"}) is not None)
+    r.check("T-110: several audiences with a foreign azp are rejected (azp)",
+            _swap({**PAYLOAD, "aud": ["cid", "other"], "azp": "other"}) is not None)
+    r.check("T-110: several audiences with our azp go through (control for azp)",
+            _swap({**PAYLOAD, "aud": ["cid", "other"], "azp": "cid"}) is None)
+    r.check("T-110: a foreign nonce is rejected (nonce)",
+            _swap(dict(PAYLOAD), nonce="another-nonce") is not None)
+    _none_head = _b64(json.dumps({"alg": "none", "kid": "k1"}).encode())
+    _none_body = _b64(json.dumps(PAYLOAD).encode())
+    r.check("T-110: alg=none without a signature is rejected (algorithm list)",
+            _swap({}, token=(_none_head + b"." + _none_body + b".").decode()) is not None)
+    r.check("T-110: a header field joserfc does not know does not break a valid sign-in",
+            _swap({}, token=_jwt.encode({"alg": "RS256", "kid": "k1", "x-vendor": "1"}, dict(PAYLOAD), private,
+                                          registry=_JWSRegistry(strict_check_header=False)))
+            is None, "strict header check would refuse tokens of providers that worked with authlib")
+    _crit = _jwt.encode({"alg": "RS256", "kid": "k1", "crit": ["x-vendor"], "x-vendor": "1"}, dict(PAYLOAD), private,
+                        registry=_jws_lenient)
+    r.check("T-110: crit naming an unknown extension is still rejected",
+            _swap({}, token=_crit) is not None)
+
+    # The same rules directly on `_verify` (the refresh path uses it without `exchange`).
+    _c13 = fresh_client()
+    _keys13 = _KeySet.import_key_set(JWKS_RSA)
+
+    def _verify_error(payload):
+        try:
+            _c13._verify(_rs256(payload), _keys13)
+            return None
+        except Exception as e:           # noqa: BLE001 — every rejection counts as "no" here
+            return type(e).__name__
+
+    r.check("T-110: _verify accepts the valid token", _verify_error(dict(PAYLOAD)) is None)
+    r.check("T-110: _verify rejects a foreign aud on its own (not only through _check_audience)",
+            _verify_error({**PAYLOAD, "aud": "other-client"}) is not None)
+    r.check("T-110: _verify rejects a missing exp", _verify_error({k: v for k, v in PAYLOAD.items() if k != "exp"})
+            is not None)
+    r.check("T-110: _verify rejects a foreign iss", _verify_error({**PAYLOAD, "iss": "https://attacker.example"})
+            is not None)
 finally:
     if real_httpx9 is not None:
         sys.modules["httpx"] = real_httpx9

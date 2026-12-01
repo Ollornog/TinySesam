@@ -17,7 +17,7 @@ Four things are measured here, each against the SHIPPED files and not against a 
      (1) and (2) red.
  (4) both filter regexes stay valid.
 
-Parts that need an optional extra (`webauthn`, `authlib`) run only when it is installed and say so
+Parts that need an optional extra (`webauthn`, `joserfc`) run only when it is installed and say so
 aloud otherwise; the call sites are covered by (1) in any case.
 """
 import ast
@@ -391,9 +391,9 @@ if _extra_da("webauthn"):
 else:
     print("  - passkey: extra `webauthn` missing -> dynamic part SKIPPED (call sites covered by (1))")
 
-# --- SSO with a locked account (needs the extra `authlib`) ---------------------------------
+# --- SSO with a locked account (needs the extra `[oidc]`, module `joserfc`) ---------------------------------
 IP5 = "203.0.113.45"
-if _extra_da("authlib"):
+if _extra_da("joserfc"):
     from urllib.parse import parse_qs, urlparse
 
     IDP = "https://idp.example.invalid"
@@ -429,7 +429,7 @@ if _extra_da("authlib"):
                   was="SSO locked account")
     ok("(2) SSO, locked account: `failed login ... method=oidc reason=account_locked` hits the login jail")
 else:
-    print("  - SSO: extra `authlib` missing -> dynamic part SKIPPED (call site covered by (1))")
+    print("  - SSO: extra `[oidc]` (joserfc) missing -> dynamic part SKIPPED (call site covered by (1))")
 
 # --- (3b) mutation in the running process: one place writes `grund=` ------------------------
 auth_m, _ = new()
