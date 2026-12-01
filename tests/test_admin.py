@@ -611,7 +611,7 @@ print("  ✓ Finding 10 (structure): every panel action that writes routes the r
       " and p() reads r.ok and passes on the server's reason")
 
 # Roles stored in accounts while available_roles is empty: the panel offers free text for roles — said at start, once,
-# with the roles. (Mutation probe: drop the start check in `TinySesam.__init__` → red.)
+# with the roles. (Mutation probe: drop the start check in `_start_checks`, `_manager_startup.py` → red.)
 import logging  # noqa: E402
 from tinysesam import security as _sec  # noqa: E402
 _rdb = os.path.join(tempfile.mkdtemp(), "roles.db")

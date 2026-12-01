@@ -10,10 +10,10 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
 * ☑ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 31/31 erledigt
-* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 0/11 erledigt
+* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 1/12 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 100/123 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 100/122 erledigt
 
 ## Aufgaben
 
@@ -217,7 +217,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-198](T-198-public-housekeeping-hook-for-library-installations.md)** Public housekeeping hook for library installations with tenants · M-7
 * ☐ **[T-199](T-199-token-mode-with-an-issuer-per-host-in-the-gate-cli.md)** Token mode with an issuer per host in the gate clients · M-7
 * ☐ **[T-200](T-200-nginx-template-sets-host-for-applications-with-a-t.md)** nginx template sets Host for applications with a tenant map · M-7
-* ☐ **[T-201](T-201-split-manager-py-before-it-grows-again.md)** Split manager.py before it grows again · M-7
+* ☑ **[T-201](T-201-split-manager-py-before-it-grows-again.md)** Split manager.py before it grows again · M-4
 
 ## Fehler
 

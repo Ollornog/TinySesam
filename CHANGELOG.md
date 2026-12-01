@@ -9,6 +9,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   bug) and `sha2` 0.11.2 → 0.11.3 (yanked); `cargo audit` is green again.
 
 ### Changed
+- **`manager.py` split before it grows again** (T-201): the constructor's tail — the clients of the sign-in methods a
+  configuration switches on and the start checks of existing data — moves into the building block
+  `_manager_startup.py`; `manager.py` goes from 1,495 to 1,297 of its 1,500 lines. No change in behaviour or public
+  surface.
 - Test kit 0.80.0 → 0.82.0 (`repokit sync`); `release.yml` gets the `stufe` input (patch|minor|major) for the release
   automation.
 
