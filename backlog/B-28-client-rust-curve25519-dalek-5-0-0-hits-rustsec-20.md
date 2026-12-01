@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: 'client-rust: curve25519-dalek 5.0.0 hits RUSTSEC-2026-0620, sha2 0.11.2 is yanked'
-status: offen
+status: erledigt
 id: B-28
 milestone: M-7
 created: '2026-12-01'
