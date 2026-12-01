@@ -120,6 +120,15 @@
 # runs from the first sighting. Until then `entscheiden` ends with `warten` and `ausfuehren` sets the label
 # `waiting-period` (ci-wache counts a lying PR with it from the end of the wait); the six-hour run merges it after.
 # Docker Hub images keep Dependabot's own cooldown. Unreadable first sighting: comment, by hand.
+# FIRST SIGHTING ACROSS PRs (since 0.82.0, FleetCommander #1244 → #1257 → #1262): Dependabot replaces a group PR as soon
+# as a new update falls into the group, and the newest commit of the new PR started the wait again — the group never
+# merged, and while it lay Dependabot treated the group as handled (no PR for its other updates either). Now the clock
+# hangs on the image (name, tag and digest), not on the PR: while the own wait is not over, one GraphQL search reads
+# Dependabot's PRs of the last 14 days (twice the cooldown if that is longer; open, closed or merged), keeps the docker
+# ones whose newest commit is older and that touch a file with such an image, and reads only their patches. The earliest
+# sighting per image counts — the newest commit of that PR, which is never earlier than the image appeared in it; with
+# several images the one seen last sets the clock. A new digest is a new image and a new clock. A PR the search misses
+# only costs wait. An API error there: `nichts` (no merge, no comment), the next run checks again.
 # LOAD AT FAILURE (since 0.64.0): the read-only jobs end with a step `if: failure()` that writes one load line (runner,
 # cores, loadavg, PSI, free memory, job time) to the job summary and as an annotation — rendered from scripts/_load_note.sh.
 # FAST-FORWARD (since 0.67.0, todo "FF merge end to end", the same rule as pr-mergen): with the app, a PR whose head is
@@ -747,6 +756,27 @@ jobs:
             if [ "$rest" -lt 0 ]; then rest=0; fi
             echo "$rest"
           }
+          # First sighting across Dependabot's PRs (since 0.82.0, see the head). stdin = lines "<sighting> <image>" (UTC,
+          # YYYY-MM-DDTHH:MM:SSZ); $@ = the images of this PR. Output the latest of the earliest sightings — the image seen
+          # last sets the clock. A line with another form is ignored. Exit 1 if an image has no sighting.
+          erste_sichtung() {
+            local bild z d frueh ergebnis=""
+            local -a zeilen=()
+            mapfile -t zeilen
+            [ "$#" -gt 0 ] || return 1
+            for bild in "$@"; do
+              frueh=""
+              for z in "${zeilen[@]}"; do
+                [ "${z#* }" = "$bild" ] || continue
+                d="${z%% *}"
+                [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || continue
+                if [ -z "$frueh" ] || [[ "$d" < "$frueh" ]]; then frueh="$d"; fi
+              done
+              [ -n "$frueh" ] || return 1
+              if [ -z "$ergebnis" ] || [[ "$frueh" > "$ergebnis" ]]; then ergebnis="$frueh"; fi
+            done
+            echo "$ergebnis"
+          }
           # <<< Entscheidungshilfen
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { ausgabe nichts "kein gültiger Kopf"; exit 0; }
           PR="$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" -q '.[0].number // ""')"
@@ -986,9 +1016,51 @@ jobs:
           fi
           if [ -n "$GRUND" ]; then kommentar "$GRUND"; exit 0; fi
           # Waiting period without a registry date (since 0.74.0, see the head): only Dependabot's docker ecosystems.
+          # Earlier sightings of this PR's images (since 0.82.0, see the head): Dependabot's docker PRs of the last 14 days
+          # (or twice the cooldown) — open, closed or merged — that touch a file with such an image and whose newest commit
+          # is older than this PR's. Output lines "<newest commit of that PR> <image>". Exit 1 on an API error. A PR the
+          # search misses only costs wait, never an early merge.
+          vorgaenger_sichtungen() {
+            local fenster seit roh liste nr datum patches bild n
+            fenster=14
+            if [ $(( TAGE * 2 )) -gt "$fenster" ]; then fenster=$(( TAGE * 2 )); fi
+            seit="$(date -u -d "@$(( JETZT - fenster * 86400 ))" +%Y-%m-%d)"
+            # shellcheck disable=SC2016  # $q is a GraphQL variable, not a shell one
+            roh="$(gh api graphql -f query='query($q: String!) { search(query: $q, type: ISSUE, first: 100) { nodes { ... on PullRequest { number headRefName commits(last: 1) { nodes { commit { committedDate } } } files(first: 100) { nodes { path } } } } } }' \
+              -f q="repo:$REPO is:pr author:app/dependabot created:>=$seit" < /dev/null)" || return 1
+            liste="$(jq -r --argjson pr "$PR" --arg vor "$EIGEN" --arg dateien "$DATEIEN_OHNE" '
+              ($dateien | split("\n") | map(select(. != ""))) as $d
+              | .data.search.nodes | if type == "array" then .[] else error("no search result") end
+              | select(.number != $pr and ((.headRefName // "") | startswith("dependabot/docker")))
+              | (.commits.nodes[0].commit.committedDate // "") as $c
+              | select($c != "" and $c < $vor)
+              | select(any(.files.nodes[]?.path; IN($d[])))
+              | "\(.number) \($c)"' <<<"$roh")" || return 1
+            n=0
+            if [ -n "$liste" ]; then n="$(wc -l <<<"$liste")"; fi
+            echo "earlier Dependabot PRs with a file of $OHNE: $n (created since $seit)" >&2
+            while read -r nr datum; do
+              [ -n "$nr" ] || continue
+              patches="$(gh api "repos/$REPO/pulls/$nr/files" --paginate -q '.[].patch // ""' < /dev/null)" || return 1
+              while IFS= read -r bild; do
+                if [ -z "$bild" ] || ! grep -qxF -- "$bild" <<<"$BILDER"; then continue; fi
+                echo "earlier sighting: #$nr $datum $bild" >&2
+                echo "$datum $bild"
+              done < <(ohne_datum <<<"$patches")
+            done <<<"$liste"
+          }
           if [ "$ART" = dependabot ] && { [ "$OEKO" = docker ] || [ "$OEKO" = docker_compose ]; }; then
-            OHNE="$(gh api "repos/$REPO/pulls/$PR/files" --paginate -q '.[].patch // ""' | ohne_datum)"
+            # Read first, then loop: an API error ends the step under set -e, never an empty list.
+            DIFFS="$(gh api "repos/$REPO/pulls/$PR/files" --paginate -q '.[] | "\(.filename)\u001f\(.patch // "" | @base64)"')"
+            OHNE=""; DATEIEN_OHNE=""
+            while IFS=$'\x1f' read -r f diff64; do
+              [ -n "$f" ] || continue
+              B="$(base64 -d <<<"$diff64" | ohne_datum)"
+              if [ -n "$B" ]; then OHNE+="$B"$'\n'; DATEIEN_OHNE+="$f"$'\n'; fi
+            done <<<"$DIFFS"
+            OHNE="$(sed '/^$/d' <<<"$OHNE" | sort -u)"
             if [ -n "$OHNE" ]; then
+              BILDER="$OHNE"
               OHNE="$(tr '\n' ' ' <<<"$OHNE")"; OHNE="${OHNE% }"
               TAGE=3
               if [ -n "${DBY:-}" ] && ! grep -q 'separator' <<<"$DBY"; then
@@ -1000,6 +1072,21 @@ jobs:
               if ! REST="$(wartezeit_rest "$GESEHEN" "$TAGE" "$JETZT")"; then
                 kommentar "waiting period not checkable: $OHNE has no registry date, and the first sighting (\"$GESEHEN\") or the cooldown (\"$TAGE\") is not readable"
                 exit 0
+              fi
+              # This PR's commit is no first sighting when Dependabot replaced a group PR (since 0.82.0, see the head): the
+              # earliest sighting of the same image (name, tag and digest) in an earlier Dependabot PR counts.
+              if [ "$REST" -gt 0 ]; then
+                EIGEN="$(date -u -d "$GESEHEN" +%Y-%m-%dT%H:%M:%SZ)"
+                if ! FRUEH="$(vorgaenger_sichtungen)"; then
+                  ausgabe nichts "waiting period not checkable: the earlier Dependabot PRs with $OHNE are not readable (API) — no merge, the next run checks again"
+                  exit 0
+                fi
+                # shellcheck disable=SC2086  # OHNE is a list of image references, none with a blank
+                if ! GESEHEN="$( { while IFS= read -r B; do echo "$EIGEN $B"; done <<<"$BILDER"; printf '%s\n' "$FRUEH"; } | erste_sichtung $OHNE)" \
+                   || ! REST="$(wartezeit_rest "$GESEHEN" "$TAGE" "$JETZT")"; then
+                  ausgabe nichts "waiting period not checkable: no first sighting of $OHNE — no merge, the next run checks again"
+                  exit 0
+                fi
               fi
               if [ "$REST" -gt 0 ]; then
                 ausgabe warten "waiting period: $OHNE has no registry date (Dependabot skips its cooldown there); first seen $GESEHEN, mergeable from $(date -u -d "@$(( JETZT + REST ))" +%Y-%m-%dT%H:%MZ) ($TAGE days) — the six-hour run checks again"

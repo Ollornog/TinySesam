@@ -100,8 +100,14 @@ on:
         required: false
         type: string
         default: ""
+      stufe:
+        description: "Level for vorbereiten: patch (default) | minor | major (minor/major need version = target version)"
+        required: false
+        type: choice
+        options: [patch, minor, major]
+        default: patch
       version:
-        description: "Version for taggen (without v)"
+        description: "Version for taggen, or the approval (target version) for stufe minor/major (without v)"
         required: false
         type: string
         default: ""
@@ -975,8 +981,9 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           STEP: ${{ inputs.automatik }}
+          STUFE: ${{ inputs.stufe }}
           VERSION: ${{ inputs.version }}
-        run: scripts/_release_automatik.py "$STEP" --version "$VERSION"
+        run: scripts/_release_automatik.py "$STEP" --stufe "$STUFE" --version "$VERSION"
 
   # Pin PR in the fleet repo (vars.PIN_REPO): the new tag with digest in every compose file that pins the image. There the
   # start probe accepts it, the auto-merge merges, the converge rolls it out.

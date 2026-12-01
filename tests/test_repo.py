@@ -1266,7 +1266,7 @@ for _j, _lines in _rel_jobs.items():
             assert not re.search(r"\b(id-token|attestations|packages): write\b", _permissions) and \
                 not any(z.startswith("environment:") for z in _st), f"release.yml: `{_j}` holds more than the app token"
             _runs = [z for z in _st if z.startswith("run:")]
-            assert _runs == ['run: scripts/_release_automatik.py "$STEP" --version "$VERSION"'], \
+            assert _runs == ['run: scripts/_release_automatik.py "$STEP" --stufe "$STUFE" --version "$VERSION"'], \
                 f"release.yml: `{_j}` runs more than the kit script: {_runs}"
             _automation_certified += 1
             continue

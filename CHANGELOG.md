@@ -8,6 +8,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 - **Rust gate client lockfile** (B-28): `curve25519-dalek` 5.0.0 → 5.1.0 (RUSTSEC-2026-0620, AVX-512 scalar multiplication
   bug) and `sha2` 0.11.2 → 0.11.3 (yanked); `cargo audit` is green again.
 
+### Changed
+- Test kit 0.80.0 → 0.82.0 (`repokit sync`); `release.yml` gets the `stufe` input (patch|minor|major) for the release
+  automation.
+
 ## [0.33.0] — 2026-11-29
 
 **No break for a single installation:** without `[tenants]` everything behaves as in 0.32.0 and the database stays at
