@@ -78,7 +78,8 @@ The core is split into building blocks, one per feature (T-112); a feature that 
 
 - `tinysesam/manager.py`: the `TinySesam` class — constructor, class attributes, the index `_PART_METHODS`. Its methods
   live in `tinysesam/_manager_<part>.py` (users, API keys, factors, sign-in, account, forward auth, LDAP, SAML, QR, …)
-  and load on first use.
+  and load on first use; `_manager_startup.py` holds the constructor's tail (clients of the sign-in methods, start
+  checks of existing data), so `manager.py` keeps room below its limit.
 - `tinysesam/store.py`: the SQLite core; the other queries in `tinysesam/_store_<part>.py`, the schema in
   `_store_schema.py`, loaded the same way.
 - `tinysesam/_features.py`: the feature registry — per feature its configuration switch, building blocks and routes.

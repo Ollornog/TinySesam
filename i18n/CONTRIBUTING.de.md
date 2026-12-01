@@ -75,7 +75,8 @@ Der Kern ist in Bausteine geteilt, einen je Funktion (T-112); eine abgeschaltete
 
 - `tinysesam/manager.py`: die Klasse `TinySesam` — Konstruktor, Klassenattribute, der Index `_PART_METHODS`. Ihre
   Methoden liegen in `tinysesam/_manager_<teil>.py` (Konten, API-Keys, Faktoren, Anmeldung, Konto, Forward-Auth, LDAP,
-  SAML, QR, …) und laden beim ersten Gebrauch.
+  SAML, QR, …) und laden beim ersten Gebrauch; `_manager_startup.py` hält das Ende des Konstruktors (Clients der
+  Anmeldeverfahren, Startprüfungen des Bestands), damit `manager.py` unter seiner Grenze Luft behält.
 - `tinysesam/store.py`: der SQLite-Kern; die übrigen Abfragen in `tinysesam/_store_<teil>.py`, das Schema in
   `_store_schema.py`, genauso geladen.
 - `tinysesam/_features.py`: das Funktionsregister — je Funktion ihr Schalter in der Konfiguration, ihre Bausteine und

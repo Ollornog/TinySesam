@@ -42,6 +42,7 @@ the inventory and the diet need the module cut) and after the core of
 | [T-186](T-186-rate-limit-for-the-hoster-api.md) | rate limit for the hoster API | 1 | 1–2 |
 | [T-193](T-193-oauth-resources-per-tenant.md) | OAuth resources per tenant | 3 | 4–6 |
 | [T-194](T-194-docker-acceptance-stack-with-two-tenants.md) | Docker acceptance stack with two tenants | 3 | 4–6 |
+| [T-201](T-201-split-manager-py-before-it-grows-again.md) | split manager.py before it grows again | 2 | 2–3 |
 | **Sum** | | see `dokutool offen` | |
 
 The external review itself takes calendar time outside the project. Estimates, not measured.
