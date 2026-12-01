@@ -307,13 +307,13 @@ GERMAN_DATA_TABLES = {("tinysesam/_config_check_de.py", "_DE"), ("tinysesam/pass
 GUARD_FILES = ("tests/test_english_code.py", "tests/_german_words.py", "tests/test_api_surface.py")
 #: Names that the shared test kit dictates and that stay as they are in a string: the worker-count variable, the
 #: workflow list of the auto-merge file, the kit scripts and their options (`--seit`; `$FOLGE` of the auto-merge
-#: template), the backlog status value of the kit
+#: template), the release automation level (`stufe` input of release.yml, `--stufe`, kit 0.80.0), the backlog status value of the kit
 #: convention (`status: offen`), the output `nur_text` of a classifier job (`hygiene.pruefe_nur_text` reads it in the
 #: workflows, T-131), and the German OUTPUT of the kit's report
 #: (`FEHL <check>`, `<n> ok, <n> Fehler, <n> übersprungen` from `tests/_kit/report.py`, `uebersprungen: <reason>` from
 #: `tests/voraussetzung.py`), which `tests/run_all.py` reads and `tests/test_runner.py` imitates.
 KIT_NAMES = re.compile(r"CI_KERNE|PFLICHT_WORKFLOWS|[\w./-]*(?:_nur_text|_residue_check|nur-text-verengung)[\w./-]*|\bnur_text\b"
-                        r"|--seit\b|\$FOLGE\b|\bstatus: offen\b|\bFEHL\b|\b\d+ ok, \d+ Fehler\b|, \d+ übersprungen\b|\buebersprungen:")
+                        r"|--seit\b|\$FOLGE\b|--stufe\b|\bSTUFE\b|\binputs\.stufe\b|\bstufe:|\bstufe minor\b|\bstatus: offen\b|\bFEHL\b|\b\d+ ok, \d+ Fehler\b|, \d+ übersprungen\b|\buebersprungen:")
 #: Patterns that must NOT appear in the English and the German docs (the German half is the point): exact strings.
 GERMAN_DOC_PATTERNS = frozenset({"within a few days|innerhalb weniger Tage"})
 #: Strings that are part of a stored or derived value and must not change: the HMAC domain label of the password-
@@ -548,7 +548,8 @@ def nonpython_text_findings(path: str, text: str) -> list:
     # `#` comment, so nothing of theirs is read.
     only_comments = path.endswith(("requirements.txt", "go.mod", "go.sum"))
     for n, line in enumerate(text.split("\n"), 1):
-        code, comment = split_comment(urls_and_hashes().sub(" ", line))
+        # the names the kit dictates (`KIT_NAMES`, e.g. the `stufe` input of release.yml) stay as they are
+        code, comment = split_comment(KIT_NAMES.sub(" ", urls_and_hashes().sub(" ", line)))
         if path.endswith(".toml"):
             # The German half of the interface, as under a `"de"` key in Python: `de = "…"` inside a TOML table of
             # languages (an application's name or a permission's label in a server configuration, T-104).

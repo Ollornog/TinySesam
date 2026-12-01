@@ -298,6 +298,7 @@ def rendere(root: str, je_repo: str) -> tuple[str, list[str]]:
         elif re.search(r"\bpaths(-ignore)?\s*:", " ".join(pr)):
             probleme.append(f"{wf}: `pull_request` mit Pfadfilter — manche PRs bekämen nie einen Lauf")
     probleme += release_automatik(root, je_repo, wfs)
+    probleme += release_stufe(wfs.get("release.yml"), _schema(root))
     # Doku-Schnellspur (seit 0.52.0): an ist der Normalfall, abschalten mit genau "aus" — jeder andere Wert wäre
     # still „an“ (die Vorlage fragt nur `!= aus`), also kein Tippfehler, der still nichts tut.
     doku = _wert(je_repo, "DOKU_PR")
@@ -448,6 +449,96 @@ def release_automatik(root: str, je_repo: str, wfs: dict[str, str]) -> list[str]
                              r":(\*|[A-Za-z0-9._-]+)", e)
             if not m:
                 probleme.append(f"PIN_ANHAENGE: {e!r} nicht in der Form <owner/repo>=<ordner>:<datei|*>")
+    return probleme
+
+
+# A call that can run `vorbereiten`: the literal step or the step from a variable (`"$SCHRITT"`, the usual form).
+_AUFRUF_VORBEREITEN = re.compile(r"_release_automatik\.py['\"]?\s+(?:vorbereiten\b|\"?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?\"?)")
+_EINGABEN_AUTOMATIK = re.compile(r"\$\{\{[^}]*\binputs\.(?:automatik|stufe|version)\b")
+
+
+def _ohne_kommentar(z: str) -> str:
+    return re.sub(r"(^|\s)#.*$", "", z)
+
+
+def _schema(root: str) -> str | None:
+    """`schema` from `.github/release-automatik.json` (None without a readable file)."""
+    try:
+        return json.loads(_lies(os.path.join(root, ".github", "release-automatik.json")) or "{}").get("schema")
+    except (ValueError, AttributeError):
+        return None
+
+
+def release_stufe(rel: str | None, schema: str | None = None) -> list[str]:
+    """Kit 0.81.0: a release.yml that can run `vorbereiten` must offer minor/major (since 0.80.0) the safe way.
+
+    - `workflow_dispatch` input `stufe`: `type: choice`, options exactly patch/minor/major, `default: patch` (the
+      automation dispatches without `stufe`, so any other default would make every automatic release a minor);
+    - every call of `_release_automatik.py` that can be `vorbereiten` passes `--stufe "$VAR"` and `--version "$VAR"`;
+    - the automation inputs reach `run:` only through `env:` — `${{ inputs.stufe }}` inside a `run:` block is an
+      injection (a dispatch input is free text for anyone with write access, `choice` is enforced only in the UI).
+    Without such a call nothing is demanded (repos without release automation). With `schema: datum` the first two
+    points are not demanded either: that schema knows only patch (`vorbereiten` refuses any other level), a `stufe`
+    input would offer choices that always fail. The `env:` rule still holds there.
+    """
+    if rel is None:
+        return []
+    zeilen = [_ohne_kommentar(z).rstrip() for z in _zeilen(rel)]
+    aufrufe = [z for z in zeilen if _AUFRUF_VORBEREITEN.search(z)]
+    if not aufrufe:
+        return []
+    probleme: list[str] = []
+    block = " ".join(ausloeser(rel).get("workflow_dispatch", []))
+    nur_patch = schema == "datum"
+    stufe: list[str] | None = None
+    if not nur_patch and re.search(r"(^|\s)stufe:", block):
+        for i, z in enumerate(zeilen):
+            m = re.match(r"^(\s+)stufe:\s*$", z)
+            if not m:
+                continue
+            stufe = []
+            for z2 in zeilen[i + 1:]:
+                if not z2.strip():
+                    continue
+                if len(z2) - len(z2.lstrip()) <= len(m.group(1)):
+                    break
+                stufe.append(z2.strip())
+            break
+    if stufe is None and not nur_patch:
+        probleme.append("release.yml: `vorbereiten` without workflow_dispatch input `stufe` (choice patch|minor|major, "
+                        "default patch) — minor and major releases (kit 0.80.0) cannot be triggered")
+    elif stufe is not None:
+        text = " ".join(stufe)
+        optionen = re.findall(r"(?:^|\s)-\s*['\"]?([a-z]+)['\"]?", text)
+        m = re.search(r"options:\s*\[([^\]]*)\]", text)
+        if m:
+            optionen = [o.strip().strip("'\"") for o in m.group(1).split(",") if o.strip()]
+        if not re.search(r"(^|\s)type:\s*choice\b", text):
+            probleme.append("release.yml: input `stufe` is not `type: choice`")
+        if sorted(optionen) != ["major", "minor", "patch"]:
+            probleme.append(f"release.yml: input `stufe` options {optionen}: exactly patch, minor, major")
+        if not re.search(r"(^|\s)default:\s*['\"]?patch['\"]?(\s|$)", text):
+            probleme.append("release.yml: input `stufe` without `default: patch` — the automation dispatches without "
+                            "`stufe` and must stay a patch")
+    for z in ([] if nur_patch else aufrufe):
+        for schalter in ("stufe", "version"):
+            if not re.search(rf"--{schalter}[ =]\"?\$\{{?[A-Za-z_]", z):
+                probleme.append(f"release.yml: `{z.strip()}` does not pass `--{schalter} \"$…\"` (from `env:`)")
+    im_run = None
+    for z in zeilen:
+        tiefe = len(z) - len(z.lstrip())
+        if im_run is not None and z.strip() and tiefe <= im_run:
+            im_run = None
+        m = re.match(r"^(\s*)(?:-\s+)?run:\s*(.*)$", z)
+        if m:
+            if m.group(2).strip() in ("|", ">", "|-", ">-", "|+", ">+"):
+                im_run = len(m.group(1))
+                continue
+            if _EINGABEN_AUTOMATIK.search(m.group(2)):
+                probleme.append(f"release.yml: `{z.strip()}` puts a dispatch input into `run:` — pass it via `env:`")
+            continue
+        if im_run is not None and _EINGABEN_AUTOMATIK.search(z):
+            probleme.append(f"release.yml: `{z.strip()}` puts a dispatch input into `run:` — pass it via `env:`")
     return probleme
 
 
