@@ -31,7 +31,6 @@ A limiter of its own (T-186), like the permission API's: `PER_ADDRESS_MINUTE` re
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -87,13 +86,13 @@ def build(tenants, auth) -> Any:
                             headers={**no_store, **({"Retry-After": "60"} if e.status == 429 else {})})
 
     def throttle(request: Request, key=None) -> None:
-        """429 beyond the budget of the address (`key` None) or of the key (T-186). The limiter keeps only a digest
-        of the key, never the key."""
+        """429 beyond the budget of the address (`key` None) or of the key (T-186). The limiter keeps the key's stored
+        digest (HMAC with the pepper, `Store.token_digest`), never the key."""
         if key is None:
             bucket, most, per = f"hoster_api_address:{security.ip_bucket(auth.client_ip(request))}", \
                 PER_ADDRESS_MINUTE, "address"
         else:
-            bucket, most, per = f"hoster_api_key:{hashlib.sha256(key.encode()).hexdigest()[:32]}", PER_KEY_MINUTE, "key"
+            bucket, most, per = f"hoster_api_key:{auth.store.token_digest(key, 'apikey')}", PER_KEY_MINUTE, "key"
         if not auth.rl.allow(bucket, most, 60):
             raise HosterApiError("too_many", 429, f"at most {most} requests per minute and {per}")
 
