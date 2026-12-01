@@ -255,8 +255,8 @@ before = cli("keys", "list", "--db", os.path.join(D, "tenants", "acme.db"), ok_c
 assert "No vault key" in before, before                         # the finding of M-3 S1: no `<tenant>.db.key`
 keys = cli("keys", "list", "--tenant", "acme", "--config", toml)
 assert "[tenant]" in keys and "values: 3" in keys, keys       # TOTP secret, gate key, pepper
-assert "wrapped in the hoster database" in cli("keys", "rotate", "--purpose", "vault", "--tenant", "acme", "--config",
-                                               toml, ok_code=1)
+refused = cli("keys", "rotate", "--purpose", "vault", "--tenant", "main", "--config", toml, ok_code=1)
+assert "keeps the instance key" in refused, refused         # a tenant's own key rotates: test_tenant_key_rotation.py
 assert "No tenant 'nope'" in cli("keys", "list", "--tenant", "nope", "--config", toml, ok_code=1)
 C = tempfile.mkdtemp()
 cli("tenants", "export", "--config", toml, "acme", os.path.join(C, "acme.db"))
@@ -279,7 +279,7 @@ with Tenants(config(D)) as t:
     with t.open("acme") as a:
         assert a.find_user("dora") is None and a.store.get_totp(bob)["secret"] == bob_secret
     assert t.tenant_events()[-1]["event"] == "tenant.restored" and t.tenant_events()[-1]["actor"] == "cli"
-ok("command line: tenants list/export/restore and keys list --tenant find the tenant's wrapped key; the tenant's vault "
-   "key is not rotated there; restore refuses another tenant's export and leaves the others unchanged")
+ok("command line: tenants list/export/restore and keys list --tenant find the tenant's wrapped key; main's vault key "
+   "is not rotated as a tenant's; restore refuses another tenant's export and leaves the others unchanged")
 
 print("test_tenant_lifecycle: all green")

@@ -1864,7 +1864,9 @@ one —, name, quotas; its own database and key), `Tenants.list_tenants`, `Tenan
 an archived tenant, only with its ID typed again; file and key are destroyed). A locked tenant refuses every request
 (403, its data stay), an archived one answers 404. `Tenants.export_tenant` writes one tenant's database with its own key
 as a single-tenant backup, `Tenants.restore_tenant` takes it back into the same tenant and leaves the others as they are
-(on the command line: `tinysesam tenants list|export|restore`). The reserved tenants `main` and `hoster`
+(on the command line: `tinysesam tenants list|export|restore`). `Tenants.rotate_tenant_key` gives a tenant a new key
+for its secrets at rest and retires the old one (on the command line: `tinysesam keys rotate|reencrypt|retire
+--tenant`, T-185). The reserved tenants `main` and `hoster`
 cannot be deleted and stay active. Each tenant signs in its own way within what the hoster allows:
 `Tenants.set_tenant_sign_in_methods` (the hoster's list), `Tenants.set_tenant_sign_in` (the tenant's methods and its
 own OIDC provider or LDAP directory, the secret encrypted with the tenant's key) and `Tenants.get_tenant_sign_in`
@@ -3427,8 +3429,8 @@ Building blocks for pages you build yourself — signatures and descriptions in
   (the ASGI application of all tenants), `Tenants.open` (one tenant's `auth` outside a request) and `Tenants.close`;
   the hoster methods `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`, `set_tenant_state`,
   `set_tenant_hosts`, `set_tenant_quotas`, `set_tenant_sign_in_methods`, `get_tenant_sign_in`,
-  `set_tenant_sign_in`, `delete_tenant` and `tenant_events` (served as the hoster API), `export_tenant` and
-  `restore_tenant`.
+  `set_tenant_sign_in`, `delete_tenant` and `tenant_events` (served as the hoster API), `export_tenant`,
+  `restore_tenant` and `rotate_tenant_key`.
 - **Your own routes and extension points:** `client_ip` (the real client address behind
   `trusted_proxies`), `json_body` (JSON body with the CSRF check for cookie clients), `browser_path`
   (links to TinySesam pages under a mount prefix), `flow_cookie_name`, `t` (translated text in
@@ -3521,7 +3523,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**181 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**182 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

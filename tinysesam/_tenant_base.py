@@ -5,7 +5,10 @@ each use it without an import cycle.
 from __future__ import annotations
 
 import base64
+import logging
 import os
+import threading
+import time
 
 from . import keys as _keys
 from . import vault as _vault
@@ -44,6 +47,28 @@ def ring_of(instance: "_vault.Vault", tenant_id: str, wrapped: list) -> "_keys.K
                           "it is not given a new one.")
     materials = [unwrap(instance, tenant_id, i, w) for i, w in enumerate(wrapped)]
     return _keys.Keyring(_keys.VAULT, [_keys.Key(_keys.fingerprint(_keys.VAULT, m), m) for m in materials], "tenant")
+
+
+def reloader(hoster, instance: "_vault.Vault", tenant_id: str):
+    """Re-read a tenant's keyring from the hoster database — for a running service that meets a value of a tenant key
+    it has not loaded (`tinysesam keys rotate --tenant` and `keys reencrypt --tenant` before its restart, T-185), as
+    `keys.reloader` does for the instance key. At most once per second; None when nothing can be read."""
+    lock = threading.Lock()
+    last = [0.0]
+
+    def again():
+        with lock:
+            if time.monotonic() - last[0] < 1.0:
+                return None
+            last[0] = time.monotonic()
+        try:
+            return ring_of(instance, tenant_id, hoster.wrapped_keys(tenant_id))
+        except Exception as e:   # noqa: BLE001 — a closed hoster database, a key that does not open
+            logging.getLogger("tinysesam").warning("TinySesam: the keys of the tenant %r could not be re-read: %s",
+                                                   tenant_id, type(e).__name__)
+            return None
+
+    return again
 
 
 def instance_vault(db_path: str, secrets_key_file: str = "") -> "_vault.Vault":

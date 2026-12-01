@@ -121,6 +121,110 @@ def key_file_ring(path: str, tenant_id: str) -> "_keys.Keyring":
     return _keys.Keyring(_keys.VAULT, keys, "file", path)
 
 
+# ---------- a new key for a tenant (T-185) ----------
+def add_key(hoster, instance, tenant_id: str) -> "_keys.Keyring":
+    """A new active vault key for a tenant; its keys so far stay behind it as previous ones, each wrapped again at its
+    new position (the position is part of the wrapping's context). The tenant's file is not touched. Returns the new
+    keyring."""
+    ring = ring_of(instance, tenant_id, hoster.wrapped_keys(tenant_id))
+    materials = [_keys.new_material(_keys.VAULT)] + [k.material for k in ring.keys]
+    hoster.replace_keys(tenant_id, [wrap(instance, tenant_id, i, m) for i, m in enumerate(materials)])
+    return ring_of(instance, tenant_id, hoster.wrapped_keys(tenant_id))
+
+
+def reencrypt_file(db: str, tenant_id: str, ring: "_keys.Keyring") -> int:
+    """Rewrite every secret of a tenant's file with the active key of `ring` — the columns and the provider secrets of
+    its sign-in choice (`Store.reencrypt`, B-24). Returns how many values were rewritten."""
+    from .store import Store
+    from .vault import Vault
+    if not os.path.exists(db):
+        raise ConfigError(f"No database at {db}.")
+    store = Store(db)
+    try:
+        store.vault = Vault(ring)
+        store.extract_secrets()
+        return sum(store.reencrypt(tenant_id=tenant_id).values())
+    finally:
+        store.close()
+
+
+def retire_keys(hoster, instance, db: str, tenant_id: str, kids: Optional[list] = None) -> tuple:
+    """Remove a tenant's previous keys (`kids`: only these) that no stored value of its file names any more. Returns
+    (retired key IDs, refusals); a key a value still needs stays, with the reason in the refusals."""
+    from .store import Store
+    ring = ring_of(instance, tenant_id, hoster.wrapped_keys(tenant_id))
+    counts: dict = {}
+    conn = read_only(db)
+    try:
+        for query in Store.ciphertext_count_queries():
+            for kid, n in conn.execute(query):
+                counts[kid] = counts.get(kid, 0) + int(n)
+        old = sum(conn.execute(q).fetchone()[0] for q in Store.old_format_queries())
+    finally:
+        conn.close()
+    keep, retired, refusals = [], [], []
+    for k in ring.previous:
+        if kids and k.kid not in kids:
+            keep.append(k)
+        elif counts.get(k.kid) or old:
+            keep.append(k)
+            refusals.append(f"{k.kid}: {counts.get(k.kid) or old} stored value(s) still need it — "
+                            f"`tinysesam keys reencrypt --tenant {tenant_id}`")
+        else:
+            retired.append(k.kid)
+    if retired:
+        materials = [ring.active.material] + [k.material for k in keep]
+        hoster.replace_keys(tenant_id, [wrap(instance, tenant_id, i, m) for i, m in enumerate(materials)])
+    return retired, refusals
+
+
+def rotate(hoster, instance, db: str, tenant_id: str, actor: str) -> dict:
+    """The whole rotation of a tenant's key in one step (`Tenants.rotate_tenant_key`, the tenant not open anywhere): a
+    new key, every secret of its file rewritten with it, the previous keys retired. Returns `{"kid", "reencrypted",
+    "retired", "kept"}` — `kept`: a previous key a value still needs, with the reason (none, unless a value lies where
+    `reencrypt` does not look; it stays until `keys retire`)."""
+    from .store import Store
+    ring = add_key(hoster, instance, tenant_id)
+    done = reencrypt_file(db, tenant_id, ring)
+    retired, kept = retire_keys(hoster, instance, db, tenant_id)
+    store = Store(db)
+    try:
+        store.audit_log("key_rotated", None, None, f"purpose=vault kid={ring.active.kid} tenant={tenant_id} "
+                                                   f"retired={','.join(retired) or '-'} source={actor or 'library'}")
+    finally:
+        store.close()
+    return {"kid": ring.active.kid, "reencrypted": done, "retired": retired, "kept": kept}
+
+
+def key_step(a, store) -> dict:
+    """`tinysesam keys rotate|retire --purpose vault --tenant <id>` (T-185): the tenant's own key, wrapped in the hoster
+    database — the command line prints the outcome. Rotate adds the new key (the old one stays previous): `{"kid",
+    "previous"}`; retire removes the previous keys (`--kid`: only these) nothing needs: `{"unknown", "previous",
+    "retired", "refusals"}`. The same steps as for the instance key, with a restart and `keys reencrypt --tenant` in
+    between; each is an audit line in the tenant's file, a rotation also an event of the hoster database."""
+    from ._hoster_store import HosterStore
+    cfg = load_config(a.config)
+    instance = instance_vault(cfg.db_path, cfg.secrets_key_file)
+    hoster = HosterStore(settings(cfg)[0])
+    try:
+        if a.action == "rotate":
+            ring = add_key(hoster, instance, a.tenant)
+            store.audit_log("key_rotated", None, None, f"purpose=vault kid={ring.active.kid} tenant={a.tenant} "
+                                                       "source=cli")
+            hoster.add_event("tenant.key_rotated", a.tenant, "cli", {"kid": ring.active.kid})
+            return {"kid": ring.active.kid, "previous": ring.previous[0].kid}
+        ring = ring_of(instance, a.tenant, hoster.wrapped_keys(a.tenant))
+        unknown = sorted(set(a.kid) - {k.kid for k in ring.previous})
+        if unknown or not ring.previous:
+            return {"unknown": unknown, "previous": bool(ring.previous), "retired": [], "refusals": []}
+        retired, refusals = retire_keys(hoster, instance, a.db, a.tenant, a.kid)
+        for kid in retired:
+            store.audit_log("key_retired", None, None, f"purpose=vault kid={kid} tenant={a.tenant} source=cli")
+        return {"unknown": [], "previous": True, "retired": retired, "refusals": refusals}
+    finally:
+        hoster.close()
+
+
 def replace_file(source: str, db: str) -> None:
     """The order of `tinysesam restore`: -wal/-shm away first, then the copy (mode 0600) — atomically in place."""
     from .store import Store
