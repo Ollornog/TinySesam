@@ -99,6 +99,15 @@ cover the state that stays.
   configuration). Nothing breaks when tenants are switched on, and it runs without the `passkey` extra. A hoster who
   wants passkey only allows only `passkey` (`set_tenant_sign_in_methods`).
 
+## Amendment (M-4 S1, 2026-12-01, T-193)
+
+- Point 11, resources: **a tenant's OAuth resources are derived, not configured** — the path of each `oauth_resources`
+  entry on each alias host of the tenant (never its primary host; `main` keeps its configured list; a tenant without
+  an alias keeps the configured list, whose hosts decide for another tenant). The hoster gives a tenant a resource host
+  with `set_tenant_hosts`; no hoster method and no setting per tenant. Decided in the sprint under the repository's
+  rules (small surface, no setting without a reader); reasons in
+  [T-193](T-193-oauth-resources-per-tenant.md).
+
 ## Consequences
 
 - New hoster database with its own schema and stamp; tenant files use the existing schema and steps.

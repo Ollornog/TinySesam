@@ -305,7 +305,8 @@ class TinySesamConfig:
     oauth_enabled: bool = False
     # The protected resources tokens are issued for — absolute URLs, e.g. ["https://app.example.com/mcp"].
     # The token is valid only for this URL and the paths below it (audience, RFC 8707); the proxy routes
-    # /.well-known/oauth-protected-resource* of the application's host to TinySesam.
+    # /.well-known/oauth-protected-resource* of the application's host to TinySesam. With tenants this is main's
+    # list; every other tenant gets the path of each entry on each of its alias hosts (T-193, docs/OPERATIONS.md).
     oauth_resources: list[str] = field(default_factory=list)
     oauth_access_token_ttl_sec: int = 3600   # lifetime of an access token; checked against the database per request
     # A refresh token expires after this many days without use (sliding: each use renews it).
