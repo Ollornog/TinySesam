@@ -1,8 +1,7 @@
 ---
 type: Bug
-title: 'test_tenant_acceptance depends on time: the kept code of the kit expires before own() redeems
-  it'
-status: offen
+title: 'test_tenant_acceptance depends on time: the kept code of the kit expires before own() redeems it'
+status: erledigt
 id: B-29
 milestone: M-7
 created: '2026-12-01'

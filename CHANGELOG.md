@@ -12,6 +12,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 - Test kit 0.80.0 → 0.82.0 (`repokit sync`); `release.yml` gets the `stufe` input (patch|minor|major) for the release
   automation.
 
+### Fixed
+- **`test_tenant_acceptance` no longer depends on the clock** (B-29): the authorization code to redeem is made right
+  before it is used instead of at set-up, so a slow runner can no longer let its 60 s lifetime run out during the sweep.
+
 ## [0.33.0] — 2026-11-29
 
 **No break for a single installation:** without `[tenants]` everything behaves as in 0.32.0 and the database stays at

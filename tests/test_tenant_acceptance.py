@@ -212,7 +212,9 @@ class Kit:
                 auth.store.add_webauthn(self.ann, b64u(self.cred), b64u(cose), 0, ["internal"], "phone")
             self.issuer = auth._oauth.issuer()
             self.resources = auth._oauth.resources()
-        # OAuth through the tenant's own routes: a client, a consent, a code redeemed and one kept.
+        # OAuth through the tenant's own routes: a client, a consent, a code redeemed. A code to keep is NOT made here:
+        # it lives 60 s and the sweep over all routes takes longer on a slow runner (B-29) — `fresh_code` makes one
+        # right before it is used.
         c = self.signed_in(asgi)
         reg = c.post("/auth/oauth/register", json={"client_name": "probe", "redirect_uris": [CB],
                                                     "grant_types": ["authorization_code", "refresh_token"],
@@ -224,7 +226,6 @@ class Kit:
                                               "code_verifier": verifier, "client_id": self.client_id})
         assert r.status_code == 200, (tenant, r.status_code, r.text[:300])
         self.access, self.refresh = r.json()["access_token"], r.json()["refresh_token"]
-        self.kept_code, self.kept_verifier = self.code(c)
         # The gate token of its own host, from its own forward-auth answer.
         r = self.forward(asgi, self.host, cookies={self.cookie: self.session})
         assert r.status_code == 200 and r.headers.get("Remote-Tenant") == tenant, (tenant, r.status_code)
@@ -237,6 +238,10 @@ class Kit:
         c = client(asgi, self.tenant)
         c.cookies.set(self.cookie, self.session)
         return c
+
+    def fresh_code(self, asgi):
+        """A new authorization code and its verifier, made right before it is redeemed (never kept across the sweep)."""
+        return self.code(self.signed_in(asgi))
 
     def code(self, c):
         verifier, challenge = pkce()
@@ -376,9 +381,10 @@ def cross(asgi, tenants, source, target):
         assert answer(got) == answer(fake) and got.json() == fake.json(), (route, got.text, fake.text)
         assert got.json().get("error") == "invalid_grant", got.text
     # OAuth: the kept code, the refresh token and the client of source at target's token and authorize endpoints
+    code, verifier = source.fresh_code(asgi)
     r = client(asgi, t).post("/auth/oauth/token", data={
-        "grant_type": "authorization_code", "code": source.kept_code, "redirect_uri": CB,
-        "code_verifier": source.kept_verifier, "client_id": source.client_id})
+        "grant_type": "authorization_code", "code": code, "redirect_uri": CB,
+        "code_verifier": verifier, "client_id": source.client_id})
     assert r.status_code in (400, 401) and "access_token" not in r.text, (source.tenant, t, r.status_code, r.text)
     r = client(asgi, t).post("/auth/oauth/token", data={"grant_type": "refresh_token", "refresh_token": source.refresh,
                                                          "client_id": source.client_id})
@@ -459,9 +465,10 @@ def own(asgi, tenants, kit):
         if code:
             got = fresh(asgi, t).post(route, json=pairing_body(route, code, kit.base))
             assert got.status_code in (200, 201) and "error" not in got.json(), (t, route, got.text)
+    code, verifier = kit.fresh_code(asgi)
     r = client(asgi, t).post("/auth/oauth/token", data={
-        "grant_type": "authorization_code", "code": kit.kept_code, "redirect_uri": CB,
-        "code_verifier": kit.kept_verifier, "client_id": kit.client_id})
+        "grant_type": "authorization_code", "code": code, "redirect_uri": CB,
+        "code_verifier": verifier, "client_id": kit.client_id})
     assert r.status_code == 200 and r.json()["access_token"], (t, r.status_code, r.text)
     r = client(asgi, t).post("/auth/oauth/token", data={"grant_type": "refresh_token", "refresh_token": kit.refresh,
                                                          "client_id": kit.client_id})
