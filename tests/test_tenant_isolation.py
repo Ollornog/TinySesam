@@ -12,7 +12,7 @@ What it proves:
   tenants: an address that spent its budget on one tenant is refused on the other at once; lockouts live in the
   tenant's file (a name locked in one tenant signs in in another);
 - OAuth: one issuer per tenant (its base URL, also in the metadata), a client registered in one tenant is unknown in
-  another.
+  another; a tenant's resources are the configured paths on its alias hosts (T-193).
 """
 from __future__ import annotations
 
@@ -221,6 +221,41 @@ ok("redirect hosts per tenant (T-192): a tenant trusts its own host names only â
    "is foreign to it; account-API targets alike; an absolute reset_path and top bar link on the host of base_url "
    "follow acme to its primary host; forward_apps and oidc_clients keep only acme's hosts; an absolute target on "
    "another host is refused at start with tenants")
+
+# ---------------------------------------------------------------- OAuth resources per tenant (T-193)
+tenants.close()
+G = tempfile.mkdtemp()
+tenants = Tenants(config(G, oauth_enabled=True, forward_auth_enabled=True, csrf_enabled=True,
+                         oauth_resources=["https://app.example.com/mcp", "https://docs.example.com:8443/api/"]))
+tenants.create_tenant("acme", ["acme.example.com"])
+with tenants.open("acme") as a, tenants.open("main") as m:
+    configured = ["https://app.example.com/mcp", "https://docs.example.com:8443/api"]
+    assert a._oauth_server().resources() == configured, ("acme without an alias", a.cfg.oauth_resources)
+    assert m._oauth_server().resources() == configured
+tenants.set_tenant_hosts("acme", ["acme.example.com", "mcp.acme.example.com", "tools.acme.example"])
+tenants.set_tenant_hosts("main", ["auth.example.com", "alias.example.com"])
+with tenants.open("acme") as a, tenants.open("main") as m:
+    assert a._oauth_server().resources() == [
+        "https://mcp.acme.example.com/mcp", "https://tools.acme.example/mcp",
+        "https://mcp.acme.example.com:8443/api", "https://tools.acme.example:8443/api"], a.cfg.oauth_resources
+    assert m._oauth_server().resources() == configured, ("main keeps its configured list", m.cfg.oauth_resources)
+    assert a._oauth_server().resource_for("https://mcp.acme.example.com/mcp/tools") == "https://mcp.acme.example.com/mcp"
+    assert a._oauth_server().resource_for("https://app.example.com/mcp") is None, "acme kept a resource of main"
+    assert a._oauth_server().resource_for("https://acme.example.com/mcp") is None, "the primary host is no resource"
+asgi = tenants.app(factory)
+doc = client(asgi, "mcp.acme.example.com").get("/.well-known/oauth-protected-resource/mcp",
+                                               headers={"X-Forwarded-Proto": "https"})
+assert doc.status_code == 200 and doc.json()["resource"] == "https://mcp.acme.example.com/mcp" \
+    and doc.json()["authorization_servers"] == ["https://acme.example.com"], (doc.status_code, doc.text[:300])
+gone = client(asgi, "acme.example.com").get("/.well-known/oauth-protected-resource/mcp",
+                                            headers={"X-Forwarded-Proto": "https"})
+assert gone.status_code == 404, gone.status_code
+assert _tenant_hosts.resources(["https://app.example.com/mcp", "https://other.example.com/mcp"], ["a.example"]) == \
+    ["https://a.example/mcp"], "the same path twice on one alias"
+ok("OAuth resources per tenant (T-193): a tenant's resources are the configured paths on each of its alias hosts "
+   "(scheme and port kept, the primary host never, no resource of main); without an alias it keeps the configured "
+   "list; main keeps its configured list; set_tenant_hosts takes effect at once; the resource document (RFC 9728) on "
+   "an alias names the tenant's issuer")
 
 tenants.close()
 print("test_tenant_isolation: all green")

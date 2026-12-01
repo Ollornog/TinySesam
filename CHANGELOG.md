@@ -4,6 +4,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **OAuth resources per tenant** (T-193): a tenant other than `main` gets the path of each `oauth_resources` entry on
+  each of its alias hosts (scheme and port kept, never its primary host), so its access tokens are accepted at its own
+  resources — forward auth there decides for the tenant and checks the token in its store. The hoster adds a resource
+  host with `set_tenant_hosts`; no new setting. A tenant without an alias keeps the configured list (as before).
+  `tests/test_tenant_acceptance.py` proves it: a tenant's token at its resource 200, at another tenant's 401.
+
 ### Security
 - **Rust gate client lockfile** (B-28): `curve25519-dalek` 5.0.0 → 5.1.0 (RUSTSEC-2026-0620, AVX-512 scalar multiplication
   bug) and `sha2` 0.11.2 → 0.11.3 (yanked); `cargo audit` is green again.

@@ -15,9 +15,10 @@ installation's own database), main → acme, and the reserved hoster → acme.
   shape, and the other tenant's store does not know it), then in its own (it answers otherwise; it signs in).
 - **The tenant of a request:** an unknown host gets 404, a peer outside `trusted_proxies` gets 404, forward auth
   decides for the tenant of `X-Forwarded-Host` (another tenant's session there: 401); `next=` never leads to another
-  tenant's host (T-192); a tenant's reset link and OAuth resource lie on its own host; each tenant's OAuth issuer is
-  its base URL; a gate token of one tenant fails at another tenant's gate client (issuer, audience, `ts_tenant`);
-  housekeeping (T-180) of all tenants leaves every credential of the matrix as it was.
+  tenant's host (T-192); a tenant's reset link and OAuth resource lie on its own host (its resources: the configured
+  paths on its alias hosts, T-193 — its access token passes there, another tenant's is refused); each tenant's OAuth
+  issuer is its base URL; a gate token of one tenant fails at another tenant's gate client (issuer, audience,
+  `ts_tenant`); housekeeping (T-180) of all tenants leaves every credential of the matrix as it was.
 - **Library and server alike:** `Tenants.app(factory)` and the server built from a TOML file with `[tenants]`.
 - **Without `[tenants]` nothing changes:** a database made by a single-tenant installation keeps its session, API key,
   sign-in link and recovery code across switching tenants on (as `main`) and off again, its schema stamp stays, and
@@ -212,6 +213,8 @@ class Kit:
                 auth.store.add_webauthn(self.ann, b64u(self.cred), b64u(cose), 0, ["internal"], "phone")
             self.issuer = auth._oauth.issuer()
             self.resources = auth._oauth.resources()
+            # Its resources on its own hosts (T-193): forward auth there decides for this tenant.
+            self.own_resources = [r for r in self.resources if urlsplit(r).hostname in auth._tenant_hosts]
         # OAuth through the tenant's own routes: a client, a consent, a code redeemed. A code to keep is NOT made here:
         # it lives 60 s and the sweep over all routes takes longer on a slow runner (B-29) — `fresh_code` makes one
         # right before it is used.
@@ -394,9 +397,10 @@ def cross(asgi, tenants, source, target):
     assert client(asgi, t).get("/auth/oauth/authorize", params=q).status_code == 400
     with tenants.open(t) as auth:
         assert auth.store.oauth_client(source.client_id) is None
-    # the OAuth access token and the session at target's application host (forward auth)
-    for app_host in (target.host, "app.example.com") if t == "main" else (target.host,):
-        r = Kit.forward(asgi, app_host, uri="/mcp", Authorization=f"Bearer {source.access}")
+    # the OAuth access token and the session at target's application host and at each of its resources (forward auth)
+    for app_host, uri in [(target.host, "/mcp")] + [(urlsplit(r).hostname, urlsplit(r).path or "/")
+                                                    for r in target.own_resources]:
+        r = Kit.forward(asgi, app_host, uri=uri, Authorization=f"Bearer {source.access}")
         assert r.status_code == 401 and "Remote-User" not in r.headers, (source.tenant, t, app_host, r.status_code)
     r = Kit.forward(asgi, target.host, cookies={source.cookie: source.session})
     assert r.status_code == 401 and "Remote-Tenant" not in r.headers, (source.tenant, t, r.status_code)
@@ -438,9 +442,12 @@ def own(asgi, tenants, kit):
     for name, cookies, headers in carried(kit)[1:3]:
         me = client(asgi, t).get("/auth/me", headers=headers)
         assert me.status_code == 200 and me.json()["username"] == "ann", (t, name, me.status_code)
-    if t == "main":       # main's resource is on its application host; a tenant's token is checked by its store
-        r = Kit.forward(asgi, "app.example.com", uri="/mcp", Authorization=f"Bearer {kit.access}")
-        assert r.status_code == 200 and r.headers.get("Remote-Tenant") == t, (t, r.status_code, dict(r.headers))
+    # The access token at each resource on the tenant's own hosts (T-193): main's configured one on its application
+    # host, beta's on its alias; acme has no alias, so no resource of its own.
+    for resource in kit.own_resources:
+        r = Kit.forward(asgi, urlsplit(resource).hostname, uri=urlsplit(resource).path or "/",
+                        Authorization=f"Bearer {kit.access}")
+        assert r.status_code == 200 and r.headers.get("Remote-Tenant") == t, (t, resource, r.status_code)
     with tenants.open(t) as auth:
         user, why = auth._oauth.user_for(kit.access, kit.resources[0], "127.0.0.1")
         assert user and user["username"] == "ann", (t, why)
@@ -495,7 +502,14 @@ def matrix(asgi, tenants, label, make=factory):
         k = kits[t]
         assert k.issuer == k.base, (t, k.issuer)
         assert urlsplit(k.reset_url).hostname == k.host, (t, k.reset_url)
-    ok(f"{label}: each tenant's OAuth issuer is its base URL, its reset link lies on its own host")
+    # OAuth resources per tenant (T-193): main keeps its configured list, beta gets its path on its alias host, acme
+    # (no alias) keeps the configured list, whose host decides for main — its tokens are accepted nowhere.
+    main, beta = kits["main"], kits["beta"]
+    assert main.own_resources == main.resources == ["https://app.example.com/mcp"], main.resources
+    assert beta.own_resources == beta.resources == ["https://login.beta.example/mcp"], beta.resources
+    assert kits["acme"].resources == ["https://app.example.com/mcp"] and not kits["acme"].own_resources
+    ok(f"{label}: each tenant's OAuth issuer is its base URL, its reset link lies on its own host; its OAuth resources "
+       "are the configured paths on its alias hosts (main: the configured list)")
 
     swept = 0
     for s, t in PAIRS + (("hoster", "acme"),):
@@ -507,6 +521,10 @@ def matrix(asgi, tenants, label, make=factory):
 
     for s, t in PAIRS:
         cross(asgi, tenants, kits[s], kits[t])
+    # beta is never a target of PAIRS: the access tokens of main and acme at beta's resource (T-193)
+    for s in ("main", "acme"):
+        r = Kit.forward(asgi, "login.beta.example", uri="/mcp", Authorization=f"Bearer {kits[s].access}")
+        assert r.status_code == 401 and "Remote-User" not in r.headers, (s, r.status_code)
     ok(f"{label}: every one-time link ({', '.join(sorted(kits['beta'].links))}, the sign-in link of the account API), "
        "the recovery code, the password, the pairing codes (consent"
        + (", service" if HAS_SERVICES else "") + "), the authorization code, the refresh token and the client, the "
@@ -528,7 +546,8 @@ def matrix(asgi, tenants, label, make=factory):
     for t in ("main", "acme", "beta"):
         own(asgi, tenants, kits[t])
     ok(f"{label}: after the housekeeping of all tenants every credential works in its own tenant — session, API key, "
-       "OAuth access token at the resource, code and refresh token, gate token, every link, the recovery code, the "
+       "OAuth access token at its resources (main's and beta's alias), code and refresh token, gate token, every link, "
+       "the recovery code, the "
        "pairing codes, next= to its own host" + (", the passkey" if HAS_PASSKEY else "") + " (counter-probe)")
 
 

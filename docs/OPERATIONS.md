@@ -1048,11 +1048,16 @@ installation keeps every credential and its schema stamp across switching tenant
 tenant, unknown host, trusted proxy, `X-Forwarded-Host` for forward auth, redirect hosts, gate `iss` and `ts_tenant`,
 passkey RP ID, `cookie_domain`, the gate client's tenant mapping, the tenant's base URL) has a mutation that turns it red.
 
-**Not yet per tenant: OAuth resources.** `oauth_resources` is the instance's list and a resource may not lie on
-TinySesam's own address; forward auth decides on a resource host for the tenant that host belongs to. A tenant other
-than `main` therefore issues access tokens (in its own database, with its own issuer) that no resource accepts unless
-the resource's host is one of its own host names — the instance configuration cannot name one per tenant yet
-(T-193). Isolation holds: another tenant's token is unknown on every host.
+**OAuth resources per tenant (T-193).** `oauth_resources` is `main`'s list. Every other tenant gets the **path of each
+configured resource on each of its alias hosts** — scheme and port as configured, the host replaced; never its primary
+host (that is its TinySesam address, `base_url`). With `oauth_resources = ["https://app.example.com/mcp"]` and the
+tenant `acme` on `acme.example.com` plus the alias `mcp.acme.example.com`, acme issues tokens for
+`https://mcp.acme.example.com/mcp`, with its own issuer `https://acme.example.com`. Forward auth on that host decides
+for acme, so its own store checks the token; the proxy routes the alias like any application host of the tenant,
+including `/.well-known/oauth-protected-resource*` to TinySesam. The hoster gives a tenant a resource host with
+`set_tenant_hosts` (hoster API `PUT …/hosts`) — there is no list per tenant to keep. A tenant without an alias keeps
+the configured list: those hosts decide for another tenant, so its tokens are accepted nowhere (as before T-193).
+Isolation holds: a tenant's token at another tenant's resource is unknown there (`tests/test_tenant_acceptance.py`).
 
 **Open databases.** A tenant's database opens on its first request and stays open while it is used; above `open_max`
 the idle one used longest ago closes (a tenant in use is never closed). The in-memory rate limiter is one for all

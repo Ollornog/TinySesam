@@ -12,6 +12,10 @@ and the forward-auth decision is routed by. Entries of the host-keyed tables sta
 page target on the host of `base_url` follows the tenant to its primary host, as `base_url` itself does. `main` keeps
 the configured lists and gains its aliases. The instance check (`findings`) refuses, with tenants, an absolute page
 target on any other host: no tenant could follow it, and every tenant must start with the configuration it derives.
+
+OAuth resources (T-193) follow the same circle: a tenant other than `main` gets the path of every configured resource
+on each of its alias hosts (`resources`) — the hosts forward auth routes to it, so its access tokens are checked by
+its own store. The hoster adds a resource host with `set_tenant_hosts`; there is no list per tenant to keep.
 """
 from __future__ import annotations
 
@@ -71,7 +75,8 @@ def overrides(cfg, tenant_id: str, hosts: list, main_tenant: str) -> dict:
 
     main_host = host_form(security.host_name(cfg.base_url or ""))
     apps = mine(cfg.forward_apps)
-    out: dict = {"trusted_redirect_hosts": own, "oidc_clients": mine(cfg.oidc_clients), "forward_apps": apps}
+    out: dict = {"trusted_redirect_hosts": own, "oidc_clients": mine(cfg.oidc_clients), "forward_apps": apps,
+                 "oauth_resources": resources(cfg.oauth_resources, own[1:])}
     for name in PAGE_FIELDS:
         out[name] = _rebase(getattr(cfg, name), main_host, own[0])
     for name in LINK_FIELDS:
@@ -80,6 +85,27 @@ def overrides(cfg, tenant_id: str, hosts: list, main_tenant: str) -> dict:
     if frame and frame not in {host_form(security.host_name(k)) for k in apps}:
         out["forward_frame_default"] = ""
     return out
+
+
+def resources(configured: Any, aliases: list) -> list:
+    """A tenant's OAuth resources (T-193): the path of every configured resource on every alias host of the tenant —
+    scheme, port and path stay, the host is the alias. The primary host is TinySesam's own address (`base_url`), never a
+    resource. Without an alias the configured list stays as it is: its hosts are not the tenant's, forward auth there
+    decides for another tenant, so the tenant's tokens for it are accepted nowhere (the state before T-193)."""
+    out: list = []
+    for value in configured or []:
+        if not isinstance(value, str) or "://" not in value:
+            continue
+        try:
+            parts = urlsplit(value)
+            port = f":{parts.port}" if parts.port else ""
+        except ValueError:
+            continue
+        for host in aliases:
+            moved = urlunsplit((parts.scheme, host + port, parts.path, parts.query, parts.fragment))
+            if moved not in out:
+                out.append(moved)
+    return out or list(configured or [])
 
 
 def foreign_targets(config) -> list:
