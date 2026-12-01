@@ -1182,7 +1182,13 @@ as `actor` (`api:<name>`), and the hoster database keeps the newest 10,000 event
 `Cache-Control: no-store`; errors are `{"error": <code>, "error_description": …}`: `unauthenticated` 401, `not_hoster`
 403, `not_found` 404, `invalid` 400, `taken` (an ID or host name in use), `reserved`, `not_archived`, `confirm` (the
 typed ID does not match), `in_use` (a request uses the tenant), `not_allowed` (a sign-in method the hoster does not
-allow) 409.
+allow) 409, `too_many` 429.
+
+**A limiter of its own (T-186).** The hoster API counts every request per calling address (IPv6 per /64) before the key
+is checked — 300 per minute, so guessed keys meet it — and per key after it — 120 per minute. Beyond either it answers
+`429 too_many` with `Retry-After: 60`; another address or another key keeps its budget. The counters live in the
+instance's rate limiter (in memory per process, or Redis with `redis_url`) in the namespace of the tenant `hoster`.
+Tooling that creates many tenants backs off on 429.
 
 **The hoster panel (T-173).** The hoster's administrators manage the tenants in the browser at
 `https://<hoster_host>/auth/hoster`. A hoster administrator is an **administrator of the tenant `hoster`**, signed in

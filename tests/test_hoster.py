@@ -12,7 +12,8 @@ What it proves:
 - the hoster API as the library serves it (`Tenants.app`) and as the server serves it (TOML with `[tenants]`): only on
   the hoster host, only for an automation key of a service account of the tenant `hoster` — no session, no person's
   key, no key of another tenant, never on a tenant's host; every route with its codes; the answers carry names and
-  numbers only.
+  numbers only;
+- the hoster API's own limiter (T-186): per key and per address, 429 beyond either, another key or address unaffected.
 """
 from __future__ import annotations
 
@@ -322,6 +323,46 @@ lib = Tenants(config(E))
 lib.create_tenant("acme", ["acme.example.com"])
 api_vectors(lib.app(factory), lib, "library (Tenants.app)")
 lib.close()
+
+# ---------------------------------------------------------------- the limiter of the hoster API (T-186)
+from tinysesam import _hoster_api  # noqa: E402
+
+assert 60 <= _hoster_api.PER_KEY_MINUTE <= _hoster_api.PER_ADDRESS_MINUTE, "a budget a tool cannot work with"
+production = (_hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE)
+_hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE = 8, 4        # read per request: small budgets, quick test
+try:
+    L = tempfile.mkdtemp()
+    limited = Tenants(config(L))
+    with limited.open("hoster") as h:
+        tool = h.create_service("tool")
+        k1, k2 = (h.create_api_key(tool, name=n)["key"] for n in ("one", "two"))
+    lasgi = limited.app(factory)
+
+    def at(address):
+        return TestClient(lasgi, base_url="http://hoster.example.com", client=PROXY,
+                          headers={"X-Forwarded-For": address})
+
+    path = "/auth/hoster/api/tenants"
+    first = at("203.0.113.10")
+    codes = [first.get(path, headers={"X-API-Key": k1}).status_code for _ in range(5)]
+    assert codes == [200] * 4 + [429], codes
+    r = first.get(path, headers={"X-API-Key": k1})
+    assert r.status_code == 429 and r.json()["error"] == "too_many" and r.headers.get("retry-after") == "60" \
+        and r.headers.get("cache-control") == "no-store", (r.status_code, r.text, dict(r.headers))
+    assert first.get(path, headers={"X-API-Key": k2}).status_code == 200, "another key shares the spent key's budget"
+    assert at("203.0.113.11").get(path, headers={"X-API-Key": k1}).status_code == 429, "the key budget is per key"
+    spray = at("203.0.113.20")
+    codes = [spray.get(path, headers={"X-API-Key": "tsk_guess"}).status_code for _ in range(8)]
+    assert codes == [401] * 8, codes
+    r = spray.get(path, headers={"X-API-Key": k2})
+    assert r.status_code == 429 and r.json()["error"] == "too_many", (r.status_code, r.text)
+    assert at("203.0.113.21").get(path, headers={"X-API-Key": k2}).status_code == 200, "another address is held back"
+    limited.close()
+finally:
+    _hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE = production
+ok("hoster API limiter (T-186): beyond the budget of a key 429 too_many with Retry-After — from any address, another "
+   "key unaffected; beyond the budget of an address 429 before the key is checked (guessed keys count), another "
+   "address unaffected")
 
 from tinysesam import gateway  # noqa: E402
 
