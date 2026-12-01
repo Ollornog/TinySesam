@@ -10,6 +10,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   resources — forward auth there decides for the tenant and checks the token in its store. The hoster adds a resource
   host with `set_tenant_hosts`; no new setting. A tenant without an alias keeps the configured list (as before).
   `tests/test_tenant_acceptance.py` proves it: a tenant's token at its resource 200, at another tenant's 401.
+- **Rotate the key of a tenant** (T-185): `Tenants.rotate_tenant_key(tenant_id)` (tier B) gives a tenant a new vault
+  key, encrypts every secret of its file again — TOTP secrets, provider tokens, the keys in its database and the
+  provider secrets of its sign-in choice (B-24) — and retires the old key; other tenants stay as they are. On the
+  command line `tinysesam keys rotate|retire --purpose vault --tenant <id>` no longer refuses: rotate, restart,
+  `keys reencrypt --tenant`, retire — the instance key's steps. A running service re-reads a tenant's keys from the
+  hoster database when it meets a value of a key it has not loaded. `main` keeps the instance key and its way.
+  Event `tenant.key_rotated`.
 
 ### Security
 - **Rust gate client lockfile** (B-28): `curve25519-dalek` 5.0.0 → 5.1.0 (RUSTSEC-2026-0620, AVX-512 scalar multiplication

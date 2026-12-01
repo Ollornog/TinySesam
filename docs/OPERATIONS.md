@@ -1085,6 +1085,17 @@ another tenant does not open there, and the hoster database alone opens nothing.
   no tenant file. `main` follows the single-tenant way — `tinysesam keys reencrypt --db <db_path>` — and once that is
   done the previous key may go. `reencrypt` rewrites the provider secret of a tenant's sign-in choice too (the setting
   `tenant_sign_in`), and `keys retire` refuses a key that secret still needs (B-24). A wrapped key that does not open with the instance keyring stops the start.
+- **Rotating a tenant's own key** (T-185) takes the instance key's steps with `--tenant` instead of `--db`:
+  `tinysesam keys rotate --purpose vault --tenant <id> --config <file>` adds the new key in the hoster database (the old
+  one stays previous, nothing in the tenant's file changes) → restart the service (all workers) → `tinysesam keys
+  reencrypt --tenant <id> --config <file>` rewrites every secret of the tenant's file, the provider secrets of its
+  sign-in choice included → `tinysesam keys retire --purpose vault --tenant <id> --config <file>`, which refuses while a
+  value of the file still names the old key. A running service that meets a value of the new key before its restart
+  re-reads the tenant's keys from the hoster database (as it re-reads the instance key file). In a process that serves
+  the tenants alone, `Tenants.rotate_tenant_key(tenant_id)` does the three steps at once: refused while a request uses
+  the tenant, and requests to the tenant wait while it runs. Other tenants and `main` stay as
+  they are; `main` keeps the instance key and its way (`--tenant main` points to `--db`). Each rotation is an event
+  (`tenant.key_rotated`) and an audit line (`key_rotated`, `key_retired`) in the tenant's file.
 - **Back up the instance key and the hoster database together with the tenant files**: a tenant's file is useless
   without its wrapped key and the instance key that opens it — or take each tenant as an export with its own key
   (`tinysesam tenants export`, below). A tenant whose wrapped key is missing is refused, never
@@ -1254,8 +1265,8 @@ ID order (`tinysesam tenants list` shows the same order), so the report names no
 `--config` takes the server's TOML file or `module:attr` (default `TINYSESAM_CONFIG`). The instance key comes from
 where the service takes it (`TINYSESAM_SECRETS_KEY`, `secrets_key_file`, `<db_path>.key`) and is never created. The
 key commands (`keys`, `gate-key`) take `--tenant <id>` instead of `--db`: they open the tenant's file with its key
-unwrapped from the hoster database (a tenant has no `<file>.key`); `keys rotate|retire --purpose vault` refuses for a
-tenant — its key lives wrapped in the hoster database.
+unwrapped from the hoster database (a tenant has no `<file>.key`); `keys rotate|retire --purpose vault` changes the
+tenant's own key there (T-185, above).
 
 ## Updating: the schema baseline (two steps)
 

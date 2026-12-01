@@ -19,7 +19,7 @@
                                      accounts of applications (account API): take over, release, cancel a deletion
     keys list|rotate|reencrypt|retire --db auth.db [--purpose vault|gate|oauth-pepper]
                                      the installation's keys (T-48, ADR-12): rotation without data loss;
-                                     --tenant <id> --config <file>: a tenant's file with its own key (T-177)
+                                     --tenant <id> --config <file>: a tenant's file with its own key (T-177, T-185)
     tenants list|export|restore --config <file.toml|mod:attr> [<id> <path>]
                                      the tenants of an instance: one tenant's export with its key, restore (T-177)
     tenants admin --config <file> <user>
@@ -790,10 +790,38 @@ def _keys(argv) -> int:
                                            "start TinySesam (this version) once, it creates it."), file=sys.stderr)
         return 1
     env = K.ENV[purpose]
-    if ring.origin == "tenant" or (purpose == K.VAULT and a.tenant):
-        print(f"The vault key of the tenant {a.tenant} is kept wrapped in the hoster database; this command does not "
-              "rotate or retire it.", file=sys.stderr)
-        return 1
+    if purpose == K.VAULT and a.tenant:
+        if a.tenant == "main":
+            print("The tenant main keeps the instance key: rotate and retire it with --db <db_path>, as without "
+                  "tenants.", file=sys.stderr)
+            return 1
+        # T-185: the tenant's own key, kept wrapped in the hoster database.
+        from ._tenant_files import key_step
+        try:
+            done = key_step(a, store)
+        except V.ConfigError as e:
+            print(str(e), file=sys.stderr)
+            return 1
+        if a.action == "rotate":
+            print(f"New active vault key of the tenant {a.tenant}: {done['kid']} (the previous one {done['previous']} "
+                  "stays until `keys retire`).")
+            print("Restart TinySesam (all workers) so it encrypts with the new key. Then: tinysesam keys reencrypt "
+                  f"--tenant {a.tenant} --config … ; then tinysesam keys retire --purpose vault --tenant {a.tenant} "
+                  "--config …")
+            return 0
+        if done["unknown"]:
+            print(f"Not a previous vault key of the tenant {a.tenant}: {', '.join(done['unknown'])} (the active key is "
+                  "never retired).", file=sys.stderr)
+            return 1
+        if not done["previous"]:
+            print(f"No previous vault key of the tenant {a.tenant} — nothing to retire.")
+            return 0
+        if done["retired"]:
+            print(f"Retired the vault key(s) of the tenant {a.tenant}: {', '.join(done['retired'])}.")
+        if done["refusals"]:
+            print("Not retired:\n  " + "\n  ".join(done["refusals"]), file=sys.stderr)
+            return 1
+        return 0
     if ring.origin == "environment":
         print(f"The {purpose} key comes from {env}: change it there. Rotate: the new key into {env}, the old one "
               f"into {env}_PREVIOUS, restart{'; then `tinysesam keys reencrypt`' if purpose == K.VAULT else ''}. "
@@ -999,7 +1027,7 @@ def main(argv=None):
                   "       python -m tinysesam delete --db <file> <user> [--yes]\n"
                   "       python -m tinysesam gate-key --db <file> [--jwks]\n"
                   "       python -m tinysesam keys list|rotate|reencrypt|retire --db <file> [--purpose P]\n"
-                  "       python -m tinysesam keys list|reencrypt --tenant <id> --config <file.toml|mod:attr>\n"
+                  "       python -m tinysesam keys list|rotate|reencrypt|retire --tenant <id> --config <file>\n"
                   "       python -m tinysesam tenants list|export|restore --config <file.toml|mod:attr> [<id> …]\n"
                   "       python -m tinysesam tenants admin --config <file.toml|mod:attr> <user>\n"
                   "       python -m tinysesam accounts list|adopt|release|restore --db <file> [--app X]\n"

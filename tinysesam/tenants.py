@@ -22,7 +22,8 @@ key (the vault keyring of `main`: `TINYSESAM_SECRETS_KEY`, `secrets_key_file` or
 bound to the tenant's ID — and never written next to the tenant's file. A tenant's file copied to another tenant does
 not decrypt there; deleting a tenant removes its wrapped key with its file. Rotating the instance key rewraps the
 tenant keys at the next start and touches no tenant file. `main` keeps the instance key itself, as in the single-tenant
-mode: switching tenants on and off needs no key step, and its key material exists in one place only.
+mode: switching tenants on and off needs no key step, and its key material exists in one place only. A tenant's own
+key rotates with `rotate_tenant_key` or `tinysesam keys rotate|reencrypt|retire --tenant` (T-185).
 
 **Managing tenants (T-172, ADR-20 points 4 and 5).** TinySesam is the source of the tenant list: the hoster methods
 (`list_tenants`, `get_tenant`, `create_tenant`, `rename_tenant`, `set_tenant_state`, `set_tenant_hosts`,
@@ -308,6 +309,8 @@ class Tenants:
         auth = TinySesam.__new__(TinySesam)
         auth._tenant = tenant_id                   # built as a tenant: read by the constructor (and by T-176 later)
         auth._tenant_keyring = keyring             # its own vault key (T-171); None for main
+        if keyring is not None:                    # re-read after a rotation from the command line (T-185)
+            auth._tenant_reload = _base.reloader(self._hoster, self._instance, tenant_id)
         auth._tenant_quota = lambda: self._hoster.quotas(tenant_id)      # read fresh at every account (T-172)
         auth._tenant_hosts = list(info["hosts"])   # the hosts its gate tokens are for (T-176)
         if tenant_id != MAIN:
@@ -766,11 +769,30 @@ class Tenants:
             self._event("tenant.restored", tenant_id, actor, **found)
         return found
 
+    def rotate_tenant_key(self, tenant_id: str, *, actor: str = "") -> dict:
+        """Give a tenant a new vault key (T-185): the new key becomes active, every secret of the tenant's file is
+        encrypted again with it — TOTP secrets, provider tokens, the pepper and approval keys of its database, the
+        provider secrets of its sign-in choice — and the previous key is retired. Other tenants and their keys stay as
+        they are. `main` keeps the instance key and its way (`tinysesam keys rotate --purpose vault --db`): refused as
+        `reserved`. Refused while a request uses the tenant (`in_use`); requests wait while it runs. With several
+        processes serving the tenants, use the command line's steps instead (rotate, restart, reencrypt, retire).
+        Returns `{"kid", "reencrypted", "retired", "kept"}` — `kept` lists a previous key a value still needs."""
+        if tenant_id == MAIN:
+            raise Refused("reserved", "main keeps the instance key: tinysesam keys rotate --purpose vault --db "
+                                      "<db_path>, restart, keys reencrypt, keys retire")
+        with self._manage:
+            self._known(tenant_id)
+            with self._opening:        # no request or `open` builds it while its key and secrets change
+                self._drop(tenant_id, in_use_ok=False)
+                out = _files.rotate(self._hoster, self._instance, self._path(tenant_id), tenant_id, actor)
+            self._event("tenant.key_rotated", tenant_id, actor, kid=out["kid"], retired=out["retired"])
+        return out
+
     def tenant_events(self, after: int = 0, limit: int = 100) -> list:
         """The changes of the tenant list since the event `after` (0: the oldest kept), oldest first, at most `limit`
         (1–1000): `{"id", "at", "event", "tenant_id", "actor", "data"}` with the events `tenant.created`,
         `tenant.renamed`, `tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.sign_in_methods`, `tenant.sign_in`,
-        `tenant.exported`, `tenant.restored` and `tenant.deleted`. An application
+        `tenant.exported`, `tenant.restored`, `tenant.key_rotated` and `tenant.deleted`. An application
         follows the list by asking again with the last `id` it saw."""
         if isinstance(after, bool) or not isinstance(after, int) or after < 0:
             raise Refused("invalid", "after: a whole number from 0")

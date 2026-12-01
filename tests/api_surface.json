@@ -131,6 +131,11 @@
       "sig": "(tenant_id: 'str', source: 'str', *, key_file: 'str' = '', actor: 'str' = '') -> 'dict'",
       "tier": "B"
     },
+    "rotate_tenant_key": {
+      "server": "library: rotates one tenant's key in the process that serves it; the server's way is the command line tinysesam keys rotate|reencrypt|retire --tenant",
+      "sig": "(tenant_id: 'str', *, actor: 'str' = '') -> 'dict'",
+      "tier": "B"
+    },
     "set_tenant_hosts": {
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/hosts",
       "sig": "(tenant_id: 'str', hosts: 'list', *, actor: 'str' = '') -> 'dict'",
