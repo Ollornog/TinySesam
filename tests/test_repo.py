@@ -71,15 +71,16 @@ assert not absent, f"Required files missing: {absent}"
 print("  License, SECURITY, CHANGELOG, both READMEs, py.typed, all workflows present")
 
 # ---------- docs/ now contains only attachments; the pages are built by the action ----------
-# Exceptions: OPERATIONS.md, the operator docs (failure behaviour, sessions, sign-in paths), and HOME-NETWORK.md
-# (domain or bare IP in a home network, T-37). They are
+# Exceptions: OPERATIONS.md, the operator docs (failure behaviour, sessions, sign-in paths), HOME-NETWORK.md
+# (domain or bare IP in a home network, T-37) and crypto.md (the crypto inventory, T-124). They are
 # source text like API.md, not a built page — the Pages action does not publish docs/.
 docs = [f for f in FILES if f.startswith("docs/")]
-assert sorted(docs) == ["docs/.nojekyll", "docs/HOME-NETWORK.md", "docs/OPERATIONS.md", "docs/theme.css",
-                        "docs/wizard.png"], docs
+assert sorted(docs) == ["docs/.nojekyll", "docs/HOME-NETWORK.md", "docs/OPERATIONS.md", "docs/crypto.md",
+                        "docs/theme.css", "docs/wizard.png"], docs
 assert not any(f.endswith(".html") for f in FILES), "generated HTML does not belong in the repo"
 assert "_site/" in read(".gitignore")
-print("  docs/: only OPERATIONS.md, HOME-NETWORK.md, theme.css, wizard.png, .nojekyll — no generated HTML in the repo")
+print("  docs/: only OPERATIONS.md, HOME-NETWORK.md, crypto.md, theme.css, wizard.png, .nojekyll — no generated HTML "
+      "in the repo")
 
 # ---------- docs/OPERATIONS.md says what the code does ----------
 # Operator docs whose numbers drift away from the code are worse than none: People plan
@@ -165,7 +166,7 @@ def stale_doc_names(text: str, words: set) -> list:
 
 _package_words = package_words((f, read(f)) for f in LIB)
 _live_docs = ["README.md", "API.md", "SECURITY.md", "CONFIGURATION.md", "CONTRIBUTING.md", "TODO.md", "docs/OPERATIONS.md",
-              "docs/HOME-NETWORK.md", "deploy/systemd/README.md", "AGENTS.md", "CLAUDE.md",
+              "docs/HOME-NETWORK.md", "docs/crypto.md", "deploy/systemd/README.md", "AGENTS.md", "CLAUDE.md",
               "skills/tinysesam/SKILL.md"] + sorted(f for f in FILES if f.startswith("i18n/") and f.endswith(".md"))
 _stale = [f"{d}:{n}: {name} → {unknown}" for d in _live_docs for n, name, unknown in stale_doc_names(read(d), _package_words)]
 assert not _stale, "the docs name Python names that no longer exist:\n  " + "\n  ".join(_stale[:8])
@@ -616,7 +617,12 @@ PUBLIC_SERVICES = ["pypi.org", "raw.githubusercontent.com", "img.shields.io", "s
                         "medium.com",
                                                 # ADR-12: the documentation of the keyring patterns it takes over
                                                 # (Django, Rails, Tink) — cited as sources.
-                        "docs.djangoproject.com", "guides.rubyonrails.org", "developers.google.com"]
+                        "docs.djangoproject.com", "guides.rubyonrails.org", "developers.google.com",
+                                                # T-124, docs/crypto.md: the standards, deadlines and release notes
+                                                # the crypto inventory and its post-quantum plan cite as sources.
+                        "csrc.nist.gov", "nvlpubs.nist.gov", "www.bsi.bund.de", "datatracker.ietf.org",
+                        "www.rfc-editor.org", "cryptography.io", "go.dev", "caddyserver.com",
+                        "bugzilla.mozilla.org"]
 addresses = hygiene.pruefe_adressen(ROOT, FILES, POLICY, zusaetzliche_hosts=PUBLIC_SERVICES)
 assert not addresses, "addresses outside RFC 2606 and the service list:\n  " + "\n  ".join(addresses)
 not_executable = hygiene.pruefe_ausfuehrbar(

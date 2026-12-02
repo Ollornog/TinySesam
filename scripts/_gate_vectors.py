@@ -69,6 +69,21 @@ def gate_kid(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
+def _ec_entry() -> dict:
+    """An ES256 public key (P-256), deterministic: the scalar is a SHA-256 of a fixed label."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    scalar = int.from_bytes(hashlib.sha256(b"tinysesam vectors: EC").digest(), "big")
+    n = ec.derive_private_key(scalar, ec.SECP256R1()).public_key().public_numbers()
+    x, y = n.x.to_bytes(32, "big"), n.y.to_bytes(32, "big")
+    return {"kty": "EC", "crv": "P-256", "x": b64u(x), "y": b64u(y), "kid": gate_kid(x), "alg": "ES256", "use": "sig"}
+
+
+def _akp_entry() -> dict:
+    """An ML-DSA-65 public key entry (RFC 9964 §6): 1952 placeholder bytes — a client skips it by its type."""
+    pub = hashlib.shake_256(b"tinysesam vectors: ML-DSA-65").digest(1952)
+    return {"kty": "AKP", "alg": "ML-DSA-65", "pub": b64u(pub), "kid": gate_kid(pub), "use": "sig"}
+
+
 def jwk(label: str) -> dict:
     return {"kty": "OKP", "crv": "Ed25519", "x": b64u(_public(label)), "kid": kid(label), "alg": "EdDSA", "use": "sig"}
 
@@ -687,7 +702,8 @@ def jwks_sets() -> list:
 
     def add(vid, reason, doc, *, kids=None, error=None):
         exp = {"ok": False, "error": error} if error else {"ok": True, "kids": kids}
-        out.append({"id": vid, "attack": "jwks-shape" if error else ("jwks-entry" if vid not in ("valid", "minimal-entry") else None),
+        out.append({"id": vid, "attack": "jwks-shape" if error else ("jwks-entry" if vid not in ("valid", "minimal-entry", "next-alg-ec", "next-alg-akp")
+                                                          else None),
                     "reason": reason, "input": {"jwks": doc}, "expected": exp})
 
     a, b = jwk("A"), jwk("B")
@@ -721,6 +737,13 @@ def jwks_sets() -> list:
     ):
         add(f"skip-{vid}", f"An entry with {why} is skipped; the others stay usable.", {"keys": [e, b]},
             kids=[kid("B")])
+    # The next algorithm's key, published before anyone signs with it (T-124, docs/crypto.md "Agility"): a second
+    # classical one, and ML-DSA-65 as RFC 9964 writes it (`AKP`, the key in `pub`, no `crv`, no `x`). Not an attack —
+    # a rollout step: the client skips the entry by its type and keeps today's key.
+    for vid, e, why in (("next-alg-ec", _ec_entry(), "an ES256 key (kty EC)"),
+                        ("next-alg-akp", _akp_entry(), "an ML-DSA-65 key (kty AKP, RFC 9964)")):
+        add(vid, f"The next algorithm's key, {why}, next to today's: skipped, today's key stays usable.",
+            {"keys": [e, a]}, kids=[kid("A")])
     add("duplicate-kid", "Two entries with the same kid make that kid unusable.", {"keys": [a, dict(a), b]},
         kids=[kid("B")])
     add("not-object", "The document is an array.", [a], error="jwks_invalid")

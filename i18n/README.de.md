@@ -1371,6 +1371,7 @@ gehört. Beim Abschalten werden genau diese Konten beim nächsten Start gelösch
 - OIDC: `state` + `nonce` im Store (nicht im Client), ID-Token gegen **JWKS** + `iss`/`aud`/`exp` verifiziert.
 - WebAuthn: Challenge im Store, an httponly-Cookie gebunden; `sign_count`-Klon-Erkennung.
 - **Produktiv immer hinter HTTPS.** `rp_id`/`origin` müssen exakt zur Domain passen.
+- Jeder Schlüssel, jede Signatur, jeder MAC, Hash und jede Chiffre — Algorithmus, Größe, wo der Schlüssel liegt, wie er rotiert, das Post-Quanten-Risiko, die gemessenen TLS-Gruppen (hybrid X25519MLKEM768 an Caddy und aus dem Gateway-Abbild) und der Plan für Post-Quanten-Signaturen: [`docs/crypto.md`](https://github.com/Ollornog/TinySesam/blob/main/docs/crypto.md) (Englisch). Ein Test hält die Liste vollständig.
 
 ## Härtung
 
@@ -3715,7 +3716,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**184 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**186 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,

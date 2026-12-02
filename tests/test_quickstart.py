@@ -73,6 +73,23 @@ print(json.dumps({"config": os.environ.get("TINYSESAM_CONFIG"), "proxies": c.tru
 """
 
 
+# The TLS group the gateway image's Python negotiates with Caddy (T-124): by default, and offering only X25519.
+# `SSLSocket.group()` exists since Python 3.15; the image pins it.
+TLS_GROUP_SCRIPT = """
+import json, socket, ssl, sys
+out = {}
+for offer in (None, "X25519"):
+    ctx = ssl.create_default_context()
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    if offer:
+        ctx.set_groups(offer)
+    with socket.create_connection(("caddy", 443), timeout=10) as raw:
+        with ctx.wrap_socket(raw, server_hostname=sys.argv[1] or None) as s:
+            out[offer or "default"] = s.group()
+print(json.dumps(out))
+"""
+
+
 # Creates an account and a session in the gateway's database, as a sign-in at the provider would. The gateway knows
 # only OIDC, and there is no provider in this test; the account is the test's own.
 SESSION_SCRIPT = """
@@ -220,6 +237,15 @@ def accept(mode, auth_host, app_host, app_port):
         assert json.loads(seen) == {"config": "/etc/tinysesam.toml", "proxies": ["172.29.0.0/16"],
                                     "db": "/data/gateway.db", "issuer": "https://id.example.com", "admin": False}, seen
         ok(f"{mode}: the gateway runs from tinysesam.toml (TINYSESAM_CONFIG) with .env's variables over it (T-133)")
+        # T-124: post-quantum key exchange on both legs, measured from inside the stack. The gateway image's Python
+        # (OpenSSL ≥ 3.5) connects to Caddy as it would to a provider: its default offer must win X25519MLKEM768 —
+        # Caddy ≥ 2.10 offers it and no template line switches it off (`curves`); a client that offers only X25519
+        # still gets in (the fallback for older browsers and libraries).
+        groups = stack.compose("exec", "-T", "tinysesam", "python", "-c", TLS_GROUP_SCRIPT,
+                               auth_host if domain else "").stdout.strip().splitlines()[-1]
+        assert json.loads(groups) == {"default": "X25519MLKEM768", "X25519": "x25519"}, (mode, groups)
+        ok(f"{mode}: TLS 1.3 from the gateway image to Caddy negotiates X25519MLKEM768; an X25519-only client still "
+           "connects (docs/crypto.md, Transport)")
         session = stack.compose("exec", "-T", "tinysesam", "python", "-c", SESSION_SCRIPT).stdout.strip().splitlines()[-1]
         assert re.match(r"^(__Host-|__Secure-)?tinysesam_session=\S+$", session), session
         # With a client credential along (A-3, attack round 2026-11-21): the session signs in, and neither
