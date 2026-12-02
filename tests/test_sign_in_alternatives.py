@@ -172,11 +172,12 @@ else:
     assert "style" not in _svg and "<script" not in _svg and "on" not in re.sub(r"[^ ]+='[^']*'", "", _svg), _svg[:200]
     assert set(re.findall(r"#[0-9a-fA-F]{3,6}\b", _svg)) == {"#fff"}, re.findall(r"#[0-9a-fA-F]{3,6}\b", _svg)
     # Without Pillow (and without pypng): the QR still comes — measured in a process where both cannot be imported.
-    _probe = _sp.run([_sys.executable, "-c", "import sys; sys.modules['PIL'] = None; sys.modules['png'] = None\n"
-                      "from tinysesam import totp; u = totp.qr_data_uri('https://auth.example.com/x')\n"
-                      "assert u and u.startswith('data:image/svg+xml;base64,'), u\n"
-                      "assert not any(m == 'PIL' or m.startswith('PIL.') for m in sys.modules if sys.modules[m])"],
-                     capture_output=True, text=True,
+    _no_pillow = "\n".join((
+        "import sys; sys.modules['PIL'] = None; sys.modules['png'] = None",
+        "from tinysesam import totp; u = totp.qr_data_uri('https://auth.example.com/x')",
+        "assert u and u.startswith('data:image/svg+xml;base64,'), u",
+        "assert not any(m == 'PIL' or m.startswith('PIL.') for m in sys.modules if sys.modules[m])"))
+    _probe = _sp.run([_sys.executable, "-c", _no_pillow], capture_output=True, text=True,
                      cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     assert _probe.returncode == 0, _probe.stderr[-800:]
     ok("the QR is SVG: the path is exactly qrcode's matrix, no style/script/colour, drawn without Pillow")
