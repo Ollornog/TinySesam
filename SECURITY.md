@@ -610,6 +610,9 @@ trusted browser turns password + TOTP into password + "something on that compute
   browser keeps itself and refresh the cookie through a protocol between browser and server; this is narrower: one
   trust row, one key in the page's own storage, checked at sign-in only, in any browser with WebCrypto. It raises the
   bar for a stolen cookie file or a cookie in a log, and is no replacement for DBSC or a hardware-bound session.
+- **Own pages** (T-213) take the same path: `login_totp(…, trust=…)` grants only at the end of a sign-in, the page
+  script `/auth/trusted-browsers.js` is TinySesam's (built per configuration, served from its router) and needs the
+  page's CSP nonce; nothing about the checks changes.
 - **Not for administrators** — the owner, the admin flag, an area administrator role — unless `mfa_remember_admins`;
   a trust made before an account became one does not count after.
 - **Ends** at a new password or PIN, a reset or removal of the authenticator app, "sign out everywhere", a lock, the

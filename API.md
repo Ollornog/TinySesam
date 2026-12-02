@@ -159,7 +159,7 @@ Sign in with identifier and password — throttled, counted and locked like `POS
 
 Sign in with the personal PIN or provide the PIN step — throttled and locked like `POST /auth/pin`, which calls exactly this method.
 
-### `login_totp(request: 'Request', code: 'str', *, next: 'str' = '', csrf: 'Optional[str]' = None) -> 'LoginResult'`
+### `login_totp(request: 'Request', code: 'str', *, next: 'str' = '', csrf: 'Optional[str]' = None, trust: 'Union[bool, str]' = False) -> 'LoginResult'`
 
 Provide the TOTP step — with a TOTP code or a one-time code, throttled and locked like `POST /auth/totp`, which calls exactly this method.
 
@@ -408,7 +408,7 @@ A redirect (303) to `next_url`, with the session cookie set if there is one.
 
 ### `LoginResult.set_cookie(response) -> 'None'`
 
-Set the session cookie in `response` if the step produced a new token.
+Set the session cookie in `response` if the step produced a new token — and, after `login_totp(…, trust=…)` granted it, the cookie of the trusted browser (T-213).
 
 ## A · Result of the password change: `tinysesam.PasswordChangeResult`
 

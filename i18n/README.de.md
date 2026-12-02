@@ -575,6 +575,77 @@ Dasselbe Muster gibt es für einen eigenen Step-up ([Eigene Step-up-Seite](#eige
 `confirm_*`) und für den Passwortwechsel ([Eigene Passwortwechsel-Seite](#eigene-passwortwechsel-seite),
 `change_password`).
 
+### Diesem Browser vertrauen auf eigenen Seiten
+
+Mit `mfa_remember_days` (T-209) kann auch die eigene TOTP-Seite „diesem Browser vertrauen“ anbieten: `auth.login_totp`
+bekommt `trust` — den öffentlichen Schlüssel, den das Seitenskript im Browser erzeugt hat (das Formularfeld
+`trust_key`, T-208), oder `True` für einen Browser ohne WebCrypto (gewährt nur mit `mfa_remember_without_webcrypto`).
+Vertraut wird nur, wenn dieser Code eine Anmeldung abschließt und das Konto darf (`mfa_remember_admins`), nie bei einem
+Step-up; das Cookie geht mit `result.redirect()` oder `result.set_cookie(response)` hinaus. Das Skript
+`/auth/trusted-browsers.js` liefert TinySesams Router, gebaut für diese Konfiguration: Auf der TOTP-Seite erzeugt es ein
+nicht exportierbares Schlüsselpaar, wo das Formular das Kästchen `name=trust` hat; auf der Anmeldeseite signiert es eine
+frische Challenge (`POST /auth/trusted-browsers/challenge`), bevor ein Formular `data-ts-trust="prove"` abgeschickt
+wird — dann überspringt `login_password` für diesen Browser den TOTP-Schritt. Unter einer strengen CSP bekommt der
+Script-Tag die Nonce der Seite. Ein Konto, dem nicht vertraut werden darf, bekommt kein Vertrauen — das Kästchen ändert
+dann nichts.
+
+```python
+from html import escape
+
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from tinysesam import TinySesam, TinySesamConfig
+
+auth = TinySesam(TinySesamConfig(db_path="app.db", mfa_remember_days=30))
+app = FastAPI()
+app.include_router(auth.router())     # serves /auth/trusted-browsers.js and /auth/trusted-browsers/challenge too
+
+# Give the script your page's CSP nonce: <script nonce="…" src="/auth/trusted-browsers.js"></script>
+SCRIPT = "<script src='/auth/trusted-browsers.js'></script>"
+
+
+def page(request: Request, fields: str, action: str, extra: str = "") -> HTMLResponse:
+    csrf = escape(auth.csrf_token(request))
+    resp = HTMLResponse(f"<form method=post action={action} {extra}><input type=hidden name=_csrf value='{csrf}'>"
+                        f"{fields}<button>Continue</button></form>{SCRIPT}")
+    auth.ensure_csrf(request, resp)
+    return resp
+
+
+@app.get("/login")
+def login_page(request: Request):       # data-ts-trust=prove: the script signs the challenge before it sends
+    return page(request, "<input name=username><input name=password type=password>", "/login",
+                "data-ts-trust=prove")
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(""), password: str = Form(""),
+          csrf: str = Form("", alias="_csrf")):
+    result = auth.login_password(request, username, password, next="/", csrf=csrf)
+    if not result:
+        return HTMLResponse(escape(result.message), status_code=result.status)
+    # A trusted browser with its key has no open factor here; anyone else goes on to the code.
+    response = RedirectResponse("/totp" if result.next_factor == "totp" else result.next_url, 303)
+    result.set_cookie(response)
+    return response
+
+
+@app.get("/totp")
+def totp_page(request: Request):        # the box `name=trust`: the script makes the key and adds `trust_key`
+    return page(request, "<input name=code inputmode=numeric autocomplete=one-time-code>"
+                         "<label><input type=checkbox name=trust value=1> Trust this browser</label>", "/totp")
+
+
+@app.post("/totp")
+def totp(request: Request, code: str = Form(""), trust: str = Form(""), trust_key: str = Form(""),
+         csrf: str = Form("", alias="_csrf")):
+    result = auth.login_totp(request, code, next="/", csrf=csrf,
+                             trust=(trust_key or True) if trust == "1" else False)
+    if not result:
+        return HTMLResponse(escape(result.message), status_code=result.status)
+    return result.redirect()              # the session cookie and, when trust was granted, the trust cookie
+```
+
 ### CSRF auf eigenen Seiten
 
 Jedes Formular, das die App selbst rendert, braucht das Token in einem versteckten Feld `_csrf`

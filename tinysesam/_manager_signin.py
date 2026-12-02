@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from fastapi import Request
 from typing import NoReturn
 from typing import Optional
+from typing import Union
 from . import manager as _manager
 from typing import TYPE_CHECKING
 
@@ -571,7 +572,7 @@ def login_pin(self, request: Request, pin: str, username: str = "", *, next: str
 
 
 def login_totp(self, request: Request, code: str, *, next: str = "",
-               csrf: Optional[str] = None) -> LoginResult:
+               csrf: Optional[str] = None, trust: Union[bool, str] = False) -> LoginResult:
     """Provide the TOTP step — with a TOTP code or a one-time code, throttled and locked like `POST /auth/totp`, which calls exactly this method.
 
     For the half session after the first factor (`result.next_factor == "totp"`
@@ -582,7 +583,13 @@ def login_totp(self, request: Request, code: str, *, next: str = "",
     `reason="no_session"` with the login page as `next_url`. If the session thereby becomes full
     or freshly confirmed, it gets a new token — `redirect()`/`set_cookie()`
     set it; whoever ignores it has a dead session in the cookie. Result, CSRF and
-    exceptions as with `login_password`."""
+    exceptions as with `login_password`.
+
+    `trust` (T-209, T-213; with `mfa_remember_days`): "trust this browser" at sign-in — the public key the page
+    script made in the browser (`/auth/trusted-browsers.js` puts it into the form field `trust_key`; T-208), or `True`
+    for a browser without WebCrypto (granted only with `mfa_remember_without_webcrypto`). Only when this code completes
+    the sign-in of a half session and the account may (`mfa_remember_admins`); never at a step-up. The cookie then
+    goes out with `redirect()`/`set_cookie()`. Default `False`: nothing is trusted."""
     cfg = self.cfg
     self.require_csrf(request, self._csrf_sent_along(request, csrf))
     nxt = self.safe_next(next, request)
@@ -629,7 +636,13 @@ def login_totp(self, request: Request, code: str, *, next: str = "",
     # rotates the CSRF token, in a step-up it does not — it would only invalidate the forms of the
     # other open tabs.
     renewed = self.complete_totp(session_token)
-    return self._signed_in(request, renewed or session_token, bool(renewed), pu["id"], nxt)
+    result = self._signed_in(request, renewed or session_token, bool(renewed), pu["id"], nxt)
+    if trust and not full and result.done and cfg.mfa_remember_days > 0:
+        # T-209/T-213: the box was ticked at sign-in and the code was right — trust this browser (the account's rule
+        # decides again in `_trust_issue`); the cookie goes with the result.
+        raw = self._trust_issue(request, pu["id"], trust if isinstance(trust, str) else "")
+        object.__setattr__(result, "_trust", raw)
+    return result
 
 
 def _only_with_session(self, request, purpose: str) -> tuple:

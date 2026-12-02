@@ -89,6 +89,7 @@ class LoginResult:
         # Without a session: only `_with_session` attaches token and TinySesam — outside the fields.
         object.__setattr__(self, "_token", None)
         object.__setattr__(self, "_auth", None)
+        object.__setattr__(self, "_trust", None)       # T-213: the trust cookie of `login_totp(…, trust=…)`
 
     @classmethod
     def _with_session(cls, auth: Any, token: Optional[str], **fields) -> "LoginResult":
@@ -102,7 +103,8 @@ class LoginResult:
         return bool(self.ok)
 
     def set_cookie(self, response) -> None:
-        """Set the session cookie in `response` if the step produced a new token.
+        """Set the session cookie in `response` if the step produced a new token — and, after
+        `login_totp(…, trust=…)` granted it, the cookie of the trusted browser (T-213).
 
         Via `TinySesam.set_cookie`: the kind of cookie follows the session ("Stay signed in"),
         and a sign-in that has just come about gets a new CSRF token in the process. Without a new token
@@ -110,6 +112,8 @@ class LoginResult:
         custom response — JSON instead of a redirect —, otherwise `redirect()`."""
         if self._token and self._auth is not None:     # type: ignore[attr-defined]
             self._auth.set_cookie(response, self._token)   # type: ignore[attr-defined]
+        if self._trust and self._auth is not None:     # type: ignore[attr-defined]
+            self._auth._trust_set_cookie(response, self._trust)   # type: ignore[attr-defined]
 
     def redirect(self):
         """A redirect (303) to `next_url`, with the session cookie set if there is one.

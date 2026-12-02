@@ -166,20 +166,15 @@ def build_router(auth) -> APIRouter:
                     trust_key: str = Form(""), csrf_tok: str = Form("", alias="_csrf")):
         # One source (0.22.0): `login_totp` checks (TOTP or one-time code), throttles, books and
         # attaches the factor; here only the result becomes the page.
-        signing_in = auth.pending_user(request) if cfg.mfa_remember_days > 0 and trust == "1" else None
-        erg = auth.login_totp(request, code, next=next, csrf=csrf_tok)
+        erg = auth.login_totp(request, code, next=next, csrf=csrf_tok,
+                              trust=(trust_key or True) if trust == "1" else False)
         if erg.reason == "no_session":
             return erg.redirect()                       # to the login page, without cookie
         if not erg:
             return auth.render_page("totp", request=request, status=erg.status, next=erg.next_url,
                                     error=erg.message,
                                     trust_days=_trust_days(auth.pending_user(request), auth.session_user(request)))
-        resp = erg.redirect()
-        if signing_in is not None:
-            # T-209: the box was ticked at sign-in and the code was right — trust this browser (the account's rule
-            # decides again in `_trust_grant`).
-            auth._trust_grant(request, resp, signing_in["id"], trust_key)
-        return resp
+        return erg.redirect()                           # with the trust cookie when `trust` granted it (T-209)
 
     # ---------- Set up TOTP (signed-in user) ----------
     def _setup_next(request: Request, next_: str) -> str:

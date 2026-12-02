@@ -6,6 +6,10 @@ list of trusted browsers.
   U2 the session ended, the next sign-in with the password alone lands on the target — no TOTP page.
   U4 (T-208) the trust is bound to a non-extractable WebCrypto key: the row carries its public key; the same cookie
      without the key (IndexedDB cleared, as in a copied cookie) gets the TOTP page.
+  U5 (T-213) the README's recipe "Trust this browser on your own pages", run as written (own /login and /totp on the
+     building blocks, the script /auth/trusted-browsers.js with the page's nonce under a strict CSP): the own TOTP page
+     grants a key-bound trust, the own sign-in page proves the key and skips the code; without the key the code is
+     asked again.
   U3 the account page lists the browser ("this browser") with its own revoke form and "revoke all"; "revoke all"
      ends it — the list says none, the next sign-in asks for the code again.
 
@@ -88,6 +92,94 @@ async def password(p) -> None:
     await p.until("window.__old===undefined&&document.readyState==='complete'", "the sign-in did not finish")
 
 
+def recipe():
+    """The README's recipe (section "Trust this browser on your own pages") as an application, run as written — only
+    the database moved into a throwaway directory, plain HTTP for the test, and a strict CSP with a nonce around it."""
+    import re
+    text = (HERE.parent / "README.md").read_text(encoding="utf-8")
+    section = text[text.index("### Trust this browser on your own pages"):]
+    block = re.search(r"```python\n(.*?)```", section, re.S).group(1)
+    assert "trust=(trust_key or True)" in block and "data-ts-trust=prove" in block, "the recipe changed its shape"
+    space: dict = {}
+    exec(compile(block.replace('db_path="app.db"', f'db_path={os.path.join(tempfile.mkdtemp(), "own.db")!r}'),
+                 "README.md recipe", "exec"), space)
+    own_auth, own_app = space["auth"], space["app"]
+    own_auth.cfg.cookie_secure = False                  # plain HTTP on 127.0.0.1 in this test
+
+    @own_app.get("/", include_in_schema=False)
+    def own_home():
+        return HTMLResponse("<!doctype html><title>own</title><p id=home>home</p>")
+
+    @own_app.middleware("http")
+    async def strict_csp(request, call_next):
+        # The page's own CSP: scripts only with this response's nonce — the recipe's script tag gets it.
+        import secrets as _s
+        nonce = _s.token_urlsafe(16)
+        response = await call_next(request)
+        if response.headers.get("content-type", "").startswith("text/html"):
+            body = b"".join([chunk async for chunk in response.body_iterator])
+            body = body.replace(b"<script ", f"<script nonce='{nonce}' ".encode())
+            headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
+            headers["Content-Security-Policy"] = f"default-src 'self'; script-src 'nonce-{nonce}'"
+            return HTMLResponse(body, status_code=response.status_code, headers=headers)
+        return response
+
+    return own_auth, own_app
+
+
+async def own_pages(p) -> None:
+    own_auth, own_app = recipe()
+    port = free_port()
+    sock = socket.socket()
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", port))
+    sock.listen(64)
+    server = uvicorn.Server(uvicorn.Config(own_app, log_level="critical"))
+    threading.Thread(target=lambda: server.run(sockets=[sock]), daemon=True).start()
+    own = f"http://127.0.0.1:{port}"
+    uid = own_auth.create_user("ole", password=PW)
+    secret = pyotp.random_base32()
+    own_auth.store.set_totp(uid, secret, confirmed=True)
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            await asyncio.sleep(0.1)
+
+        async def own_password():
+            await p.go(own + "/login", "!!document.querySelector('input[name=password]')")
+            await p.js("document.querySelector('input[name=username]').value='ole';"
+                       f"document.querySelector('input[name=password]').value={json.dumps(PW)};"
+                       "window.__old=true;document.querySelector('form').requestSubmit();true")
+            await p.until("window.__old===undefined&&document.readyState==='complete'", "the own sign-in did not end")
+
+        await own_password()
+        assert await p.js("location.pathname") == "/totp", await p.js("location.href")
+        own_auth.store._exec("UPDATE totp_cred SET last_step=NULL WHERE user_id=?", (uid,))
+        await p.js(f"document.querySelector('input[name=code]').value={json.dumps(pyotp.TOTP(secret).now())};"
+                   "document.querySelector('input[name=trust]').checked=true;"
+                   "window.__old=true;document.querySelector('form').requestSubmit();true")
+        await p.until("window.__old===undefined&&document.readyState==='complete'&&!!document.getElementById('home')",
+                      "the own TOTP page did not lead home")
+        (row,) = own_auth.store.trust_list(uid)
+        assert row["public_key"], "the own TOTP page granted no key-bound trust"
+        await p.cmd("Network.deleteCookies", name=own_auth.session_cookie_name, url=own)
+        await own_password()
+        assert await p.js("!!document.getElementById('home')"), "the own sign-in did not skip the code"
+        assert await p.csp() == [], "CSP violation on the own pages"
+        assert not p.console, f"console errors on the own pages: {p.console[:2]}"
+        await p.cmd("Network.deleteCookies", name=own_auth.session_cookie_name, url=own)
+        await p.go(own + "/login", "!!document.querySelector('input[name=password]')")
+        await p.js("new Promise(r=>{const q=indexedDB.deleteDatabase('tinysesam-trust');q.onsuccess=q.onerror=()=>r(1)})")
+        await own_password()
+        assert await p.js("location.pathname") == "/totp", "the cookie without the key skipped the code"
+        ok("U5 the README recipe for own pages, run as written under a strict CSP with a nonce: the own TOTP page grants "
+           "a key-bound trust (login_totp(trust=…)), the own sign-in page proves the key (data-ts-trust=prove) and skips "
+           "the code; without the key the code is asked")
+    finally:
+        server.should_exit = True
+
+
 async def main() -> None:
     for _ in range(100):
         if _server.started:
@@ -161,6 +253,7 @@ async def main() -> None:
             await clean(p, "after the revocation", 0, 0)
             ok("U3 the account page lists the browser ('this browser', its own form, revoke all); revoke all ends it — "
                "the next sign-in asks for the code; no CSP violation, console error or broken request on the way")
+            await own_pages(p)
     finally:
         chrome.close()
 

@@ -5,6 +5,15 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Trust this browser on your own pages** (T-213, PO 2026-12-02): `login_totp(…, trust=…)` (tier A, an added
+  keyword, default `False`) grants the trusted browser of T-209/T-208 from an application's own TOTP page — the
+  browser's public key (form field `trust_key`) or `True` for a browser without WebCrypto (only with
+  `mfa_remember_without_webcrypto`); only when the code completes a sign-in, never at a step-up. The cookie goes out
+  with `LoginResult.set_cookie`/`redirect()`. The page script for own pages is served as
+  `GET /auth/trusted-browsers.js` (with the feature on; include it with the page's CSP nonce): it makes the key where
+  a form has the box `name=trust` and signs the challenge before a form `data-ts-trust="prove"` is sent. The built-in
+  TOTP page now takes the same path. README recipe "Trust this browser on your own pages", run in the browser by
+  `tests/test_trusted_pages_browser.py` (U5) under a strict CSP.
 - **Trusted browser bound to a non-extractable WebCrypto key** (T-208, `mfa_remember_without_webcrypto`, default
   False): granting trust makes an ECDSA P-256 key pair in the browser (`extractable: false`, IndexedDB) and stores the
   public key with the trust row; each trusted sign-in signs a fresh one-time challenge

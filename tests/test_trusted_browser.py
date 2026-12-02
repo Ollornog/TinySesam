@@ -20,6 +20,10 @@
      row does, once; a replayed proof, another row's challenge, another key's signature, a broken one: the code is
      asked. A cookie-only row counts only while the switch is on.
 
+  I. T-213, own pages: `login_totp(…, trust=…)` grants only at the end of a sign-in — a key string binds it, `True`
+     only with the switch, `False` nothing, never at a step-up — and the cookie goes out with `LoginResult.set_cookie`;
+     `/auth/trusted-browsers.js` is the page script built for this configuration.
+
 A–G run with `mfa_remember_without_webcrypto=True` (the cookie-only trust of T-209); H with the default.
 """
 from __future__ import annotations
@@ -429,5 +433,60 @@ assert cookie_plain and challenge(cookie_plain) == {"challenge": None} and prove
 kauth.cfg.mfa_remember_without_webcrypto = False
 assert not proved(cookie_plain, None), "a cookie-only trust counted with the switch off"
 ok("H a cookie-only trust is granted and counts only while mfa_remember_without_webcrypto is on")
+
+# ── I ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+from fastapi import Form, Request  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+
+iauth, iapp = make(mfa_remember_without_webcrypto=False)
+ivo, ivo_sec = person(iauth, "ivo")
+
+
+@iapp.post("/own/totp")
+def own_totp(request: Request, code_: str = Form("", alias="code"), mode: str = Form(""), key_: str = Form("", alias="key")):
+    trust = {"key": key_, "plain": True, "off": False}[mode]
+    result = iauth.login_totp(request, code_, next="/done", trust=trust)
+    response = JSONResponse({"ok": bool(result), "done": result.done})
+    result.set_cookie(response)
+    return response
+
+
+def own_round(mode, key_value="", *, full=False):
+    c = browser(iapp)
+    if full:
+        c.cookies.set(iauth.session_cookie_name, iauth.store.create_session(ivo, 3600, True, "password",
+                                                                          factors=["password", "totp"]))
+    else:
+        password(c, "ivo")
+    r = c.post("/own/totp", data={"code": code(iauth, ivo, ivo_sec), "mode": mode, "key": key_value})
+    assert r.status_code == 200 and r.json()["ok"], r.text
+    return r, c.cookies.get(iauth._trust_cookie())
+
+
+r, got = own_round("off")
+assert got is None and not rows(iauth, ivo), "trust without being asked"
+r, got = own_round("plain")
+assert got is None and not rows(iauth, ivo), "a cookie-only trust with the switch off"
+ikey = ec.generate_private_key(ec.SECP256R1())
+r, got = own_round("key", spki(ikey))
+(irow,) = rows(iauth, ivo)
+assert got and irow["public_key"] == spki(ikey) and irow["token_hash"] == iauth.store.token_digest(got, "trusted")
+assert any(v.startswith(iauth._trust_cookie() + "=") and "httponly" in v.lower() and "samesite=lax" in v.lower()
+           for k, v in r.headers.multi_items() if k == "set-cookie"), "LoginResult.set_cookie set no trust cookie"
+r, got = own_round("key", spki(ec.generate_private_key(ec.SECP256R1())), full=True)
+assert got is None and len(rows(iauth, ivo)) == 1, "a step-up granted trust"
+iauth.cfg.mfa_remember_without_webcrypto = True
+r, got = own_round("plain")
+assert got and len(rows(iauth, ivo)) == 2, "trust=True with the switch on granted nothing"
+iauth.cfg.mfa_remember_without_webcrypto = False
+js = browser(iapp).get("/auth/trusted-browsers.js")
+assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript"), js.status_code
+assert "tsTrust" in js.text and "dataset.tsTrust!=='prove'" in js.text and '"/auth/trusted-browsers/challenge"' in js.text
+assert f'"{iauth._trust_proof_cookie()}"' in js.text and f'"{iauth.csrf_cookie_name}"' in js.text
+assert "__" + "TS_P__" not in js.text and "__CSRF__" not in js.text, "a placeholder left in the script"
+assert off_app is not None and browser(off_app).get("/auth/trusted-browsers.js").status_code == 404
+ok("I own pages: login_totp(trust=…) — off: nothing; True: only with the switch; a key: a key-bound trust whose cookie "
+   "LoginResult.set_cookie sets (HttpOnly, Lax); never at a step-up; /auth/trusted-browsers.js filled for this "
+   "configuration, absent with the feature off")
 
 print("OK test_trusted_browser")

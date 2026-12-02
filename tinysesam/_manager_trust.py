@@ -59,7 +59,7 @@ _TRUST_JS_PROVE = """
 (()=>{if(!(window.crypto&&crypto.subtle&&window.indexedDB))return;
 const csrf=()=>{const m=document.cookie.split('; ').find(c=>c.startsWith(__CSRF__+'='));return m?m.slice(__CSRF__.length+1):''};
 document.querySelectorAll('form').forEach(form=>{const a=form.getAttribute('action')||'';
-if(!__FORMS__.some(p=>a.endsWith(p)))return;let sent=false;
+if(form.dataset.tsTrust!=='prove'&&!__FORMS__.some(p=>a.endsWith(p)))return;let sent=false;
 form.addEventListener('submit',async ev=>{if(sent)return;ev.preventDefault();sent=true;
 try{const key=await tsTrustDb('get');if(key){
 const r=await fetch(__CHALLENGE__,{method:'POST',headers:{'X-CSRF-Token':csrf()}});const j=r.ok?await r.json():{};
@@ -142,10 +142,11 @@ def _trust_skip(self, request: Request, token: str, user_id) -> Optional[str]:
     return new
 
 
-def _trust_grant(self, request: Request, response, user_id, public_key: str = "") -> Optional[int]:
-    """Trust this browser for `mfa_remember_days` (the TOTP page's box, after a correct code at sign-in): a new row
-    and the cookie in `response`. `public_key`: the browser's key (T-208, base64url SPKI, P-256) — without a usable one
-    only with `mfa_remember_without_webcrypto`. None when the account may not (or the browser brought no key)."""
+def _trust_issue(self, request: Request, user_id, public_key: str = "") -> Optional[str]:
+    """Trust this browser for `mfa_remember_days` (`login_totp(…, trust=…)` after a correct code at sign-in): a new row
+    and the token for the cookie (`LoginResult.set_cookie` puts it there, `_trust_set_cookie`). `public_key`: the
+    browser's key (T-208, base64url SPKI, P-256) — without a usable one only with `mfa_remember_without_webcrypto`.
+    None when the account may not (or the browser brought no key)."""
     account = self.store.get_user(user_id)
     if account is None or not self._trust_offered(account):
         return None
@@ -158,11 +159,15 @@ def _trust_grant(self, request: Request, response, user_id, public_key: str = ""
     raw = secrets.token_urlsafe(32)
     tid = self.store.trust_add(int(user_id), self.store.token_digest(raw, "trusted"), int(time.time()) + days * 86400,
                                self._trust_label(request.headers.get("user-agent")), key)
-    response.set_cookie(self._trust_cookie(), raw, max_age=days * 86400, httponly=True,
-                        secure=self.cfg.cookie_secure, samesite="lax", path="/")
     self.audit("trusted_browser_added", account["username"], self.client_ip(request),
                f"id={tid} days={days} key={'yes' if key else 'no'}")
-    return tid
+    return raw
+
+
+def _trust_set_cookie(self, response, raw: str) -> None:
+    """The trust cookie in `response`: HttpOnly, host-only (`__Host-` over HTTPS), SameSite=Lax, path `/`, for the days."""
+    response.set_cookie(self._trust_cookie(), raw, max_age=int(self.cfg.mfa_remember_days) * 86400, httponly=True,
+                        secure=self.cfg.cookie_secure, samesite="lax", path="/")
 
 
 def _trust_key(self, value) -> str:
@@ -230,21 +235,34 @@ def _trust_proven(self, request: Request, row) -> bool:
     return True
 
 
+def _trust_script_file(self, request: Request) -> str:
+    """`GET /auth/trusted-browsers.js` (T-213): both page scripts as one file for an application's OWN sign-in and TOTP
+    pages — `<script nonce="…" src="/auth/trusted-browsers.js"></script>`. It makes the key where a form has the box
+    `name=trust`, and signs the challenge on submit of a form `data-ts-trust="prove"` (or one posting to the built-in
+    sign-in or PIN route); the challenge address carries the mount prefix of this request."""
+    body = _TRUST_JS_DB + _TRUST_JS_GRANT + _TRUST_JS_PROVE
+    return self._trust_fill(body).replace("__TS_P__", self.browser_path(request, ""))
+
+
+def _trust_fill(self, js: str) -> str:
+    """The page script with this configuration's names: the challenge route, the proof and CSRF cookies, the forms."""
+    import json as _json
+    secure = "; secure" if self.cfg.cookie_secure else ""
+    return (js.replace("__CHALLENGE__", _json.dumps("__TS_P__/auth/trusted-browsers/challenge"))
+            .replace("__PROOF__", _json.dumps(self._trust_proof_cookie()))
+            .replace("__CSRF__", _json.dumps(self.csrf_cookie_name))
+            .replace("__SECURE__", _json.dumps(secure))
+            .replace("__PREFIX__", _json.dumps(SIGNED_PREFIX.decode("ascii")))
+            .replace("__FORMS__", _json.dumps([self.cfg.login_path, "/auth/pin"])))
+
+
 def _trust_script(self, kind: str) -> str:
     """The page script of the browser's key (T-208): `grant` on the TOTP page (a non-extractable ECDSA P-256 key pair
     into IndexedDB, its public key into the form), `prove` on the sign-in and PIN pages (a challenge signed by that key
     into the proof cookie before the form goes). No WebCrypto or no key: the form goes as it is. The response's nonce
     is added by the page."""
-    import json as _json
-    secure = "; secure" if self.cfg.cookie_secure else ""
-    js = (_TRUST_JS_DB + (_TRUST_JS_GRANT if kind == "grant" else _TRUST_JS_PROVE)
-          .replace("__CHALLENGE__", _json.dumps("__TS_P__/auth/trusted-browsers/challenge"))
-          .replace("__PROOF__", _json.dumps(self._trust_proof_cookie()))
-          .replace("__CSRF__", _json.dumps(self.csrf_cookie_name))
-          .replace("__SECURE__", _json.dumps(secure))
-          .replace("__PREFIX__", _json.dumps(SIGNED_PREFIX.decode("ascii")))
-          .replace("__FORMS__", _json.dumps([self.cfg.login_path, "/auth/pin"])))
-    return f"<script>{js}</script>"
+    js = _TRUST_JS_DB + (_TRUST_JS_GRANT if kind == "grant" else _TRUST_JS_PROVE)
+    return f"<script>{self._trust_fill(js)}</script>"
 
 
 def _trusted_view(self, request: Request, user_id) -> list:

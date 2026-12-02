@@ -1441,6 +1441,9 @@ session is signed in but not freshly confirmed: new access (a passkey, a key, an
   `POST /auth/trusted-browsers/challenge` and signs it (cookie `__Host-tinysesam_trust_proof`, one minute). A copied
   cookie alone, a cleared browser storage or a private window asks for the code again. A browser without WebCrypto gets
   a cookie-only trust only with `mfa_remember_without_webcrypto = true` (and such rows count only while it is on).
+- **Own pages** (T-213): an application's own TOTP page grants trust with `login_totp(…, trust=…)` and includes the
+  page script `GET /auth/trusted-browsers.js` (with its CSP nonce); its own sign-in form carries
+  `data-ts-trust="prove"`. README, "Trust this browser on your own pages".
 - **Pepper rotation:** retiring the OAuth pepper (`tinysesam keys retire --purpose oauth-pepper`) makes the rows made
   with it unreadable — those browsers are asked for the code again; nothing else breaks.
 - `gc()` deletes expired rows (key `trusted_browsers`, with the switch on).
