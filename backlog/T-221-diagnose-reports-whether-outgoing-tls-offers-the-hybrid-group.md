@@ -1,7 +1,7 @@
 ---
 type: Task
 title: "diagnose: report whether outgoing TLS offers the hybrid post-quantum group"
-status: offen
+status: erledigt
 points: 1
 id: T-221
 milestone: M-4
@@ -21,3 +21,15 @@ X25519MLKEM768 (OpenSSL ≥ 3.5; Python ≥ 3.15 can ask `SSLContext.get_groups(
 
 Done when: diagnose names the OpenSSL version and says "hybrid post-quantum key exchange: offered / not offered"; a
 test covers both answers.
+
+## Result (2026-12-02)
+
+- `tinysesam/_diagnose.py`: `_tls_offer()` lets the default context write its ClientHello into an `ssl.MemoryBIO` and
+  reads supported groups and key shares from it (`_client_hello_groups`) — works on every Python, no network, no file;
+  the report's environment section names the OpenSSL and "offered with a key share" / "offered, without a key share" /
+  "not offered (needs OpenSSL 3.5 or later)".
+- `tests/test_diagnose.py`: the parser on built ClientHellos with and without 0x11EC, the three wordings, this Python's
+  own line in the report, OpenSSL < 3.5 never "offered"; mutations (the supported_groups type changed, the condition
+  negated) turn it red. `tests/test_quickstart.py`: the gateway image reports "offered with a key share".
+- Measured: Python 3.13.5 / OpenSSL 3.0.16 → not offered; the gateway image (Python 3.15.2 / OpenSSL 3.5.9) → offered
+  with a key share.

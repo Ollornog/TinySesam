@@ -5,6 +5,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **`diagnose` says whether outgoing TLS is post-quantum** (T-221): a line "Outgoing TLS" with the OpenSSL of the
+  `ssl` module and whether its default context offers the hybrid group X25519MLKEM768 (with a key share), read from
+  the context's own ClientHello in a memory buffer — no network, nothing written. The gateway image says "offered"
+  (OpenSSL 3.5, checked in `tests/test_quickstart.py`); a library install on OpenSSL below 3.5 says "not offered":
+  its connections to the provider, the mail server and LDAP are classical only (docs/crypto.md, Transport).
 - **Trust this browser on your own pages** (T-213, PO 2026-12-02): `login_totp(…, trust=…)` (tier A, an added
   keyword, default `False`) grants the trusted browser of T-209/T-208 from an application's own TOTP page — the
   browser's public key (form field `trust_key`) or `True` for a browser without WebCrypto (only with
