@@ -1436,6 +1436,11 @@ session is signed in but not freshly confirmed: new access (a passkey, a key, an
 - **End of trust:** the expiry; a new password or PIN, the PIN removed; the authenticator app reset or removed;
   "sign out everywhere"; a lock; the account deleted; on the account page "Trusted browsers" one by one or all; in
   the panel (account → authenticator app) all of an account (`POST <admin>/api/users/{uid}/trusted-browsers/revoke`).
+- **Bound to the browser's key** (T-208): granting needs WebCrypto in the browser (a non-extractable ECDSA P-256 key
+  in IndexedDB; the row's column `public_key`); each trusted sign-in fetches a one-time challenge from
+  `POST /auth/trusted-browsers/challenge` and signs it (cookie `__Host-tinysesam_trust_proof`, one minute). A copied
+  cookie alone, a cleared browser storage or a private window asks for the code again. A browser without WebCrypto gets
+  a cookie-only trust only with `mfa_remember_without_webcrypto = true` (and such rows count only while it is on).
 - **Pepper rotation:** retiring the OAuth pepper (`tinysesam keys retire --purpose oauth-pepper`) makes the rows made
   with it unreadable — those browsers are asked for the code again; nothing else breaks.
 - `gc()` deletes expired rows (key `trusted_browsers`, with the switch on).

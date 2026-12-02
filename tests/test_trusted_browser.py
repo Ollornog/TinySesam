@@ -15,6 +15,12 @@
   F. Configuration: bounds 0..365, a warning without TOTP; the account page lists the browsers (this one marked).
   G. Schema 29 → 30: a database of the state before (made by this version, the table dropped, stamped back) opens and
      trusts.
+  H. T-208, the browser's key: without a P-256 public key no trust is granted (unless `mfa_remember_without_webcrypto`);
+     with one, the cookie alone (a copy) does not skip — only a signature by that key over a fresh challenge of THIS
+     row does, once; a replayed proof, another row's challenge, another key's signature, a broken one: the code is
+     asked. A cookie-only row counts only while the switch is on.
+
+A–G run with `mfa_remember_without_webcrypto=True` (the cookie-only trust of T-209); H with the default.
 """
 from __future__ import annotations
 
@@ -49,7 +55,7 @@ def ok(name):
 def make(**kw):
     cfg = dict(db_path=os.path.join(tempfile.mkdtemp(), "tb.db"), passkey_enabled=False, cookie_secure=False,
                csrf_enabled=False, lang="en", base_url=BASE, totp_enabled=True, mfa_remember_days=30,
-               pin_enabled=True, stepup_max_age_sec=900, apikey_enabled=True)
+               pin_enabled=True, stepup_max_age_sec=900, apikey_enabled=True, mfa_remember_without_webcrypto=True)
     cfg.update(kw)
     auth = TinySesam(TinySesamConfig(**cfg))
     auth.set_security("rate_limit_max", 1000)      # this suite signs in often from one address; the throttle is not its topic
@@ -325,5 +331,103 @@ gu, gsec = person(gauth, "gil")
 cookie_g, _ = trusted_cookie(gauth, gapp, gu, gsec, "gil")
 assert skips(gauth, gapp, cookie_g, "gil")
 ok("schema 29 → 30: a database of the state before opens, gets the table and trusts")
+
+# ── H ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+import base64  # noqa: E402
+
+from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec, rsa  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature  # noqa: E402
+
+
+def b64u(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def spki(key) -> str:
+    """The public key as WebCrypto exports `spki`, base64url (from the PEM text)."""
+    pem = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return b64u(base64.b64decode(b"".join(pem.splitlines()[1:-1])))
+
+
+def p1363(key, message: bytes) -> str:
+    """A signature as WebCrypto gives it: r ‖ s, 32 bytes each."""
+    r, s_ = decode_dss_signature(key.sign(message, ec.ECDSA(hashes.SHA256())))
+    return b64u(r.to_bytes(32, "big") + s_.to_bytes(32, "big"))
+
+
+kauth, kapp = make(mfa_remember_without_webcrypto=False)
+kim, ksec = person(kauth, "kim")
+
+
+def grant(key_value):
+    c = browser(kapp)
+    password(c, "kim")
+    r = c.post("/auth/totp", data={"code": code(kauth, kim, ksec), "next": "/done", "trust": "1",
+                                   **({"trust_key": key_value} if key_value is not None else {})})
+    assert r.status_code == 303 and r.headers["location"] == "/done", r.status_code
+    return c.cookies.get(kauth._trust_cookie())
+
+
+assert grant(None) is None and not rows(kauth, kim), "trust without a key"
+assert any(a["event"] == "trusted_browser_refused" for a in kauth.store.recent_audit(10))
+assert grant("not a key") is None and grant(spki(rsa.generate_private_key(public_exponent=65537, key_size=2048))) is None
+assert grant(spki(ec.generate_private_key(ec.SECP384R1()))) is None and not rows(kauth, kim), "a key of another curve"
+key = ec.generate_private_key(ec.SECP256R1())
+cookie_k = grant(spki(key))
+(row_k,) = rows(kauth, kim)
+assert cookie_k and row_k["public_key"] == spki(key)
+ok("H the browser's key: no key, garbage, RSA or P-384 → no trust (audit trusted_browser_refused); a P-256 key is "
+   "stored with the row")
+
+
+def challenge(cookie) -> dict:
+    c = browser(kapp)
+    if cookie:
+        c.cookies.set(kauth._trust_cookie(), cookie)
+    r = c.post("/auth/trusted-browsers/challenge")
+    assert r.status_code == 200 and r.headers.get("cache-control") == "no-store", r.status_code
+    return r.json()
+
+
+def proved(cookie, proof) -> bool:
+    c = browser(kapp)
+    c.cookies.set(kauth._trust_cookie(), cookie)
+    if proof:
+        c.cookies.set(kauth._trust_proof_cookie(), proof)
+    r = password(c, "kim")
+    return r.headers["location"] == "/done"
+
+
+assert challenge(None) == {"challenge": None} and challenge("x" * 43) == {"challenge": None}
+assert not proved(cookie_k, None), "a copied cookie without the key skipped the code"
+assert any(a["event"] == "trusted_browser_unproven" for a in kauth.store.recent_audit(10))
+nonce = challenge(cookie_k)["challenge"]
+assert nonce and len(nonce) >= 43
+proof = f"{nonce}.{p1363(key, b'tinysesam-trusted-browser:' + nonce.encode())}"
+assert proved(cookie_k, proof), "the key's signature did not count"
+assert not proved(cookie_k, proof), "a proof counted twice"
+other = ec.generate_private_key(ec.SECP256R1())
+nonce = challenge(cookie_k)["challenge"]
+assert not proved(cookie_k, f"{nonce}.{p1363(other, b'tinysesam-trusted-browser:' + nonce.encode())}"), "another key"
+nonce = challenge(cookie_k)["challenge"]
+assert not proved(cookie_k, f"{nonce}.{p1363(key, b'tinysesam-trusted-browser:x' + nonce.encode())}"), "other bytes"
+nonce = challenge(cookie_k)["challenge"]
+assert not proved(cookie_k, f"{nonce}.AAAA"), "a broken signature"
+# Another row's challenge: a second browser of kim with its own key.
+key2 = ec.generate_private_key(ec.SECP256R1())
+cookie_2 = grant(spki(key2))
+nonce2 = challenge(cookie_2)["challenge"]
+assert not proved(cookie_k, f"{nonce2}.{p1363(key, b'tinysesam-trusted-browser:' + nonce2.encode())}"), "another row"
+nonce = challenge(cookie_2)["challenge"]
+assert proved(cookie_2, f"{nonce}.{p1363(key2, b'tinysesam-trusted-browser:' + nonce.encode())}")
+ok("H a copied cookie alone asks for the code (audit trusted_browser_unproven); the key's signature over a fresh "
+   "challenge skips it once; a replay, another key, other bytes, a broken signature, another row's challenge → asked")
+kauth.cfg.mfa_remember_without_webcrypto = True
+cookie_plain = grant(None)
+assert cookie_plain and challenge(cookie_plain) == {"challenge": None} and proved(cookie_plain, None)
+kauth.cfg.mfa_remember_without_webcrypto = False
+assert not proved(cookie_plain, None), "a cookie-only trust counted with the switch off"
+ok("H a cookie-only trust is granted and counts only while mfa_remember_without_webcrypto is on")
 
 print("OK test_trusted_browser")

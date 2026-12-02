@@ -29,6 +29,45 @@ from . import security
 COOKIE = "tinysesam_trust"
 #: The factor word the skipped TOTP step carries in the session's factor list.
 FACTOR = "trusted_browser"
+#: T-208: the proof cookie the page's script sets (`<challenge>.<signature>`), the one-time challenge in the flow table,
+#: how long it lives, and the bytes the browser's key signs in front of the challenge.
+PROOF_COOKIE = "tinysesam_trust_proof"
+CHALLENGE_FLOW = "trustch:"
+CHALLENGE_TTL = 120
+SIGNED_PREFIX = b"tinysesam-trusted-browser:"
+#: The browser's key in IndexedDB: one database, one store, one entry (the trust cookie is one per browser too).
+_TRUST_JS_DB = """
+function tsTrustDb(op,val){return new Promise((ok,no)=>{const r=indexedDB.open('tinysesam-trust',1);
+r.onupgradeneeded=()=>r.result.createObjectStore('keys');r.onerror=()=>no(r.error);
+r.onsuccess=()=>{const db=r.result,tx=db.transaction('keys',op==='put'?'readwrite':'readonly'),s=tx.objectStore('keys'),
+q=op==='put'?s.put(val,'key'):s.get('key');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);tx.oncomplete=()=>db.close()}})}
+const tsB64u=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/[+]/g,'-').replace(/[/]/g,'_').replace(/=+$/,'');
+"""
+#: The TOTP page: the box ticked, a non-extractable key pair is made, its private key kept, its public key sent along.
+_TRUST_JS_GRANT = """
+(()=>{const box=document.querySelector('input[name=trust]');if(!box)return;const form=box.form;let sent=false;
+form.addEventListener('submit',async ev=>{if(sent||!box.checked)return;ev.preventDefault();sent=true;
+try{if(!(window.crypto&&crypto.subtle&&window.indexedDB))throw new Error('no WebCrypto');
+const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+await tsTrustDb('put',pair.privateKey);
+const k=document.createElement('input');k.type='hidden';k.name='trust_key';
+k.value=tsB64u(await crypto.subtle.exportKey('spki',pair.publicKey));form.append(k)}catch(e){}
+form.requestSubmit(ev.submitter||undefined)})})();
+"""
+#: The sign-in and PIN pages: with a key in IndexedDB, a fresh challenge signed into the proof cookie, then the form.
+_TRUST_JS_PROVE = """
+(()=>{if(!(window.crypto&&crypto.subtle&&window.indexedDB))return;
+const csrf=()=>{const m=document.cookie.split('; ').find(c=>c.startsWith(__CSRF__+'='));return m?m.slice(__CSRF__.length+1):''};
+document.querySelectorAll('form').forEach(form=>{const a=form.getAttribute('action')||'';
+if(!__FORMS__.some(p=>a.endsWith(p)))return;let sent=false;
+form.addEventListener('submit',async ev=>{if(sent)return;ev.preventDefault();sent=true;
+try{const key=await tsTrustDb('get');if(key){
+const r=await fetch(__CHALLENGE__,{method:'POST',headers:{'X-CSRF-Token':csrf()}});const j=r.ok?await r.json():{};
+if(j.challenge){const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,
+new TextEncoder().encode(__PREFIX__+j.challenge));
+document.cookie=__PROOF__+'='+j.challenge+'.'+tsB64u(sig)+'; path=/; max-age=60; samesite=strict'+__SECURE__}}}catch(e){}
+form.requestSubmit(ev.submitter||undefined)})})})();
+"""
 #: Browser and system names for the label on the account page — a hint for the person, never used to decide.
 _BROWSERS = (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
 _SYSTEMS = (("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iOS"), ("Windows", "Windows"), ("Mac OS", "macOS"),
@@ -87,6 +126,10 @@ def _trust_skip(self, request: Request, token: str, user_id) -> Optional[str]:
     row = self._trusted_row(request, user_id)
     if row is None:
         return None
+    if not self._trust_proven(request, row):
+        # T-208: the cookie alone (a copy of it) does not count — the TOTP step stays.
+        self.audit("trusted_browser_unproven", account["username"], self.client_ip(request), f"id={int(row['id'])}")
+        return None
     self.store.trust_touch(row["id"])
     ip = self.client_ip(request)
     self.audit("trusted_browser_used", account["username"], ip, f"id={int(row['id'])}")
@@ -99,21 +142,109 @@ def _trust_skip(self, request: Request, token: str, user_id) -> Optional[str]:
     return new
 
 
-def _trust_grant(self, request: Request, response, user_id) -> Optional[int]:
+def _trust_grant(self, request: Request, response, user_id, public_key: str = "") -> Optional[int]:
     """Trust this browser for `mfa_remember_days` (the TOTP page's box, after a correct code at sign-in): a new row
-    and the cookie in `response`. None when the account may not."""
+    and the cookie in `response`. `public_key`: the browser's key (T-208, base64url SPKI, P-256) — without a usable one
+    only with `mfa_remember_without_webcrypto`. None when the account may not (or the browser brought no key)."""
     account = self.store.get_user(user_id)
     if account is None or not self._trust_offered(account):
+        return None
+    key = self._trust_key(public_key)
+    if not key and not self.cfg.mfa_remember_without_webcrypto:
+        self.audit("trusted_browser_refused", account["username"], self.client_ip(request), "reason=no_key")
         return None
     import secrets
     days = int(self.cfg.mfa_remember_days)
     raw = secrets.token_urlsafe(32)
     tid = self.store.trust_add(int(user_id), self.store.token_digest(raw, "trusted"), int(time.time()) + days * 86400,
-                               self._trust_label(request.headers.get("user-agent")))
+                               self._trust_label(request.headers.get("user-agent")), key)
     response.set_cookie(self._trust_cookie(), raw, max_age=days * 86400, httponly=True,
                         secure=self.cfg.cookie_secure, samesite="lax", path="/")
-    self.audit("trusted_browser_added", account["username"], self.client_ip(request), f"id={tid} days={days}")
+    self.audit("trusted_browser_added", account["username"], self.client_ip(request),
+               f"id={tid} days={days} key={'yes' if key else 'no'}")
     return tid
+
+
+def _trust_key(self, value) -> str:
+    """The browser's public key as stored (base64url SPKI) when `value` is one of ECDSA P-256 — else ""."""
+    if not isinstance(value, str) or not 0 < len(value) <= 256:
+        return ""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    try:
+        key = self._trust_spki(value)
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, ec.SECP256R1):
+        return ""
+    return value.rstrip("=")
+
+
+def _trust_proof_cookie(self) -> str:
+    """The short-lived cookie the page's script sets with `<challenge>.<signature>` (T-208) — host-only."""
+    return self._cookie_name(PROOF_COOKIE, host_only=True)
+
+
+def _trust_challenge(self, request: Request) -> Optional[str]:
+    """A fresh one-time challenge for the key-bound trust the request's cookie names (T-208) — None without one. The
+    challenge lives `CHALLENGE_TTL` seconds and names the row; `_trust_proven` consumes it."""
+    import secrets
+    raw = request.cookies.get(self._trust_cookie()) or ""
+    if not raw or len(raw) > 128:
+        return None
+    row = self.store.trust_by_digest(self.store.token_digest(raw, "trusted"))
+    if row is None or not row["public_key"]:
+        return None
+    nonce = secrets.token_urlsafe(32)
+    self.store.put_flow(CHALLENGE_FLOW + nonce, {"trust": int(row["id"])}, ttl=CHALLENGE_TTL)
+    return nonce
+
+
+def _trust_proven(self, request: Request, row) -> bool:
+    """Does the request prove the browser's key for this trust row (T-208)? A row with a public key wants the proof
+    cookie: a challenge of THIS row, consumed once, and an ECDSA P-256 / SHA-256 signature over
+    `SIGNED_PREFIX ‖ challenge` by that key. A row without a key counts only with `mfa_remember_without_webcrypto`."""
+    if not row["public_key"]:
+        return bool(self.cfg.mfa_remember_without_webcrypto)
+    proof = request.cookies.get(self._trust_proof_cookie()) or ""
+    challenge, _, signature = proof.partition(".")
+    if not challenge or not signature or len(proof) > 400:
+        return False
+    flow = self.store.pop_flow(CHALLENGE_FLOW + challenge)
+    if not flow or flow.get("trust") != int(row["id"]):
+        return False
+    import base64
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+    try:
+        raw = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
+        key = self._trust_spki(row["public_key"])
+        if len(raw) != 64 or not isinstance(key, ec.EllipticCurvePublicKey):
+            return False
+        # WebCrypto signs as r ‖ s (32 bytes each); `cryptography` verifies the ASN.1 form.
+        asn1 = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+        key.verify(asn1, SIGNED_PREFIX + challenge.encode("ascii"), ec.ECDSA(hashes.SHA256()))
+    except (InvalidSignature, ValueError, TypeError, UnicodeEncodeError):
+        return False
+    return True
+
+
+def _trust_script(self, kind: str) -> str:
+    """The page script of the browser's key (T-208): `grant` on the TOTP page (a non-extractable ECDSA P-256 key pair
+    into IndexedDB, its public key into the form), `prove` on the sign-in and PIN pages (a challenge signed by that key
+    into the proof cookie before the form goes). No WebCrypto or no key: the form goes as it is. The response's nonce
+    is added by the page."""
+    import json as _json
+    secure = "; secure" if self.cfg.cookie_secure else ""
+    js = (_TRUST_JS_DB + (_TRUST_JS_GRANT if kind == "grant" else _TRUST_JS_PROVE)
+          .replace("__CHALLENGE__", _json.dumps("__TS_P__/auth/trusted-browsers/challenge"))
+          .replace("__PROOF__", _json.dumps(self._trust_proof_cookie()))
+          .replace("__CSRF__", _json.dumps(self.csrf_cookie_name))
+          .replace("__SECURE__", _json.dumps(secure))
+          .replace("__PREFIX__", _json.dumps(SIGNED_PREFIX.decode("ascii")))
+          .replace("__FORMS__", _json.dumps([self.cfg.login_path, "/auth/pin"])))
+    return f"<script>{js}</script>"
 
 
 def _trusted_view(self, request: Request, user_id) -> list:
@@ -160,6 +291,14 @@ def _trust_section(self, ctx: dict) -> str:
     return (f"<div class=sec><h2 id=trusted>{e(t('acc.trusted'))}</h2>"
             f"<p class='msg evhint'>{e(t('acc.trusted_hint', days=int(self.cfg.mfa_remember_days)))}</p>"
             f"<ul id=tblist>{lines}</ul>{every}</div>")
+
+
+def _trust_spki(self, value: str):
+    """A public key from base64url SubjectPublicKeyInfo (as WebCrypto exports `spki`), read as PEM."""
+    import base64
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+    raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    return load_pem_public_key(b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(raw) + b"-----END PUBLIC KEY-----\n")
 
 
 def _trust_label(self, user_agent) -> str:

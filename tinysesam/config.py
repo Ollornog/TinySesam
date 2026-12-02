@@ -563,6 +563,12 @@ class TinySesamConfig:
     #: Does the trust also hold for accounts that administer (the owner, the admin flag, an area administrator role)?
     #: Default False: those are asked for the TOTP code at every sign-in. One switch for all administration levels.
     mfa_remember_admins: bool = False
+    #: T-208: the trust is bound to a key of the browser — when trust is granted, the TOTP page has the browser make a
+    #: non-extractable ECDSA P-256 key pair (WebCrypto, kept in IndexedDB) and stores its public key with the trust;
+    #: at each sign-in the browser signs a fresh one-time challenge, and without a valid signature the trust does not
+    #: count (a copied cookie alone gets the TOTP step). A browser without WebCrypto gets a cookie-only trust only with
+    #: this switch on. Default False: no key, no trust.
+    mfa_remember_without_webcrypto: bool = False
 
     # --- Step-up / per-route MFA (sudo freshness) ---
     # Guards with mfa=True demand a "fresh" factor confirmation. A session is fresh for

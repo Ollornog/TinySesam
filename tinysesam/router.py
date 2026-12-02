@@ -163,7 +163,7 @@ def build_router(auth) -> APIRouter:
 
     @r.post("/auth/totp")
     def totp_submit(request: Request, code: str = Form(""), next: str = Form(""), trust: str = Form(""),
-                    csrf_tok: str = Form("", alias="_csrf")):
+                    trust_key: str = Form(""), csrf_tok: str = Form("", alias="_csrf")):
         # One source (0.22.0): `login_totp` checks (TOTP or one-time code), throttles, books and
         # attaches the factor; here only the result becomes the page.
         signing_in = auth.pending_user(request) if cfg.mfa_remember_days > 0 and trust == "1" else None
@@ -178,7 +178,7 @@ def build_router(auth) -> APIRouter:
         if signing_in is not None:
             # T-209: the box was ticked at sign-in and the code was right — trust this browser (the account's rule
             # decides again in `_trust_grant`).
-            auth._trust_grant(request, resp, signing_in["id"])
+            auth._trust_grant(request, resp, signing_in["id"], trust_key)
         return resp
 
     # ---------- Set up TOTP (signed-in user) ----------

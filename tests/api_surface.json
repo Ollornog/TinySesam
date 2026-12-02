@@ -1686,6 +1686,10 @@
       "field": "int = 0",
       "tier": "B"
     },
+    "mfa_remember_without_webcrypto": {
+      "field": "bool = False",
+      "tier": "B"
+    },
     "notify_login_failures": {
       "field": "bool = True",
       "tier": "A"
@@ -3401,7 +3405,8 @@
         "form:_csrf",
         "form:code",
         "form:next",
-        "form:trust"
+        "form:trust",
+        "form:trust_key"
       ],
       "tier": "B"
     },

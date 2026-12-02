@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 from fastapi import HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 
 def add_routes(r, auth) -> None:
+    @r.post("/auth/trusted-browsers/challenge")
+    def trusted_browser_challenge(request: Request):
+        """T-208: a fresh one-time challenge for the key-bound trust the browser's cookie names — `{"challenge": …}`,
+        or `null` without one. Before the sign-in (no session); the page's script signs it with the browser's key."""
+        auth.require_csrf(request, request.headers.get("x-csrf-token"))
+        if not auth._rate_ok(auth.client_ip(request), login=False):
+            raise HTTPException(429, auth.t("err.rate"))
+        return JSONResponse({"challenge": auth._trust_challenge(request)}, headers={"Cache-Control": "no-store"})
+
     @r.post("/auth/trusted-browsers/revoke")
     async def trusted_browsers_revoke(request: Request):
         """`id=<n>` revokes one trusted browser of the signed-in account, `all=1` every one — a person in the

@@ -599,6 +599,17 @@ trusted browser turns password + TOTP into password + "something on that compute
 - **Only the TOTP step of the global sign-in.** Never a fresh confirmation: a trusted sign-in is not fresh, so new
   access (`_require_fresh`), the panel with `admin_require_mfa` and administration actions (T-156) still ask; a route
   chain that names `totp` still asks for the code.
+- **Bound to a key of the browser** (T-208): when trust is granted, the TOTP page has the browser make an ECDSA
+  P-256 key pair with WebCrypto, `extractable: false`, kept in IndexedDB; TinySesam stores the public key with the
+  trust. At each sign-in the page signs a fresh challenge (one use, two minutes, bound to the trust row) and sends the
+  signature in a short-lived cookie; without a valid signature the trust does not count — a copied cookie alone gets
+  the TOTP step (audit `trusted_browser_unproven`). A browser without WebCrypto gets no trust unless
+  `mfa_remember_without_webcrypto`. What this does not do: the private key cannot be exported, but any script running
+  on TinySesam's origin in that browser (an XSS, an extension, malware in the profile) can still use it — there is no
+  hardware guarantee. Device Bound Session Credentials (a Chrome proposal) bind a *session* cookie to a key the
+  browser keeps itself and refresh the cookie through a protocol between browser and server; this is narrower: one
+  trust row, one key in the page's own storage, checked at sign-in only, in any browser with WebCrypto. It raises the
+  bar for a stolen cookie file or a cookie in a log, and is no replacement for DBSC or a hardware-bound session.
 - **Not for administrators** — the owner, the admin flag, an area administrator role — unless `mfa_remember_admins`;
   a trust made before an account became one does not count after.
 - **Ends** at a new password or PIN, a reset or removal of the authenticator app, "sign out everywhere", a lock, the

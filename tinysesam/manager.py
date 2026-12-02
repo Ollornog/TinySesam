@@ -403,8 +403,10 @@ _PART_METHODS = {
     ),
     "group_import": ("_check_idp_catalog", "_import_idp_groups"),
     "trust": (
-        "_administers", "_trust_cookie", "_trust_grant", "_trust_label", "_trust_offered", "_trust_revoke",
-        "_trust_section", "_trust_skip", "_trusted_row", "_trusted_view",
+        "_administers", "_trust_challenge", "_trust_cookie", "_trust_grant", "_trust_key", "_trust_label",
+        "_trust_offered", "_trust_proof_cookie", "_trust_proven", "_trust_revoke", "_trust_script", "_trust_section",
+        "_trust_spki",
+        "_trust_skip", "_trusted_row", "_trusted_view",
     ),
     "selfservice": (
         "_forgot_outcome", "_magic_request_outcome", "_register_outcome", "_reset_outcome", "_self_outcome",

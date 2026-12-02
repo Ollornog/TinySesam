@@ -900,7 +900,9 @@ ein Kästchen an — angehakt überspringt dieser Browser 30 Tage lang den Code 
 die PIN) wird jedes Mal verlangt, über dieselbe Anmeldung mit Drossel, Sperre und Logzeilen. Das Cookie trägt ein
 zufälliges Token, die Datenbank nur dessen gepfefferten Digest. Administratoren (Owner, Admin-Recht,
 Bereichsadministratoren) bekommen kein Vertrauen, außer mit `mfa_remember_admins=True`; ein Mandant schaltet es mit der
-Anmeldemethode `trusted_browser`. Eine vertraute Anmeldung ist keine frische Bestätigung: neuer Zugang und
+Anmeldemethode `trusted_browser`. Das Vertrauen hängt an einem nicht exportierbaren WebCrypto-Schlüssel des Browsers
+(T-208): eine Kopie des Cookies allein überspringt den Code nicht (`mfa_remember_without_webcrypto` erlaubt Browsern
+ohne WebCrypto ein Vertrauen nur per Cookie). Eine vertraute Anmeldung ist keine frische Bestätigung: neuer Zugang und
 Verwaltungsaktionen fragen weiter. Das Vertrauen endet mit Ablauf, neuem Passwort oder neuer PIN, Zurücksetzen der
 Authenticator-App, „Überall abmelden“, einer Sperre oder einem Widerruf auf der Kontoseite („Vertraute Browser“) oder
 im Panel. Warum es aus ist: `SECURITY.md`, „Trusted browser“. Betrieb: `docs/OPERATIONS.md`, „Trusted browsers“.
