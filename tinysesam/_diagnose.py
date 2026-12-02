@@ -200,6 +200,7 @@ FIELDS: dict[str, Any] = {
     "mfa_enrollment_grace_days": SHOW,
     "mfa_remember_days": SHOW,
     "mfa_remember_admins": SHOW,
+    "mfa_remember_without_webcrypto": SHOW,
     "login_chain_strict": SHOW,
     "stepup_max_age_sec": SHOW,
     "admin_require_mfa": SHOW,

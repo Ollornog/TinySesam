@@ -473,6 +473,7 @@ def _login(auth, ctx) -> str:
                   + (_or if (pw or pin or others) else ""))
     body = f"{icon}<h1>{_e(title)}</h1>{app_line}{further}{pw}{pin}{sep}{others}{signup}{js}"
     page_title = t("login.brand_title", name=brand) if brand else t("login.submit")
+    body += auth._trust_script("prove") if auth.cfg.mfa_remember_days > 0 else ""      # T-208: the browser's key
     return _page(auth, page_title, body, top=_demobar(auth, ctx=ctx), below=messages, ctx=ctx)
 
 
@@ -488,7 +489,8 @@ def _totp(auth, ctx) -> str:
             + (f"<label class=remember><input type=checkbox name=trust value=1 id=trust> "
                f"{_e(t('totp.trust', days=ctx['trust_days']))}</label>" if ctx.get("trust_days") else "")
             + f"<button type=submit>{_e(t('totp.submit'))}</button></form>"
-            f"<div class=hint><a href='__TS_P__/auth/logout'>{_e(t('cancel'))}</a></div>")
+            + (auth._trust_script("grant") if ctx.get("trust_days") else "")
+            + f"<div class=hint><a href='__TS_P__/auth/logout'>{_e(t('cancel'))}</a></div>")
     return _page(auth, t("totp.title"), body, below=messages, ctx=ctx)
 
 
@@ -1355,6 +1357,7 @@ def _pin(auth, ctx) -> str:
             f"{' autofocus' if known else ''}>"
             f"<button type=submit>{_e(t('login.pin_submit'))}</button></form>"
             f"<div class=hint><a href='__TS_P__{_e(auth.cfg.login_path)}'>{_e(t('back'))}</a></div>")
+    body += auth._trust_script("prove") if auth.cfg.mfa_remember_days > 0 else ""      # T-208
     return _page(auth, t("pin.title"), body, top=_demobar(auth, pin=True, ctx=ctx), below=messages, ctx=ctx)
 
 

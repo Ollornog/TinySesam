@@ -882,7 +882,9 @@ login lockout in the admin panel. Don't want it? `pin_login=False`.
 ticked, this browser skips the authenticator code for 30 days; the password (or PIN) is asked every time, through the
 same sign-in with its throttle, lock and log lines. The cookie holds a random token, the database only its peppered
 digest. Administrators (owner, admin flag, area administrators) are never trusted unless `mfa_remember_admins=True`;
-a tenant switches it with the sign-in method `trusted_browser`. A trusted sign-in is not a fresh confirmation: new
+a tenant switches it with the sign-in method `trusted_browser`. The trust is bound to a non-extractable WebCrypto key
+of the browser (T-208): a copy of the cookie alone does not skip the code (`mfa_remember_without_webcrypto` allows a
+cookie-only trust for browsers without WebCrypto). A trusted sign-in is not a fresh confirmation: new
 access and administration actions still ask. Trust ends at its expiry, a new password or PIN, a reset of the
 authenticator app, "sign out everywhere", a lock or a revocation on the account page ("Trusted browsers") or in the
 panel. Why it is off by default: `SECURITY.md`, "Trusted browser". Operation: `docs/OPERATIONS.md`, "Trusted browsers".

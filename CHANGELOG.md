@@ -5,6 +5,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Trusted browser bound to a non-extractable WebCrypto key** (T-208, `mfa_remember_without_webcrypto`, default
+  False): granting trust makes an ECDSA P-256 key pair in the browser (`extractable: false`, IndexedDB) and stores the
+  public key with the trust row; each trusted sign-in signs a fresh one-time challenge
+  (`POST /auth/trusted-browsers/challenge`, the proof in the cookie `__Host-tinysesam_trust_proof`). Without a valid
+  signature the TOTP step stays — a copied cookie alone no longer skips it (audit `trusted_browser_unproven`). A browser
+  without WebCrypto gets a cookie-only trust only with the switch on. SECURITY.md says what it does not do, next to
+  Device Bound Session Credentials.
 - **Trust this browser** (T-209, `mfa_remember_days`, 0 = off by default, at most 365; `mfa_remember_admins`): after
   a correct authenticator code at sign-in the TOTP page offers to skip the TOTP step in this browser for N days. The
   cookie `__Host-tinysesam_trust` (HttpOnly, SameSite=Lax) holds a random token, the new table `trusted_browser`

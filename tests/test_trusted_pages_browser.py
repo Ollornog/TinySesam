@@ -4,6 +4,8 @@ list of trusted browsers.
   U1 sign-in with password and code, the box "trust this browser" ticked: the cookie arrives HttpOnly and SameSite=Lax;
      the page has no CSP violation, no console error, no sideways scrolling at 375 and 1280 px.
   U2 the session ended, the next sign-in with the password alone lands on the target — no TOTP page.
+  U4 (T-208) the trust is bound to a non-extractable WebCrypto key: the row carries its public key; the same cookie
+     without the key (IndexedDB cleared, as in a copied cookie) gets the TOTP page.
   U3 the account page lists the browser ("this browser") with its own revoke form and "revoke all"; "revoke all"
      ends it — the list says none, the next sign-in asks for the code again.
 
@@ -121,6 +123,22 @@ async def main() -> None:
             await password(p)
             assert await p.js("!!document.getElementById('home')"), await p.js("location.href")
             ok("U2 the next sign-in: the password alone lands on the target, no TOTP page")
+
+            (row,) = auth.store.trust_list(UID)
+            assert row["public_key"], "no key bound to the trust"
+            await p.cmd("Network.deleteCookies", name=auth.session_cookie_name, url=BASE)
+            await p.go(BASE + "/auth/login?next=/", "!!document.querySelector('input[name=password]')")
+            ext = await p.js("tsTrustDb('get').then(k=>k?[k.type,k.extractable,k.algorithm.name,k.algorithm.namedCurve]:null)")
+            assert ext == ["private", False, "ECDSA", "P-256"], ext
+            await p.js("new Promise(r=>{const q=indexedDB.deleteDatabase('tinysesam-trust');q.onsuccess=q.onerror=()=>r(1)})")
+            await password(p)
+            assert await p.js("location.pathname") == "/auth/totp", "the cookie without the key skipped the code"
+            await p.js(f"document.querySelector('input[name=code]').value={json.dumps(fresh_code())};"
+                       "window.__old=true;document.querySelector('input[name=code]').form.requestSubmit();true")
+            await p.until("window.__old===undefined&&document.readyState==='complete'&&!!document.getElementById('home')",
+                          "not on the target after the code")
+            ok("U4 the trust is bound to a non-extractable ECDSA P-256 key in IndexedDB (public key on the row); the "
+               "cookie without the key gets the TOTP page")
 
             await p.go(BASE + "/auth/account", "!!document.getElementById('trusted')")
             items = json.loads(await p.js("JSON.stringify([...document.querySelectorAll('#tblist li')]"
