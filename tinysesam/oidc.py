@@ -614,7 +614,8 @@ def register_oidc_routes(router, auth):
         auth._set_flow_cookie(resp, _OIDCFLOW, value, max_age=600)
 
     @router.get("/auth/oidc/start")
-    def oidc_start(request: Request, next: str = "", app: str = "", reauth: str = "", approval: str = ""):
+    def oidc_start(request: Request, next: str = "", app: str = "", reauth: str = "", approval: str = "",
+                   act: str = ""):
         # Every call leaves a `flow` row (600 s), which is deleted only on the
         # successful return path or by `gc`. In gateway operation this is exactly the entry point
         # to which the proxy sends every non-signed-in visitor — every abort, every
@@ -651,11 +652,17 @@ def register_oidc_routes(router, auth):
         from .approvals import valid_id as _approval_id
         bound = approval if (getattr(cfg, "approvals_enabled", False) and cfg.oidc_reauth_check
                              and _approval_id(approval)) else ""
-        if bound:
+        # T-156: the provider button of an administration action page — the same, for THAT page's ticket only.
+        act_bound = ""
+        if act and cfg.oidc_reauth_check and cfg.admin_enabled:
+            from ._admin_actions import bound as _act_bound
+            act_bound = _act_bound(auth, request, act)
+        if bound or act_bound:
             again = True
         auth.store.put_flow("oidc:" + state,
                             {"nonce": nonce, "next": next, "fk": _hash(flow_key), "app": destination,
-                             "pkce": verifier, "reauth": again, "asked": now(), "approval": bound},
+                             "pkce": verifier, "reauth": again, "asked": now(), "approval": bound,
+                             "act": act_bound},
                             ttl=600)
         resp = RedirectResponse(client.auth_url(_redirect_uri(request), state, nonce,
                                                 code_challenge=challenge, reauth=again), 303)
@@ -958,6 +965,14 @@ def register_oidc_routes(router, auth):
                                         "?stepup=stale", 303)
                 auth._delete_flow_cookie(resp, _OIDCFLOW)
                 return resp
+            if flow.get("act"):
+                # The same for an administration action page (T-156): back to it, with its ticket, saying so.
+                auth.audit("oidc_reauth_stale", account_name, ip,
+                           f"act=1 auth_time={'missing' if authenticated is None else asked - authenticated}")
+                back = auth.safe_next(flow.get("next") or "", request)
+                resp = RedirectResponse(back + ("&" if "?" in back else "?") + "stepup=stale", 303)
+                auth._delete_flow_cookie(resp, _OIDCFLOW)
+                return resp
             if flow.get("reauth"):
                 # The confirmation page asked for a sign-in and the provider did not do one (it ignores
                 # `prompt=login`, or sends no `auth_time`): no step-up — the page says so instead of a silent success.
@@ -986,6 +1001,10 @@ def register_oidc_routes(router, auth):
             # The step-up of one approval (stage A): consumed once by `POST /auth/approvals/{id}` of this account.
             auth.store.put_flow("apvoidc:" + str(flow["approval"]), {"user_id": int(uid), "auth_time": int(authenticated)},
                                 ttl=300)
+        if flow.get("act") and stepping_up and provider_fresh and authenticated is not None:
+            # The confirmation of one administration action (T-156): consumed once by the POST of its ticket.
+            from ._admin_actions import grant as _act_grant
+            _act_grant(auth, "oidc", str(flow["act"]), uid, authenticated)
         # 4a: remember the refresh token — with it TinySesam regularly asks the provider whether the
         # person is still allowed (`oidc_session_refresh_minutes`). Without a refresh token this does not work.
         if tok.get("refresh_token"):

@@ -2788,7 +2788,9 @@
         "query:app",
         "query:return",
         "query:state",
-        "query:target"
+        "query:stepup",
+        "query:target",
+        "query:ticket"
       ],
       "tier": "B"
     },
@@ -2895,6 +2897,7 @@
     },
     "GET /auth/oidc/start": {
       "keys": [
+        "query:act",
         "query:app",
         "query:approval",
         "query:next",
@@ -2948,6 +2951,7 @@
     },
     "GET /auth/saml/login": {
       "keys": [
+        "query:act",
         "query:approval",
         "query:next",
         "query:reauth"
@@ -3094,6 +3098,10 @@
       "tier": "B"
     },
     "POST /auth/act/{name}/{ticket}": {
+      "keys": [],
+      "tier": "B"
+    },
+    "POST /auth/act/{name}/{ticket}/passkey": {
       "keys": [],
       "tier": "B"
     },

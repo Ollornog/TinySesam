@@ -6,7 +6,7 @@ from __future__ import annotations
 from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from . import _actions, _area
 
@@ -57,24 +57,32 @@ def account_ctx(auth, request: Request, u, view: dict) -> dict:
 # ---------- administration actions (T-147): the page and the confirmed POST; rules in `_admin_actions` ----------
 
 def _admin_render(auth, request, me, scopes, name, uid, account, args: dict, *, error: str = "", done: bool = False,
-                   link: str = "", status: int = 200):
-    """The page: in the frame `args["app"]`, with a new ticket while the action is open."""
+                   link: str = "", status: int = 200, ticket: str = ""):
+    """The page: in the frame `args["app"]`, with a ticket while the action is open — `ticket` again when it is this
+    person's open ticket of this action and account (the way back from the provider, T-156), else a new one."""
     from . import _admin_actions as _adm       # only with the panel on (T-147)
     action = _actions.ACTIONS[name]
     ctx = _area.context(auth, request, args.get("app") or "", "")
     available = _adm.offered(auth, me, scopes, name, account) or done
     ctx.update(action=action, account=account, available=available, done=done, link=link, error=error,
-               methods=auth.stepup_options(me) if available and not done else [],
+               methods=auth._confirm_options(me) if available and not done else [],
                items=_adm.items(auth, name, int(account["id"])) if account and name in _adm.ITEMS and not done else [],
                roles=_adm.roles_offered(auth, me, scopes, account) if account and name == "admin_roles" else [],
                held=[str(r) for r in auth.user_roles(account)] if account and name == "admin_roles" else [],
                way_back=_actions.way_back(auth, request, ctx, name, args.get("return") or "", args.get("state") or ""))
     if available and not done:
-        ctx["ticket"] = _adm.issue(auth, me, name, uid, args)
+        if not (ticket and _adm.open_ticket(auth, me, ticket, name, uid) is not None):
+            ticket = _adm.issue(auth, me, name, uid, args)
+        ctx["ticket"] = ticket
+        ctx["provider_ready"] = {m: _adm.provider_ready(auth, me, ticket, m) for m in _adm.PROVIDERS}
+        # Where the provider's round comes back to: this page with this ticket (the frame and the way back ride along).
+        query = [(k, str(args.get(k) or "")) for k in ("app", "return", "state") if args.get(k)]
+        ctx["provider_back"] = (f"/auth/act/{name}?" + urlencode(query + [("target", str(uid)), ("ticket", ticket)]))
     return _actions.no_framing(auth.render_page("action", status=status, request=request, user=me, **ctx))
 
 
-def admin_get(auth, request: Request, name: str, app: str, return_: str, state: str, target: str):
+def admin_get(auth, request: Request, name: str, app: str, return_: str, state: str, target: str,
+              ticket: str = "", stepup: str = ""):
     """`GET /auth/act/<admin action>` — changes nothing. Signed out: the sign-in page first, and back here."""
     from . import _admin_actions as _adm       # only with the panel on (T-147)
     cfg = auth.cfg
@@ -89,8 +97,23 @@ def admin_get(auth, request: Request, name: str, app: str, return_: str, state: 
     who = _adm.actor(auth, request)
     scopes = who[1] if who else None
     account = _adm.account_for(auth, me, scopes, name, target) if who else None
+    # Back from the provider without a fresh sign-in there (`oidc_reauth_stale`, `saml_reauth_stale`): the page says so.
+    error = {"stale": auth.t("err.oidc_reauth_stale"), "stale-saml": auth.t("err.saml_reauth_stale")}.get(stepup, "")
     return _admin_render(auth, request, me, scopes, name, int(account["id"]) if account else 0, account,
-                   {"app": app, "return": return_, "state": state})
+                         {"app": app, "return": return_, "state": state}, error=error, ticket=ticket)
+
+
+async def admin_passkey(auth, request: Request, name: str, ticket: str):
+    """`POST /auth/act/<admin action>/<ticket>/passkey` — WebAuthn options bound to this ticket (T-156)."""
+    from . import _admin_actions as _adm       # only with the panel on (T-147)
+    if request.headers.get("authorization") or request.headers.get("x-api-key"):
+        raise HTTPException(403, auth.t("apv.token_refused"))
+    auth.require_csrf(request, request.headers.get("x-csrf-token"))
+    who = _adm.actor(auth, request)
+    options = _adm.passkey_options(auth, who[0], name, ticket) if who else None
+    if options is None:
+        raise HTTPException(409, auth.t("act.admin_expired"))
+    return Response(content=options, media_type="application/json", headers={"Cache-Control": "no-store"})
 
 
 async def admin_post(auth, request: Request, name: str, ticket: str):
@@ -103,7 +126,7 @@ async def admin_post(auth, request: Request, name: str, ticket: str):
     fields["roles"] = [str(v) for v in form.getlist("roles")]
     auth.require_csrf(request, fields.get("_csrf"))
     who = _adm.actor(auth, request)
-    flow = auth.store.pop_flow(_adm.FLOW + ticket) if isinstance(ticket, str) and 0 < len(ticket) <= 64 else None
+    flow = auth.store.pop_flow(_adm.FLOW + ticket) if _adm.ticket_ok(ticket) else None
     if who is None:
         raise HTTPException(403, auth.t("api.admin"))
     me, scopes = who
@@ -112,32 +135,31 @@ async def admin_post(auth, request: Request, name: str, ticket: str):
         account = _adm.account_for(auth, me, scopes, name, (flow or {}).get("uid"))
         args = {k: (flow or {}).get(k) or "" for k in ("app", "return", "state")}
         return _admin_render(auth, request, me, scopes, name, int(account["id"]) if account else 0, account, args,
-                       error=auth.t("act.admin_expired"), status=409)
+                             error=auth.t("act.admin_expired"), status=409)
     args = {k: flow.get(k) or "" for k in ("app", "return", "state")}
     uid = int(flow["uid"])
     account = _adm.account_for(auth, me, scopes, name, uid)
     if account is None or not _adm.offered(auth, me, scopes, name, account):
         return _admin_render(auth, request, me, scopes, name, uid, account, args, status=409)
-    methods = auth.stepup_options(me)
-    procedure = ("totp" if fields.get("code") else "pin" if fields.get("pin") else "password")
-    secret = fields.get("code") or fields.get("pin") or fields.get("password") or ""
-    refused = auth._stepup_secret(request, me, procedure, secret, "/") if methods else None
-    if not methods or refused is not None:
+    methods = auth._confirm_options(me)
+    procedure, refused = _adm.confirmation(auth, request, me, ticket, flow, fields) if methods else (None, None)
+    if procedure is None:
         auth.audit("admin_action_denied", me["username"], auth.client_ip(request),
                    f"act={name} uid={uid} reason=stepup")
-        message = refused.message if refused is not None else auth.t("act.admin_no_method")
+        message = (refused.message if refused is not None else
+                   auth.t("act.admin_no_method") if not methods else auth.t("apv.stepup_failed"))
         return _admin_render(auth, request, me, scopes, name, uid, account, args, error=message,
-                       status=refused.status if refused is not None else 403)
+                             status=refused.status if refused is not None else 403 if not methods else 401)
     try:
         _, link = _adm.execute(auth, request, me, scopes, name, account, fields)
     except HTTPException as e:
         return _admin_render(auth, request, me, scopes, name, uid, _adm.account_for(auth, me, scopes, name, uid), args,
-                       error=str(e.detail), status=e.status_code)
+                             error=str(e.detail), status=e.status_code)
     frame = _area.context(auth, request, args["app"], "").get("frame")
     auth.audit("admin_action", me["username"], auth.client_ip(request),
                f"act={name} uid={uid} amr={procedure}" + (f" app={frame['host']}" if frame else ""))
-    return _admin_render(auth, request, me, scopes, name, uid, _adm.account_for(auth, me, scopes, name, uid) or account, args,
-                   done=True, link=link or "")
+    return _admin_render(auth, request, me, scopes, name, uid,
+                         _adm.account_for(auth, me, scopes, name, uid) or account, args, done=True, link=link or "")
 
 
 def add_routes(r, auth, cfg) -> None:
@@ -150,15 +172,24 @@ def add_routes(r, auth, cfg) -> None:
                 raise HTTPException(404)
             return await admin_post(auth, request, name, ticket)
 
+        if auth.webauthn is not None:
+            # T-156: a passkey confirms one administration action — options bound to the page's ticket.
+            @r.post("/auth/act/{name}/{ticket}/passkey")
+            async def admin_action_passkey(request: Request, name: str, ticket: str):
+                action = _actions.ACTIONS.get(name)
+                if action is None or action.scope != "admin":
+                    raise HTTPException(404)
+                return await admin_passkey(auth, request, name, ticket)
+
     @r.get("/auth/act/{name}", response_class=HTMLResponse)
     def action_page(request: Request, name: str, app: str = "", return_: str = Query("", alias="return"),
-                    state: str = "", target: str = ""):
+                    state: str = "", target: str = "", ticket: str = "", stepup: str = ""):
         """`/auth/act/<name>?app=<id>&return=<url>&state=<opaque>`: one action of the own account in the
         application's frame, with the way back (`_actions`). A GET changes nothing; the page's buttons call the same
         routes as the account page, each with its own CSRF and step-up checks."""
         action = _actions.ACTIONS.get(name)
         if action is not None and action.scope == "admin" and cfg.admin_enabled:
-            return admin_get(auth, request, name, app, return_, state, target)
+            return admin_get(auth, request, name, app, return_, state, target, ticket, stepup)
         if action is None or action.scope != "own":
             raise HTTPException(404)
         path = auth.browser_path(request, f"/auth/act/{name}")

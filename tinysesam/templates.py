@@ -1665,11 +1665,11 @@ def _approval_stepup(auth, ctx, a) -> str:
     return "".join(parts)
 
 
-_APPROVAL_PASSKEY_JS = """
+_BOUND_PASSKEY_JS = """
 <script>
-document.getElementById('apvpk')?.addEventListener('click', async (ev) => {
+document.getElementById('__BTN__')?.addEventListener('click', async (ev) => {
   ev.preventDefault();
-  const form = document.getElementById('apvform');
+  const form = document.getElementById('__FORM__');
   try {
     const o = await (await fetch(form.getAttribute('action') + '/passkey', {method:'POST',
       headers:{'X-CSRF-Token':tsCsrf()}})).json();
@@ -1678,15 +1678,23 @@ document.getElementById('apvpk')?.addEventListener('click', async (ev) => {
     (o.allowCredentials||[]).forEach(c => c.id = dec(c.id));
     const cred = await navigator.credentials.get({publicKey:o});
     const enc = a => btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
-    document.getElementById('apvwa').value = JSON.stringify({id:cred.id, rawId:enc(cred.rawId), type:cred.type,
+    document.getElementById('__FIELD__').value = JSON.stringify({id:cred.id, rawId:enc(cred.rawId), type:cred.type,
       response:{clientDataJSON:enc(cred.response.clientDataJSON), authenticatorData:enc(cred.response.authenticatorData),
       signature:enc(cred.response.signature), userHandle:cred.response.userHandle?enc(cred.response.userHandle):null}});
-    document.getElementById('apvdec').name = 'decision';
+    __BEFORE__
     form.submit();
   } catch(e){ await tsAlert(__PK_ABORTED__+': '+e); }
 });
 </script>
 """
+
+
+def _bound_passkey_js(auth, button: str, form: str, field: str, before: str = "") -> str:
+    """The script of a passkey that confirms ONE action (an approval, an administration action page, T-156): the
+    button `button` fetches WebAuthn options bound to the action from `<form action>/passkey`, the answer goes into the
+    hidden field `field`, then the form is sent. Needs `_csrf_js` and the dialog building block on the page."""
+    return (_BOUND_PASSKEY_JS.replace("__BTN__", button).replace("__FORM__", form).replace("__FIELD__", field)
+            .replace("__BEFORE__", before).replace("__PK_ABORTED__", json.dumps(auth.t("apv.passkey_aborted"))))
 
 
 def _approval(auth, ctx) -> str:
@@ -1740,7 +1748,8 @@ def _approval(auth, ctx) -> str:
     if "passkey" in methods:
         extra += (f"<button type=button class=btn2 id=apvpk>{_e(t('apv.passkey'))}</button>"
                   + _csrf_js(auth) + ctx.get("dialog", "")
-                  + _APPROVAL_PASSKEY_JS.replace("__PK_ABORTED__", json.dumps(t("apv.passkey_aborted"))))
+                  + _bound_passkey_js(auth, "apvpk", "apvform", "apvwa",
+                                     "document.getElementById('apvdec').name = 'decision';"))
     if "oidc" in methods:
         if ctx.get("provider_ready"):
             extra += f"<input type=hidden name=method value=oidc><p class=hint id=apvoidcok>✓ {_e(t('apv.oidc_ready'))}</p>"

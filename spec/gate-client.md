@@ -694,7 +694,8 @@ GET <actions.password>&return=<url>&state=<opaque>        (?return=… when the 
   `…/auth/act/<name>?target=<account id>` with `app`, `return` and `state` as above. They are not members of
   `actions`: the application builds the address from its own list of accounts (the id is the claim `ts_id`), for
   example from the address of `actions.sessions` with the last path segment replaced. Each asks for a confirmation of
-  THAT action on the page (password, TOTP code or PIN — a fresh confirmation window is not enough) and acts with the
+  THAT action on the page (password, TOTP code, PIN, a passkey or a fresh sign-in at the provider, T-156 — a fresh
+  confirmation window is not enough) and acts with the
   rights of the person at the moment of the confirmation; anything the person may not do, or that does not apply to
   the account, gives "not offered". A sign-in link is shown on the page only. The admin flag, owner, deletion and the
   role catalog are not offered here. Since T-106 the addresses come ready-made per account from `actions` of the

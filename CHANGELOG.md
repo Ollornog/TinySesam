@@ -5,6 +5,17 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Administration actions confirmed by passkey or provider** (T-156): an administration action page (T-147) also
+  takes a passkey — WebAuthn options from `POST /auth/act/<name>/<ticket>/passkey`, the challenge bound to the page's
+  ticket, the person, the action and the account — or a fresh sign-in at the provider the account is linked to: the
+  page's button starts `/auth/oidc/start?act=<ticket>` (`max_age=0`, `prompt=login`) or `/auth/saml/login?act=<ticket>`
+  (`ForceAuthn`), the callback leaves a one-time grant for that ticket and person when `auth_time`/`AuthnInstant` is
+  fresh, and comes back to the same page; a stale answer comes back with the notice and confirms nothing. An account
+  without a local secret (provider only, passkey only) now administers from an application's pages too. The audit line
+  says `amr=passkey`, `amr=oidc` or `amr=saml`. Ex4 confirms one action by passkey and one by provider in the browser
+  (`tests/test_headless_browser.py` X10). Ex4 keeps the states it issued in localStorage instead of sessionStorage: after a round
+  through a provider on another site Chrome can hand the tab an older copy of sessionStorage, and the way back looked
+  foreign.
 - **OAuth resources per tenant** (T-193): a tenant other than `main` gets the path of each `oauth_resources` entry on
   each of its alias hosts (scheme and port kept, never its primary host), so its access tokens are accepted at its own
   resources — forward auth there decides for the tenant and checks the token in its store. The hoster adds a resource

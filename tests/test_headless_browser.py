@@ -31,6 +31,10 @@ suite can show that no secret ever reached it.
      links TinySesam offers it (lock, unlock, roles, sign-in link), locks and unlocks one; the section reads the state
      again. A reader sees no administration section and never asks for the data. Neither the panel nor the full
      account page is ever opened (T-106 acceptance): the proxy saw no request for them.
+  X10 a confirmation without a typed secret (T-156): the administrator registers a passkey on its own action page and
+     confirms an administration action with it (a virtual authenticator); the provider's account, made an
+     administrator, confirms one by a fresh sign-in at the provider (the page's button, the provider's page, back on
+     the same action page with the confirmation waiting) — each action done once, audited with its method.
   X9 origin "mixed" (T-107): the configuration with its optional provider block switched on (T-162), the provider a
      real one (`_test_idp`); a provider's account signs in through it beside the local ones and gets the same
      application under the same rules.
@@ -188,7 +192,9 @@ async def back_with(p: Page, result: str, action: str) -> None:
     await on_settings(p)
     notice = json.loads(await p.js("JSON.stringify({...document.getElementById('notice').dataset,"
                                    "hidden:document.getElementById('notice').hidden,search:location.search})"))
-    assert notice == {"result": result, "action": action, "hidden": False, "search": ""}, notice
+    # On a mismatch the message names the state the way back carried and the states the page kept (localStorage).
+    assert notice == {"result": result, "action": action, "hidden": False, "search": ""}, \
+        (notice, href.split("state=")[-1][:30], await p.js("localStorage.getItem('ex4.states')"))
 
 
 async def secret_dialog(p: Page) -> str:
@@ -377,10 +383,38 @@ async def part_admin(p: Page) -> None:
     assert [a["detail"].split()[0] for a in auth.store.recent_audit(50) if a["event"] == "admin_action"][::-1] == [
         f"act={n}" for n in ("admin_roles", "admin_totp_reset", "admin_key_revoke", "admin_program_revoke",
                              "admin_session_end", "admin_signin_link", "admin_lock", "admin_unlock")]
+    # X10: a passkey of the administrator, registered on its own action page, confirms one administration action.
+    await own_action(p, "passkeys", "document.querySelector('[data-act=addpk]').click()",
+                     check=lambda: bool(auth.store.list_webauthn(ada)))
+    await confirmed_without_secret(p, "admin_lock", "lou", "passkey", check=lambda: user()["disabled"] == 2)
+    await admin_action(p, "admin_unlock", check=lambda: not user()["disabled"])
+    assert "amr=passkey" in [a["detail"] for a in auth.store.recent_audit(50) if a["event"] == "admin_action"][1]
+    ok("X10 passkey: the administrator registers a passkey on its own action page (virtual authenticator) and "
+       "confirms an administration action with it — no secret typed, audited amr=passkey")
     ok("X6 administration: an administrator drives every admin action on another account from the application's "
        "own links — roles, authenticator reset, key, program, one session, a sign-in link shown once, lock, unlock — "
        "each confirmed with the password on TinySesam's page and back with done; audited in that order; the section "
        "drawn from TinySesam's administration data")
+
+
+async def confirmed_without_secret(p: Page, name: str, who: str, via: str, *, check) -> None:
+    """X10: one administration action on account `who`, confirmed by a passkey (`via="passkey"`) or a fresh sign-in at
+    the provider (`via="provider"`, as ivy) — no secret typed."""
+    await to_action(p, f"{name}-{who}", f"/auth/act/{name}")
+    assert await p.js("!document.querySelector('#actform input[name=password]')") or via == "passkey"
+    if via == "passkey":
+        await p.js("window.__old=true;document.getElementById('act_passkey').click();true")
+    else:
+        await p.js("window.__old=true;document.getElementById('act_oidc').click();true")
+        await p.until("window.__old===undefined&&!!document.getElementById('idp-ivy')", "no provider page")
+        await p.js("window.__old=true;document.getElementById('idp-ivy').click();true")
+        await p.until(f"window.__old===undefined&&document.readyState==='complete'&&location.origin==={json.dumps(AUTH)}"
+                      "&&!!document.getElementById('act_oidc_ok')", "not back on the action page, confirmed")
+        await p.js("window.__old=true;document.getElementById('act_confirm').click();true")
+    await p.until("window.__old===undefined&&document.readyState==='complete'&&!!document.getElementById('ts_back')"
+                  "&&document.getElementById('ts_back').dataset.state==='done'", f"{name} by {via} was not done")
+    assert check(), f"{name} by {via}: no effect"
+    await back_with(p, "done", name)
 
 
 async def part_delegate(p: Page) -> None:
@@ -434,6 +468,16 @@ async def part_provider(p: Page) -> None:
     assert await p.js("!!document.querySelector('#row-sessions a.act')"), "no action page for the sessions"
     await p.go(EX4 + "/", "!!document.getElementById('doc-d1')")
     assert await p.js("document.getElementById('who').textContent") == "Signed in as ivy."
+    # X10: the provider's account as an administrator — no local secret; it confirms by a fresh sign-in there.
+    auth.store.set_admin(int(ivy["id"]), True)
+    await p.go(EX4 + "/settings", SETTINGS)
+    await confirmed_without_secret(p, "admin_lock", "lou", "provider", check=lambda: auth.store.get_user(LOU)["disabled"] == 2)
+    await confirmed_without_secret(p, "admin_unlock", "lou", "provider", check=lambda: not auth.store.get_user(LOU)["disabled"])
+    assert idp.signed_in == ["ivy"] * 3, idp.signed_in
+    assert [a["detail"].split()[2] for a in auth.store.recent_audit(50) if a["event"] == "admin_action"][:2] == \
+        ["amr=oidc", "amr=oidc"]
+    ok("X10 provider: the provider's account, made an administrator, confirms lock and unlock each by a fresh sign-in "
+       "at the provider (its button, the provider's page, back on the same action page) — audited amr=oidc")
     ok("X9 mixed: a provider's account beside the local ones signs in through the provider (TinySesam's page, the "
        "provider's page, the callback; its group mapped to docs-reader), lands on the settings page drawn from "
        "account.json with its own action pages and reads the documents — the same application, the same rules "

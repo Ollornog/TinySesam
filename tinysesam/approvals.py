@@ -789,17 +789,9 @@ class Approvals:
         return self.store.count_approvals_pending(uid, _now())
 
     def methods(self, u: dict) -> list:
-        """The step-up methods the approval page offers this account: what the reauth page offers (`stepup_options`,
-        narrowed by `stepup_methods`), a passkey when the account has one, the provider when it is linked there."""
-        auth = self.auth
-        out = list(auth.stepup_options(u))
-        if auth.webauthn is not None and auth.store.list_webauthn(u["id"]):
-            out.append("passkey")
-        if auth._confirms_at_oidc(u):       # a fresh sign-in at the provider for THIS approval (`max_age=0`)
-            out.append("oidc")
-        if auth._confirms_at_saml(u):       # the same at the SAML provider (`ForceAuthn`, `AuthnInstant`; T-99)
-            out.append("saml")
-        return out
+        """The step-up methods the approval page offers this account (`_confirm_options`): what the reauth page
+        offers, a passkey when the account has one, the provider when it is linked there."""
+        return self.auth._confirm_options(u)
 
     def view(self, row, viewer: dict) -> dict:
         """What the page shows of an approval — built from the payload AND the current database state, every value
