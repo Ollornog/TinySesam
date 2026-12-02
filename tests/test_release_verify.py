@@ -17,7 +17,6 @@ import copy
 import hashlib
 import io
 import json
-import os
 import pathlib
 import re
 import shutil
@@ -80,6 +79,7 @@ BASE = {
     "go_misses": 0,     # the proxy answers 404 this many times before it knows the version (it can lag)
 }
 STATE: dict = {}
+KNOWN_IMAGES = {name: name for name in DIGESTS}
 STATE_FILE = work / "state.json"
 
 
@@ -113,7 +113,10 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             if self.headers.get("Authorization") != "Bearer probe-token":
                 return self.answer(401, {"errors": [{"code": "UNAUTHORIZED"}]})
-            image, kind, rest = m.groups()
+            image = KNOWN_IMAGES.get(m.group(1))     # a fixed name, never the request's text (it goes into a header)
+            kind, rest = m.group(2), m.group(3)
+            if image is None:
+                return self.answer(404, {"errors": [{"code": "NAME_UNKNOWN"}]})
             if kind == "manifests":
                 entry = STATE["manifests"].get(image)
                 accept = self.headers.get("Accept", "")

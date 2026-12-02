@@ -40,8 +40,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import tinysesam  # noqa: E402
-from tinysesam import ConfigError, Tenants, TinySesam, TinySesamConfig  # noqa: E402
+from tinysesam import ConfigError, Tenants, TinySesam, TinySesamConfig, __version__  # noqa: E402
 from tinysesam._hoster_store import HOSTER_SCHEMA_VERSION  # noqa: E402
 from tinysesam.passwords import verify_password  # noqa: E402
 from tinysesam.store import Store  # noqa: E402
@@ -157,8 +156,7 @@ def tenants_cfg(folder: str) -> TinySesamConfig:
 
 def check_single(made: dict, src: str, work: str) -> None:
     db = os.path.join(copy_install(src, os.path.join(work, "single")), "auth.db")
-    auth = TinySesam(TinySesamConfig(db_path=db, passkey_enabled=False, apikey_enabled=True))
-    try:
+    with TinySesam(TinySesamConfig(db_path=db, passkey_enabled=False, apikey_enabled=True)) as auth:
         assert stamp(db) == Store.SCHEMA_VERSION, f"single: schema {stamp(db)}, expected {Store.SCHEMA_VERSION}"
         alice = auth.find_user("alice")
         assert alice and alice["id"] == made["uid"], f"single: the account is gone: {alice}"
@@ -167,14 +165,11 @@ def check_single(made: dict, src: str, work: str) -> None:
         assert totp and totp["secret"] == SECRET, "single: the TOTP secret does not decrypt with <db>.key"
         who, _ = auth.verify_api_key(made["key"])
         assert who and who["id"] == alice["id"], "single: the API key of the release no longer signs in"
-    finally:
-        auth.close()
 
 
 def check_tenants(made: dict, src: str, work: str) -> None:
     folder = copy_install(src, os.path.join(work, "tenants"))
-    ten = Tenants(tenants_cfg(folder))
-    try:
+    with Tenants(tenants_cfg(folder)) as ten:
         ids = sorted(t["id"] for t in ten.list_tenants())
         assert ids == ["acme", "main"], f"tenants: {ids}"
         with ten.open("acme") as t:
@@ -192,8 +187,6 @@ def check_tenants(made: dict, src: str, work: str) -> None:
             assert carol and carol["id"] == made["mid"], f"tenants: carol is gone from main: {carol}"
             assert verify_password(PW, m.store.get_password_hash(carol["id"])), "tenants: carol's password does not verify"
             assert m.find_user("bob") is None, "tenants: isolation — acme's account bob is visible in main"
-    finally:
-        ten.close()
     assert stamp(os.path.join(folder, "auth.db")) == Store.SCHEMA_VERSION, "tenants: main not at the current schema"
     assert stamp(os.path.join(folder, "hoster.db")) == HOSTER_SCHEMA_VERSION, \
         f"tenants: hoster at schema {stamp(os.path.join(folder, 'hoster.db'))}, expected {HOSTER_SCHEMA_VERSION}"
@@ -253,7 +246,7 @@ ok("the previous release: highest vX.Y.Z up to HEAD's version, not HEAD's own ta
 
 tags = git("tag", "--list", "v*").split()
 at_head = git("tag", "--points-at", "HEAD").split()
-TAG = previous_release(tinysesam.__version__, tags, at_head)
+TAG = previous_release(__version__, tags, at_head)
 
 # ---------------------------------------------------------------- the release test case
 work = tempfile.mkdtemp(prefix="ts-release-case-")
