@@ -5,6 +5,15 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **The escaping of the script-rendered pages in a real browser** (T-216): `tests/test_escaping_browser.py` stores
+  the nine markers of the fuzz harness (now in `tests/_markers.py`, shared without Hypothesis) through TinySesam's own
+  calls in every field the account page and the admin panel build in the browser — display names, user names, roles,
+  API key names, app password names, passkey names, session user agents, connected programs, the audit log — opens
+  the account page, the panel's account list, an account's page, the tabs sessions, connected programs, app passwords
+  and audit log and the role catalog in headless Chrome, and searches the live DOM (shadow roots included) for an
+  element or attribute out of a value; each field must be shown as text, and no console error, CSP violation or broken
+  request is allowed. A self-probe takes one escape out of each page's script and must find the injected element. In
+  the CI's browser leg `pages`. No finding.
 - **Trusted browsers on the headless surface** (T-212): `account_overview` and `account.json` name the trusted
   browsers of T-209 under `sign_in.trusted_browsers` (`count`; per browser `label`, `created_at`, `expires_at`,
   `last_used`, `current` — never the digest or an id; `current` is `null` on an application's host, which never gets

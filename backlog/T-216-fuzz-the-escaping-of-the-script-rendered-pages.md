@@ -2,7 +2,7 @@
 id: T-216
 type: Task
 title: "Fuzz the escaping of the script-rendered pages (account page, admin panel)"
-status: offen
+status: erledigt
 points: 3
 milestone: M-4
 tags: [security, fuzzing, frontend]
