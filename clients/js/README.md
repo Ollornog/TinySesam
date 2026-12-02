@@ -322,6 +322,8 @@ npm run build       # dist/ (what a dependency loads)
   group and control-character rules hold for generated input.
 - `test/gate.test.ts`: configuration errors, token sources, trusted proxies, every header vector through a real Node
   HTTP server and the middleware, guards, logging, the top bar fetch.
+- Unused dependencies: the repository's `audit` workflow runs knip over this folder (`knip.json` names the entry files:
+  the two exports, the tests, the examples) after `npm ci --ignore-scripts`; a dependency nothing uses turns it red.
 - Mutation proof: 104 hand mutations, one rule relaxed at a time and restored from a saved copy with a hash check —
   97 turn the suite red; the other 7 are held by a second guard of the same rule (listed in backlog T-82).
 

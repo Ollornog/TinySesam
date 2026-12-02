@@ -5,6 +5,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **The unused-dependency check covers the JS gate client** (T-136): `clients/js/knip.json` names its entry files
+  (the two exports, the tests, the examples), and the `audit` workflow installs the client's locked dependencies
+  (`npm ci --ignore-scripts`) before the check, so knip maps `biome ci` to `@biomejs/biome`. The check reported
+  `clients/js/package.json: NOT checked` until now. `tests/test_repo.py` (`knip_problems`) requires a knip config beside
+  every tracked `package.json` and the install before the check.
 - **ruff in CI** (T-197): the CI job `lint` runs `ruff check` in every lane (required through `suite-ok`), from a
   hash-pinned lock list (`.github/lint/requirements.txt`, Dependabot and the audit gate cover it), and
   `scripts/check.sh` runs the same version. The rule set adds the bug classes to T-184's defaults: pycodestyle warnings,

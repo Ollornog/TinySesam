@@ -1669,6 +1669,36 @@ for rel in BLOCKLISTS:
     assert rel in _audit_code, f"{rel} is not checked by audit.yml"
 print(f"  Vulnerability gate: {len(BLOCKLISTS)} lock lists + newest + lowest resolution, --strict")
 
+
+# T-136 — the unused-dependency check covers every JS package: the kit's check runs knip only where a knip config names
+# the entry files (else it notes "NOT checked"), and knip maps a script's tool (`biome ci`) to its package through
+# node_modules — so audit.yml installs the package's locked dependencies before the check.
+def knip_problems(files: list, audit_code: str) -> list:
+    """What keeps a tracked package.json out of the knip run — [] when each has a config and its dependencies."""
+    problems = []
+    check_at = audit_code.find("scripts/_abhaengigkeiten.py")
+    for pj in sorted(f for f in files if os.path.basename(f) == "package.json" and "node_modules/" not in f):
+        folder = os.path.dirname(pj)
+        if not any(os.path.join(folder, k) in files for k in ("knip.json", ".knip.json", "knip.jsonc", ".knip.jsonc")):
+            problems.append(f"{pj}: no knip config beside it — the unused-dependency check skips it")
+        install = re.search(r"working-directory: " + re.escape(folder) + r"\n\s+run: npm ci --ignore-scripts", audit_code)
+        if not install or check_at < 0 or install.start() > check_at:
+            problems.append(f"{pj}: audit.yml does not run `npm ci --ignore-scripts` in {folder} before the check")
+    return problems
+
+
+_js_files = list(FILES)
+assert any(f.endswith("package.json") for f in _js_files), "no package.json — the knip check sees nothing"
+assert knip_problems(_js_files, _audit_code) == [], knip_problems(_js_files, _audit_code)
+for _what, _args in (
+        ("a package without a knip config", ([f for f in _js_files if not f.endswith("/knip.json")], _audit_code)),
+        ("no install before the check", (_js_files, _audit_code.replace("run: npm ci --ignore-scripts", "run: true"))),
+        ("the check before the install", (_js_files, "run: python scripts/_abhaengigkeiten.py\n" +
+                                          _audit_code.replace("scripts/_abhaengigkeiten.py", "scripts/moved.py")))):
+    assert knip_problems(*_args), f"self-probe {_what}: passed"
+print("  knip: every JS package has a knip config, audit.yml installs its dependencies before the check; "
+      "self-probes (3) caught")
+
 # B4-3/B4-12 — Dependabot sees every place where something is pinned, and none where there is nothing
 # to bump. A pip entry for `/` read the `>=` bounds, and Dependabot never bumps those.
 _dep = "\n".join(_code(read(".github/dependabot.yml")))
