@@ -2,7 +2,7 @@
 id: T-122
 type: Task
 title: "A short public threat model"
-status: offen
+status: erledigt
 points: 3
 milestone: M-4
 blocked_by: [T-112]

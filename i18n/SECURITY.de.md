@@ -40,6 +40,29 @@ wenige Sekunden in jedem Testlauf, zwei Minuten je Ziel jede Nacht (`tests/_fuzz
 Absturz von dort wird mit einem Regressionstest behoben (`tests/test_fuzz_findings.py`); ein sicherheitsrelevanter geht wie jeder andere über die
 vertrauliche Meldung.
 
+## Bedrohungsmodell
+
+[docs/threat-model.md](../docs/threat-model.md) (Englisch) sagt auf einer Seite, wogegen TinySesam schützt und was es
+dem Betreiber und der Anwendung überlässt — gebaut nur aus dieser Datei, den ADRs und
+[docs/crypto.md](../docs/crypto.md), mit dem Test hinter jedem Versprechen (der Hygiene-Test lehnt ein Versprechen ohne
+Test ab). Kurz:
+
+- **Betrachtete Angreifer:** das Netz, ein Nutzer (oder wer eines seiner Zugangsmittel hält), eine kompromittierte
+  Anwendung, ein Schreiber auf die Datenbankdatei, ein bösartiger Identitätsanbieter, ein kompromittierter Proxy, ein
+  Mandant gegen einen anderen und der Hoster.
+- **Vertrauensgrenzen:** Browser, Proxy, Anwendung, TinySesam, Identitätsanbieter, Datenbankdatei, Schlüsseldateien,
+  Hoster. Als Bibliothek teilt TinySesam eine Grenze mit der Anwendung; als Server hält die Anwendung kein Geheimnis von
+  TinySesam. Im Header-Modus vertraut die Anwendung dem Proxy ganz, im Token-Modus nur der Signatur des Gate-Tokens.
+- **Versprochen und getestet:** Sitzungen, CSRF, CSP und Weiterleitungen; Drosselung; frische Bestätigung für neuen
+  Zugang; Schlüssel-Geltungsbereiche, Delegierte und das Eigentümer-Modell; Freigaben; die Konten-API und
+  Berechtigungen; Geheimnisse im Ruhezustand und der Pepper; Token der Anbieter und Verknüpfen; Mandanten-Trennung;
+  „Diesem Browser vertrauen“ gebunden an einen Browser-Schlüssel; eine Bestätigung je Verwaltungsaktion; Fuzzing; das
+  Krypto-Inventar und der hybride Post-Quanten-Schlüsselaustausch des mitgelieferten Caddy.
+- **Dem Betreiber und der Anwendung überlassen:** HTTPS, `trusted_proxies`, `trusted_redirect_hosts` und
+  `cookie_domain`, der Vault-Schlüssel außerhalb des Datenverzeichnisses, die Pflichten des Proxys im Header-Modus, die
+  eigenen Prüfungen und Logs der Anwendung, wen man zum Delegierten, Freigebenden oder Eigentümer macht.
+- **Lücken** (genannt, aber noch ohne eigenen Test) stehen auf der Seite.
+
 ## Betriebshinweise (wichtig)
 
 - **Immer hinter HTTPS** betreiben; `rp_id`/`origin` müssen exakt zur Domain passen.

@@ -9,6 +9,9 @@ Until H1 both SECURITY.md said TOTP secrets were stored unencrypted — wrong si
   (c) scripts/_grype_exceptions.py: a rule without an end, an expired one and one too far ahead are each refused;
       the shipped .grype.yaml is well-formed
   (d) … --report, after both image scans: a rule that matches nothing in any report is refused (T-59)
+  (e) docs/threat-model.md (T-122): every row of the promise table has an ID and at least one link to a test file,
+      every linked test file exists, every promise ID the page names is in the table; SECURITY.md en/de link the page.
+      Self-probe: a promise without a link, a link to a missing test and an unknown ID are each reported
 """
 from __future__ import annotations
 
@@ -146,5 +149,52 @@ for i in scans:
     assert f"steps.{_id.group(1)}.outputs.json" in steps[i_after], f"the report of {_id.group(1)} is not checked"
 ok("_grype_exceptions --report: a rule without a match in any image is refused, a missing report too; "
    "runs after both scans with always()")
+
+# ---------- (e) the threat model: every promise names the test that holds it ----------
+PROMISE_ROW = re.compile(r"^\| *(P\d+) *\|")
+TEST_LINK = re.compile(r"\]\(\.\./(tests/test_[a-z0-9_]+\.py)\)")
+
+
+def promise_problems(text: str, root: Path) -> list:
+    """What is wrong with the promise table of a threat model page — [] when every promise is held by a test."""
+    problems = []
+    if "\n## Promises\n" not in text:
+        return ["no section '## Promises'"]
+    table = text.split("\n## Promises\n", 1)[1].split("\n## ", 1)[0]
+    ids = []
+    for line in table.splitlines():
+        if not line.startswith("|") or set(line) <= set("|- "):
+            continue
+        m = PROMISE_ROW.match(line)
+        if m is None:
+            if not line.startswith("| ID |"):
+                problems.append(f"a row without a promise ID: {line[:60]!r}")
+            continue
+        ids.append(m.group(1))
+        links = TEST_LINK.findall(line)
+        if not links:
+            problems.append(f"{m.group(1)} names no test")
+        problems += [f"{m.group(1)} links {t}, which does not exist" for t in links if not (root / t).is_file()]
+    if not ids:
+        problems.append("the promise table is empty")
+    problems += [f"{i} appears twice" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    named = set(re.findall(r"\bP\d+\b", text))
+    problems += [f"{i} is named but not in the table" for i in sorted(named - set(ids))]
+    return problems
+
+
+MODEL = (ROOT / "docs" / "threat-model.md").read_text(encoding="utf-8")
+assert promise_problems(MODEL, ROOT) == [], promise_problems(MODEL, ROOT)
+first = next(line for line in MODEL.splitlines() if PROMISE_ROW.match(line))
+probes = {"no link": MODEL.replace(first, TEST_LINK.sub("](nowhere)", first)),
+          "missing test": MODEL.replace(first, first.replace("](../tests/test_", "](../tests/test_gone_")),
+          "unknown ID": MODEL + "\nSee P999.\n",
+          "no ID": MODEL.replace(first, "| x" + first[first.index(" |"):])}
+for what, text in probes.items():
+    assert promise_problems(text, ROOT), f"self-probe {what}: the broken page passed"
+for name, text in (("SECURITY.md", EN), ("SECURITY.de.md", DE)):
+    assert "threat-model.md" in text, f"{name} does not link the threat model"
+ok(f"threat model: {sum(1 for x in MODEL.splitlines() if PROMISE_ROW.match(x))} promises, each with an existing test; self-probes (no link, missing "
+   "test, unknown ID, no ID) caught; SECURITY.md en/de link it")
 
 print("\nSECURITY DOC OK ✅")

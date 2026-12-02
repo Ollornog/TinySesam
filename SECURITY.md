@@ -39,6 +39,28 @@ built in the browser (account page, panel) with every marker in the live DOM of 
 every test run, two minutes per target every night (`tests/_fuzz.py`, `CONTRIBUTING.md` rule 7). A crash found there is fixed with a regression test
 (`tests/test_fuzz_findings.py`); a security-relevant one goes through private reporting like any other.
 
+## Threat model
+
+[docs/threat-model.md](docs/threat-model.md) says in one page what TinySesam defends against and what it leaves to the
+operator and the application — built only from this file, the ADRs and [docs/crypto.md](docs/crypto.md), with the
+test behind every promise (the hygiene test refuses a promise without one). In short:
+
+- **Attackers considered:** the network, a user (or whoever holds one of their credentials), a compromised
+  application, a writer to the database file, a malicious identity provider, a compromised proxy, a tenant against
+  another tenant and the hoster.
+- **Trust boundaries:** browser, proxy, application, TinySesam, identity provider, database file, key files, hoster.
+  As a library TinySesam shares one boundary with the application; as a server the application holds no TinySesam
+  secret. In header mode the application trusts the proxy entirely; in token mode only the gate token's signature.
+- **Promised and tested:** sessions, CSRF, CSP and redirects; throttling; fresh confirmation for new access; key
+  scopes, delegates and the owner model; approvals; the account API and permissions; secrets at rest and the pepper;
+  provider tokens and linking; tenant isolation; "trust this browser" bound to a browser key; a confirmation per
+  administration action; fuzzing; the cryptography inventory and the hybrid post-quantum key exchange of the shipped
+  Caddy.
+- **Left to the operator and the application:** HTTPS, `trusted_proxies`, `trusted_redirect_hosts` and
+  `cookie_domain`, the vault key outside the data directory, the proxy's duties in header mode, the application's own
+  checks and logs, whom to make delegate, approver or owner.
+- **Gaps** (stated, not yet held by a test of their own) are listed on the page.
+
 ## Operating notes (important)
 
 - **Always run behind HTTPS**; `rp_id`/`origin` must match the domain exactly.
