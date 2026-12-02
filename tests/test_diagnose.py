@@ -366,7 +366,8 @@ with Tenants(tcfg) as tenants:
     tenants.create_tenant("customer-beta", ["beta.example.com"])
     tenants.set_tenant_state("customer-beta", "locked")
 report = D.render(D.build_report(tcfg, mode="library", source="test", db_path=tcfg.db_path))
-assert "- Tenants: on, hoster database schema 1 (this version: 1)" in report, report
+from tinysesam._hoster_store import HOSTER_SCHEMA_VERSION as _HS  # noqa: E402
+assert f"- Tenants: on, hoster database schema {_HS} (this version: {_HS})" in report, report
 assert "3 tenant(s): 2 active, 1 locked, 0 archived" in report, report
 assert "  - tenant 1: active, schema" in report and "  - tenant 2: locked, schema" in report, report
 assert "  - main: active" in report and "key: the instance key" in report, report

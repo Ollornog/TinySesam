@@ -68,6 +68,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   public gate keys (one gate key per instance, ADR-20 point 9), without opening a tenant; nothing else answers on a host
   without a tenant. `deploy/quickstart/Caddyfile.tenants` drops its loopback site and fetches over the upstream
   (`tests/test_tenant_gate.py`, `tests/test_quickstart.py`).
+- **Rotating a tenant's key with several processes** (T-204): a process that had the tenant open kept its key ring and
+  could still encrypt with the old key after another process (or the command line) had rotated and retired it — a
+  value no key opened any more. The hoster database now carries a key generation per tenant (schema 2, one step from 1
+  at the start; an older version refuses the file), raised with every change of a tenant's wrapped keys; a tenant's
+  vault reads that one number before it encrypts and when it meets an unknown key, and re-reads the keys only when it
+  moved (the re-read on an unknown key is no longer limited to once a second). `rotate_tenant_key` is no longer
+  limited to one process; a write that raced the rotation keeps the old key (`kept`) instead of losing the value.
 - **`acceptance.sh` with the code exchange** (T-194): `/.tinysesam/after-logout` answers TinySesam's own 303 to
   `/.tinysesam/start` on the host when `gate_link_enabled` is on — the script took that for the gate and failed; it
   now accepts the 200 or that 303, and still fails on the gate's 302 to the sign-in (`tests/test_acceptance_script.py`).

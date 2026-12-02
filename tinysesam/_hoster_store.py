@@ -25,7 +25,9 @@ from .store import now as _now
 #: carries it, together with one migration step.
 #:
 #: 1 — the start (T-170, T-171, T-172): `tenant`, `tenant_host`, `tenant_key` and `tenant_event`.
-HOSTER_SCHEMA_VERSION = 1
+#: 2 — `tenant.key_generation` (T-204): raised with every change of a tenant's wrapped keys, so that another process
+#:     serving the tenant re-reads them before it encrypts. Step from 1: the column with 0.
+HOSTER_SCHEMA_VERSION = 2
 
 #: `PRAGMA application_id` of a hoster database ("TSHo"): a tenant database carries 0, so a path mix-up in the
 #: configuration (the hoster database pointed at a tenant file or the other way round) stops the start.
@@ -71,7 +73,8 @@ CREATE TABLE IF NOT EXISTS tenant (
     quotas TEXT NOT NULL DEFAULT '{}',
     sign_in_methods TEXT NOT NULL DEFAULT '[]',
     created_at INTEGER NOT NULL,
-    changed_at INTEGER NOT NULL
+    changed_at INTEGER NOT NULL,
+    key_generation INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tenant_host (
     host TEXT PRIMARY KEY,
@@ -204,6 +207,19 @@ class HosterStore:
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA secure_delete=ON")
         with self._lock:
+            if version == 1:
+                # The one step from 1 (T-204): the key generation of every tenant starts at 0. In the same
+                # transaction as the stamp — an interrupted start leaves schema 1, and the next one takes the step; a
+                # second process starting at the same time finds the stamp moved inside its own write transaction.
+                self.db.execute("BEGIN IMMEDIATE")
+                try:
+                    if int(self.db.execute("PRAGMA user_version").fetchone()[0] or 0) == 1:
+                        self.db.execute("ALTER TABLE tenant ADD COLUMN key_generation INTEGER NOT NULL DEFAULT 0")
+                        self.db.execute(f"PRAGMA user_version={HOSTER_SCHEMA_VERSION}")
+                    self.db.commit()
+                except BaseException:
+                    self.db.rollback()
+                    raise
             self.db.executescript(SCHEMA)
             self.db.execute(f"PRAGMA application_id={APPLICATION_ID}")
             self.db.execute(f"PRAGMA user_version={HOSTER_SCHEMA_VERSION}")
@@ -257,6 +273,12 @@ class HosterStore:
         return [r["id"] for r in self._all(
             "SELECT t.id FROM tenant t WHERE t.state <> 'archived' AND "
             "(SELECT COUNT(*) FROM tenant_host h WHERE h.tenant_id = t.id) < 2 ORDER BY t.id")]
+
+    def key_generation(self, tenant_id: str) -> int:
+        """The generation of a tenant's wrapped keys (T-204): one number, raised by every `replace_keys` — what a
+        process reads before it encrypts for the tenant, to learn whether another one rotated or retired a key."""
+        r = self._one("SELECT key_generation FROM tenant WHERE id=?", (tenant_id,))
+        return int(r[0]) if r else 0
 
     # ---------- writing (internal until the hoster methods of T-172) ----------
     def add_tenant(self, tenant_id: str, hosts: list, name: str = "", wrapped_keys: tuple = (),
@@ -370,12 +392,14 @@ class HosterStore:
                 for r in rows]
 
     def replace_keys(self, tenant_id: str, wrapped: list) -> None:
-        """Replace every wrapped key of a tenant in one transaction (a restore brings the key of its export, T-177)."""
+        """Replace every wrapped key of a tenant in one transaction (a restore brings the key of its export, T-177) and
+        raise its key generation with them (T-204)."""
         with self._lock:
             try:
                 self.db.execute("DELETE FROM tenant_key WHERE tenant_id=?", (tenant_id,))
                 self.db.executemany("INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)",
                                     [(tenant_id, i, w) for i, w in enumerate(wrapped)])
+                self.db.execute("UPDATE tenant SET key_generation = key_generation + 1 WHERE id=?", (tenant_id,))
                 self.db.commit()
             except BaseException:
                 self.db.rollback()

@@ -317,14 +317,15 @@ class Tenants:
             raise ConfigError(f"The database of the tenant {tenant_id!r} is missing ({path}) — restore it; it "
                               "is not created anew.")
         from .manager import TinySesam
+        generation = self._hoster.key_generation(tenant_id)     # before the keys: a change in between reloads once more
         keyring = self._keyring(tenant_id)
         choice = _sign_in.read(path, tenant_id, self._vault_of(tenant_id, keyring))
         cfg = self._tenant_config(tenant_id, info["hosts"], info["sign_in_methods"], choice)
         auth = TinySesam.__new__(TinySesam)
         auth._tenant = tenant_id                   # built as a tenant: read by the constructor (and by T-176 later)
         auth._tenant_keyring = keyring             # its own vault key (T-171); None for main
-        if keyring is not None:                    # re-read after a rotation from the command line (T-185)
-            auth._tenant_reload = _base.reloader(self._hoster, self._instance, tenant_id)
+        if keyring is not None:                    # re-read after a rotation elsewhere (T-185), before writing (T-204)
+            auth._tenant_reload = _base.reloader(self._hoster, self._instance, tenant_id, generation)
         auth._tenant_quota = lambda: self._hoster.quotas(tenant_id)      # read fresh at every account (T-172)
         auth._tenant_hosts = list(info["hosts"])   # the hosts its gate tokens are for (T-176)
         if tenant_id != MAIN:
@@ -813,8 +814,10 @@ class Tenants:
         encrypted again with it — TOTP secrets, provider tokens, the pepper and approval keys of its database, the
         provider secrets of its sign-in choice — and the previous key is retired. Other tenants and their keys stay as
         they are. `main` keeps the instance key and its way (`tinysesam keys rotate --purpose vault --db`): refused as
-        `reserved`. Refused while a request uses the tenant (`in_use`); requests wait while it runs. With several
-        processes serving the tenants, use the command line's steps instead (rotate, restart, reencrypt, retire).
+        `reserved`. Refused while a request of this process uses the tenant (`in_use`); its requests wait while it
+        runs. Another process serving the tenant reads its key generation before it writes and re-reads its keys when
+        it moved (T-204): it never writes with the retired key; a write that raced the rotation keeps the old key
+        (`kept`).
         Returns `{"kid", "reencrypted", "retired", "kept"}` — `kept` lists a previous key a value still needs."""
         if tenant_id == MAIN:
             raise Refused("reserved", "main keeps the instance key: tinysesam keys rotate --purpose vault --db "

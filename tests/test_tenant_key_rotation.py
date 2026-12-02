@@ -13,7 +13,11 @@ What it proves:
   (the old one stays previous), `keys retire` refuses while a value still needs the old key, `keys reencrypt --tenant`
   rewrites the file, then `keys retire` removes it; a running service that has the tenant open re-reads its keys from
   the hoster database when it meets a value of the new key (before its restart);
-- every rotation is an event of the hoster database (`tenant.key_rotated`) and a line in the tenant's audit log.
+- every rotation is an event of the hoster database (`tenant.key_rotated`) and a line in the tenant's audit log;
+- several processes on one hoster database (T-204): another process that has the tenant open writes after a rotation
+  there with the new key, never with the retired one — it reads the key generation (one number) before it encrypts and
+  the keys only when it moved, not on a read; after the command line's rotate and reencrypt its write does not make
+  `retire` refuse; a hoster database of schema 1 takes the step to 2 at the next start.
 """
 from __future__ import annotations
 
@@ -27,6 +31,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tinysesam import Tenants, TinySesamConfig  # noqa: E402
+from tinysesam import _tenant_files as TF  # noqa: E402
 from tinysesam import _tenant_sign_in as SI  # noqa: E402
 from tinysesam import vault as V  # noqa: E402
 from tinysesam._hoster_store import Refused  # noqa: E402
@@ -221,5 +226,84 @@ ok("command line: keys rotate --purpose vault --tenant adds the new key, retire 
    "one, reencrypt --tenant rewrites the file (sign-in secret included), retire removes the old key; a running service "
    "with the tenant open reads the new values after re-reading its keys; main refused; the keys of beta and main "
    "untouched")
+
+# ---------------------------------------------------------------- several processes on one hoster database (T-204)
+F = tempfile.mkdtemp()
+first, secrets_of = prepare(F)               # process A
+second = Tenants(config(F))                  # process B: the same hoster database and tenant files
+acme_db = os.path.join(F, "tenants", "acme.db")
+uid = secrets_of["acme"][0]
+TOTP_B = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+calls = {"key_generation": 0, "wrapped_keys": 0}
+
+
+def counted(name):
+    real = getattr(second._hoster, name)
+
+    def call(*args):
+        calls[name] += 1
+        return real(*args)
+    return call
+
+
+second._hoster.key_generation = counted("key_generation")
+second._hoster.wrapped_keys = counted("wrapped_keys")
+with second.open("acme") as b:               # B has acme open with the key of its start
+    old = b.store.vault.active_kid
+gen_before = first._hoster.key_generation("acme")
+out = first.rotate_tenant_key("acme")        # A: new key, the file rewritten, the old key retired
+new = out["kid"]
+assert out["retired"] == [old] and first._hoster.key_generation("acme") > gen_before, out
+calls.update(key_generation=0, wrapped_keys=0)
+with second.open("acme") as b:
+    b.store.set_totp(uid, TOTP_B, confirmed=False)       # a write that reads nothing before: the number moved,
+    assert calls == {"key_generation": 1, "wrapped_keys": 1}, calls   # the keys are read once
+    again = b.totp_begin(uid)["secret"]      # the next write: one number, no keys
+    assert calls == {"key_generation": 2, "wrapped_keys": 1}, ("re-read without a change", calls)
+    assert b.store.get_totp(uid)["secret"] == again
+    assert calls["key_generation"] == 2, ("a read consulted the key generation", calls)
+assert set(kids_in(acme_db)) == {new}, ("B wrote with the retired key", kids_in(acme_db), old, new)
+with first.open("acme") as a:
+    assert a.store.get_totp(uid)["secret"] == again
+# The command line's steps in a third process while B serves: rotate, reencrypt — then B writes — then retire.
+ring = TF.add_key(first._hoster, first._instance, "acme")
+TF.reencrypt_file(acme_db, "acme", ring)
+with second.open("acme") as b:
+    later = b.totp_begin(uid)["secret"]
+assert set(kids_in(acme_db)) == {ring.active.kid}, (kids_in(acme_db), ring.active.kid)
+retired, refusals = TF.retire_keys(first._hoster, first._instance, acme_db, "acme")
+assert retired == [new] and refusals == [], (retired, refusals)
+with second.open("acme") as b, first.open("acme") as a:
+    assert b.store.get_totp(uid)["secret"] == later and a.store.get_totp(uid)["secret"] == later
+second.close()
+first.close()
+ok("several processes (T-204): after a rotation in A, B writes with the new key (one number read per write, the keys "
+   "only when it moved, nothing on a read); after the command line's rotate and reencrypt B's write does not make "
+   "retire refuse; both read every value")
+
+# A hoster database of schema 1 (made by this version and stamped back): the next start takes the one step.
+G = tempfile.mkdtemp()
+tenants, secrets_of = prepare(G)
+tenants.close()
+raw = sqlite3.connect(os.path.join(G, "hoster.db"))
+raw.execute("ALTER TABLE tenant DROP COLUMN key_generation")
+raw.execute("PRAGMA user_version=1")
+raw.commit()
+raw.close()
+tenants = Tenants(config(G))
+raw = sqlite3.connect(os.path.join(G, "hoster.db"))
+try:
+    assert raw.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert raw.execute("SELECT id, key_generation FROM tenant ORDER BY id").fetchall() == [
+        ("acme", 0), ("beta", 0), ("main", 0)]
+finally:
+    raw.close()
+with tenants.open("acme") as a:
+    assert a.store.get_totp(secrets_of["acme"][0])["secret"] == secrets_of["acme"][1]
+tenants.rotate_tenant_key("acme")
+assert tenants._hoster.key_generation("acme") == 2, tenants._hoster.key_generation("acme")   # add, then retire
+tenants.close()
+ok("a hoster database of schema 1 takes the step to 2 at the next start: every tenant's key generation 0, keys and "
+   "secrets read, a rotation raises it")
 
 print("test_tenant_key_rotation: all green")
