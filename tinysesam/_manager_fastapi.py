@@ -40,7 +40,8 @@ def _bolt(self, config: TinySesamConfig, *, on_setup: bool) -> None:
     # what comes after is collected by config_check.py and reported together. Whoever has three things
     # wrong should read them once and not start three times.
     if on_setup:
-        findings, notices = config_check.check_config(config)
+        findings, notices = config_check.check_config(
+            config, tenant_key_wrapped=self.__dict__.get("_tenant_keyring") is not None)
         for notice in notices:
             security.seclog.warning("configuration: %s", notice)
         if findings:

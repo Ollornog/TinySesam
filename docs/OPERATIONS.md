@@ -1094,6 +1094,8 @@ another tenant does not open there, and the hoster database alone opens nothing.
 
 - **`main` keeps the instance key itself**, unwrapped, exactly as in the single-tenant mode: switching on needs no
   re-encryption and switching off no key step, and its key material exists in one place only.
+- **The configuration check names a key file for `main` only** (B-30): a tenant has no `<tenant>.db.key`, so the warning "the
+  vault key is next to the database" (with `gate_token_enabled`) is given once, for `main`'s file.
 - **Rotating the instance key** (`tinysesam keys rotate --db <db_path>`, or a new `TINYSESAM_SECRETS_KEY` with the old
   one in `TINYSESAM_SECRETS_KEY_PREVIOUS`): the next start rewraps every tenant key with the new active key and touches
   no tenant file. `main` follows the single-tenant way — `tinysesam keys reencrypt --db <db_path>` — and once that is

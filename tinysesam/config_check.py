@@ -180,8 +180,9 @@ def csp_warning(value, config=None) -> str:
         value=value, unknown=", ".join(unknown))
 
 
-def check_config(config) -> tuple[list[str], list[str]]:
-    """(errors, warnings) — both complete, not aborted at the first finding."""
+def check_config(config, *, tenant_key_wrapped: bool = False) -> tuple[list[str], list[str]]:
+    """(errors, warnings) — both complete, not aborted at the first finding. `tenant_key_wrapped`: the instance is a
+    tenant whose vault key exists only wrapped in the hoster database (T-171) — there is no key file beside its file."""
     error: list[str] = []
     warnings: list[str] = []
 
@@ -895,7 +896,7 @@ def check_config(config) -> tuple[list[str], list[str]]:
     _apps(config, error, warnings)
     error.extend(tenant_findings(config))
     _app_approvals(config, error)
-    _keys(config, warnings)
+    _keys(config, warnings, tenant_key_wrapped)
     _forward_apps(config, error, warnings)
     _first_sign_in(config, error, warnings)
 
@@ -1388,10 +1389,11 @@ def _oauth_pairing_consent_without_oauth(config, error: list) -> None:
 _SECRET_MOUNTS = ("/run/secrets/", "/run/credentials/")
 
 
-def _keys(config, warnings: list) -> None:
+def _keys(config, warnings: list, tenant_key_wrapped: bool = False) -> None:
     """Key files (T-48, ADR-12): not readable by others, not beside the database, and no gate key that the data
     directory alone gives away. Only what the configuration and the file system show — the keyring in the
-    database (a key still derived from the vault key) is reported by the start itself."""
+    database (a key still derived from the vault key) is reported by the start itself. A tenant's own vault key is
+    wrapped in the hoster database: no key file lies beside its file, so nothing is said about one (B-30)."""
     from . import keys as _keys_mod
     db = str(getattr(config, "db_path", "") or "")
     db_dir = os.path.dirname(os.path.abspath(db)) if db and db != ":memory:" else ""
@@ -1402,7 +1404,7 @@ def _keys(config, warnings: list) -> None:
         path = str(getattr(config, field, "") or "").strip()
         if path:
             in_use.append((field, path, True))
-        elif purpose == _keys_mod.VAULT and db_dir:
+        elif purpose == _keys_mod.VAULT and db_dir and not tenant_key_wrapped:
             in_use.append(("vault key", db + ".key", False))
     for field, path, configured in in_use:
         absolute = os.path.abspath(path)

@@ -412,6 +412,10 @@ r.check("(f) gate on, vault key beside the database, gate key in the database: w
 r.check("(f) counter-check: gate key from gate_key_file, or gate off — no such warning",
         not any("mint gate tokens" in x for x in warnings_of(**gate_cfg, gate_key_file=str(loose)))
         and not any("mint gate tokens" in x for x in warnings_of(db_path=str(cdir / "g.db"))))
+r.check("(f) a tenant's key is wrapped in the hoster database (B-30): no key file beside its file, no such warning",
+        any("mint gate tokens" in x for x in config_check.check_config(TinySesamConfig(**gate_cfg))[1])
+        and not any("mint gate tokens" in x
+                    for x in config_check.check_config(TinySesamConfig(**gate_cfg), tenant_key_wrapped=True)[1]))
 de = warnings_of(**gate_cfg, lang="de")
 r.check("(f) the findings exist in German too", any("Gate-Tokens prägen" in x for x in de), str(de))
 

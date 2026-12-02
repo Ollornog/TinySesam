@@ -13,6 +13,7 @@ What it proves:
 from __future__ import annotations
 
 import base64
+import logging
 import os
 import secrets
 import shutil
@@ -196,5 +197,49 @@ with open(os.path.join(D, "hoster.db"), "rb") as fh:
     assert wrapped_acme.encode() not in fh.read()
 tenants.close()
 ok("deleting a tenant removes its wrapped key with its file (overwritten in the hoster database, secure_delete)")
+
+# ---------------------------------------------------------------- no warning about a key file that does not exist (B-30)
+class _Grab(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+
+def _open_with_gate_tokens(env_key):
+    """Start `main` and one tenant with the gate token on and a vault key beside `main`'s file (or from the environment);
+    return what the configuration check logged and the tenants' files."""
+    folder = tempfile.mkdtemp()
+    for var in (ENV, ENV + "_PREVIOUS"):
+        os.environ.pop(var, None)
+    if env_key:
+        os.environ[ENV] = key_text()
+    cfg = config(folder)
+    cfg.forward_auth_enabled = True
+    cfg.gate_token_enabled = True
+    grab = _Grab()
+    log = logging.getLogger("tinysesam.security")
+    log.addHandler(grab)
+    try:
+        t = Tenants(cfg)
+        t.create_tenant("acme", ["acme.example.com"])
+        with t.open("acme"):
+            pass
+        t.close()
+    finally:
+        log.removeHandler(grab)
+    return [m for m in grab.lines if "mint gate tokens" in m], os.listdir(os.path.join(folder, "tenants"))
+
+
+lines, files = _open_with_gate_tokens(False)
+assert not any(f.endswith(".key") for f in files), files
+assert len(lines) == 1 and "main.db.key" in lines[0], lines     # main: the key file exists, the warning stays
+assert not any("acme.db.key" in m for m in lines), lines
+ok("the vault key warning names main's key file once and says nothing of a tenant's key file — there is none (B-30)")
+lines, _files = _open_with_gate_tokens(True)
+assert lines == [], lines
+ok("with the instance key from the environment there is no such warning at all")
 
 print("test_tenant_keys: all green")
