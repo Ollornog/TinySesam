@@ -1899,6 +1899,16 @@ hoster's (nobody registers there), and the server — and `Tenants.app` alike �
 `/auth/hoster/api/*` on it for an automation key of a service account of that tenant. Routes, answers and error codes:
 `docs/OPERATIONS.md` ("Managing tenants").
 
+**The quickstart with tenants (T-194).** `deploy/quickstart/docker-compose.tenants.yml` over the quickstart's compose
+file runs the gateway from `tenants.toml` (`[tenants]`, the gate token, the code exchange) and Caddy from
+`Caddyfile.tenants`: one site for the sign-in hosts of every tenant, and per application host
+`import tenant-app <tenant's primary host> <application host>` — the gate template per tenant, whose
+`issuer_whitelist`/`audience_whitelist` refuse another tenant's gate token at the proxy. The sessions stay host-only on
+each tenant's sign-in host; an application host connects to it through `/.tinysesam/*` (T-26). `tests/test_quickstart.py`
+runs it in containers with two tenants over TLS — acme with its own OIDC provider, beta with passwords: each host's
+tenant, `Remote-Tenant` at the application, the other tenant's session, connection and gate token refused at the
+proxy, `deploy/forward-auth/acceptance.sh` per application host.
+
 **The tenant in the gate (T-176, ADR-20 point 9).** Forward auth of a tenant sends `Remote-Tenant: <tenant ID>` and the
 gate token carries the claim `ts_tenant` — the tenant of the application's host (for `/auth/forward` the host in
 `X-Forwarded-Host`, as nginx and Traefik send the check to TinySesam's own address), never a value from the request.

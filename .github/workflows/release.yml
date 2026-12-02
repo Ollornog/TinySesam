@@ -426,6 +426,11 @@ jobs:
             docker run --rm -e TS_TLS="$mode" -e TS_AUTH_HOST=auth.example.com -e TS_APP_HOST=app.example.com \
               -v "$PWD/deploy/quickstart:/t:ro" "$image" caddy validate --config /t/Caddyfile --adapter caddyfile
           done
+          # The quickstart with tenants (T-194): host names only, so no `ip`.
+          for mode in acme internal; do
+            docker run --rm -e TS_TLS="$mode" -e TS_AUTH_HOST=auth.example.com \
+              -v "$PWD/deploy/quickstart:/t:ro" "$image" caddy validate --config /t/Caddyfile.tenants --adapter caddyfile
+          done
       - name: "Caddy image: scan for known vulnerabilities (Grype)"
         id: scan-caddy
         if: ${{ !cancelled() && steps.build-caddy.outcome == 'success' }}

@@ -209,7 +209,7 @@ def code_of(text: str) -> str:
 SLOTS = {**TinySesam.FORWARD_HEADERS_DEFAULT, "tenant": TinySesam._FORWARD_TENANT_HEADER}
 DEFAULT = list(SLOTS.values())
 CADDYFILES = ("deploy/forward-auth/Caddyfile", "deploy/forward-auth/Caddyfile.gate", "deploy/home-network/Caddyfile",
-              "deploy/quickstart/Caddyfile")
+              "deploy/quickstart/Caddyfile", "deploy/quickstart/Caddyfile.tenants")
 
 
 def caddy_gaps(text: str) -> list:
@@ -278,6 +278,7 @@ def gate_fast_path_gaps(text: str) -> list:
 
 CHECKS = [(f, caddy_gaps) for f in CADDYFILES] + [
     ("deploy/forward-auth/Caddyfile.gate", gate_fast_path_gaps),
+    ("deploy/quickstart/Caddyfile.tenants", gate_fast_path_gaps),
     ("deploy/forward-auth/nginx.conf", nginx_gaps),
     ("deploy/forward-auth/nginx-path.conf", fastcgi_gaps),
     ("deploy/forward-auth/traefik.yml", traefik_gaps),

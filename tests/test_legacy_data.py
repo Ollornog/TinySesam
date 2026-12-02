@@ -276,7 +276,7 @@ r.check("with [argon2] startup stays quiet (control, provided the extra is prese
 # The home-network template (T-37) and the quickstart (deploy/quickstart) carry a copy of the forward-auth block —
 # measured the same way, so that a copy cannot drift from the original unnoticed.
 CADDYFILES = ("deploy/forward-auth/Caddyfile", "deploy/forward-auth/Caddyfile.gate", "deploy/home-network/Caddyfile",
-              "deploy/quickstart/Caddyfile")
+              "deploy/quickstart/Caddyfile", "deploy/quickstart/Caddyfile.tenants")
 for file in ("deploy/forward-auth/nginx.conf", *CADDYFILES):
     missing = missing_header(file)
     r.check(f"{file} sets all remote headers", not missing, f"missing: {missing}")

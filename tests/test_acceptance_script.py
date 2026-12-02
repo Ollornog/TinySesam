@@ -71,6 +71,10 @@ class Gate(BaseHTTPRequestHandler):
         path = self.path
         signed_in = SESSION in (self.headers.get("Cookie") or "") and not self.server.signed_out
         if path == "/.tinysesam/after-logout":
+            if self.server.after_logout == "link":       # the code exchange (T-26): TinySesam's own way back
+                return self._send(303, headers=[("Location", "/.tinysesam/start?rd=%2F&signed_out=1")])
+            if self.server.after_logout == "gate":       # a template that put /.tinysesam/* behind the gate
+                return self._send(302, headers=[("Location", "https://auth.example.com/auth/login")])
             return self._send(200, b"signed out")
         if path.startswith("/.tinysesam/logout"):
             self.server.signed_out = True
@@ -83,9 +87,9 @@ class Gate(BaseHTTPRequestHandler):
         return self._send(302, headers=[("Location", "https://auth.example.com/auth/login")])
 
 
-def run(leak):
+def run(leak, after_logout=""):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Gate)
-    server.leak, server.signed_out = leak, False
+    server.leak, server.signed_out, server.after_logout = leak, False, after_logout
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         env = {**os.environ, "APP": f"http://127.0.0.1:{server.server_address[1]}", "SHARE": SHARE,
@@ -125,5 +129,15 @@ assert leaky_tenant.returncode == 1 and len(failed) == 2 and all("Remote-Tenant"
 assert any("share path" in z for z in failed) and any("with session" in z for z in failed), failed
 ok("T-176: three checks on a forged Remote-Tenant; a proxy that passes the client's Remote-Tenant on turns the script "
    "red — on the share path and with a session")
+
+# T-194: with the code exchange (gate_link_enabled) /.tinysesam/after-logout answers TinySesam's own 303 to
+# /.tinysesam/start on the host — that passes; the gate's 302 to the sign-in elsewhere does not.
+link = run(None, after_logout="link")
+assert link.returncode == 0 and "FAIL" not in link.stdout, link.stdout
+gated = run(None, after_logout="gate")
+failed = [z for z in gated.stdout.splitlines() if z.startswith("  FAIL")]
+assert gated.returncode == 1 and len(failed) == 1 and "/.tinysesam/*" in failed[0], gated.stdout
+ok("T-194: /.tinysesam/* past the gate — TinySesam's 303 to its own /.tinysesam/start (code exchange) passes, the "
+   "gate's 302 to the sign-in turns the script red")
 
 print("OK test_acceptance_script")

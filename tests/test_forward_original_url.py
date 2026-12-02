@@ -145,7 +145,7 @@ def traefik_closed(text: str) -> bool:
 
 
 CADDY = ["deploy/forward-auth/Caddyfile", "deploy/forward-auth/Caddyfile.gate", "deploy/quickstart/Caddyfile",
-         "deploy/home-network/Caddyfile", "README.md", "i18n/README.de.md"]
+         "deploy/quickstart/Caddyfile.tenants", "deploy/home-network/Caddyfile", "README.md", "i18n/README.de.md"]
 for f in CADDY:
     text = (ROOT / f).read_text(encoding="utf-8")
     assert caddy_strips(text), f"{f}: a forward-auth block passes the browser's X-Original-URL/-URI to TinySesam"

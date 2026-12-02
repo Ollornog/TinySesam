@@ -76,7 +76,11 @@ to_sign_in; check "a self-sent Remote-Permissions opens nothing ($code)" $?
 fetch / -H "Remote-User: admin" -H "Remote-Tenant: $FORGED_TENANT"
 to_sign_in; check "a self-sent Remote-Tenant opens nothing ($code)" $?
 fetch /.tinysesam/after-logout
-[ "$code" = 200 ]; check "/.tinysesam/* reaches TinySesam past the gate ($code)" $?
+# TinySesam answers itself: the signed-out page (200) or — with the code exchange (gate_link_enabled, T-26) in "page"
+# mode — a 303 to its own /.tinysesam/start on this host. The gate's way to the sign-in is a 302 elsewhere.
+loc="$(printf '%s' "$head" | tr -d '\r' | sed -n 's/^[Ll]ocation: *//p' | head -1)"
+[ "$code" = 200 ] || { [ "$code" = 303 ] && { [[ "$loc" == /.tinysesam/* ]] || [[ "$loc" == "$APP/.tinysesam/"* ]]; }; }
+check "/.tinysesam/* reaches TinySesam past the gate ($code)" $?
 
 # --- share exception ---
 if [ -n "$SHARE" ]; then
