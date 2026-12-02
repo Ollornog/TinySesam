@@ -401,25 +401,51 @@ python_waehlen() {
 # in the root) and/or <tree>/src (src layout), in front of a PYTHONPATH the user had; PYTHONPATH precedes site-packages
 # and .pth entries, and a meta-path finder of an editable install is asked after the path finder. Then a SELF-PROBE: the
 # chosen interpreter must find each package from there inside the tree, else the hook aborts before the tests — no silent
-# green (e.g. an interpreter wrapper that overrides PYTHONPATH). Packages = tracked <pkg>/__init__.py in the root and
-# src/<pkg>/__init__.py. Limit: other layouts (a package in a deeper folder, a single-file module) are not detected;
-# the repo says where it lives via PYTHONPATH in its environment, and the hook does not probe what it does not know.
+# green (e.g. an interpreter wrapper that overrides PYTHONPATH).
+# Detected (kit 0.85.0 widened it; up to 0.84 only the first two): (1) a package <pkg>/__init__.py in the root or src/,
+# (2) a package in a DEEPER folder (backend/<pkg>/__init__.py; the folder goes on the path, subpackages are skipped),
+# (3) a single-file module <mod>.py in the root, in src/ or in any code folder (app/main.py without __init__.py; the folder goes
+# on the path). Left out on purpose: folders that are not libraries (tests, docs, scripts, tools, vendored or hidden
+# folders), names that are not importable (a "-" in the name, test_*, conftest, setup), names of the standard library (a
+# path entry must never shadow it), and a module name that exists in SEVERAL folders (four services each
+# with an app.py — which one is "app" is the repo's business, it loads them by file path; the note says so).
 python_pfad() {
-    local f d n pfad="" aus rc=0
-    local -a namen=() verz=()
-    local -A gesehen=()
-    while IFS= read -r f; do
-        case "$f" in
-            src/*/__init__.py)
-                [[ -f src/__init__.py ]] && continue   # src is itself a package: these are its subpackages
-                d="$PWD/src"; n="${f#src/}"; n="${n%%/*}" ;;
-            */__init__.py) d="$PWD"; n="${f%%/*}" ;;
-            *) continue ;;
+    local f d n pfad="" aus rc=0 stdlib="" mehrdeutig=""
+    local -a namen=() verz=() alle=()
+    local -A gesehen=() anzahl=() ordner=()
+    stdlib=" $("$PY_WAHL" -c 'import sys; print(*getattr(sys, "stdlib_module_names", ()))' 2>/dev/null || true) "
+    mapfile -d '' -t alle < <(git ls-files -z -- '*.py')
+    for f in "${alle[@]}"; do
+        # not a library folder: tests, docs, scripts, tools, vendored or hidden folders, build output
+        [[ "/$f" =~ /(tests?|docs?|scripts|tools|examples|beispiele|backlog|node_modules|vendor[^/]*|build|dist|site-packages|\.[^/]*)/ ]] && continue
+        d="$PWD/${f%/*}"; [[ "$f" == */* ]] || d="$PWD"
+        case "${f##*/}" in
+            __init__.py)
+                [[ "$f" == */* ]] || continue
+                d="${d%/*}"; n="${f%/__init__.py}"; n="${n##*/}"
+                # a subpackage: its parent folder is a package itself (then the parent is the one that counts)
+                [[ -f "${d}/__init__.py" ]] && continue
+                [[ -n "${gesehen[$n]+x}" ]] && continue
+                gesehen[$n]=1; namen+=("$n"); ordner[$d]=1 ;;
+            test_*|*_test.py|conftest.py|setup.py|*-*) continue ;;
+            *)
+                [[ -f "${d}/__init__.py" ]] && continue   # a module of a package, found through the package
+                n="${f##*/}"; n="${n%.py}"
+                [[ "$n" == *.* ]] && continue   # foo.bar.py is not importable
+                [[ "$stdlib" == *" $n "* ]] && continue
+                anzahl[$n]=$(( ${anzahl[$n]:-0} + 1 )); ordner[mod:$n]="$d" ;;
         esac
-        [[ -n "${gesehen[$n]+x}" ]] && continue
-        gesehen[$n]=1; namen+=("$n")
-        [[ -n "${gesehen[dir:$d]+x}" ]] || { gesehen[dir:$d]=1; verz+=("$d"); }
-    done < <(git ls-files -- ':(glob)*/__init__.py' ':(glob)src/*/__init__.py')
+    done
+    for n in "${!anzahl[@]}"; do
+        if [[ "${anzahl[$n]}" -gt 1 ]]; then mehrdeutig+="${mehrdeutig:+, }$n"; continue; fi
+        [[ -n "${gesehen[$n]+x}" ]] && continue   # the same name as a package: the package wins
+        gesehen[$n]=1; namen+=("$n"); ordner[${ordner[mod:$n]}]=1
+    done
+    while IFS= read -r d; do [[ "$d" == mod:* ]] || verz+=("$d"); done < <(printf '%s\n' "${!ordner[@]}" | LC_ALL=C sort)
+    if [[ -n "$mehrdeutig" && ${#namen[@]} -gt 0 && -z "${PFAD_HINWEIS+x}" ]]; then
+        PFAD_HINWEIS=1
+        hinweis "python import path: module name(s) in several folders left out ($mehrdeutig) — the repo loads them itself"
+    fi
     [[ ${#namen[@]} -gt 0 ]] || return 0
     # The user's own PYTHONPATH is kept (behind ours); the hook may run this twice, so the first value is remembered.
     [[ -n "${PFAD_VORHER+x}" ]] || PFAD_VORHER="${PYTHONPATH:-}"
@@ -583,7 +609,8 @@ schnell() {
             *.js|*.mjs|*.cjs|*.jsx|*.ts|*.mts|*.cts|*.tsx) js+=("$f") ;;
             *.md|*.json|*.yml|*.yaml|*.toml|*.txt|*.html|*.css) ;;
             *)  # a script without extension: by its shebang
-                if [[ "$(head -c 64 "$f" 2>/dev/null | head -n 1)" =~ ^#!.*[/[:space:]](ba)?sh([[:space:]]|$) ]]; then
+                # tr -d '\0': a binary file (JPEG without extension) has NUL in its first bytes, bash warns about each (kit 0.84.0)
+                if [[ "$(head -c 64 "$f" 2>/dev/null | tr -d '\0' | head -n 1)" =~ ^#!.*[/[:space:]](ba)?sh([[:space:]]|$) ]]; then
                     sh+=("$f")
                 fi ;;
         esac

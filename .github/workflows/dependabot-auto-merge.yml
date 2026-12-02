@@ -65,6 +65,10 @@
 #     löschen), und am Kopf muss JEDE genannte Datei den Hash aus der SHA256SUMS des Release <tag> tragen (`*` = alle
 #     Dateien der SHA256SUMS und sie selbst) — auch, wenn der PR sie nicht anfasst: Abbild und Anhänge aus demselben
 #     Release. Jede andere Datei außerhalb der Compose bleibt von Hand.
+#     Inventar-Pins (since 0.83.0, FleetCommander #1273/#1274): `PIN_ZEILEN` (space separated `<file>=<key>`) lets a pin PR
+#     also modify such a file when every changed line is the top-level `<key>: <40 hex>` of a listed key, each key removed
+#     and added exactly once; `PIN_FRAGMENTE` (a folder) then also allows an added `<folder>/<name>.md`. Nothing else in
+#     those files; without compose lines the break check is skipped (a commit SHA has no release).
 # Und: Berührt ein gemergter Dependabot-PR einen Pfad aus `ABBILD_PFADE` (Dockerfile, Sperrliste, go.mod …), stößt er
 # `release.yml` mit `automatik=vorbereiten` an — der schneidet das Patch-Release als PR (scripts/_release_automatik.py).
 # Für App-PRs gilt alles andere wie für Dependabot: jeder Pflicht-Workflow grün für genau diesen Kopf, alle Commits vom
@@ -519,6 +523,52 @@ jobs:
               if [ "${z:0:1}" = "-" ]; then minus+="${BASH_REMATCH[1]}"$'\n'; else plus+="${BASH_REMATCH[1]}"$'\n'; fi
             done
             [ "$n" -gt 0 ] && [ "$(sort <<<"$minus")" = "$(sort <<<"$plus")" ]
+          }
+          # Inventory pin lines (since 0.83.0, see the head). stdin = one line per file outside stacks/*/compose.yaml:
+          # "<status>\x1f<file>\x1f<patch base64>"; $1 = PIN_FRAGMENTE (folder or empty), further = PIN_ZEILEN entries
+          # "<file>=<key>". Output: "pin <file>" per accepted file, "rest <status> <file>" per file it does not allow.
+          # Accepted: a modified file of PIN_ZEILEN whose every changed line is `<key>: <40 hex>` with a key listed for that
+          # file, each key removed exactly once and added exactly once; then also an added `<PIN_FRAGMENTE>/<name>.md`.
+          # Exit 2: an entry is not <file>=<key>.
+          inventar_pins() {
+            local frag="${1%/}" e datei key status f p64 z k n ok pins=0 aus="" frags="" re fre
+            local -A keys=() minus=() plus=()
+            shift
+            fre="^${frag//./\\.}/[A-Za-z0-9][A-Za-z0-9._-]*\\.md$"
+            for e in "$@"; do
+              datei="${e%%=*}"; key="${e#*=}"
+              { [[ "$e" == *=* && "$datei" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] \
+                && [[ "$datei" != *..* ]]; } || return 2
+              keys["$datei"]+="$key "
+            done
+            while IFS=$'\x1f' read -r status f p64; do
+              [ -n "$f" ] || continue
+              if [ -n "$frag" ] && [ "$status" = added ] && [[ "$f" =~ $fre ]]; then
+                frags+="$status $f"$'\n'; continue
+              fi
+              ok=0
+              if [ "$status" = modified ] && [ -n "${keys[$f]:-}" ] && [ -n "$p64" ]; then
+                ok=1; n=0; minus=(); plus=()
+                while IFS= read -r z; do
+                  case "$z" in "@@"*|" "*|"\ No newline"*|"") continue ;; esac
+                  re='^([-+])([A-Za-z_][A-Za-z0-9_]*):[[:space:]]+[0-9a-f]{40}[[:space:]]*$'
+                  if ! [[ "$z" =~ $re ]] || [[ " ${keys[$f]}" != *" ${BASH_REMATCH[2]} "* ]]; then ok=0; break; fi
+                  k="${BASH_REMATCH[2]}"; n=$((n + 1))
+                  if [ "${BASH_REMATCH[1]}" = "-" ]; then minus[$k]=$(( ${minus[$k]:-0} + 1 )); else plus[$k]=$(( ${plus[$k]:-0} + 1 )); fi
+                done < <(base64 -d <<<"$p64")
+                [ "$n" -gt 0 ] || ok=0
+                for k in "${!minus[@]}" "${!plus[@]}"; do
+                  [ "${minus[$k]:-0}" = 1 ] && [ "${plus[$k]:-0}" = 1 ] || ok=0
+                done
+              fi
+              if [ "$ok" = 1 ]; then aus+="pin $f"$'\n'; pins=$((pins + 1)); else aus+="rest $status $f"$'\n'; fi
+            done
+            # A fragment only rides along with an accepted pin line, never alone.
+            while IFS= read -r z; do
+              [ -n "$z" ] || continue
+              if [ "$pins" -gt 0 ]; then aus+="pin ${z#* }"$'\n'; else aus+="rest $z"$'\n'; fi
+            done <<<"$frags"
+            printf '%s' "$aus"
           }
           # Breaking release (since 0.69.0, see the head). Old and new tag per image of a pin PR: stdin = the diffs of the
           # compose files (pin lines checked by nur_pin_zeilen). Output "<old> <new>" per pair, sorted, no duplicates.
@@ -1002,12 +1052,28 @@ jobs:
                 -q '.[] | select(.filename | test("^stacks/[A-Za-z0-9._-]+/compose\\.yaml$") | not) | "\(.status) \(.filename)"')"
               PATCHES="$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
                 -q '.[] | select(.filename | test("^stacks/[A-Za-z0-9._-]+/compose\\.yaml$")) | .patch // "PATCH FEHLT"')"
+              # Inventory pin lines (since 0.83.0): files of PIN_ZEILEN (and a changelog fragment) leave ANDERE when they
+              # pass inventar_pins; INVENTAR counts the accepted pin files.
+              INVENTAR=0
+              if [ -n "${PIN_ZEILEN:-}" ] && [ -n "$ANDERE" ]; then
+                ROH="$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
+                  -q '.[] | select(.filename | test("^stacks/[A-Za-z0-9._-]+/compose\\.yaml$") | not) | "\(.status)\u001f\(.filename)\u001f\(.patch // "" | @base64)"')"
+                # shellcheck disable=SC2086  # PIN_ZEILEN ist eine Liste
+                if INV="$(inventar_pins "${PIN_FRAGMENTE:-}" ${PIN_ZEILEN} <<<"$ROH")"; then
+                  ANDERE="$(sed -n 's/^rest //p' <<<"$INV")"
+                  INVENTAR="$(sed -n '/^pin /p' <<<"$INV" | wc -l)"
+                else
+                  GRUND="PIN_ZEILEN: an entry is not <file>=<key> (${PIN_ZEILEN})"
+                fi
+              fi
               # shellcheck disable=SC2086  # PIN_ANHAENGE ist eine Liste
-              if ! QUELLE="$(anhang_quelle "$ZWEIG" ${PIN_ANHAENGE:-})"; then
+              if [ -n "$GRUND" ]; then
+                :
+              elif ! QUELLE="$(anhang_quelle "$ZWEIG" ${PIN_ANHAENGE:-})"; then
                 GRUND="PIN_ANHAENGE: zwei Quell-Repos passen zum Zweig $ZWEIG"
               elif [ -z "$QUELLE" ] && [ -n "$ANDERE" ]; then
                 GRUND="Pin-PR ändert mehr als stacks/*/compose.yaml"
-              elif ! nur_pin_zeilen "${PIN_PRAEFIX:-}" <<<"$PATCHES"; then
+              elif { [ -n "$PATCHES" ] || [ "$INVENTAR" = 0 ]; } && ! nur_pin_zeilen "${PIN_PRAEFIX:-}" <<<"$PATCHES"; then
                 GRUND="Pin-PR ändert mehr als Pin-Zeilen von ${PIN_PRAEFIX:-(PIN_PRAEFIX fehlt)}"
               elif [ -n "$QUELLE" ] && ! ANHANG="$(anhaenge_pruefen "${QUELLE% *}" "${QUELLE#* }")"; then
                 GRUND="Release-Anhänge: $ANHANG"
@@ -1096,7 +1162,8 @@ jobs:
             fi
           fi
           # Breaking release (since 0.69.0, see the head): only pin PRs of the app, before any wait for the checks.
-          if [ "$ART" = pin ]; then
+          # Inventory pins only (no compose line): a commit SHA has no tag and no release, nothing to compare.
+          if [ "$ART" = pin ] && [ -n "${PATCHES:-}" ]; then
             BRUCH="$(bruch_pruefen)"
             if [ "$BRUCH" != frei ]; then halten "breaking release: ${BRUCH:-check without result}"; exit 0; fi
           fi

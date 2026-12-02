@@ -2532,6 +2532,9 @@ KIT_WERKZEUGE: list[tuple[str, str, str]] = [
     ("wiederholung", "pruefe",
      ("runs in every repo through `manifest.pruefe` (since 0.59.0), like automerge — a demand of its own would "
       "check the same workflow twice")),
+    ("binaerdateien", "pruefe",
+     ("runs in every repo through `manifest.pruefe` (since 0.84.0), like automerge and wiederholung — a demand of "
+      "its own would make every repo wire the same call")),
     ("hygiene", "pruefe_dateien_geschlossen",
      ("prueft den Kit-Quelltext selbst, nicht das aufrufende Repo — sie gehoert in repokits "
       "eigene Suite, und dort laeuft sie")),

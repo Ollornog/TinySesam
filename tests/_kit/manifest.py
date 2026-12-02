@@ -84,7 +84,23 @@ def pruefe(root: str) -> list[str]:
     # Since kit 0.59.0 the nightly repeat run (PO 2026-11-23), here for the same reason: opt-in, but once a repo has
     # it, a hand edit or a CI workflow without `workflow_call` must turn the repo's own suite red.
     abweichungen.extend(_wiederholung(root))
+    # Since kit 0.84.0: no committed binaries (ELF/Mach-O/PE, files over 5 MiB), here for the same reason.
+    abweichungen.extend(_binaerdateien(root))
     return abweichungen
+
+
+def _binaerdateien(root: str) -> list[str]:
+    pfad = os.path.join(root, "tests", "_kit", "binaerdateien.py")
+    if not os.path.exists(pfad):
+        return []              # kit before 0.84.0
+    if not os.path.exists(os.path.join(root, ".git")):
+        return []              # a source tarball without git: no tracked files to look at
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_kit_binaerdateien_aus_dem_repo", pfad)
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    zaehle_fall(max(1, modul.befunde(root)[1]))
+    return modul.pruefe(root)
 
 
 def _wiederholung(root: str) -> list[str]:
