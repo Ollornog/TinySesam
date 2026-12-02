@@ -317,6 +317,39 @@ def api_vectors(asgi, tenants, label):
     ok(f"{label}: {len(calls)} calls — create, get, rename, state, hosts, quotas, delete, events with their codes; the "
        "events name the calling service account; answers carry the tenant fields only")
 
+    # The key rotation (T-206): the library's rotate_tenant_key over HTTP — a new key, the secret still reads, the old
+    # key retired, the event names the caller; never a key in the answer.
+    rotate = path + "/acme/key/rotate"
+    with tenants.open("acme") as a:
+        uid = a.create_user(f"rot-{len(label)}", password=PW)
+        secret = a.totp_begin(uid)["secret"]
+        before = a.store.vault.active_kid
+    for what, (headers, status, code) in callers.items():
+        r = hc.post(rotate, headers=headers)
+        assert r.status_code == status and r.json()["error"] == code, (label, "rotate", what, r.status_code, r.text)
+    with tenants.open("acme"):
+        r = hc.post(rotate, headers=auth)
+    assert r.status_code == 409 and r.json()["error"] == "in_use", (label, r.status_code, r.text)
+    for tenant, status, code in (("main", 409, "reserved"), ("nope", 404, "not_found"), ("hoster", 409, "in_use")):
+        r = hc.post(f"{path}/{tenant}/key/rotate", headers=auth)
+        assert r.status_code == status and r.json()["error"] == code, (label, tenant, r.status_code, r.text)
+    with tenants.open("acme") as a:
+        assert a.store.vault.active_kid == before, "a refused call rotated the key"
+    r = hc.post(rotate, headers=auth)
+    assert r.status_code == 200 and r.headers.get("cache-control") == "no-store", (label, r.status_code, r.text)
+    out = r.json()
+    assert set(out) == {"kid", "reencrypted", "retired", "kept"} and out["kid"] != before and \
+        out["retired"] == [before] and out["kept"] == [] and out["reencrypted"] >= 1, out
+    with tenants.open("acme") as a:
+        assert a.store.vault.active_kid == out["kid"] and a.store.get_totp(uid)["secret"] == secret
+    ev = hc.get("/auth/hoster/api/events", headers=auth).json()["events"]
+    rotated = [e for e in ev if e["event"] == "tenant.key_rotated"]
+    assert rotated and rotated[-1]["tenant_id"] == "acme" and rotated[-1]["actor"] == "api:hoster-api" and \
+        rotated[-1]["data"]["kid"] == out["kid"], rotated
+    ok(f"{label}: key rotation (T-206) — a new key, the TOTP secret still reads, the old key retired, event with the "
+       "caller; callers refused as on every route; a tenant in use, main, hoster and an unknown tenant refused without "
+       "a change")
+
 
 E = tempfile.mkdtemp()
 lib = Tenants(config(E))

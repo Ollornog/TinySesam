@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Rotate a tenant key through the hoster API
-status: offen
+status: erledigt
 points: 2
 id: T-206
 milestone: M-7

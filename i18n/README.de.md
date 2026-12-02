@@ -2014,7 +2014,8 @@ archivierter antwortet 404. `Tenants.export_tenant` schreibt die Datenbank eines
 als Einzel-Sicherung, `Tenants.restore_tenant` spielt sie in denselben Mandanten zurück und lässt die anderen, wie sie
 sind (auf der Kommandozeile: `tinysesam tenants list|export|restore`). `Tenants.rotate_tenant_key` gibt einem
 Mandanten einen neuen Schlüssel für seine gespeicherten Geheimnisse und zieht den alten zurück (auf der Kommandozeile:
-`tinysesam keys rotate|reencrypt|retire --tenant`, T-185) — auch mit mehreren Prozessen auf einer Hoster-Datenbank, die
+`tinysesam keys rotate|reencrypt|retire --tenant`, T-185; für Hosting-Panels die Hoster-API `POST
+/auth/hoster/api/tenants/{id}/key/rotate`, T-206) — auch mit mehreren Prozessen auf einer Hoster-Datenbank, die
 sofort mit dem neuen Schlüssel schreiben (T-204) und einen Wert, der sich mit der Rotation überschnitten hat, neu
 schreiben (B-31). Die reservierten Mandanten `main` und `hoster`
 lassen sich nicht löschen und bleiben aktiv. Jeder Mandant meldet auf seine Art an, im Rahmen dessen, was der Hoster

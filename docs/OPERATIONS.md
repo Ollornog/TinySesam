@@ -1106,7 +1106,8 @@ another tenant does not open there, and the hoster database alone opens nothing.
   one stays previous, nothing in the tenant's file changes) → restart the service (all workers) → `tinysesam keys
   reencrypt --tenant <id> --config <file>` rewrites every secret of the tenant's file, the provider secrets of its
   sign-in choice included → `tinysesam keys retire --purpose vault --tenant <id> --config <file>`, which refuses while a
-  value of the file still names the old key. `Tenants.rotate_tenant_key(tenant_id)` does the three steps at once:
+  value of the file still names the old key. `Tenants.rotate_tenant_key(tenant_id)` does the three steps at once (over
+  HTTP: `POST /auth/hoster/api/tenants/{id}/key/rotate`, T-206):
   refused while a request of this process uses the tenant, and its requests to the tenant wait while it runs.
   **Several processes on one hoster database** (T-204): every change of a tenant's wrapped keys raises its key
   generation in the hoster database, and a process that has the tenant open reads that one number before it encrypts a
@@ -1198,17 +1199,21 @@ cookie or a key of any other tenant is no caller, and on a tenant's host the hos
 | `PUT /auth/hoster/api/tenants/{id}/sign_in_methods` | `set_tenant_sign_in_methods` | `{"sign_in_methods": [method, …]}` | tenant |
 | `GET /auth/hoster/api/tenants/{id}/sign_in` | `get_tenant_sign_in` | — | the tenant's sign-in |
 | `PUT /auth/hoster/api/tenants/{id}/sign_in` | `set_tenant_sign_in` | `{"methods", "oidc"?, "ldap"?}` | the tenant's sign-in |
+| `POST /auth/hoster/api/tenants/{id}/key/rotate` | `rotate_tenant_key` | — | `{"kid", "reencrypted", "retired", "kept"}` |
 | `DELETE /auth/hoster/api/tenants/{id}?confirm={id}` | `delete_tenant` | the ID typed again | `{"deleted": id}` |
 | `GET /auth/hoster/api/events?after=&limit=` | `tenant_events` | last event ID seen, 1–1000 | `{"events": [event, …]}` |
 
 A tenant is `{"id", "name", "state", "hosts", "quotas", "sign_in_methods", "created_at", "changed_at"}` — names and
 numbers, nothing of its accounts. An event is `{"id", "at", "event", "tenant_id", "actor", "data"}` with `tenant.created`, `tenant.renamed`,
-`tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.sign_in_methods`, `tenant.sign_in`, `tenant.deleted`; the hoster API records the calling service account
+`tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.sign_in_methods`, `tenant.sign_in`, `tenant.key_rotated`, `tenant.deleted`; the hoster API records the calling service account
 as `actor` (`api:<name>`), and the hoster database keeps the newest 10,000 events. Every answer is JSON with
 `Cache-Control: no-store`; errors are `{"error": <code>, "error_description": …}`: `unauthenticated` 401, `not_hoster`
 403, `not_found` 404, `invalid` 400, `taken` (an ID or host name in use), `reserved`, `not_archived`, `confirm` (the
 typed ID does not match), `in_use` (a request uses the tenant), `not_allowed` (a sign-in method the hoster does not
-allow) 409, `too_many` 429.
+allow) 409, `too_many` 429. The key rotation (T-206) is `rotate_tenant_key` in one call — a hosting panel needs no shell
+for it; the answer names the new key ID and the retired ones, never a key. `main` keeps the instance key and its command
+line way (`reserved`), and the tenant `hoster` is in use by the call itself (`in_use`): rotate its key on the command
+line (`keys rotate|reencrypt|retire --tenant hoster`).
 
 **A limiter of its own (T-186).** The hoster API counts every request per calling address (IPv6 per /64) before the key
 is checked — 300 per minute, so guessed keys meet it — and per key after it — 120 per minute. Beyond either it answers

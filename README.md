@@ -1962,7 +1962,7 @@ an archived tenant, only with its ID typed again; file and key are destroyed). A
 as a single-tenant backup, `Tenants.restore_tenant` takes it back into the same tenant and leaves the others as they are
 (on the command line: `tinysesam tenants list|export|restore`). `Tenants.rotate_tenant_key` gives a tenant a new key
 for its secrets at rest and retires the old one (on the command line: `tinysesam keys rotate|reencrypt|retire
---tenant`, T-185) — also with several processes on one hoster database, which write with the new key at once (T-204)
+--tenant`, T-185; for hosting panels the hoster API `POST /auth/hoster/api/tenants/{id}/key/rotate`, T-206) — also with several processes on one hoster database, which write with the new key at once (T-204)
 and write a value again that raced the rotation (B-31). The reserved tenants `main` and `hoster`
 cannot be deleted and stay active. Each tenant signs in its own way within what the hoster allows:
 `Tenants.set_tenant_sign_in_methods` (the hoster's list), `Tenants.set_tenant_sign_in` (the tenant's methods and its

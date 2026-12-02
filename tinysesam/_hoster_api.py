@@ -16,6 +16,7 @@ key, a session cookie or a key of any other tenant is no caller):
     PUT    /auth/hoster/api/tenants/{id}/sign_in_methods set_tenant_sign_in_methods {"sign_in_methods"}
     GET    /auth/hoster/api/tenants/{id}/sign_in        get_tenant_sign_in
     PUT    /auth/hoster/api/tenants/{id}/sign_in        set_tenant_sign_in {"methods", "oidc"?, "ldap"?}
+    POST   /auth/hoster/api/tenants/{id}/key/rotate     rotate_tenant_key  (no body; T-206)
     DELETE /auth/hoster/api/tenants/{id}?confirm={id}   delete_tenant
     GET    /auth/hoster/api/events?after=&limit=        tenant_events
 
@@ -23,6 +24,11 @@ JSON only, `Cache-Control: no-store`, errors as `{"error": <code>, "error_descri
 permission API: `unauthenticated` 401, `not_hoster` 403, `not_found` 404, `invalid` 400, `taken`, `reserved`,
 `not_archived`, `confirm`, `in_use`, `not_allowed` 409, `too_many` 429. The events name the calling service account as
 `actor`.
+
+The key rotation (T-206) is the library's `rotate_tenant_key` (T-185): a new vault key for the tenant, every secret of
+its file encrypted again, the previous key retired — answered with `{"kid", "reencrypted", "retired", "kept"}`, never a
+key. `main` keeps the instance key and its command line way (409 `reserved`); a tenant a request is using right now is
+refused (409 `in_use`, ask again). The event `tenant.key_rotated` names the caller.
 
 A limiter of its own (T-186), like the permission API's: `PER_ADDRESS_MINUTE` requests per minute and calling address
 (IPv6 per /64), counted before the key is checked, and `PER_KEY_MINUTE` per minute and key, after it — beyond either
@@ -178,6 +184,12 @@ def build(tenants, auth) -> Any:
                 raise HosterApiError("invalid", 400, "a JSON object with 'methods'")
             return await asyncio.to_thread(lambda: tenants.set_tenant_sign_in(
                 tenant_id, b["methods"], oidc=b.get("oidc"), ldap=b.get("ldap"), actor=actor))
+        return await run(request, work)
+
+    @app.post(prefix + "/tenants/{tenant_id}/key/rotate")
+    async def hoster_rotate_key(request: Request, tenant_id: str):
+        async def work(actor):
+            return await asyncio.to_thread(lambda: tenants.rotate_tenant_key(tenant_id, actor=actor))
         return await run(request, work)
 
     @app.delete(prefix + "/tenants/{tenant_id}")
