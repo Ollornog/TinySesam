@@ -71,7 +71,7 @@ source for the gate key also that one; keep the vault key outside the data direc
 
 ### A malicious or compromised identity provider
 
-Answers sign-ins with whatever it likes. Stands against it: P32–P35. What remains: the provider decides who a federated
+Answers sign-ins with whatever it likes. Stands against it: P32–P35, P46. What remains: the provider decides who a federated
 person is — a provider that lies about an identity signs that identity in; TinySesam keeps it from becoming more than
 that identity (no factor, no binding by address, no role that fails the role-name rule).
 
@@ -138,6 +138,7 @@ the instance runs every tenant.
 | P43 | Each tenant's secrets at rest have a key of their own, wrapped by the instance key and destroyed with the tenant. | [test_tenant_keys.py](../tests/test_tenant_keys.py), [test_tenant_lifecycle.py](../tests/test_tenant_lifecycle.py) |
 | P44 | The parsers and the HTTP surface are fuzzed with properties (never a 5xx, an accepted change inside its rules), each finding kept as a regression. | [test_fuzz_tokens.py](../tests/test_fuzz_tokens.py), [test_fuzz_http.py](../tests/test_fuzz_http.py), [test_fuzz_admin.py](../tests/test_fuzz_admin.py), [test_fuzz_findings.py](../tests/test_fuzz_findings.py) |
 | P45 | Every cryptographic call is in the inventory; tokens name algorithm and key, and verifiers use allow-lists, never the header's word. | [test_crypto_inventory.py](../tests/test_crypto_inventory.py), [test_crypto_agility.py](../tests/test_crypto_agility.py) |
+| P46 | A factor secret never comes from the identity provider: a TOTP secret or a PIN in an OIDC claim, a SAML attribute or an LDAP attribute is ignored, the account keeps its own factor state ([ADR-7](../backlog/ADR-7-factors-not-from-the-idp.md)). | [test_factors_not_from_idp.py](../tests/test_factors_not_from_idp.py) |
 
 ## Since M-4
 
@@ -188,11 +189,9 @@ Known limits that stay as they are: a block or sign-out reaches the proxy's fast
 
 ## Gaps
 
-Statements of SECURITY.md or an ADR that no test of their own holds yet — named here, not promised:
-
-- **Factor secrets never come from the identity provider** ([ADR-7](../backlog/ADR-7-factors-not-from-the-idp.md)): it
-  holds by construction (no code reads a TOTP secret or a PIN from a claim), but no test pins that a provider claim of
-  that kind is ignored.
+Statements of SECURITY.md or an ADR that no test of their own holds yet — named here, not promised: none at the
+moment. The last one, ADR-7 (factor secrets never come from the identity provider), is P46 since
+[T-225](../backlog/T-225-test-that-factor-secrets-never-come-from-the-ident.md).
 
 ## Reporting
 
