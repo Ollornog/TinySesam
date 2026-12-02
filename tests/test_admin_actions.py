@@ -17,9 +17,18 @@ return=<url>&state=<s>`. Checked here:
      line `admin_action`, and the way back carries `done` with `state`.
   F. Rights at the moment of the POST: an administrator who lost the flag between page and POST changes nothing.
   G. A delegate: lock and roles on an account in scope; not an admin-only action, not an account out of scope.
+  H. A passkey confirms one action (T-156): the WebAuthn challenge is SHA-256(prefix ‖ nonce ‖ ticket ‖ person ‖ action
+     ‖ account); the answer for one ticket confirms no other, not twice, not by another person; a token is refused.
+  I. A fresh provider sign-in confirms one action (T-156) for an account without a local secret: the page's button
+     asks with `max_age=0` and `prompt=login`, bound to the ticket; a stale or missing `auth_time` confirms nothing and
+     the page says so (same ticket); the grant counts for this ticket, this person, once, and not when older than the
+     ticket; another person's session cannot bind a round to the ticket.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 import os
 import re
 import sys
@@ -268,5 +277,199 @@ for name, uid in (("admin_totp_reset", member), ("admin_lock", outsider)):
     r, form = open_page(dc, name, uid)
     assert form is None and back(r.text)[1] == "unavailable", name
 ok("delegate: lock and roles in scope (only the scope's roles); an admin-only action or an account out of scope: not offered")
+
+# ── H ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+import importlib.util  # noqa: E402
+
+def b64u(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def unb64u(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def ticket_of(form_action: str) -> str:
+    return form_action.rsplit("/", 1)[1]
+
+
+if all(importlib.util.find_spec(m) is not None for m in ("webauthn", "cbor2")):
+    import cbor2
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    pauth, papp = make(passkey_enabled=True, rp_id="auth.example.com", rp_name="Probe", origin=BASE)
+    pia = pauth.create_user("pia", password=PW)
+    pauth.store.set_admin(pia, True)
+    pal = pauth.create_user("pal", password=PW)
+    pauth.store.set_admin(pal, True)
+    vic = pauth.create_user("vic", password=PW)
+    pkey = ec.generate_private_key(ec.SECP256R1())
+    nums = pkey.public_key().public_numbers()
+    cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: nums.x.to_bytes(32, "big"), -3: nums.y.to_bytes(32, "big")})
+    cred_id = os.urandom(32)
+    pauth.store.add_webauthn(pia, b64u(cred_id), b64u(cose), 0, ["internal"], "probe")
+    counter = [0]
+
+    def assertion(options: dict) -> str:
+        counter[0] += 1
+        data = hashlib.sha256(b"auth.example.com").digest() + bytes([0x01 | 0x04]) + counter[0].to_bytes(4, "big")
+        client = json.dumps({"type": "webauthn.get", "challenge": options["challenge"], "origin": BASE,
+                             "crossOrigin": False}).encode()
+        sig = pkey.sign(data + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256()))
+        return json.dumps({"id": b64u(cred_id), "rawId": b64u(cred_id), "type": "public-key",
+                           "response": {"clientDataJSON": b64u(client), "authenticatorData": b64u(data),
+                                        "signature": b64u(sig), "userHandle": None}})
+
+    def begin(client, form_action, **headers):
+        return client.post(form_action + "/passkey",
+                           headers={"X-CSRF-Token": client.cookies.get(pauth.csrf_cookie_name) or "", **headers})
+
+    pc = session(pauth, papp, pia)
+    r, form = open_page(pc, "admin_lock", vic)
+    assert "id=act_passkey" in r.text and "id=act_wa" in r.text, "no passkey on the page"
+    opts = begin(pc, form).json()
+    ticket = ticket_of(form)
+    nonce = unb64u(json.loads(pauth.store._one("SELECT data FROM flow WHERE key=?", ("actpk:" + ticket,))["data"])["nonce"])
+    want = hashlib.sha256(b"tinysesam-admin-action:" + nonce + ticket.encode() + f"{pia}|admin_lock|{vic}".encode())
+    assert unb64u(opts["challenge"]) == want.digest(), "the challenge is not bound to ticket, person, action, account"
+    assert [x["id"] for x in opts["allowCredentials"]] == [b64u(cred_id)]
+    # Another action's page: its own ticket, its own challenge — the gesture for the lock confirms no roles change.
+    _, other_form = open_page(pc, "admin_roles", vic)
+    other = begin(pc, other_form).json()
+    assert other["challenge"] != opts["challenge"], "two tickets share a challenge"
+    r = confirm(pauth, pc, other_form, webauthn=assertion(opts), roles=["docs-editor"])
+    assert r.status_code == 401 and pauth.user_roles(pauth.store.get_user(vic)) == [], "a gesture of another action"
+    # Another person: pal cannot ask for options of pia's ticket, nor confirm with it.
+    palc = session(pauth, papp, pal)
+    open_page(palc, "admin_lock", vic)                                # her own CSRF cookie
+    assert begin(palc, form).status_code == 409, "options for another person's ticket"
+    assert begin(pc, form, Authorization="Bearer tsk_x").status_code == 403, "a token in the request"
+    answer = assertion(opts)
+    r = confirm(pauth, palc, form, webauthn=answer)
+    assert r.status_code == 409 and not pauth.store.get_user(vic)["disabled"], "another person used the ticket"
+    # A challenge kept for another person under pia's ticket (never made by the routes) does not count either.
+    r, form = open_page(pc, "admin_lock", vic)
+    ticket, nonce = ticket_of(form), os.urandom(32)
+    pauth.store.put_flow("actpk:" + ticket, {"nonce": b64u(nonce), "user_id": pal}, ttl=300)
+    bound_ = hashlib.sha256(b"tinysesam-admin-action:" + nonce + ticket.encode() + f"{pia}|admin_lock|{vic}".encode())
+    r = confirm(pauth, pc, form, webauthn=assertion({"challenge": b64u(bound_.digest())}))
+    assert r.status_code == 401 and not pauth.store.get_user(vic)["disabled"], "a challenge kept for another person"
+    # pal's POST consumed nothing of pia's: a new page and a new begin confirm.
+    r, form = open_page(pc, "admin_lock", vic)
+    opts = begin(pc, form).json()
+    answer = assertion(opts)
+    r = confirm(pauth, pc, form, webauthn=answer)
+    assert r.status_code == 200 and pauth.store.get_user(vic)["disabled"] == 2, (r.status_code, r.text[-500:])
+    assert "amr=passkey" in audits(pauth, "admin_action")[0]["detail"]
+    # Once: the same ticket again (a new gesture) and the same answer on a new ticket do nothing.
+    assert confirm(pauth, pc, form, webauthn=assertion(opts)).status_code == 409
+    _, form = open_page(pc, "admin_unlock", vic)
+    assert confirm(pauth, pc, form, webauthn=answer).status_code == 401 and pauth.store.get_user(vic)["disabled"]
+    ok("passkey: the challenge bound to ticket, person, action and account; a gesture for one action confirms no "
+       "other, not for another person, not twice; a token is refused")
+else:
+    print("  - H skipped: extra [passkey] or cbor2 missing (a skip is not a green — check.sh installs it)")
+
+# ── I ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
+    from html import unescape
+
+    from tinysesam.oidc import OIDCClient
+    IDP = "https://idp.example.com"
+
+    class _Claims(dict):
+        def validate(self, *a, **k):
+            pass
+
+    oauth_, oapp = make(oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret")
+    oauth_.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
+                         "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+    oauth_.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo({}, expected_sub)
+    oc_ = TestClient(oapp, base_url=BASE, follow_redirects=False)
+
+    def round_(client, href, auth_time):
+        """One round through the provider from `href` (an address of the page): (provider query, callback answer)."""
+        claims = {"sub": "fed-1", "preferred_username": "fiona", "name": "Fiona"}
+        if auth_time is not None:
+            claims["auth_time"] = auth_time
+        oauth_.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
+            _Claims({**claims, "nonce": nonce}), {"access_token": "at"})
+        start = client.get(href)
+        assert start.status_code == 303, (start.status_code, start.text[:300])
+        query = parse_qs(urlsplit(start.headers["location"]).query)
+        return query, client.get(f"/auth/oidc/callback?code=x&state={query['state'][0]}")
+
+    round_(oc_, "/auth/oidc/start?next=/", int(time.time()))
+    fiona = oauth_.store.get_session(oc_.cookies.get(oauth_.session_cookie_name))["user_id"]
+    oauth_.store.set_admin(fiona, True)
+    assert oauth_.stepup_options(oauth_.get_user(fiona)) == [], "fiona has a local secret"
+    vera = oauth_.create_user("vera", password=PW)
+
+    def provider_link(html):
+        m = re.search(r"id=act_oidc href='([^']+)'", html)
+        return unescape(m.group(1)) if m else None
+
+    r, form = open_page(oc_, "admin_lock", vera)
+    ticket = ticket_of(form)
+    href = provider_link(r.text)
+    assert href and f"act={ticket}" in href and "name=password" not in r.text, r.text[-800:]
+    query, cb = round_(oc_, href, int(time.time()) - 3600)
+    assert query.get("max_age") == ["0"] and query.get("prompt") == ["login"], query
+    assert cb.status_code == 303 and cb.headers["location"].endswith("&stepup=stale"), cb.headers.get("location")
+    back_page = oc_.get(cb.headers["location"])
+    assert "did not ask for your sign-in again" in back_page.text and f"/admin_lock/{ticket}'" in back_page.text, \
+        "back on the page without the stale notice or with another ticket"
+    assert confirm(oauth_, oc_, form, method="oidc").status_code == 401, "the stale round confirmed"
+    assert not oauth_.store.get_user(vera)["disabled"]
+    r, form = open_page(oc_, "admin_lock", vera)
+    round_(oc_, provider_link(r.text), None)
+    assert confirm(oauth_, oc_, form, method="oidc").status_code == 401, "an answer without auth_time confirmed"
+    # The way back reuses a ticket only for its own action and account: another page gets a ticket of its own.
+    r, form = open_page(oc_, "admin_lock", vera)
+    ticket = ticket_of(form)
+    assert f"/admin_lock/{ticket}'" in open_page(oc_, "admin_lock", vera, ticket=ticket)[0].text
+    other_page = open_page(oc_, "admin_roles", vera, ticket=ticket)
+    assert other_page[1] and ticket not in other_page[0].text, "a ticket of another action"
+    other_page = open_page(oc_, "admin_lock", oauth_.create_user("lena2", password=PW), ticket=ticket)
+    assert other_page[1] and ticket not in other_page[0].text, "a ticket of another account"
+    # Another person's session cannot bind a round to fiona's ticket.
+    r, form = open_page(oc_, "admin_lock", vera)
+    ticket = ticket_of(form)
+    lena = oauth_.create_user("lena", password=PW)
+    oauth_.store.set_admin(lena, True)
+    lc = session(oauth_, oapp, lena)
+    start = lc.get(f"/auth/oidc/start?act={ticket}&next=/")
+    state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+    assert oauth_.store.peek_flow("oidc:" + state)["act"] == "", "a round bound to another person's ticket"
+    # A grant of another person, or one older than the ticket, does not count.
+    born = oauth_.store.peek_flow("actadm:" + ticket)["at"]
+    oauth_.store.put_flow("actoidc:" + ticket, {"user_id": lena, "auth_time": born}, ttl=300)
+    assert confirm(oauth_, oc_, form, method="oidc").status_code == 401, "a grant of another person"
+    r, form = open_page(oc_, "admin_lock", vera)
+    ticket = ticket_of(form)
+    born = oauth_.store.peek_flow("actadm:" + ticket)["at"]
+    oauth_.store.put_flow("actoidc:" + ticket, {"user_id": fiona, "auth_time": born - 3600}, ttl=300)
+    assert confirm(oauth_, oc_, form, method="oidc").status_code == 401, "a sign-in older than the ticket"
+    assert not oauth_.store.get_user(vera)["disabled"]
+    # A fresh round confirms THIS ticket: not the page of another action.
+    r, form = open_page(oc_, "admin_lock", vera)
+    ticket = ticket_of(form)
+    _, cb = round_(oc_, provider_link(r.text), int(time.time()))
+    page = oc_.get(cb.headers["location"])
+    assert cb.status_code == 303 and "id=act_oidc_ok" in page.text and f"/admin_lock/{ticket}'" in page.text
+    _, roles_form = open_page(oc_, "admin_roles", vera)
+    assert confirm(oauth_, oc_, roles_form, method="oidc", roles=["docs-editor"]).status_code == 401
+    r = confirm(oauth_, oc_, form, method="oidc")
+    assert r.status_code == 200 and oauth_.store.get_user(vera)["disabled"] == 2, (r.status_code, r.text[-500:])
+    assert "amr=oidc" in audits(oauth_, "admin_action")[0]["detail"]
+    assert confirm(oauth_, oc_, form, method="oidc").status_code == 409, "the ticket twice"
+    _, form = open_page(oc_, "admin_unlock", vera)
+    assert confirm(oauth_, oc_, form, method="oidc").status_code == 401, "one provider sign-in confirmed two actions"
+    ok("provider: max_age=0 + prompt=login bound to the ticket; stale or missing auth_time → nothing, the page says so "
+       "with the same ticket; another person's grant or session, a sign-in older than the ticket, another action, a "
+       "second use → nothing; a fresh one confirms THIS action once")
+else:
+    print("  - I skipped: extra [oidc] missing (a skip is not a green — check.sh installs it)")
 
 print("OK test_admin_actions")

@@ -18,11 +18,19 @@ way back with `done`; a sign-in link is shown there once and never travels to th
 This module holds the rules and the execution; the routes live in `_routes_actions` (registered with the account page
 and the admin panel, `account_enabled` and `admin_enabled`, never under `/.tinysesam/`), the page in `_actions`
 (`admin_page`). It imports neither of them, nor the panel (`auth._panel_actions()`): no import cycle. Not here: the admin flag, owner, deletion, the role catalog, new credentials other than a sign-in
-link — they stay in the panel. A passkey or a provider as the confirmation of an action: not yet (a person with
-only those confirms in the panel).
+link — they stay in the panel.
+
+The confirmation (T-156) is any of `_confirm_options`: the password, TOTP code or PIN; a passkey whose WebAuthn
+challenge is SHA-256(prefix ‖ nonce ‖ ticket ‖ person ‖ action ‖ account), the nonce kept on the server for this one
+ticket; or a fresh sign-in at the provider started from this page (OIDC `max_age=0`/`prompt=login`, SAML `ForceAuthn`)
+whose `auth_time`/`AuthnInstant` is not older than the ticket — the callback leaves a one-time grant under the ticket,
+and the POST consumes it. Each is consumed once and counts for this ticket only, never for another action, account or
+person, and never as the session's freshness window.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import secrets
 import time
 from typing import Optional
@@ -37,6 +45,16 @@ DELEGATE_WORD = {"admin_lock": "disable", "admin_unlock": "disable", "admin_role
                  "admin_signin_link": "signin_link"}
 #: The actions that act on one object of the account, chosen on the page (`item`).
 ITEMS = ("admin_key_revoke", "admin_program_revoke", "admin_session_end")
+#: The passkey challenge of one ticket: SHA-256(prefix ‖ nonce ‖ ticket ‖ person ‖ action ‖ account) (T-156).
+CHALLENGE_PREFIX = b"tinysesam-admin-action:"
+#: The nonce of a ticket's passkey challenge, and the one-time grants of a fresh provider sign-in, under the ticket.
+PASSKEY_FLOW = "actpk:"
+PROVIDERS = {"oidc": "actoidc:", "saml": "actsaml:"}
+#: How long a passkey challenge or a provider grant of a ticket stays usable.
+STEPUP_TTL = 300
+#: A provider's clock may run this far behind ours (the OIDC client's tolerance).
+CLOCK_TOLERANCE = 60
+_TICKET_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
 
 
 def actor(auth, request: Request):
@@ -255,6 +273,99 @@ def overview(auth, viewer, app_host: str, base: str) -> Optional[dict]:
 
 def issue(auth, me, name: str, uid: int, ctx_args: dict) -> str:
     ticket = secrets.token_urlsafe(18)
-    auth.store.put_flow(FLOW + ticket, {"actor": int(me["id"]), "name": name, "uid": int(uid), **ctx_args},
-                        ttl=TICKET_TTL)
+    auth.store.put_flow(FLOW + ticket, {"actor": int(me["id"]), "name": name, "uid": int(uid), "at": _now(),
+                                        **ctx_args}, ttl=TICKET_TTL)
     return ticket
+
+
+def ticket_ok(value) -> bool:
+    """The shape of a ticket (`secrets.token_urlsafe(18)`): 24 characters of the URL-safe alphabet."""
+    return isinstance(value, str) and len(value) == 24 and set(value) <= _TICKET_CHARS
+
+
+def open_ticket(auth, me, ticket, name: Optional[str] = None, uid=None) -> Optional[dict]:
+    """The open ticket `ticket` of person `me` (read, not consumed) — and of `name`/`uid` when given — or None."""
+    if me is None or not ticket_ok(ticket):
+        return None
+    flow = auth.store.peek_flow(FLOW + ticket)
+    if not flow or flow.get("actor") != int(me["id"]):
+        return None
+    if (name is not None and flow.get("name") != name) or (uid is not None and flow.get("uid") != int(uid)):
+        return None
+    return flow
+
+
+def bound(auth, request: Request, ticket) -> str:
+    """`ticket` when a provider round (`/auth/oidc/start?act=`, `/auth/saml/login?act=`) may confirm it: an open ticket
+    of the browser session's person, with the account page and the panel on — else ""."""
+    cfg = auth.cfg
+    if not (ticket and cfg.admin_enabled and cfg.account_enabled):
+        return ""
+    me = auth.session_user(request)
+    if me is None or me.get("_via") != "session":
+        return ""
+    return ticket if open_ticket(auth, me, ticket) is not None else ""
+
+
+def grant(auth, method: str, ticket: str, uid, authenticated) -> None:
+    """The provider's callback: a fresh sign-in of `uid` confirmed THIS ticket — once, for `STEPUP_TTL`."""
+    auth.store.put_flow(PROVIDERS[method] + ticket, {"user_id": int(uid), "auth_time": int(authenticated)},
+                        ttl=STEPUP_TTL)
+
+
+def provider_ready(auth, me, ticket: str, method: str) -> bool:
+    """Is a provider confirmation of this ticket waiting for `me` (read only — the POST consumes it)?"""
+    g = auth.store.peek_flow(PROVIDERS[method] + ticket) if ticket_ok(ticket) else None
+    return bool(g) and g.get("user_id") == int(me["id"])
+
+
+def challenge(nonce: bytes, ticket: str, flow: dict) -> bytes:
+    return hashlib.sha256(CHALLENGE_PREFIX + nonce + ticket.encode() + str(int(flow["actor"])).encode() + b"|"
+                          + str(flow["name"]).encode() + b"|" + str(int(flow["uid"])).encode()).digest()
+
+
+def _b64u(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _unb64u(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def passkey_options(auth, me, name: str, ticket: str) -> Optional[str]:
+    """WebAuthn request options whose challenge is bound to this open ticket of `me` for `name` — None without one,
+    or when the person has no passkey here."""
+    flow = open_ticket(auth, me, ticket, name)
+    if flow is None or auth.webauthn is None or not auth.store.list_webauthn(me["id"]):
+        return None
+    nonce = secrets.token_bytes(32)
+    auth.store.put_flow(PASSKEY_FLOW + ticket, {"nonce": _b64u(nonce), "user_id": int(me["id"])}, ttl=STEPUP_TTL)
+    from .webauthn_ import approval_options
+    return approval_options(auth, me, challenge(nonce, ticket, flow))
+
+
+def confirm(auth, request: Request, me, ticket: str, flow: dict, fields: dict):
+    """The confirmation of THIS ticket (popped by the caller): `(method, None)` when it holds, else `(None, refusal)`
+    — the refusal a `LoginResult` of the step-up checker, or None (a passkey or provider answer that does not fit)."""
+    offered = auth._confirm_options(me)
+    if fields.get("webauthn"):
+        nonce = auth.store.pop_flow(PASSKEY_FLOW + ticket)
+        if ("passkey" not in offered or not nonce or nonce.get("user_id") != int(me["id"])
+                or auth.webauthn is None):
+            return None, None
+        from .webauthn_ import approval_verify
+        ok = approval_verify(auth, me, str(fields["webauthn"]), challenge(_unb64u(str(nonce["nonce"])), ticket, flow),
+                             context="admin_action")
+        return ("passkey", None) if ok else (None, None)
+    method = str(fields.get("method") or "")
+    if method in PROVIDERS:
+        g = auth.store.pop_flow(PROVIDERS[method] + ticket)
+        at = (g or {}).get("auth_time")
+        if (method not in offered or not g or g.get("user_id") != int(me["id"]) or not isinstance(at, int)
+                or at < int(flow.get("at") or 0) - CLOCK_TOLERANCE):
+            return None, None
+        return method, None
+    procedure = "totp" if fields.get("code") else "pin" if fields.get("pin") else "password"
+    secret = fields.get("code") or fields.get("pin") or fields.get("password") or ""
+    refused = auth._stepup_secret(request, me, procedure, secret, "/")
+    return (procedure, None) if refused is None else (None, refused)

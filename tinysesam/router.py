@@ -1400,7 +1400,7 @@ def build_router(auth) -> APIRouter:
                            "none" if cfg.cookie_secure else cfg.cookie_samesite)
 
         @r.get("/auth/saml/login")
-        def saml_login(request: Request, next: str = "", reauth: str = "", approval: str = ""):
+        def saml_login(request: Request, next: str = "", reauth: str = "", approval: str = "", act: str = ""):
             base = _saml_base_url(request)
             # T-70: `reauth=1` (the confirmation page's provider button) sends `ForceAuthn="true"`; the request
             # remembers it and when it was sent, the ACS confirms only with an `AuthnInstant` from after that.
@@ -1409,10 +1409,15 @@ def build_router(auth) -> APIRouter:
             # becomes the step-up of THAT approval only (the ACS leaves a one-time grant, as `/auth/oidc/start` does).
             from .approvals import valid_id as _approval_id
             bound = approval if (cfg.approvals_enabled and cfg.saml_reauth_check and _approval_id(approval)) else ""
-            force = {"force_authn": True} if (reauth or bound) and cfg.saml_reauth_check else {}
+            # T-156: `act=<ticket>` (an administration action page's provider button) — the same for that ticket.
+            act_bound = ""
+            if act and cfg.saml_reauth_check and cfg.admin_enabled:
+                from ._admin_actions import bound as _act_bound
+                act_bound = _act_bound(auth, request, act)
+            force = {"force_authn": True} if (reauth or bound or act_bound) and cfg.saml_reauth_check else {}
             url, rid = auth.saml.login_url(_saml_req(request), base, return_to=auth.safe_next(next, request), **force)
-            if bound and rid:
-                auth.store.put_flow(_SAMLAPV + rid, {"approval": bound}, ttl=600)
+            if (bound or act_bound) and rid:
+                auth.store.put_flow(_SAMLAPV + rid, {"approval": bound, "act": act_bound}, ttl=600)
             resp = RedirectResponse(url, 303)
             # `__Host-` in front where possible (A-1) — otherwise a neighbour subdomain sets the anchor.
             auth._set_flow_cookie(resp, _SAMLFLOW, rid or "", max_age=600,
@@ -1455,7 +1460,8 @@ def build_router(auth) -> APIRouter:
                 raise HTTPException(403, auth.t("api.saml_denied"))
             nxt = auth.safe_next(form.get("RelayState") or "", request)
             # The approval this request was sent for — read once, bound to the request ID `process` just redeemed.
-            approval = str((auth.store.pop_flow(_SAMLAPV + rid) or {}).get("approval") or "") if rid else ""
+            bound_to = (auth.store.pop_flow(_SAMLAPV + rid) or {}) if rid else {}
+            approval, act = str(bound_to.get("approval") or ""), str(bound_to.get("act") or "")
             # T-70 (ASVS 5.0 6.8.4, SAML 2.0 Core §2.7.2 `AuthnInstant`): when did the person really authenticate at
             # the provider? A round through its running session is silent — up to 0.31.x it counted as a fresh
             # confirmation: a step-up on a full session, a new session "signed in now". With `saml_reauth_check` the
@@ -1475,6 +1481,13 @@ def build_router(auth) -> APIRouter:
                     auth.audit("saml_reauth_stale", str(u["username"]), ip, f"approval={approval} authn_instant={age}")
                     resp = RedirectResponse(auth.browser_path(request, f"/auth/approvals/{approval}")
                                             + "?stepup=stale-saml", 303)
+                    auth._delete_flow_cookie(resp, _SAMLFLOW,
+                                             samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
+                    return resp
+                if act:
+                    # The same for an administration action page (T-156): back to it, with its ticket, saying so.
+                    auth.audit("saml_reauth_stale", str(u["username"]), ip, f"act=1 authn_instant={age}")
+                    resp = RedirectResponse(nxt + ("&" if "?" in nxt else "?") + "stepup=stale-saml", 303)
                     auth._delete_flow_cookie(resp, _SAMLFLOW,
                                              samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
                     return resp
@@ -1515,6 +1528,10 @@ def build_router(auth) -> APIRouter:
                 # The step-up of one approval: consumed once by `POST /auth/approvals/{id}` of this account (T-99).
                 auth.store.put_flow("apvsaml:" + approval, {"user_id": int(u["id"]), "auth_time": int(authenticated)},
                                     ttl=300)
+            if act and stepping_up and provider_fresh and authenticated is not None:
+                # The confirmation of one administration action (T-156): consumed once by the POST of its ticket.
+                from ._admin_actions import grant as _act_grant
+                _act_grant(auth, "saml", act, u["id"], authenticated)
             resp = RedirectResponse(auth._login_redirect_after(request, token, u["id"], nxt), 303)
             if is_new:
                 auth.set_cookie(resp, token)

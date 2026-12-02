@@ -247,6 +247,40 @@ _ADMIN_CSS = """
 """
 
 
+def _admin_confirm(auth, ctx: dict, action) -> str:
+    """The confirmation of THIS action (T-147, T-156): the secret fields (password, TOTP code, PIN), a passkey whose
+    challenge is bound to the page's ticket, the provider's fresh sign-in for that ticket — or, once the provider has
+    confirmed it, only that and the button."""
+    from . import templates as _t
+    t, e = auth.t, _t._e
+    every = list(ctx.get("methods") or [])
+    button = f"<button type=submit id=act_confirm>{e(t(f'act.{action.name}.button'))}</button>"
+    names = {"oidc": auth.cfg.oidc_name, "saml": auth.cfg.saml_name}
+    ready = [m for m in ("oidc", "saml") if m in every and (ctx.get("provider_ready") or {}).get(m)]
+    if ready:
+        return (f"<input type=hidden name=method value={ready[0]}>"
+                f"<p class=hint id=act_{ready[0]}_ok>✓ {e(t('act.admin_provider_ready', name=names[ready[0]]))}</p>"
+                + button)
+    secrets_ = [m for m in every if m in ("totp", "pin", "password")]
+    parts = [_t._stepup_field(auth, m, i == 0) for i, m in enumerate(secrets_)]
+    if parts:
+        parts[-1] += button
+    if "passkey" in every:
+        parts.append(f"<button type=button class=btn2 id=act_passkey>{e(t('apv.passkey'))}</button>"
+                     f"<input type=hidden name=webauthn id=act_wa value=''>"
+                     + _t._csrf_js(auth) + ctx.get("dialog", "")
+                     + _t._bound_passkey_js(auth, "act_passkey", "actform", "act_wa"))
+    login = {"oidc": "/auth/oidc/start", "saml": "/auth/saml/login"}
+    for m in ("oidc", "saml"):
+        if m in every:
+            href = (f"__TS_P__{login[m]}?act={_t._next_q(ctx.get('ticket') or '')}"
+                    f"&amp;next={_t._next_q('__TS_P__' + (ctx.get('provider_back') or ''))}")
+            parts.append(f"<a class=btn2 id=act_{m} href='{href}'>{e(t('reauth.oidc', name=names[m]))}</a>")
+    if not parts:
+        return f"<div class=warnbar id=act_nomethod>{e(t('act.admin_no_method'))}</div>"
+    return f"<p class=hint>{e(t('act.admin_confirm_hint'))}</p>" + f"<div class=or>{e(t('or'))}</div>".join(parts)
+
+
 def admin_page(auth, ctx: dict) -> str:
     """An administration action page: the heading in the application's name, the account, what happens, the
     choices, the confirmation of this action, the way back (template `action`, built here for scope `admin`)."""
@@ -282,14 +316,7 @@ def admin_page(auth, ctx: dict) -> str:
                 f"<label class=act-choice><input type=radio name=item value='{e(v)}' required"
                 f"{' checked' if i == 0 else ''}><bdi>{e(label)}</bdi></label>"
                 for i, (v, label) in enumerate(ctx.get("items") or []))
-        methods = [m for m in ctx.get("methods") or [] if m in ("totp", "pin", "password")]
-        fields = f"<div class=or>{e(t('or'))}</div>".join(
-            _t._stepup_field(auth, m, i == 0) for i, m in enumerate(methods))
-        if methods:
-            confirm = (f"<p class=hint>{e(t('act.admin_confirm_hint'))}</p>{fields}"
-                       f"<button type=submit id=act_confirm>{e(t(f'act.{action.name}.button'))}</button>")
-        else:
-            confirm = f"<div class=warnbar id=act_nomethod>{e(t('act.admin_no_method'))}</div>"
+        confirm = _admin_confirm(auth, ctx, action)
         target = f"__TS_P__/auth/act/{e(action.name)}/{e(ctx.get('ticket') or '')}"
         body.append(f"<p class=act-what id=act_what>{e(t(f'act.{action.name}.what'))}</p>"
                     f"<form method=post id=actform action='{target}'>{_t._cf(ctx)}{choices}{confirm}</form>")

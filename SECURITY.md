@@ -561,7 +561,11 @@ sending the person there.
 - **No secret leaves TinySesam's origin**: a password, a code, an API key, an app password or a pairing code is typed
   or shown on the action page only, and the way back carries none.
 - **Administration actions** (T-147, scope `admin`, class `each`): every single action asks for its own confirmation
-  on the page (`_stepup_secret`: offered methods only, throttled in the reauth bucket, logged) — an open confirmation
+  on the page (`_stepup_secret`: offered methods only, throttled in the reauth bucket, logged; or, T-156, a passkey
+  whose WebAuthn challenge is SHA-256(prefix ‖ server nonce ‖ ticket ‖ person ‖ action ‖ account), or a fresh sign-in
+  at the linked provider started from the page — OIDC `max_age=0`/`prompt=login`, SAML `ForceAuthn` — whose
+  `auth_time`/`AuthnInstant` is fresh and not older than the ticket: the callback leaves a one-time grant under the
+  ticket for that person, which the POST consumes; a stale answer leaves none) — an open confirmation
   window is not enough, so a link that reaches an administrator with a fresh session acts on nothing. The page issues
   a ticket (one use, ten minutes, bound to the person, the action and the account); the POST refuses a token in the
   request and a missing CSRF token, then checks the ticket, the confirmation and only then the rights at that moment

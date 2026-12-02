@@ -292,8 +292,9 @@ def approval_options(auth, user, challenge: bytes) -> str:
     return options_to_json(opts)
 
 
-def approval_verify(auth, user, answer: str, challenge: bytes) -> bool:
-    """Check a WebAuthn assertion for the approval step-up: a passkey of THIS account, the bound challenge, the
+def approval_verify(auth, user, answer: str, challenge: bytes, context: str = "approval") -> bool:
+    """Check a WebAuthn assertion for the step-up of one action (an approval, an administration action page — `context`
+    in the audit): a passkey of THIS account, the bound challenge, the
     configured origin and RP, user verification when required. A refusal leaves an audit line and a security-log line
     (`passkey`, like a failed sign-in) and returns False."""
     try:
@@ -308,7 +309,7 @@ def approval_verify(auth, user, answer: str, challenge: bytes) -> bool:
         row = None
     ip = auth._request_ip()
     if row is None or int(row["user_id"]) != int(user["id"]):
-        auth.audit("passkey_failed", user["username"], ip, "reason=unknown_key context=approval")
+        auth.audit("passkey_failed", user["username"], ip, f"reason=unknown_key context={context}")
         return False
     try:
         v = verify_authentication_response(
@@ -322,7 +323,7 @@ def approval_verify(auth, user, answer: str, challenge: bytes) -> bool:
         security.seclog.warning("%s user=%s ip=%s method=%s reason=%s", security.log_event("reauth"),
                                 security.for_log(str(user["username"])), security.for_log(ip), "reauth",
                                 type(e).__name__)
-        auth.audit("passkey_failed", user["username"], ip, f"reason={type(e).__name__} context=approval")
+        auth.audit("passkey_failed", user["username"], ip, f"reason={type(e).__name__} context={context}")
         return False
     auth.store.update_webauthn_signcount(row["id"], v.new_sign_count)
     return True

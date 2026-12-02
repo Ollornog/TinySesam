@@ -1647,14 +1647,15 @@ a step-up class (`window`: the window of a fresh confirmation; `each`: one confi
 `admin_roles`, `admin_totp_reset`, `admin_key_revoke`, `admin_program_revoke` (a connected program, a service or an
 app password), `admin_session_end` (one session, by its handle) and `admin_signin_link` (a one-time sign-in link
 instead of setting a password). The page names the account, says what happens, lets the person choose the roles or
-the key, program or session, and asks for a confirmation of THIS action — the password, TOTP code or PIN, typed on the
-page; an open confirmation window is not enough (class `each`). Then the panel's own code runs with the person's
+the key, program or session, and asks for a confirmation of THIS action — the password, TOTP code or PIN typed on the
+page, a passkey whose challenge is bound to the page's ticket, or (T-156) a fresh sign-in at the provider the account
+is linked to, started from the page's button (OIDC `max_age=0` and `prompt=login`, SAML `ForceAuthn`; the provider's
+`auth_time`/`AuthnInstant` must be fresh); an open confirmation window is not enough (class `each`). Then the panel's own code runs with the person's
 rights at that moment: an administrator (the owner model applies), or a delegated admin for `admin_lock`,
 `admin_unlock`, `admin_roles` and `admin_signin_link` on an account in scope. Anything else is "not offered". The audit
 gets the panel's lines plus `admin_action act=<name> uid=<id> amr=<method> app=<host>`; a failed confirmation writes
 `admin_action_denied`. The addresses come ready-made per account from the administration data below; TinySesam
-decides who may act. Not here: the admin flag, owner, deletion, the role catalog — they stay in the panel; a passkey or
-provider as the confirmation of an action is not offered yet.
+decides who may act. Not here: the admin flag, owner, deletion, the role catalog — they stay in the panel.
 
 **Reading** (T-106, spec §8a/§8b). `account.json` also carries the account's own events (`events`: time, event name,
 `by_admin` — never an address) and its API keys by name (`programs.api_keys`: name, kind, times — never the prefix or

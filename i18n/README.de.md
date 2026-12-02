@@ -1689,14 +1689,16 @@ Step-up-Klasse (`window`: das Fenster einer frischen Bestätigung; `each`: eine 
 oder ein App-Passwort), `admin_session_end` (eine Sitzung, über ihren Handle) und `admin_signin_link` (ein einmaliger
 Anmeldelink, statt ein Passwort zu setzen). Die Seite nennt das Konto, sagt, was passiert, lässt die Rollen bzw. den
 Key, das Programm oder die Sitzung wählen und verlangt eine Bestätigung GENAU DIESER Aktion — Passwort, TOTP-Code
-oder PIN, auf der Seite eingegeben; ein offenes Bestätigungsfenster reicht nicht (Klasse `each`). Dann läuft der Code
+oder PIN, auf der Seite eingegeben, einen Passkey, dessen Challenge an das Ticket der Seite gebunden ist, oder (T-156)
+eine frische Anmeldung beim verknüpften Provider über den Knopf der Seite (OIDC `max_age=0` und `prompt=login`, SAML
+`ForceAuthn`; `auth_time`/`AuthnInstant` des Providers muss frisch sein); ein offenes Bestätigungsfenster reicht nicht
+(Klasse `each`). Dann läuft der Code
 des Panels mit den Rechten der Person in diesem Moment: ein Administrator (es gilt das Owner-Modell) oder ein
 delegierter Admin für `admin_lock`, `admin_unlock`, `admin_roles` und `admin_signin_link` an einem Konto in seinem
 Bereich. Alles andere ist „nicht angeboten“. Das Audit bekommt die Zeilen des Panels und dazu
 `admin_action act=<name> uid=<id> amr=<Methode> app=<Host>`; eine gescheiterte Bestätigung schreibt
 `admin_action_denied`. Die Adressen kommen fertig je Konto aus den Verwaltungsdaten unten; TinySesam entscheidet, wer
-handeln darf. Nicht hier: Admin-Recht, Owner, Löschen, Rollenkatalog — sie bleiben im Panel; Passkey oder Provider als
-Bestätigung einer Aktion gibt es noch nicht.
+handeln darf. Nicht hier: Admin-Recht, Owner, Löschen, Rollenkatalog — sie bleiben im Panel.
 
 **Lesen** (T-106, Spezifikation §8a/§8b). `account.json` trägt auch die eigenen Ereignisse des Kontos (`events`: Zeit,
 Ereignisname, `by_admin` — nie eine Adresse) und seine API-Keys mit Namen (`programs.api_keys`: Name, Art, Zeiten — nie

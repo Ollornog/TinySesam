@@ -1211,6 +1211,21 @@ def _confirms_at_saml(self, user) -> bool:
                 and self.store.get_federated_identifier("saml", user["id"]))
 
 
+def _confirm_options(self, user) -> list:
+    """The ways to confirm ONE action (class `each`: an approval, an administration action page, T-156): what the
+    reauth page offers (`stepup_options`, narrowed by `stepup_methods`), a passkey when the account has one, the
+    provider when the account is linked there (OIDC `max_age=0`, SAML `ForceAuthn`). Each of the last three is bound to
+    the one action by the caller (its challenge, its one-time grant) — never the session's freshness window."""
+    out = list(self.stepup_options(user))
+    if self.webauthn is not None and self.store.list_webauthn(user["id"]):
+        out.append("passkey")
+    if self._confirms_at_oidc(user):
+        out.append("oidc")
+    if self._confirms_at_saml(user):
+        out.append("saml")
+    return out
+
+
 def _require_fresh(self, request: Request, user: Optional[dict] = None) -> dict:
     """The bolt in front of every route that creates NEW, lasting access to the account (B-12,
     ASVS 7.5.1, NIST SP 800-63B-4 §4.1.2.1): register a passkey, set up TOTP, set a PIN, create an

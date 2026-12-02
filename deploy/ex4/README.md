@@ -66,7 +66,8 @@ the role `docs-reader` at every sign-in — and goes at the next one when the pr
   `account.json`, and draws every account with the links TinySesam offers for it: lock, unlock, roles, reset the
   authenticator app, revoke a key, disconnect a program, end a session, a sign-in link (a delegate gets lock, unlock,
   roles and the sign-in link). The application keeps no list of accounts and serves no data of its own. TinySesam
-  names the account, asks for the administrator's password (or code) for that one action, and decides who may act;
+  names the account, asks for the administrator's password (or code, a passkey, a fresh sign-in at the provider — T-156)
+  for that one action, and decides who may act;
   the sign-in link is shown on its page only. Give an administrator nothing more, a delegate the role `docs-admin`.
 - **Own events and keys** (T-106): the settings page lists the account's recent events ("was that me?") and its API
   keys by name, from `account.json`.

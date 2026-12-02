@@ -4,6 +4,9 @@ Measured with really signed assertions against real python3-saml (as `tests/test
 provider's running session (an old `AuthnInstant`) no longer makes a session fresh; a new session counts as confirmed
 from the `AuthnInstant`; the confirmation page's provider button sends `ForceAuthn="true"` and confirms only with an
 `AuthnInstant` from after the request. `saml_reauth_check=False` keeps the behaviour up to 0.31.x.
+
+T-156: an administration action page offers the same forced round, bound to the page's ticket: a stale `AuthnInstant`
+goes back to the page saying so and confirms nothing; a fresh one confirms that one action once.
 """
 from __future__ import annotations
 
@@ -204,5 +207,50 @@ old = sign_in(auth_off, app_off, "bob", authn_age=2 * 3600)
 assert new_access(old) == 200, "with the switch off a silent sign-in should count as before"
 assert "id=reauthsaml" not in old.get("/auth/reauth").text
 ok("saml_reauth_check=False: every round counts as before, no provider button")
+
+# ---------- T-156: an administration action confirmed by a forced SAML round ----------
+from html import unescape  # noqa: E402
+import re  # noqa: E402
+
+sauth, sapp = build(admin_enabled=True)
+sc = sign_in(sauth, sapp, "sam")
+sam = sauth.store.get_session(sc.cookies.get(sauth.session_cookie_name))["user_id"]
+sauth.store.set_admin(sam, True)
+vic = sauth.create_user("vic", password="a long local password 4711")
+
+
+def act_page():
+    page = sc.get(f"/auth/act/admin_lock?target={vic}").text
+    form = re.search(r"action='(/auth/act/admin_lock/[^']+)'", page).group(1)
+    link = re.search(r"id=act_saml href='([^']+)'", page)
+    return page, form, unescape(link.group(1)) if link else None
+
+
+def act_round(link, authn_at):
+    r = sc.get(link, follow_redirects=False)
+    query = parse_qs(urlsplit(r.headers["location"]).query)
+    xml = zlib.decompress(base64.b64decode(query["SAMLRequest"][0]), -15).decode()
+    rid = r.cookies.get(FLOW)
+    sc.cookies.set(FLOW, rid)
+    return xml, sc.post("/auth/saml/acs", data={"SAMLResponse": response(rid, "sam", [authn_at]),
+                                                "RelayState": query["RelayState"][0]}, follow_redirects=False)
+
+
+page, form, link = act_page()
+ticket = form.rsplit("/", 1)[1]
+assert link and f"act={ticket}" in link, "no SAML button bound to the ticket"
+xml, r = act_round(link, time.time() - 3600)
+assert 'ForceAuthn="true"' in xml and r.status_code == 303 and r.headers["location"].endswith("&stepup=stale-saml")
+assert f"/admin_lock/{ticket}'" in sc.get(r.headers["location"]).text, "back on the page with another ticket"
+assert sc.post(form, data={"method": "saml"}).status_code == 401 and not sauth.store.get_user(vic)["disabled"]
+page, form, link = act_page()
+_, r = act_round(link, time.time())
+assert r.status_code == 303 and "id=act_saml_ok" in sc.get(r.headers["location"]).text
+r = sc.post(form, data={"method": "saml"})
+assert r.status_code == 200 and sauth.store.get_user(vic)["disabled"] == 2, (r.status_code, r.text[-400:])
+assert "amr=saml" in audited(sauth, "admin_action")[0]["detail"]
+assert sc.post(form, data={"method": "saml"}).status_code == 409, "the ticket twice"
+ok("T-156: the action page's SAML button sends ForceAuthn bound to its ticket; a stale AuthnInstant returns to the "
+   "page and confirms nothing; a fresh one confirms that action once")
 
 print("OK test_saml_reauth")
