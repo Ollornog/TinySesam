@@ -99,8 +99,10 @@ def check_backup(source: str, ring: Optional["_keys.Keyring"]) -> dict:
                 kids |= {r[0] for r in db.execute(query)}
         finally:
             db.close()
-    except sqlite3.Error as e:
-        raise Refused("invalid", f"{source} is not a readable TinySesam database: {e}") from None
+    except (sqlite3.Error, UnicodeDecodeError) as e:
+        # A damaged schema page can make SQLite's own error message bytes that are no UTF-8: Python raises
+        # UnicodeDecodeError instead of DatabaseError — the same "not readable", never an error out of the restore.
+        raise Refused("invalid", f"{source} is not a readable TinySesam database: {type(e).__name__}") from None
     if whole != "ok":
         raise Refused("invalid", f"The backup is damaged (integrity_check: {whole}).")
     if schema > Store.SCHEMA_VERSION:

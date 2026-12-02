@@ -84,6 +84,7 @@ filter or a log shipper may rely on:
   | WARNING | `deferred login`, `deferred verification` | `user=` `ip=` `reason=` |
   | INFO | `repeated login` | `user=` `ip=` `method=` |
   | INFO | `login ok` | `user=` `ip=` `method=` `unban=` |
+  | INFO | `second factor skipped` | `user=` `ip=` `method=` (T-209: a trusted browser skipped the TOTP step after a correct first factor; `method=trusted_browser`) |
 
 - **Literal values** a filter can match on: `method=` `blocked`, `claim_admin`, `oidc`, `passkey`, `password`,
   and for `failed verification` the methods that are not a sign-in (`password_change`, `reauth`, `resource`,
@@ -1412,6 +1413,32 @@ target of ending one session from an action page) and the trigger `trg_session_h
 one; the existing sessions get theirs at the first start, stamp 29 (a 26, 27 or 28 file reaches it in the same start).
 Going back to a schema-28 version needs no SQL: it opens the file with the "newer version" warning and never reads the
 table; the trigger still hands its new sessions a handle, so nothing is missing when this version runs again.
+
+**Schema 30** (T-209, trusted browsers) is additive: the table `trusted_browser` and its index at the first start, stamp
+30 (a 26 to 29 file reaches it in the same start). Going back to a schema-29 version needs no SQL: it opens the file
+with the "newer version" warning and never reads the table — every browser is asked for the TOTP code again.
+
+## Trusted browsers (T-209)
+
+`mfa_remember_days = 30` (0 = off, the default; at most 365) offers "trust this browser for 30 days" on the TOTP page
+at sign-in. Ticked with a correct code, the browser gets a random token in the HttpOnly cookie
+`__Host-tinysesam_trust` (`tinysesam_trust` without HTTPS; SameSite=Lax, path `/`); the table `trusted_browser` keeps
+its peppered digest (the OAuth pepper of `tinysesam keys`, the same keyed digest as API keys and one-time links), the
+account, the expiry and a label from the user agent. At the next sign-in the password (or PIN) goes through the
+sign-in building blocks as always — throttle, lock, `failed login` for fail2ban unchanged — and only the TOTP step after
+it is skipped: audit `trusted_browser_used`, security log `INFO second factor skipped … method=trusted_browser`. The
+session is signed in but not freshly confirmed: new access (a passkey, a key, an OAuth consent), the panel with
+`admin_require_mfa` and an administration action still ask.
+
+- **Who:** accounts with an authenticator app. Not accounts that administer (the owner, the admin flag, an area
+  administrator role) unless `mfa_remember_admins = true`. A tenant switches it with the sign-in method
+  `trusted_browser` (with `totp`) in its sign-in choice; the days are the instance's.
+- **End of trust:** the expiry; a new password or PIN, the PIN removed; the authenticator app reset or removed;
+  "sign out everywhere"; a lock; the account deleted; on the account page "Trusted browsers" one by one or all; in
+  the panel (account → authenticator app) all of an account (`POST <admin>/api/users/{uid}/trusted-browsers/revoke`).
+- **Pepper rotation:** retiring the OAuth pepper (`tinysesam keys retire --purpose oauth-pepper`) makes the rows made
+  with it unreadable — those browsers are asked for the code again; nothing else breaks.
+- `gc()` deletes expired rows (key `trusted_browsers`, with the switch on).
 
 ### From a version before 0.30.0: two steps
 

@@ -485,7 +485,9 @@ def _totp(auth, ctx) -> str:
             f"<input type=hidden name=next value='{_e(ctx.get('next', '/'))}'>{_cf(ctx)}"
             f"<label>{_e(t('totp.label'))}</label>"
             f"<input name=code class=code inputmode=numeric autocomplete=one-time-code autofocus maxlength=6>"
-            f"<button type=submit>{_e(t('totp.submit'))}</button></form>"
+            + (f"<label class=remember><input type=checkbox name=trust value=1 id=trust> "
+               f"{_e(t('totp.trust', days=ctx['trust_days']))}</label>" if ctx.get("trust_days") else "")
+            + f"<button type=submit>{_e(t('totp.submit'))}</button></form>"
             f"<div class=hint><a href='__TS_P__/auth/logout'>{_e(t('cancel'))}</a></div>")
     return _page(auth, t("totp.title"), body, below=messages, ctx=ctx)
 
@@ -493,7 +495,7 @@ def _totp(auth, ctx) -> str:
 #: The order of the account page's sections (`account_sections`); `recovery_codes` is no section of its own there —
 #: the TOTP section carries the button — only of the action page `recovery_codes` (T-105).
 ACCOUNT_ORDER = ("username", "email", "password", "pin", "totp", "identities", "passkeys", "api_keys",
-                 "app_passwords", "sessions", "programs", "pairing", "services", "events")
+                 "app_passwords", "sessions", "trusted", "programs", "pairing", "services", "events")
 
 
 def _totp_section(auth, ctx, codes_only: bool = False) -> str:
@@ -638,6 +640,7 @@ def account_sections(auth, ctx) -> dict:
             f"<button class=warn data-act=endsess data-id='{_e(target['handle'])}'>{_e(t('acc.session_end'))}</button>"
             "<span id=se_msg class=msg></span></div>")
 
+    out["trusted"] = auth._trust_section(ctx) if ctx.get("trusted") is not None else ""     # T-209
     # Connected programs (OAuth, T-36) and services (T-60)
     out["programs"] = _devices_section(auth, ctx)
     out["pairing"] = _pairing_section(auth, ctx)

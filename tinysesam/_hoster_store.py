@@ -49,7 +49,7 @@ QUOTAS = {"max_accounts": (1, 1_000_000)}
 #: The sign-in methods a hoster allows a tenant (T-174, ADR-20 point 7) and a tenant chooses from: passkeys,
 #: password, TOTP as the second factor after a password (chosen: required), the tenant's own OIDC provider, the
 #: tenant's own LDAP directory, self-registration. SAML stays per instance.
-SIGN_IN_METHODS = ("passkey", "password", "totp", "oidc", "ldap", "signup")
+SIGN_IN_METHODS = ("passkey", "password", "totp", "oidc", "ldap", "signup", "trusted_browser")
 
 #: The longest display name of a tenant.
 NAME_MAX = 100

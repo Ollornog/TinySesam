@@ -678,7 +678,20 @@ def build_admin_router(auth) -> APIRouter:
         window = auth.store.get_user(uid)["mfa_enroll_until"]
         return {"enabled": auth.store.has_confirmed_totp(uid),
                 "recovery_left": auth.store.count_recovery_codes(uid),
-                "enrollment_until": int(window) if window and int(window) > int(time.time()) else None}
+                "enrollment_until": int(window) if window and int(window) > int(time.time()) else None,
+                # T-209: how many browsers skip this account's TOTP step (None: the switch is off).
+                "trusted": len(auth.store.trust_list(uid)) if cfg.mfa_remember_days > 0 else None}
+
+    @ar.post("/api/users/{uid}/trusted-browsers/revoke")
+    def user_trusted_revoke(request: Request, uid: int):
+        """T-209: end every trusted browser of an account — taking trust away needs no fresh confirmation."""
+        me = guard(request)
+        if owner_protection(me, uid) is None:
+            raise HTTPException(404, auth.t("api.not_found"))
+        if cfg.mfa_remember_days <= 0:
+            raise HTTPException(404, auth.t("api.not_found"))
+        n = auth._trust_revoke(request, uid, by="admin")
+        return {"ok": True, "revoked": n}
 
     @ar.post("/api/users/{uid}/totp/reset")
     def user_totp_reset(request: Request, uid: int):
@@ -1097,6 +1110,7 @@ _KEYS = (
     "active disabled disabled_confirmation disabled_app revoked enable disable "
     "btn.pw btn.rename btn.roles btn.keys btn.passkeys btn.delete btn.owner_on btn.owner_off "
     "totp totp_on totp_off totp_reset totp_hint confirm.totp_reset totp_window totp_window_open totp_window_close "
+    "trusted_revoke confirm.trusted_revoke "
     "passkeys no_passkeys confirm.delete confirm.pk_delete confirm.owner_on confirm.owner_off "
     "err.email err.generic confirm.disable confirm.enable confirm.revoke "
     "prompt.pw prompt.username pw_set roles_groups no_roles api_keys create_key last_used expires "
@@ -1655,8 +1669,12 @@ async function totp(u){const put=claim("tol");const t=await g(`/api/users/${u.id
   // Not set up: the setup window (T-130) — open for an hour, or closed again while it runs.
   const win=t.enrollment_until?`<span class=muted>${esc(L.totp_window_open.replace("{date}",dt(t.enrollment_until)))}</span>${mine?`<button class=sec ${on("totpwin",u.id,false)}>${esc(L.totp_window_close)}</button>`:""}`
     :(mine?`<button class=sec ${on("totpwin",u.id,true)}>${esc(L.totp_window)}</button>`:"");
-  put(t.enabled?`<div class=row><span class="badge grn">${esc(L.totp_on)}</span>${mine?`<button class=warn ${on("totpreset",u.id)}>${esc(L.totp_reset)}</button>`:""}</div>`
-    :`<div class=row><span class="muted small">${esc(L.totp_off)}</span>${win}</div>`)}
+  // T-209: the browsers that skip this account's TOTP step — revoked all at once.
+  const tb=t.trusted&&mine?`<div class=row><button class=warn ${on("trustrevoke",u.id)}>${esc(L.trusted_revoke.replace("{n}",t.trusted))}</button></div>`:"";
+  put((t.enabled?`<div class=row><span class="badge grn">${esc(L.totp_on)}</span>${mine?`<button class=warn ${on("totpreset",u.id)}>${esc(L.totp_reset)}</button>`:""}</div>`
+    :`<div class=row><span class="muted small">${esc(L.totp_off)}</span>${win}</div>`)+tb)}
+async function trustrevoke(id){if(!await tsConfirm(L["confirm.trusted_revoke"],{danger:true}))return;
+  if(!rejected(await p(`/api/users/${id}/trusted-browsers/revoke`)))totp(US.find(x=>x.id===id)||{id})}
 async function totpwin(id,open){
   if(!rejected(await p(`/api/users/${id}/mfa-enrollment${open?"":"/delete"}`,open?{minutes:60}:{})))totp(US.find(x=>x.id===id)||{id})}
 async function totpreset(id){if(!await tsConfirm(L["confirm.totp_reset"],{danger:true}))return;
@@ -1723,7 +1741,7 @@ async function audit(){const a=await g("/api/audit?limit=120");
 
 // One delegated listener for all buttons, including those loaded later via innerHTML. Only names
 // from ACT are callable — data-on selects an action, it does not name arbitrary code.
-const ACT={go,nav,mkuser,own,dis,pw,ren,saveroles,keys,mkkey,mksvc,revk,revs,savesec,pks,delpk,totpreset,totpwin,deluser,link,revdev,revsvc,revap,adopt,release,restore,mkrole,delrole,mkentry,delentry,permset,permdel,permdrop,copylink};
+const ACT={go,nav,mkuser,own,dis,pw,ren,saveroles,keys,mkkey,mksvc,revk,revs,savesec,pks,delpk,totpreset,totpwin,trustrevoke,deluser,link,revdev,revsvc,revap,adopt,release,restore,mkrole,delrole,mkentry,delentry,permset,permdel,permdrop,copylink};
 document.addEventListener("click",e=>{const el=e.target.closest("[data-on]");
   if(!el||!ACT[el.dataset.on])return;ACT[el.dataset.on](...JSON.parse(el.dataset.a||"[]"))});
 // Back/forward to an account or the new-account form also from another tab.

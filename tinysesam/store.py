@@ -423,6 +423,9 @@ _PART_METHODS = {
         "get_webauthn_by_credid", "has_confirmed_totp", "has_pin", "list_webauthn", "old_format_count",
         "recovery_codes_before", "set_password_hash", "set_pin_hash", "set_totp", "update_webauthn_signcount",
     ),
+    "trust": (
+        "gc_trust", "trust_add", "trust_by_digest", "trust_list", "trust_revoke", "trust_touch",
+    ),
     "federation": (
         "account_sources", "clear_sign_in_factors", "close_name_binding", "confirm_idp", "discard_oidc_session", "federation_since",
         "get_federated_identifier", "get_federated_user", "get_oidc_user", "has_foreign_identity",
@@ -685,7 +688,10 @@ class Store(metaclass=_StoreParts):
     #:      step from 28 (and 26, 27) is the schema script plus one backfill of the sessions that exist; a version with
     #:      schema 28 opens a 29 file with the "newer version" warning, never reads the table, and its new sessions
     #:      still get a handle from the trigger.
-    SCHEMA_VERSION = 29
+    #: 30 — trusted browsers (T-209), additive: the table `trusted_browser` and its index. The step from 29 (and
+    #:      26–28) is the schema script; a version with schema 29 opens a 30 file with the "newer version" warning and
+    #:      never reads the table — every browser is asked for the TOTP code again.
+    SCHEMA_VERSION = 30
 
     #: The oldest schema this version opens: the baseline. A database below it was written by a version before
     #: `LAST_MIGRATING_RELEASE` (or never reached it) and is refused at start (`ConfigError`).
@@ -1173,7 +1179,8 @@ class Store(metaclass=_StoreParts):
 
     #: The kind of a token digest → the column it is looked up in (None: compared by the caller, not looked up).
     TOKEN_KINDS = {"apikey": ("api_key", "key_hash"), "magic": ("magic_token", "token_hash"), "qr-device": None,
-                   "recovery": ("recovery_code", "code_hash"), "gatecode": None, "gatebinding": None}
+                   "recovery": ("recovery_code", "code_hash"), "gatecode": None, "gatebinding": None,
+                   "trusted": ("trusted_browser", "token_hash")}
 
     #: Inactivity limits in seconds (without / with "stay signed in"), 0 = off. Set by the
     #: manager from the configuration (F-05); the store alone knows none.
@@ -1263,6 +1270,12 @@ class Store(metaclass=_StoreParts):
     #: Monotonic time of the last clearing; None = not yet in this process (so the first write clears — a monotonic
     #: clock starts near zero on a freshly booted machine, and "0.0" would read as "just now" there).
     _flow_gc_at: Optional[float] = None
+
+    def end_trust(self, user_id) -> int:
+        """End every trusted browser of an account (T-209): a password or PIN change, a reset or removal of the
+        authenticator app, "sign out everywhere" and a lock (both end every session). In the core, so ending trust
+        never loads its part."""
+        return self._exec("DELETE FROM trusted_browser WHERE user_id=?", (int(user_id),)).rowcount
 
     def put_flow(self, key, data: dict, ttl=600):
         self._exec("INSERT OR REPLACE INTO flow(key, data, expires_at) VALUES (?,?,?)",

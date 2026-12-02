@@ -1678,6 +1678,14 @@
       "field": "int = 7",
       "tier": "A"
     },
+    "mfa_remember_admins": {
+      "field": "bool = False",
+      "tier": "B"
+    },
+    "mfa_remember_days": {
+      "field": "int = 0",
+      "tier": "B"
+    },
     "notify_login_failures": {
       "field": "bool = True",
       "tier": "A"
@@ -3392,7 +3400,8 @@
       "keys": [
         "form:_csrf",
         "form:code",
-        "form:next"
+        "form:next",
+        "form:trust"
       ],
       "tier": "B"
     },
@@ -3548,6 +3557,10 @@
       "keys": [],
       "tier": "B"
     },
+    "POST <admin>/api/users/{uid}/trusted-browsers/revoke": {
+      "keys": [],
+      "tier": "B"
+    },
     "POST <admin>/api/users/{uid}/username": {
       "keys": [],
       "tier": "B"
@@ -3572,6 +3585,9 @@
     "event:repeated login": {
       "tier": "A"
     },
+    "event:second factor skipped": {
+      "tier": "A"
+    },
     "format:%(asctime)s %(levelname)s %(message)s": {
       "tier": "A"
     },
@@ -3579,6 +3595,9 @@
       "tier": "A"
     },
     "line:INFO repeated login | user ip method": {
+      "tier": "A"
+    },
+    "line:INFO second factor skipped | user ip method": {
       "tier": "A"
     },
     "line:WARNING deferred login | user ip reason": {

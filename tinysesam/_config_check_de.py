@@ -542,6 +542,10 @@ _DE: dict[str, str] = {
          "dagegen — jede zustandsändernde Route ist per CSRF auslösbar. Entweder "
          "csrf_enabled=True (nötig, sobald SameSite=None gebraucht wird) oder "
          "cookie_samesite='lax'."),
+    ("mfa_remember_days={days} without totp_enabled: a trusted browser skips the TOTP step, and there is "
+     "none — the setting has no effect."):
+        ("mfa_remember_days={days} ohne totp_enabled: Ein vertrauter Browser überspringt den TOTP-Schritt, und "
+         "den gibt es nicht — die Einstellung wirkt nicht."),
     ("mfa_enrollment='grace', but mfa_enrollment_grace_days is 0 or less. 'grace' then "
      "behaves like 'strict', only less conspicuously — either set a period or write "
      "mfa_enrollment='strict' right away."):

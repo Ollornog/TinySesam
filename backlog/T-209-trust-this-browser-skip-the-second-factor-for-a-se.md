@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Trust this browser: skip the second factor for a set number of days'
-status: offen
+status: erledigt
 points: 5
 id: T-209
 milestone: M-4
@@ -21,3 +21,13 @@ Many providers offer "don't ask again on this computer" (Google, Microsoft Entra
 - Own security event "second factor skipped by trusted browser" (log atom, fail2ban unaffected).
 
 Done when: tests for every end of trust, mutation proof for the digest check and the expiry, browser test of the checkbox and the account page list (strict CSP), docs in both READMEs and OPERATIONS.
+
+## Done (M-4 S2)
+
+`tinysesam/_manager_trust.py`, `_store_trust.py`, `_routes_trust.py` (feature `trusted_browser`, switch
+`mfa_remember_days`), schema 30 (`trusted_browser`). The trust stands for the TOTP step of the global sign-in only
+(`_global_done`), after the first factor through `login_password`/`login_pin`; the session is not fresh afterwards.
+Ends: `Store.end_trust` from the password and PIN setters, `delete_totp`, `delete_user_sessions` (sign out everywhere,
+lock, reset), the cascade of the account, revocation on the account page and in the panel. Admin levels: one switch
+`mfa_remember_admins`. Tenants: the sign-in method `trusted_browser`. Tests: `tests/test_trusted_browser.py`, the TOTP
+page and the account page in the browser (`tests/test_browser.py`).

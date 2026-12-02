@@ -895,6 +895,16 @@ Konto, die Adress-Schwelle beim `ip_attempt_factor`-fachen) und die Sperre nach 
 Folge (`account_max_consecutive_failures`, siehe *Härtung*) — beide stehen im Admin-Panel direkt bei
 der Login-Sperre. Nicht gewollt? `pin_login=False`.
 
+**Diesem Browser vertrauen** (T-209, Vorgabe aus): `mfa_remember_days=30` bietet auf der TOTP-Seite bei der Anmeldung
+ein Kästchen an — angehakt überspringt dieser Browser 30 Tage lang den Code der Authenticator-App; das Passwort (oder
+die PIN) wird jedes Mal verlangt, über dieselbe Anmeldung mit Drossel, Sperre und Logzeilen. Das Cookie trägt ein
+zufälliges Token, die Datenbank nur dessen gepfefferten Digest. Administratoren (Owner, Admin-Recht,
+Bereichsadministratoren) bekommen kein Vertrauen, außer mit `mfa_remember_admins=True`; ein Mandant schaltet es mit der
+Anmeldemethode `trusted_browser`. Eine vertraute Anmeldung ist keine frische Bestätigung: neuer Zugang und
+Verwaltungsaktionen fragen weiter. Das Vertrauen endet mit Ablauf, neuem Passwort oder neuer PIN, Zurücksetzen der
+Authenticator-App, „Überall abmelden“, einer Sperre oder einem Widerruf auf der Kontoseite („Vertraute Browser“) oder
+im Panel. Warum es aus ist: `SECURITY.md`, „Trusted browser“. Betrieb: `docs/OPERATIONS.md`, „Trusted browsers“.
+
 ## Eigene Step-up-Seite
 
 `Depends(auth.require(mfa=True))` schickt Browser auf die eingebaute Seite `/auth/reauth` und
@@ -3475,7 +3485,7 @@ Python-Name ist; gemessen in `tests/api_surface.json`, aufgeführt in [`API.md`]
   (eine Route kann keine `DeprecationWarning` auslösen).
 - **Stufe A — das Sicherheitslog**, das fail2ban-Filter lesen: die Logger-Namen (`tinysesam.security`), das
   Format der Logdatei, die Ereigniswörter (`failed login`, `failed verification`, `deferred login`,
-  `repeated login`, `login ok`) und ihre Schlüssel in der Reihenfolge (`user= ip= method= reason= unban=`).
+  `repeated login`, `login ok`, `second factor skipped`) und ihre Schlüssel in der Reihenfolge (`user= ip= method= reason= unban=`).
   Freitext hinter den Schlüsseln ist nicht zugesagt. Siehe `docs/OPERATIONS.md`, „Security log contract“.
 
 Für diese neuen Einträge beginnt die Uhr der Stufe A mit dem Release, das sie einführt (dem nach 0.24.13),
@@ -3632,7 +3642,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**182 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**184 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,

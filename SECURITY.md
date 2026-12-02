@@ -584,6 +584,27 @@ sending the person there.
   `Remote-Id`, answered with `no-store`. TinySesam cannot enforce them on that path; the gate client's fetch of
   `/.tinysesam/account.json` (spec §8a) keeps the check with TinySesam.
 
+## Trusted browser
+
+"Trust this browser" (T-209, `mfa_remember_days`, off by default) is a trade: convenience against the second factor.
+Whoever steals the trust cookie of a browser no longer needs the authenticator code of that account — the password
+(or PIN) is still needed, through the sign-in building blocks with their throttle, lock and fail2ban lines. So a
+trusted browser turns password + TOTP into password + "something on that computer". What keeps the trade small:
+
+- **The cookie** carries 32 random bytes, HttpOnly (no script reads it), `__Host-` over HTTPS (no neighbouring
+  subdomain sets or reads it), SameSite=Lax; the database keeps only the HMAC with the pepper (`token_digest`), so a
+  copy of the database yields no cookie.
+- **Bound** to one account and an expiry (at most 365 days). The label from the user agent is shown on the account
+  page and never used to decide.
+- **Only the TOTP step of the global sign-in.** Never a fresh confirmation: a trusted sign-in is not fresh, so new
+  access (`_require_fresh`), the panel with `admin_require_mfa` and administration actions (T-156) still ask; a route
+  chain that names `totp` still asks for the code.
+- **Not for administrators** — the owner, the admin flag, an area administrator role — unless `mfa_remember_admins`;
+  a trust made before an account became one does not count after.
+- **Ends** at a new password or PIN, a reset or removal of the authenticator app, "sign out everywhere", a lock, the
+  deletion of the account, and on revocation (account page, panel). Every use leaves `trusted_browser_used` in the
+  audit and `second factor skipped` in the security log.
+
 ## Role names and the role catalog
 
 **Role names** (T-85): `Remote-Groups` and `ts_groups` join roles with `,` without an escape, and gate clients trim

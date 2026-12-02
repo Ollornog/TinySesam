@@ -219,6 +219,12 @@ jobs:
         run: python tests/test_hoster_panel_browser.py
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
+      # T-209: "trust this browser" on the TOTP page and the account page's list of trusted browsers.
+      - name: Browser test of trusted browsers
+        if: matrix.suite == 'pages'
+        run: python tests/test_trusted_pages_browser.py
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
       # T-103: the shell component, the side layout (Ex2, library) and the shell on top (Ex1, Go behind a proxy).
       - name: Browser test of the shell
         if: matrix.suite == 'shell'

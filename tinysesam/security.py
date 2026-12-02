@@ -477,6 +477,9 @@ LOG_CHECK = "failed verification"
 LOG_REPEATED = "repeated login"
 #: A COMPLETE sign-in (all factors) — for evaluation and filters that want to reset a lockout ladder.
 LOG_SUCCESS = "login ok"
+#: The TOTP step of a sign-in skipped by a trusted browser (T-209), after a correct first factor — INFO, its own word:
+#: no fail2ban filter counts it, and whoever watches for it sees which account skipped where.
+LOG_TRUST_SKIP = "second factor skipped"
 
 
 def log_event(method) -> str:

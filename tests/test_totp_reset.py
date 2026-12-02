@@ -90,7 +90,7 @@ assert fails(auth, vic, "totp") == 2 and fails(auth, vic, "password") == 1
 # (a) the state the panel shows
 fresh = session_client(auth, app, helper, age=5)
 r = fresh.get(f"{ADMIN}/users/{vic}/totp", headers=JSON)
-assert r.status_code == 200 and r.json() == {"enabled": True, "recovery_left": codes, "enrollment_until": None}, r.text
+assert r.status_code == 200 and r.json() == {"enabled": True, "recovery_left": codes, "enrollment_until": None, "trusted": None}, r.text
 assert fresh.get(f"{ADMIN}/users/{plain}/totp", headers=JSON).json()["enabled"] is False
 assert fresh.get(f"{ADMIN}/users/999999/totp", headers=JSON).status_code == 404
 ok("the panel reads whether an account has a TOTP (and how many recovery codes are left)")

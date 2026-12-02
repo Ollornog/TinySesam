@@ -878,6 +878,15 @@ A four-digit PIN has 10,000 values. What keeps guessing in check is its own coun
 consecutive-failure lock (`account_max_consecutive_failures`, see *Hardening*) — both sit next to the
 login lockout in the admin panel. Don't want it? `pin_login=False`.
 
+**Trust this browser** (T-209, off by default): `mfa_remember_days=30` offers a box on the TOTP page at sign-in —
+ticked, this browser skips the authenticator code for 30 days; the password (or PIN) is asked every time, through the
+same sign-in with its throttle, lock and log lines. The cookie holds a random token, the database only its peppered
+digest. Administrators (owner, admin flag, area administrators) are never trusted unless `mfa_remember_admins=True`;
+a tenant switches it with the sign-in method `trusted_browser`. A trusted sign-in is not a fresh confirmation: new
+access and administration actions still ask. Trust ends at its expiry, a new password or PIN, a reset of the
+authenticator app, "sign out everywhere", a lock or a revocation on the account page ("Trusted browsers") or in the
+panel. Why it is off by default: `SECURITY.md`, "Trusted browser". Operation: `docs/OPERATIONS.md`, "Trusted browsers".
+
 ## Own step-up page
 
 `Depends(auth.require(mfa=True))` sends browsers to the built-in page `/auth/reauth` and answers
@@ -3390,7 +3399,7 @@ measured in `tests/api_surface.json` and listed in [`API.md`](https://github.com
   raise a `DeprecationWarning`).
 - **Tier A — the security log** that fail2ban filters read: the logger names (`tinysesam.security`), the
   format of the log file, the event words (`failed login`, `failed verification`, `deferred login`,
-  `repeated login`, `login ok`) and their keys in order (`user= ip= method= reason= unban=`). Free text
+  `repeated login`, `login ok`, `second factor skipped`) and their keys in order (`user= ip= method= reason= unban=`). Free text
   after the keys is not promised. See `docs/OPERATIONS.md`, “Security log contract”.
 
 For these new entries the tier-A clock starts with the release that introduces them (the one after 0.24.13),
@@ -3538,7 +3547,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**182 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**184 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

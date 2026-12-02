@@ -319,7 +319,7 @@ _PART_METHODS = {
         "_account_factors", "_attempt_failed", "_begin_attempt", "_begin_setup", "_chain_satisfied",
         "_check_lock", "_check_password", "_check_pin", "_default_satisfied", "_deferred", "_directory_password",
         "_factor_entry",
-        "_global_chain", "_is_password_change_locked", "_is_pin_locked", "_is_reauth_locked",
+        "_global_chain", "_global_done", "_is_password_change_locked", "_is_pin_locked", "_is_reauth_locked",
         "_is_resource_locked", "_is_totp_setup_locked", "_link_allowed", "_link_requires", "_mfa_pending",
         "_next_factor", "_next_login_step", "_next_login_step_factors", "_password_change_owed",
         "_password_repeated", "_rc_hash", "_revert_attempt", "_rules", "_rules_pin", "_series_full",
@@ -391,7 +391,7 @@ _PART_METHODS = {
     ),
     "signin": (
         "_extract_api_key", "app_password_hosts",
-        "_after_the_factor", "_confirm", "_confirm_options", "_confirms_at_oidc", "_confirms_at_provider", "_confirms_at_saml",
+        "_after_the_factor", "_complete_step", "_confirm", "_confirm_options", "_confirms_at_oidc", "_confirms_at_provider", "_confirms_at_saml",
         "_counts_as_stepup", "_create_session",
         "_enforce", "_enforce_route_chain", "_first_password", "_fresh_enough", "_login_redirect_after",
         "_note_login", "_only_with_session", "_other_after_completion", "_reauth_target", "_redeem_sign_in",
@@ -402,6 +402,10 @@ _PART_METHODS = {
         "require_session", "require_user", "set_initial_password", "start_session", "stepup_fresh",
     ),
     "group_import": ("_check_idp_catalog", "_import_idp_groups"),
+    "trust": (
+        "_administers", "_trust_cookie", "_trust_grant", "_trust_label", "_trust_offered", "_trust_revoke",
+        "_trust_section", "_trust_skip", "_trusted_row", "_trusted_view",
+    ),
     "selfservice": (
         "_forgot_outcome", "_magic_request_outcome", "_register_outcome", "_reset_outcome", "_self_outcome",
         "_self_public", "_send_after", "_totp_setup_check", "magic_link_request", "qr_start", "register",

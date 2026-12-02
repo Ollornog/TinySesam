@@ -198,6 +198,8 @@ FIELDS: dict[str, Any] = {
     "login_chain": METHODS,
     "mfa_enrollment": _one_of("first_login", "grace", "strict"),
     "mfa_enrollment_grace_days": SHOW,
+    "mfa_remember_days": SHOW,
+    "mfa_remember_admins": SHOW,
     "login_chain_strict": SHOW,
     "stepup_max_age_sec": SHOW,
     "admin_require_mfa": SHOW,

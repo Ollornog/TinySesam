@@ -235,7 +235,10 @@ def rotate_session(self, handle, mercy_sec: int = 0) -> Optional[str]:
 
 
 def delete_user_sessions(self, user_id):
+    """End every session of an account — "sign out everywhere", a reset, a lock: its trusted browsers end too
+    (T-209)."""
     self._exec("DELETE FROM session WHERE user_id=?", (user_id,))
+    self.end_trust(user_id)
 
 
 def delete_user_sessions_except(self, user_id, keep_handle):
