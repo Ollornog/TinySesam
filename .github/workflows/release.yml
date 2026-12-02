@@ -1088,3 +1088,31 @@ jobs:
           persist-credentials: false
       - name: Check the Go module tag, then ask the Go module proxy
         run: python3 scripts/_go_module_tag.py verify --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
+
+  # ── After publishing: check it from the outside (T-228) ────────────────────────────────────────────────────────
+  # What the maintainer checked by hand up to 0.34.0, now the last job of the tag run, red when one check fails
+  # (scripts/_release_verify.py, tested against a stand-in registry, PyPI, Go proxy and gh in tests/test_release_verify.py):
+  # the release (no draft or pre-release; wheel, sdist, SBOM, SHA256SUMS; `sha256sum -c`), `gh attestation verify` for
+  # wheel, sdist and both images (provenance and SBOM, signer and tag ref pinned), both images as one index for amd64 and
+  # arm64 with the digest `image` pushed and no `latest`, PyPI with the same checksums, the Go module proxy at the tag's
+  # commit. Read only: nothing here publishes, it only asks; a red run means look and fix by hand or with a patch release.
+  # The release test case before the tag (databases of the previous release opened with HEAD) is the suite
+  # tests/test_release_case.py: CI runs it on every pull request, the release pull request included, and `verify` on the tag.
+  release-verify:
+    needs: [image, go-module-verify]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read       # checkout, gh release view/download
+      attestations: read   # gh attestation verify
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check what the release published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          CADDY_DIGEST: ${{ needs.image.outputs.caddy-gate-digest }}
+        run: python3 scripts/_release_verify.py --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" --digest "tinysesam=$DIGEST" --digest "tinysesam-caddy-gate=$CADDY_DIGEST"

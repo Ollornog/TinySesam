@@ -32,7 +32,7 @@ with their front door: keep the surface small, every feature optional, and prove
 | `web/` | the project website (built by `python -m web.build`) |
 | `deploy/` | quickstart stack, proxy templates (Caddy, nginx, Traefik), fail2ban filters, systemd timer, home-network stack |
 | `backlog/` | the backlog: one Markdown file per task, bug, decision (ADR) or milestone |
-| `scripts/` | generators and release helpers (`_api_docs.py`, `_config_docs.py`, `_backlog.py`, `_release.py`) |
+| `scripts/` | generators and release helpers (`_api_docs.py`, `_config_docs.py`, `_backlog.py`, `_release.py`, `_release_verify.py`) |
 | `spec/` | the gate client specification (`gate-client.md`) and its generated language-neutral vectors (`vectors/`) |
 | `clients/` | gate clients in other languages (Go, Rust, JS/TS, PHP), conventions in `clients/README.md` |
 

@@ -612,6 +612,9 @@ PUBLIC_SERVICES = ["pypi.org", "raw.githubusercontent.com", "img.shields.io", "s
                                                 # The public Go module proxy, asked after the Go module tag
                                                 # (scripts/_go_module_tag.py, release.yml `go-module-verify`).
                         "proxy.golang.org",
+                                                # The registry of the own images, asked anonymously after a release
+                                                # (scripts/_release_verify.py, release.yml `release-verify`, T-228).
+                        "ghcr.io",
                                                 # H1: where the author of the password corpus behind
                                                 # tinysesam/common_passwords.txt released it to the public domain —
                                                 # cited as the license evidence.
@@ -1496,6 +1499,26 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import _go_module_tag  # noqa: E402
 assert _go_module_tag.module_tag("v1.2.3") == "clients/go/v1.2.3", "the Go module tag lost its directory prefix"
 print("  release.yml: Go module tag clients/go/vX.Y.Z last (after release, PyPI, images), plan → tag → verify")
+
+# T-228 — a release needs no manual steps: after publishing, `release-verify` checks from the outside what came out
+# (release files and SHA256SUMS, attestations, image platforms/digests/no `latest`, PyPI, Go proxy). It runs only on the
+# tag, after the Go module check (so after everything), reads only, and compares the digests `image` pushed. The logic
+# is tested in tests/test_release_verify.py; the release test case before the tag is the suite tests/test_release_case.py.
+# (Mutation probes: drop a `--digest`; `needs` without `go-module-verify`; `attestations: write`; drop the `if:` → each red.)
+_rv = _rel_jobs.get("release-verify", [])
+assert _rv, "release.yml: the job `release-verify` (checks after publishing, T-228) is missing"
+assert _AM_TAG in [z.strip() for z in _rv], "release.yml: `release-verify` runs without a tag"
+assert {"image", "go-module-verify"} <= _needs(_rv), \
+    f"release.yml: `release-verify` does not wait for the whole release: {sorted(_needs(_rv))}"
+assert _permissions_job(_rv, _permissions_above(rel)) == set(), "release.yml: `release-verify` holds write permission"
+assert _command_list(_rv) == ['python3 scripts/_release_verify.py --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" '
+                              '--digest "tinysesam=$DIGEST" --digest "tinysesam-caddy-gate=$CADDY_DIGEST"'], \
+    f"release.yml: `release-verify` does not run the checks with both pushed digests: {_command_list(_rv)}"
+_rv_st = [z.strip() for z in _rv]
+assert "DIGEST: ${{ needs.image.outputs.digest }}" in _rv_st and \
+    "CADDY_DIGEST: ${{ needs.image.outputs.caddy-gate-digest }}" in _rv_st, \
+    "release.yml: `release-verify` does not take the digests from `image`"
+print("  release.yml: release-verify checks the published release last, read only, against the pushed digests")
 
 # B4-7 — The image installs what the lock list says, byte for byte. The digest pin in FROM
 # holds only the base image; a `pip install ".[gateway]"` resolved anew on every build.

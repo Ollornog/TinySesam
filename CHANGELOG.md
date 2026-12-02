@@ -5,6 +5,21 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **A release without manual steps** (T-228): what the maintainer checked by hand up to 0.34.0 is now part of the
+  pipeline. Before the tag, the suite `tests/test_release_case.py` (CI on every pull request, the release pull request
+  included, and release.yml `verify` on the tag) has the code of the previous release — derived from git, the highest
+  `vX.Y.Z` up to HEAD's version that is not HEAD's own tag — make a single installation (account, password, TOTP in the
+  vault, API key) and one with tenants (tenant `acme` with its own vault value and API key, an account in `main`); HEAD
+  opens copies: current schema stamps, every password, vault value and API key works, neither tenant sees the other's
+  account, and without the instance key both are refused with `ConfigError`. After publishing, the new last job
+  `release-verify` runs `scripts/_release_verify.py`: release no draft or pre-release; wheel, sdist, SBOM and
+  SHA256SUMS attached and matching; `gh attestation verify` for wheel, sdist and both images (provenance and SBOM,
+  signer and tag ref pinned); both images one index for amd64 and arm64 with the digest the build pushed and no
+  `latest`; PyPI with the same checksums, not yanked; the Go module proxy serving `clients/go` at the tag's commit.
+  Self-probes: broken copies (foreign key file, deleted API key or vault value, swapped tenant file, an account across
+  tenants, the key left in place) and a stand-in registry, PyPI, Go proxy and `gh` with one thing broken at a time
+  (`tests/test_release_verify.py`) must each turn red. Checked live against v0.34.0: green, and red for a changed
+  wheel, a missing SBOM, a wrong digest, `latest` and another commit.
 - **A brief for an independent review** (T-123, own share): `docs/review-brief.md` — the scope (sign-in and step-up,
   sessions and tokens, the OAuth server, the gate and forward auth, the account and approval API, the admin panel,
   tenants, trusted browsers), the threat model as its start, a probe installation (library, quickstart with and without
