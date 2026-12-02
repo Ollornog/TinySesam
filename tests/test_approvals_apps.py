@@ -258,7 +258,7 @@ bad_fields = [
     {"collection": "c 81", "name": "x"},                                 # against the pattern
     {"collection": "c_81f2", "name": "x" * 121},                         # too long
     {"collection": "c_81f2", "name": "line\nbreak"},                     # control character
-    {"collection": "c_81f2", "name": "bidi ‮ override"},            # bidi control
+    {"collection": "c_81f2", "name": "bidi \u202e override"},            # bidi control
     {"collection": "c_81f2", "name": "c1 \x85 next line"},               # C1 control
     "not an object",
 ]

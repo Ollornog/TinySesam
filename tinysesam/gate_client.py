@@ -1241,7 +1241,9 @@ def _deny_headers(body: bytes) -> list[tuple[str, str]]:
 
 
 def _is_asgi(app: Any) -> bool:
-    return inspect.iscoroutinefunction(app) or inspect.iscoroutinefunction(getattr(app, "__call__", None))
+    # The coroutine method of an ASGI object — no test of callability, which is what bugbear's B004 takes it for.
+    method = getattr(app, "__call__", None)  # noqa: B004
+    return inspect.iscoroutinefunction(app) or inspect.iscoroutinefunction(method)
 
 
 def _guard(app: Callable[..., Any], role: Optional[str], session: bool,

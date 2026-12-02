@@ -61,6 +61,9 @@ python tests/run_all.py test_core.py     # one suite while you work
 - **Mutation proves a fix.** Break the code you fixed (or the guard you wrote), watch the suite go red, restore it
   from a saved copy. Guards carry self-probes: a check that cannot fail proves nothing.
 - Never bypass the gate: no `--no-verify`, no `|| true`, no retry over red.
+- **Lint:** `ruff check` with the rule set of `pyproject.toml` (T-197) runs in the CI job `lint` and in
+  `scripts/check.sh`, from `.github/lint/requirements.txt` (hashes). A finding is fixed; a deliberate exception carries
+  `# noqa: <rule>` with its reason. The format pass is T-231; until then `ruff format` checks nothing.
 
 ## Generated files — never edit by hand
 

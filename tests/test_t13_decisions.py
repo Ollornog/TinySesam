@@ -1793,10 +1793,10 @@ try:
     _s4_create = False
 except ConfigError:
     _s4_create = True
-_s4_reg = TestClient(app_s4).post("/auth/register", data={"username": "boss​", "password": PW + "xyz",
+_s4_reg = TestClient(app_s4).post("/auth/register", data={"username": "boss\u200b", "password": PW + "xyz",
                                                          "next": "/"}, follow_redirects=False)
 r.check("Attack R3/S4: no account with control/format characters in the name (create_user, registration)",
-        _s4_create and _s4_reg.status_code == 400 and a_s4.store.get_user_by_name("boss​") is None,
+        _s4_create and _s4_reg.status_code == 400 and a_s4.store.get_user_by_name("boss\u200b") is None,
         f"create={_s4_create} reg={_s4_reg.status_code}")
 a_s4.create_user("boss", password=PW)
 _old_s4 = a_s4.store.create_user("boss\x01", None, None, False, [], False)       # existing data past the latch
@@ -1928,14 +1928,14 @@ r.check("… a UPN that is not the mail value signs in as before the fix (no reg
 
 # V3: forward auth blocks only what the cleaning really removes; start finding for existing data.
 a_v3, _ = _app()
-_zwnj = a_v3.store.create_user("علی‌رضا", None, None, False, [], False)
+_zwnj = a_v3.store.create_user("علی\u200cرضا", None, None, False, [], False)
 _c0 = a_v3.store.create_user("boss\x01", None, None, False, [], False)
 try:
     _head_v3 = a_v3._forward_response_headers(a_v3.get_user(_zwnj))
 except _HTTPEx:
     _head_v3 = None
 r.check("Counter-check R3/V3: an existing name with ZWNJ gets its remote user (does not collide)",
-        _head_v3 is not None and "‌".encode("utf-8").decode("latin-1") in _head_v3["Remote-User"])
+        _head_v3 is not None and "\u200c".encode("utf-8").decode("latin-1") in _head_v3["Remote-User"])
 _trap_v3 = []
 _h_v3 = _log3.Handler()
 _h_v3.emit = lambda rec: _trap_v3.append(rec.getMessage())
@@ -1956,7 +1956,7 @@ r.check("… and the route it names (auth.change_username) cleans the name up",
 a_v4, _ = _app(saml_enabled=True, saml_idp_entity_id="https://idp.example", saml_idp_sso_url="https://idp.example/sso",
                saml_idp_x509cert="MII", saml_email_trusted=True)
 real_v4 = a_v4._check_saml("boss", {})
-foreign_v4 = a_v4._check_saml("boss ", {})
+foreign_v4 = a_v4._check_saml("boss\u2028", {})
 r.check("Counter-check R3/V4: NameID `boss` + U+2028 does not end up in the account of the bound `boss`",
         real_v4 is not None and foreign_v4 is None, f"{real_v4 and real_v4['id']} / {foreign_v4}")
 

@@ -59,6 +59,11 @@ git config core.hooksPath .githooks    # einmal pro Klon; fährt die Suite vor j
 ./scripts/check.sh
 ```
 
+`scripts/check.sh` fährt auch `ruff check` mit den Regeln aus `pyproject.toml`, in der Version, die der CI-Job `lint`
+installiert (`.github/lint/requirements.txt`, mit Hashes gepinnt; in einer eigenen Umgebung unter
+`$XDG_CACHE_HOME/tinysesam-ruff/`). Der Code ist noch nicht mit ruff formatiert; der Format-Durchlauf und
+`ruff format --check` folgen in [T-231](../backlog/T-231-the-ruff-format-pass-into-main.md).
+
 ## Einen Commit vor dem Release testen
 
 Ein Commit zwischen zwei Releases trägt die Version des letzten Releases. `pip install "tinysesam @ git+…@<sha>"` über

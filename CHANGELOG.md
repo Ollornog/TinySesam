@@ -5,6 +5,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **ruff in CI** (T-197): the CI job `lint` runs `ruff check` in every lane (required through `suite-ok`), from a
+  hash-pinned lock list (`.github/lint/requirements.txt`, Dependabot and the audit gate cover it), and
+  `scripts/check.sh` runs the same version. The rule set adds the bug classes to T-184's defaults: pycodestyle warnings,
+  bugbear, pylint errors (raw bidi and invisible characters in the source — the 33 literals with them are escapes now),
+  single-line implicit string concatenation, version checks, debugger calls, logging misuse and RUF's bug rules. Four
+  bugbear rules with findings wait in `ignore` for T-232; the format pass and `ruff format --check` follow in T-231.
 - **Scorecard alerts 570 to 573 triaged** (T-227): none is a fix in code. Two Pinned-Dependencies alerts are CI
   installs of the tree under test (the browser job, the SAML image recipe's step), one is the SAML server recipe, which
   installs the version the operator names (the published image stays hash-locked); SAST counts the commits of the

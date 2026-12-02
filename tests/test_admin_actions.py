@@ -108,7 +108,7 @@ def audits(auth, event):
 auth, app = make()
 ada = auth.create_user("ada", password=PW)
 auth.store.set_admin(ada, True)
-bert = auth.create_user("bert", password=PW, display_name="Bert ‮Evil")
+bert = auth.create_user("bert", password=PW, display_name="Bert \u202eEvil")
 carl = auth.create_user("carl", password=PW)
 own = auth.create_user("olga", password=PW)
 auth.store.set_admin(own, True)
@@ -146,7 +146,7 @@ ok("signed out → sign-in and back; no rights, unknown or owner account, nothin
 # ── C ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 r, form = open_page(c, "admin_lock", bert)
 assert r.status_code == 200 and form, r.text[-800:]
-assert "<bdi>Bert ‮Evil (bert)</bdi>" in r.text.replace("&#x202e;", "‮"), "the account, bidi-isolated"
+assert "<bdi>Bert \u202eEvil (bert)</bdi>" in r.text.replace("&#x202e;", "\u202e"), "the account, bidi-isolated"
 assert "Locks the account" in r.text and "name=password type=password" in r.text
 assert "frame-ancestors 'none'" in r.headers["content-security-policy"] and r.headers["x-frame-options"] == "DENY"
 assert "Documents" in r.text, "in the application's frame"

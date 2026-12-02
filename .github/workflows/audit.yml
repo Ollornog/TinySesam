@@ -109,7 +109,7 @@ jobs:
             echo "::endgroup::"
           done
           for f in deploy/gateway/requirements.txt .github/packaging/requirements.txt \
-                   .github/audit/requirements.txt; do
+                   .github/audit/requirements.txt .github/lint/requirements.txt; do
             echo "::group::$f"
             "$audit" --strict --progress-spinner off --require-hashes --disable-pip -r "$f"
             echo "::endgroup::"

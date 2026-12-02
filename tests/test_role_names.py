@@ -56,7 +56,7 @@ logging.getLogger("tinysesam.security").addHandler(seclog)
 # (Mutations: drop `"," in role` / the C0-DEL test / `role != role.strip()` / `not role.strip()` → each a row red.)
 for bad in ("staff,admin", ",", "ad\x01min", "admin\x7f", "a\tb", "a\nb", " admin", "admin ", "", "   ", None, 3):
     assert role_invalid(bad), repr(bad)
-for good in ("admin", "coll:a-read", "team a", "Équipe", "a/b", "a;b", "a​b"):
+for good in ("admin", "coll:a-read", "team a", "Équipe", "a/b", "a;b", "a\u200bb"):
     assert not role_invalid(good), repr(good)
 ok("role_invalid: comma, C0/DEL, surrounding spaces, empty and non-strings refused; inner spaces and Unicode pass")
 

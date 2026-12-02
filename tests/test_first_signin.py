@@ -216,8 +216,8 @@ auth.cfg.totp_app_hint = {}
 assert "id=totp_app_hint" not in c.get("/auth/totp/setup?next=/who").text
 ok("hint: escaped, above the QR, in the page's language, falls back to en and then the first; empty = none")
 
-for bad in ({"en": "x" * 301}, {"en": "two\nlines"}, {"en": "tab\there"}, {"en": "bidi‮evil"},
-            {"en": "zero​width"}, {"en": "   "}, {"en": ""}, {"EN!": "x"}, {"en": 5}, ["en", "x"], "text",
+for bad in ({"en": "x" * 301}, {"en": "two\nlines"}, {"en": "tab\there"}, {"en": "bidi\u202eevil"},
+            {"en": "zero\u200bwidth"}, {"en": "   "}, {"en": ""}, {"EN!": "x"}, {"en": 5}, ["en", "x"], "text",
             {f"l{i:02d}"[:2] + chr(97 + i % 26): "x" for i in range(30)}):
     e, _ = warnings_of(totp_app_hint=bad)
     assert any(x.startswith("totp_app_hint:") for x in e), (bad, e)

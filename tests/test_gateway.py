@@ -14,7 +14,7 @@ def ok(name):
 
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-cfg = TinySesamConfig.oidc_gateway(csrf_enabled=False, 
+cfg = TinySesamConfig.oidc_gateway(csrf_enabled=False,
     issuer="https://id.example.invalid", client_id="cid", client_secret="sec",
     base_url="https://auth.example.com", cookie_domain=".example.com",
     trusted_redirect_hosts=["app.example.com"], db_path=db)

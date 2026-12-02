@@ -113,16 +113,45 @@ include = ["tinysesam*"]
 [tool.setuptools.package-data]
 tinysesam = ["py.typed", "common_passwords.txt", "c22.css"]
 
-# The lint rule set (T-184): ruff's classic defaults — syntax errors, imports, statements, pyflakes — named explicitly,
-# because newer ruff releases widen the default set. Tests may import after `sys.path.insert` (E402) and keep one-line
-# probes (E702, E731). Formatting is not part of it: the code is not ruff-formatted (see backlog T-197).
+# ruff (T-184, T-197): `ruff check` runs in CI (job `checks`) and in scripts/check.sh with a pinned ruff. Only Python
+# files: ruff would also format the Python blocks of the Markdown files, which the hygiene test runs as they are.
+# `force-exclude`: the kit's pre-push hook passes changed files by name, and the excludes must hold for them too. The
+# shared kit's files are excluded: they come from `repokit sync` and are not edited here (a finding there goes to the kit).
 [tool.ruff]
 line-length = 120
 target-version = "py313"
+include = ["*.py", "*.pyi", "**/pyproject.toml"]
+extend-exclude = ["tests/_kit", "scripts/_backlog.py", "scripts/_release_automatik.py", "scripts/_abhaengigkeiten.py"]
+force-exclude = true
 
+# The format settings the format pass (T-231) will apply: ruff's defaults at 120 columns. Until that pass every Python
+# file is excluded, so `ruff format --check` (which the kit's hook runs on changed files once CI names ruff) checks
+# nothing yet — the pass goes into main on its own after the sprint, with the CodeQL alerts it moves (T-231), which
+# also removes this `exclude`.
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+exclude = ["*.py"]
+
+# The rule set, chosen by measuring (T-197, ruff 0.17.6): the classic defaults of T-184 (syntax errors, imports,
+# statements, pyflakes) and the classes that find bugs rather than style — pycodestyle warnings (W), bugbear (B),
+# pylint's errors (PLE: also raw bidi and invisible characters in the source, "Trojan Source"), single-line implicit
+# string concatenation (ISC001, a missing comma in a list — CodeQL flags it too), version checks (YTT), debugger calls
+# (T10), logging misuse (LOG) and RUF's bug rules. Named one by one, because newer ruff releases widen the sets.
+# Style rules (pyupgrade, import order, line length, naming) are not part of it: the formatter's job, or churn.
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
+select = ["E4", "E7", "E9", "F", "W", "B", "PLE", "ISC001", "YTT", "T10", "LOG",
+          "RUF006", "RUF008", "RUF009", "RUF016", "RUF018", "RUF024", "RUF026", "RUF028", "RUF030", "RUF034"]
+ignore = [
+    "B008",   # FastAPI's dependency idiom: `Depends()`, `Form()` in a default argument is how the framework works
+    # Measured with findings, fixed in T-232 and then taken out of this list: exception chaining in `except` (B904),
+    # `zip()` without `strict=` (B905), closures over a loop variable (B023), an unused loop variable (B007).
+    "B904", "B905", "B023", "B007",
+]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["E402", "E702", "E731"]
+# Tests import after `sys.path.insert` (E402), keep one-line probes (E702, E731) and are standalone assert scripts that
+# never run under `python -O` (B011: `assert False, why`).
+"tests/**" = ["E402", "E702", "E731", "B011"]
 "tools/**" = ["E402"]

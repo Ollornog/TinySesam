@@ -22,7 +22,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOWS = {  # workflow file → (aggregate job, the jobs it needs: every job with a matrix; ci.yml has other required jobs)
-    "ci.yml": ("suite-ok", ["classify", "full"]),
+    "ci.yml": ("suite-ok", ["classify", "full", "lint"]),   # lint (T-197): required through the aggregate
     "client-go.yml": ("client-go-ok", None),
     "client-js.yml": ("client-js-ok", None),
     "client-php.yml": ("client-php-ok", None),
@@ -31,7 +31,8 @@ WORKFLOWS = {  # workflow file → (aggregate job, the jobs it needs: every job 
 # Workflows of the sprint lane → jobs that run on a pull request although the lane skips the rest, with the reason.
 # Every other job is either gated on `classify` or needs a job that is (it skips with it).
 LANE = {
-    "ci.yml": {"repeat": "runs scripts/check.sh, whose hygiene runs the fast checks of the sprint lane"},
+    "ci.yml": {"repeat": "runs scripts/check.sh, whose hygiene runs the fast checks of the sprint lane",
+               "lint": "ruff check takes seconds, so it runs in every lane (T-197)"},
     "client-go.yml": {},
     "client-js.yml": {},
     "client-php.yml": {},

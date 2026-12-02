@@ -95,6 +95,7 @@ KIT_DIRS = ("tests/_kit/",)
 NOT_GERMAN_TOKENS = frozenset({
     "sesam",        # TinySesam, the project name
     "typ",          # the JOSE header parameter `typ` (RFC 7515 §4.1.9) — a protocol name, not the German "Typ"
+    "ruf",          # ruff's own rule prefix `RUF` (pyproject.toml, T-197), not the German "Ruf"
 })
 #: Beyond the Python directories: where non-Python text lives, what is read at the root, and the English docs.
 TEXT_ROOTS = (".github", "deploy", "scripts")

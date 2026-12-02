@@ -2700,6 +2700,50 @@ _nums = [_r[0] for _r in _rows]
 assert len(set(_nums)) == len(_nums), "accepted.md: alert number twice"
 print(f"  CodeQL and Scorecard: {len(_rows)} accepted findings recorded, rows complete, numbers unique")
 
+# ---------- ruff runs in CI and in scripts/check.sh, pinned with hashes (T-197) ----------
+# The rule set in pyproject.toml is only worth something while something runs it: the CI job `lint` (in the
+# aggregate `suite-ok`, so it is required), from its own environment with the hashed lock list, and scripts/check.sh
+# at the same version.
+
+
+def ruff_problems(ci: str, check: str, lock: str) -> list:
+    """What keeps ruff from running as T-197 set it up — [] when the CI job, the aggregate and check.sh run it."""
+    problems = []
+    job = re.search(r"^  lint:\n(?:    .*\n|\n)+", ci + "\n", re.M)
+    body = job.group(0) if job else ""
+    if not job:
+        problems.append("ci.yml: no job `lint`")
+    if "--require-hashes" not in body or ".github/lint/requirements.txt" not in body:
+        problems.append("ci.yml: the job `lint` does not install ruff with hashes from .github/lint/requirements.txt")
+    if not re.search(r"ruff\"? check\b", body):
+        problems.append("ci.yml: the job `lint` does not run `ruff check`")
+    if "if:" in body:
+        problems.append("ci.yml: the job `lint` has a condition — it runs in every lane")
+    ok_job = re.search(r"^  suite-ok:\n(?:    .*\n|\n)+", ci + "\n", re.M)
+    needs = re.search(r"^    needs: \[([^\]]*)\]", ok_job.group(0), re.M) if ok_job else None
+    if not needs or "lint" not in [n.strip() for n in needs.group(1).split(",")]:
+        problems.append("ci.yml: `suite-ok` does not need `lint` (then it is no required check)")
+    if not re.search(r"^ruff==\d+\.\d+\.\d+ \\\n\s+--hash=sha256:[0-9a-f]{64}", lock, re.M):
+        problems.append(".github/lint/requirements.txt: ruff without an exact version and its hashes")
+    if not re.search(r'^\s*(?:RUFF_CACHE_DIR=\S+ )?"\$RUFF_ENV/bin/ruff" check \.', check, re.M) or ".github/lint/requirements.txt" not in check:
+        problems.append("scripts/check.sh: no `ruff check` at the pinned version")
+    return problems
+
+
+_ci, _check, _lock = read(".github/workflows/ci.yml"), read("scripts/check.sh"), read(".github/lint/requirements.txt")
+assert ruff_problems(_ci, _check, _lock) == [], ruff_problems(_ci, _check, _lock)
+for _what, _args in (
+        ("no lint job", (_ci.replace("\n  lint:\n", "\n  lint-off:\n"), _check, _lock)),
+        ("ruff from the index", (_ci.replace("--require-hashes ", ""), _check, _lock)),
+        ("lint only in some lanes", (_ci.replace("    name: lint (ruff)\n", "    name: lint (ruff)\n    if: false\n"),
+                                     _check, _lock)),
+        ("not required", (_ci.replace("needs: [classify, full, lint]", "needs: [classify, full]"), _check, _lock)),
+        ("no hash", (_ci, _check, re.sub(r"--hash=sha256:[0-9a-f]+", "", _lock))),
+        ("check.sh without ruff", (_ci, _check.replace('"$RUFF_ENV/bin/ruff" check .', 'true'), _lock))):
+    assert ruff_problems(*_args), f"self-probe {_what}: passed"
+print("  ruff: the CI job lint (required through suite-ok, hashed lock list) and scripts/check.sh run it; "
+      "self-probes (6) caught")
+
 # Kit 0.22.0 (M-1, stage 3): Has every check before it SEEN something? A check over an
 # empty set is always green. Must run LAST, it evaluates the case counts before it.
 unseen = hygiene.pruefe_etwas_gesehen()

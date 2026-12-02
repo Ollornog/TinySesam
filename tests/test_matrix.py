@@ -38,7 +38,7 @@ ok("all optional features off → associated routes are missing (404), base stay
 
 # ---------- EVERYTHING ON: routes present, no collision ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-a = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", 
+a = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de",
     db_path=db, passkey_enabled=False, oidc_enabled=False,
     pin_enabled=True, magiclink_enabled=True, allow_signup=True, resource_locks_enabled=True,
     forward_auth_enabled=True, account_enabled=True, admin_enabled=True,

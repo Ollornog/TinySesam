@@ -55,6 +55,29 @@ if reason="$(scripts/_nur_text.sh)"; then
 fi
 step "$reason"
 
+# ruff (T-197): the rule set of pyproject.toml, at the version the CI job `lint` installs (.github/lint/requirements.txt,
+# pinned with hashes). The tool gets an environment of its own outside the tree, installed with the same hashes and kept
+# per version; without it (no network for the first install) the step prints a `skip` line — the CI job `lint` is the
+# gate that never skips. `ruff format --check` waits for the format pass (T-231).
+RUFF_VERSION="$(sed -n 's/^ruff==\([0-9][0-9.]*\) .*/\1/p' .github/lint/requirements.txt)"
+[[ -n "$RUFF_VERSION" ]] || fail "no ruff version in .github/lint/requirements.txt"
+RUFF_ENV="${XDG_CACHE_HOME:-$HOME/.cache}/tinysesam-ruff/$RUFF_VERSION"
+if [[ ! -x "$RUFF_ENV/bin/ruff" ]]; then
+    rm -rf "$RUFF_ENV"
+    if ! { "$PY" -m venv "$RUFF_ENV" >/dev/null 2>&1 \
+           && "$RUFF_ENV/bin/pip" install -q --require-hashes --no-deps -r .github/lint/requirements.txt >/dev/null 2>&1; }; then
+        rm -rf "$RUFF_ENV"
+    fi
+fi
+if [[ -x "$RUFF_ENV/bin/ruff" ]]; then
+    step "ruff $RUFF_VERSION check"
+    # Its cache beside the tool, not `.ruff_cache/` in the tree (a suite must leave the tree as it found it).
+    RUFF_CACHE_DIR="$RUFF_ENV/cache" "$RUFF_ENV/bin/ruff" check . || fail "ruff check"
+else
+    printf '\n\033[33mskip ruff (ruff %s does not install here: no network for the pinned wheel) — the CI job lint runs it\033[0m\n' \
+        "$RUFF_VERSION"
+fi
+
 if [[ $FAST -eq 1 ]]; then
     step "Suites without the browser test (--fast)"
     "$PY" tests/run_all.py --no-browser || fail "test suite"

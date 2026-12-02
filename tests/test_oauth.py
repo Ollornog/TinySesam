@@ -173,8 +173,8 @@ assert register(grant_types=["refresh_token"]).status_code == 400
 assert register(response_types=["token"]).status_code == 400
 assert register(scope="admin").json()["error"] == "invalid_scope"
 assert register(client_name=["x"]).status_code == 400
-long_name = register(client_name="N" * 500 + "‮\x07").json()["client_name"]
-assert len(long_name) == O.MAX_NAME_LEN and "‮" not in long_name and "\x07" not in long_name
+long_name = register(client_name="N" * 500 + "\u202e\x07").json()["client_name"]
+assert len(long_name) == O.MAX_NAME_LEN and "\u202e" not in long_name and "\x07" not in long_name
 assert c.post("/auth/oauth/register", content="{}", headers={"Content-Type": "text/plain"}).status_code == 400
 assert c.post("/auth/oauth/register", content=b"{" + b" " * 20000 + b"}",
               headers={"Content-Type": "application/json"}).status_code == 413

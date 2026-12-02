@@ -84,7 +84,7 @@ r.check("(b) a part method on a store is bound like a class method; through the 
         bound.__self__ is st and bound.__func__ is S.Store.list_api_keys
         and S.Store._token_digest(b"p" * 32, "apikey", "x") == st._token_digest(b"p" * 32, "apikey", "x"))
 try:
-    st.no_such_method
+    st.no_such_method  # noqa: B018 — the attribute access is the probe
     unknown = False
 except AttributeError:
     unknown = True

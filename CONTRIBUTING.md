@@ -64,6 +64,11 @@ git config core.hooksPath .githooks    # once per clone; runs the suite before e
 ./scripts/check.sh
 ```
 
+`scripts/check.sh` also runs `ruff check` with the rule set of `pyproject.toml`, at the version the CI job `lint`
+installs (`.github/lint/requirements.txt`, pinned with hashes; kept in an environment of its own under
+`$XDG_CACHE_HOME/tinysesam-ruff/`). The code is not ruff-formatted yet; the format pass and `ruff format --check` follow in
+[T-231](backlog/T-231-the-ruff-format-pass-into-main.md).
+
 ## Docker suites next to other stacks
 
 `tests/test_quickstart.py` starts compose projects named `<prefix>-<mode>-<pid>` (`tsqs-ip-1234`), every container with
