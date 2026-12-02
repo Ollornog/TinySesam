@@ -324,8 +324,8 @@ class Tenants:
         auth = TinySesam.__new__(TinySesam)
         auth._tenant = tenant_id                   # built as a tenant: read by the constructor (and by T-176 later)
         auth._tenant_keyring = keyring             # its own vault key (T-171); None for main
-        if keyring is not None:                    # re-read after a rotation elsewhere (T-185), before writing (T-204)
-            auth._tenant_reload = _base.reloader(self._hoster, self._instance, tenant_id, generation)
+        if keyring is not None:                    # a rotation elsewhere: T-185, T-204, B-31
+            auth._tenant_watch = _base.KeyWatch(self._hoster, self._instance, tenant_id, generation, path)
         auth._tenant_quota = lambda: self._hoster.quotas(tenant_id)      # read fresh at every account (T-172)
         auth._tenant_hosts = list(info["hosts"])   # the hosts its gate tokens are for (T-176)
         if tenant_id != MAIN:
@@ -817,7 +817,8 @@ class Tenants:
         `reserved`. Refused while a request of this process uses the tenant (`in_use`); its requests wait while it
         runs. Another process serving the tenant reads its key generation before it writes and re-reads its keys when
         it moved (T-204): it never writes with the retired key; a write that raced the rotation keeps the old key
-        (`kept`).
+        (`kept`) or, when this rotation retired it before that write's commit, is written again with the new key by
+        the writer (B-31).
         Returns `{"kid", "reencrypted", "retired", "kept"}` — `kept` lists a previous key a value still needs."""
         if tenant_id == MAIN:
             raise Refused("reserved", "main keeps the instance key: tinysesam keys rotate --purpose vault --db "

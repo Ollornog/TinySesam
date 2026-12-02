@@ -499,9 +499,9 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: The tenant's own vault keyring (T-171), unwrapped by `Tenants`; None: the keyring from the environment, the
     #: configuration or next to the database.
     _tenant_keyring: Any = None
-    #: Re-reads the tenant's keyring from the hoster database when its key generation moved — on an unknown key (T-185)
-    #: and before writing (T-204); set by `Tenants` with `_tenant_keyring`.
-    _tenant_reload: Any = None
+    #: The tenant's key generation in the hoster database (`_tenant_base.KeyWatch`: T-185, T-204, B-31); set by
+    #: `Tenants` with `_tenant_keyring`.
+    _tenant_watch: Any = None
     #: The quotas of the tenant (T-172): a callable `Tenants` sets that reads them fresh from the hoster database;
     #: None without tenants.
     _tenant_quota: Any = None
@@ -540,9 +540,9 @@ class TinySesam(metaclass=_BuildingBlocks):
         tenant_ring = self.__dict__.get("_tenant_keyring")
         self._vault_keyring = tenant_ring or _keys.load_vault(config.db_path, config.secrets_key_file)
         self._key_name_origin = self._vault_keyring.origin
-        self.store.vault = _vault.Vault(self._vault_keyring, reload=self.__dict__.get("_tenant_reload") if tenant_ring
+        self.store.vault = _vault.Vault(self._vault_keyring, reload=None if tenant_ring
                                         else _keys.reloader(config.db_path, config.secrets_key_file),
-                                        fresh=self.__dict__.get("_tenant_reload") if tenant_ring else None)
+                                        watch=self.__dict__.get("_tenant_watch") if tenant_ring else None)
         self.store.extract_secrets()
         # Gate token (ADR-9, T-19) — since T-48 a random key of its own, never derived from the vault key: whoever
         # reads the vault key alone mints no gate token. Always loaded, even when the gate is off: `tinysesam

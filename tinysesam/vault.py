@@ -31,7 +31,8 @@ import base64
 import json
 import logging
 import secrets
-from typing import Callable, Optional
+import threading
+from typing import Any, Callable, Optional
 
 from .errors import ConfigError
 from . import keys as _keys
@@ -70,21 +71,29 @@ class LegacyValueError(ValueError):
 class Vault:
     """Encrypt with the active key of the keyring, decrypt with whichever key a value names."""
 
-    def __init__(self, keyring, reload: Optional[Callable[[], Optional[_keys.Keyring]]] = None,
-                 fresh: Optional[Callable[[], Optional[_keys.Keyring]]] = None):
-        """`reload`: the keyring anew when a value names a key this one does not have. `fresh`: asked before every
-        encryption — a newer keyring when the keys changed elsewhere (another process rotated them, T-204), else None."""
+    def __init__(self, keyring, reload: Optional[Callable[[], Optional[_keys.Keyring]]] = None, watch: Any = None):
+        """`reload`: the keyring anew when a value names a key this one does not have (the instance key file).
+        `watch`: a tenant's key watch (`_tenant_base.KeyWatch`, T-204, B-31) — asked before every encryption and on an
+        unknown key whether the key generation moved, and after every commit whether a value this thread sealed may
+        name a key another process retired meanwhile (`settle`)."""
         if isinstance(keyring, (bytes, bytearray)):
             keyring = _keys.Keyring(_keys.VAULT, [_keys.Key(_keys.fingerprint(_keys.VAULT, bytes(keyring)),
                                                             bytes(keyring))], "memory")
         self._reload = reload
-        self._fresh = fresh
-        self._use(keyring)
+        self._watch = watch
+        self._swap = threading.Lock()
+        self._local = threading.local()
+        self._use(keyring, watch.start if watch is not None else 0)
 
-    def _use(self, keyring) -> None:
+    def _use(self, keyring, generation: int = 0) -> None:
+        """Keyring, its ciphers and the key generation it was read at — one tuple, swapped in one assignment, so a thread
+        never encrypts with the cipher of one keyring and records the generation of another."""
         aead = _aesgcm()
-        self.keyring = keyring
-        self._aeads = {k.kid: aead(k.material) for k in keyring.keys}
+        self._state = (keyring, {k.kid: aead(k.material) for k in keyring.keys}, generation)
+
+    @property
+    def keyring(self):
+        return self._state[0]
 
     @property
     def active_kid(self) -> str:
@@ -94,27 +103,71 @@ class Vault:
     def _aad(kid: str, ctx: str) -> bytes:
         return b"tinysesam/vault/v2\x00" + kid.encode("ascii") + b"\x00" + ctx.encode("utf-8")
 
+    def _follow(self) -> bool:
+        """With a watch: take the tenant's keyring anew when its key generation moved (one number read). True when it
+        was taken."""
+        generation = self._state[2]
+        moved = self._watch.moved(generation)
+        if moved is None:
+            return False
+        now, ring = moved
+        with self._swap:
+            if self._state[2] == generation:
+                self._use(ring, now)
+        return True
+
     def encrypt(self, plaintext: str, ctx: str) -> str:
-        if self._fresh is not None:
-            newer = self._fresh()
-            if newer is not None:
-                log.info("TinySesam: vault keyring re-read before writing — the keys changed elsewhere (a rotation "
-                         "in another process).")
-                self._use(newer)
-        kid = self.active_kid
+        if self._watch is not None and self._follow():
+            log.info("TinySesam: vault keyring re-read before writing — the keys changed elsewhere (a rotation "
+                     "in another process).")
+        keyring, aeads, generation = self._state
+        kid = keyring.active.kid
         nonce = secrets.token_bytes(12)
-        ciphertext = self._aeads[kid].encrypt(nonce, plaintext.encode("utf-8"), self._aad(kid, ctx))
+        ciphertext = aeads[kid].encrypt(nonce, plaintext.encode("utf-8"), self._aad(kid, ctx))
+        if self._watch is not None and getattr(self._local, "sealed", None) is None:
+            self._local.sealed = (generation, keyring)       # the oldest of this thread until its next commit
         return f"{PREFIX_V2}{kid}:" + base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
 
+    def settle(self, committed: bool = True) -> None:
+        """After a write of the store (`Store._writing`, B-31): did the key generation move since this thread sealed a
+        value? Then another process may have counted the values of the old key and retired it before this commit — the
+        value would name a key nobody has any more. While the old key is still in memory, every value of the file that
+        does not name a key of the current keyring is written again with the active one (`KeyWatch.repair`). One
+        number read per write that sealed something; nothing without a watch. `committed=False`: the write failed,
+        nothing to check."""
+        sealed = getattr(self._local, "sealed", None)
+        if sealed is None:
+            return
+        self._local.sealed = None
+        if not committed or self._watch is None:
+            return
+        generation, ring = sealed
+        now = self._watch.generation()
+        if now is None or now == generation:
+            return
+        self._follow()
+        try:
+            n = self._watch.repair(self.keyring, ring)
+        except Exception as e:   # noqa: BLE001 — logged loudly; the value stays readable with the key in memory
+            log.error("TinySesam: a value written while the keys of the tenant %r were rotated elsewhere could not be "
+                      "written again with the new key: %s", self._watch.tenant_id, type(e).__name__)
+            return
+        log.warning("TinySesam: the keys of the tenant %r were rotated elsewhere during a write; %d value(s) written "
+                    "again with the new key.", self._watch.tenant_id, n)
+
     def _key(self, kid: str):
-        aead = self._aeads.get(kid)
-        if aead is None and self._reload is not None:
+        aead = self._state[1].get(kid)
+        if aead is None and self._watch is not None:
+            if self._follow():
+                log.info("TinySesam: vault keyring re-read — key %s is new (rotated while running).", kid)
+                aead = self._state[1].get(kid)
+        elif aead is None and self._reload is not None:
             fresh = self._reload()
             if fresh is not None and fresh.find(kid) is not None:
                 log.info("TinySesam: vault keyring re-read — key %s is new (rotated while running); "
                          "it is now the one that encrypts if it is the first.", kid)
                 self._use(fresh)
-                aead = self._aeads.get(kid)
+                aead = self._state[1].get(kid)
         if aead is None:
             raise ConfigError(f"The key {kid} of a stored secret is not in the vault keyring (retired too early, or "
                               f"the wrong {ENV_VAR}/secrets_key_file).")

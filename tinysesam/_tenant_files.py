@@ -19,7 +19,7 @@ from urllib.parse import quote
 
 from . import keys as _keys
 from ._hoster_store import MAIN, Refused, valid_tenant_id
-from ._tenant_base import instance_vault, ring_of, settings, wrap
+from ._tenant_base import instance_vault, reencrypt_file, ring_of, settings, wrap
 from .errors import ConfigError
 
 #: The note on every key of an export's key file: the tenant it belongs to.
@@ -130,22 +130,6 @@ def add_key(hoster, instance, tenant_id: str) -> "_keys.Keyring":
     materials = [_keys.new_material(_keys.VAULT)] + [k.material for k in ring.keys]
     hoster.replace_keys(tenant_id, [wrap(instance, tenant_id, i, m) for i, m in enumerate(materials)])
     return ring_of(instance, tenant_id, hoster.wrapped_keys(tenant_id))
-
-
-def reencrypt_file(db: str, tenant_id: str, ring: "_keys.Keyring") -> int:
-    """Rewrite every secret of a tenant's file with the active key of `ring` — the columns and the provider secrets of
-    its sign-in choice (`Store.reencrypt`, B-24). Returns how many values were rewritten."""
-    from .store import Store
-    from .vault import Vault
-    if not os.path.exists(db):
-        raise ConfigError(f"No database at {db}.")
-    store = Store(db)
-    try:
-        store.vault = Vault(ring)
-        store.extract_secrets()
-        return sum(store.reencrypt(tenant_id=tenant_id).values())
-    finally:
-        store.close()
 
 
 def retire_keys(hoster, instance, db: str, tenant_id: str, kids: Optional[list] = None) -> tuple:

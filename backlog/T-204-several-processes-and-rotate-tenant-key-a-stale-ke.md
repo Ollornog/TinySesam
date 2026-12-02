@@ -25,8 +25,8 @@ The one-step library path of `Tenants.rotate_tenant_key` is safe only when one p
   within a second fail hard (found by this test), and a number read is cheap. Plain reads of known keys read nothing.
 - The S1 note "use the command line's steps with several processes" is replaced: `rotate_tenant_key` works across
   processes. A write that read the number just before the rotation and lands during it is counted by `retire`, which
-  keeps the old key (`kept`) — the only remaining window is a write that commits after `retire`'s count (milliseconds,
-  behind the tenant file's write lock), see the follow-up in the sprint report.
+  keeps the old key (`kept`) — the remaining window, a write that commits after `retire`'s count, is closed by
+  [B-31](B-31-a-write-racing-a-rotation-elsewhere-may-name-the-retired.md).
 - Proof: `tests/test_tenant_key_rotation.py` — two `Tenants` on one hoster database: rotation + retire in A, a write in
   B (that reads nothing before) lands under the new key, one number read per write and the keys once, nothing on a
   read; the command line's rotate + reencrypt, a write in B, then `retire` retires without a refusal; a hoster database
