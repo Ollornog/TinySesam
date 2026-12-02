@@ -43,6 +43,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   `Store.remembered_browsers_before`.
 
 ### Fixed
+- **No warning about a tenant's vault key file** (B-30): the configuration check said of every tenant that its vault key
+  `…/tenants/<name>.db.key` lay next to the database (with the gate token on). A tenant's key exists only wrapped in the
+  hoster database, there is no such file; the warning is now given for `main` (whose key file does exist) only.
 - **Seven findings of the T-215 fuzzing, each a 500 or a value past its rule in the admin panel** (regressions 8–14
   in `tests/test_fuzz_findings.py`): a key or a password for an account that does not exist (now 404); a user name,
   address, password or display name that is no text when an account is created, and a password that is no text at the

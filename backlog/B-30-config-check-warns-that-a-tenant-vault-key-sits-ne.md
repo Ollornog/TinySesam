@@ -2,7 +2,7 @@
 type: Bug
 title: Config check warns that a tenant vault key sits next to the database although tenant keys are wrapped
   in the hoster database
-status: offen
+status: erledigt
 points: 1
 id: B-30
 milestone: M-7
