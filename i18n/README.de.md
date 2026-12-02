@@ -1925,7 +1925,8 @@ Administratoren des Mandanten `hoster`, der erste über `tinysesam tenants admin
 `/auth/hoster` auf diesem Host: nur Namen, Zustand und Zahlen, nie die Konten eines Mandanten (T-173,
 `docs/OPERATIONS.md` „The hoster panel“). Als Weiterleitungsziel vertraut ein Mandant nur seinen eigenen Hostnamen —
 `trusted_redirect_hosts` bleibt die Liste von `main`; ein Anwendungs-Host eines Mandanten ist einer seiner Hostnamen
-(T-192). Ein Abnahmetest probiert jede Zugangsart eines Mandanten auf jeder Route eines anderen, als Bibliothek und
+(T-192), und seine OAuth-Ressourcen sind die Pfade aus `oauth_resources` auf seinen Alias-Hosts (T-193) — ein Mandant
+ohne Alias hat OAuth aus, und der Start, `create_tenant` und `set_tenant_hosts` warnen davor (T-203). Ein Abnahmetest probiert jede Zugangsart eines Mandanten auf jeder Route eines anderen, als Bibliothek und
 als Server (T-178). Jede Änderung ist ein Ereignis — verfolgt mit `Tenants.tenant_events`:
 
 ```python

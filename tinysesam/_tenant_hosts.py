@@ -15,7 +15,9 @@ target on any other host: no tenant could follow it, and every tenant must start
 
 OAuth resources (T-193) follow the same circle: a tenant other than `main` gets the path of every configured resource
 on each of its alias hosts (`resources`) — the hosts forward auth routes to it, so its access tokens are checked by
-its own store. The hoster adds a resource host with `set_tenant_hosts`; there is no list per tenant to keep.
+its own store. The hoster adds a resource host with `set_tenant_hosts`; there is no list per tenant to keep. A tenant
+without an alias has no resource, and OAuth is off for it (T-203, `oauth_off`): no authorization server, no token that
+no resource would accept — until the hoster gives it an application host.
 """
 from __future__ import annotations
 
@@ -29,6 +31,9 @@ from ._hoster_store import host_form
 PAGE_FIELDS = ("totp_path", "reset_path")
 #: The settings whose entries are (title, target[, visibility]) links with the same rule.
 LINK_FIELDS = ("topbar_links", "topbar_menu_links")
+#: OAuth of a tenant without a resource (T-203): the server and the switches that need it, all off.
+OAUTH_OFF = {"oauth_enabled": False, "oauth_service_clients": False, "oauth_pairing_consent_enabled": False,
+             "oauth_resources": []}
 
 
 def _host_of(value: Any) -> str:
@@ -77,6 +82,8 @@ def overrides(cfg, tenant_id: str, hosts: list, main_tenant: str) -> dict:
     apps = mine(cfg.forward_apps)
     out: dict = {"trusted_redirect_hosts": own, "oidc_clients": mine(cfg.oidc_clients), "forward_apps": apps,
                  "oauth_resources": resources(cfg.oauth_resources, own[1:])}
+    if oauth_off(cfg, tenant_id, own, main_tenant):
+        out.update(OAUTH_OFF)
     for name in PAGE_FIELDS:
         out[name] = _rebase(getattr(cfg, name), main_host, own[0])
     for name in LINK_FIELDS:
@@ -87,11 +94,17 @@ def overrides(cfg, tenant_id: str, hosts: list, main_tenant: str) -> dict:
     return out
 
 
+def oauth_off(cfg, tenant_id: str, hosts: list, main_tenant: str) -> bool:
+    """True when OAuth is on for the instance but a tenant other than `main` has no alias host (T-203): it has no
+    resource (`resources`), so its OAuth server is off — with it on, every token it issued would be accepted nowhere,
+    and the configuration check demands a resource while OAuth is on."""
+    return bool(cfg.oauth_enabled) and tenant_id != main_tenant and len([h for h in hosts if h]) < 2
+
+
 def resources(configured: Any, aliases: list) -> list:
     """A tenant's OAuth resources (T-193): the path of every configured resource on every alias host of the tenant —
     scheme, port and path stay, the host is the alias. The primary host is TinySesam's own address (`base_url`), never a
-    resource. Without an alias the configured list stays as it is: its hosts are not the tenant's, forward auth there
-    decides for another tenant, so the tenant's tokens for it are accepted nowhere (the state before T-193)."""
+    resource. Without an alias there is none (T-203: OAuth is off for that tenant, `oauth_off`)."""
     out: list = []
     for value in configured or []:
         if not isinstance(value, str) or "://" not in value:
@@ -105,7 +118,7 @@ def resources(configured: Any, aliases: list) -> list:
             moved = urlunsplit((parts.scheme, host + port, parts.path, parts.query, parts.fragment))
             if moved not in out:
                 out.append(moved)
-    return out or list(configured or [])
+    return out
 
 
 def foreign_targets(config) -> list:

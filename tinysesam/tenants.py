@@ -185,6 +185,8 @@ class Tenants:
                 main.store.set_setting(MARKER_SETTING, os.path.abspath(self._hoster_db))
             self._register_hoster()
             self._used.clear()                 # the start opened them, no request used them (T-180)
+            if config.oauth_enabled:
+                self._warn_oauth(self._hoster.without_alias())
         except BaseException:
             self.close()
             raise
@@ -217,6 +219,15 @@ class Tenants:
                 self._hoster.set_primary_host(HOSTER, self._hoster_host)
             except ValueError as e:
                 raise ConfigError(f"tenants.hoster_host: {e}") from e
+
+    def _warn_oauth(self, tenant_ids: list) -> None:
+        """Warn about tenants without an alias host while OAuth is on (T-203): OAuth is off for them
+        (`_tenant_hosts.oauth_off`). The reserved tenants are left out — `main` keeps its configured resources, `hoster`
+        serves no resource."""
+        from ._config_check_tenants import missing_alias_warning
+        text = missing_alias_warning(self.cfg, [t for t in tenant_ids if t not in RESERVED])
+        if text:
+            security.seclog.warning("configuration: %s", text)
 
     # ---------- the key of a tenant (T-171) ----------
     def _wrap(self, tenant_id: str, position: int, material: bytes) -> str:
@@ -624,6 +635,7 @@ class Tenants:
             info = self._known(tenant_id)
             self._event("tenant.created", tenant_id, actor, name=info["name"], hosts=info["hosts"],
                         quotas=info["quotas"])
+        self._warn_oauth([tenant_id] if len(info["hosts"]) < 2 else [])
         return public(info)
 
     def rename_tenant(self, tenant_id: str, name: str, *, actor: str = "") -> dict:
@@ -653,7 +665,8 @@ class Tenants:
     def set_tenant_hosts(self, tenant_id: str, hosts: list, *, actor: str = "") -> dict:
         """Replace the host names of a tenant; the first is the primary one. A new primary host gives the tenant a new
         `base_url` and passkey RP ID — passkeys registered on the old one no longer sign in. `main` keeps the host of
-        `base_url` and `hoster` the host of `tenants.hoster_host` as their primary host (aliases may change)."""
+        `base_url` and `hoster` the host of `tenants.hoster_host` as their primary host (aliases may change). With OAuth
+        on, a tenant's OAuth resources lie on its aliases (T-193) — without one OAuth is off for it (T-203)."""
         forms = host_forms(hosts)
         with self._manage:
             self._known(tenant_id)
@@ -664,6 +677,7 @@ class Tenants:
                 self._hoster.set_hosts(tenant_id, forms)
                 self._drop(tenant_id)
                 self._event("tenant.hosts", tenant_id, actor, hosts=forms)
+                self._warn_oauth([tenant_id] if len(forms) < 2 else [])
             return public(self._known(tenant_id))
 
     def set_tenant_quotas(self, tenant_id: str, quotas: dict, *, actor: str = "") -> dict:

@@ -8,7 +8,7 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 - **OAuth resources per tenant** (T-193): a tenant other than `main` gets the path of each `oauth_resources` entry on
   each of its alias hosts (scheme and port kept, never its primary host), so its access tokens are accepted at its own
   resources — forward auth there decides for the tenant and checks the token in its store. The hoster adds a resource
-  host with `set_tenant_hosts`; no new setting. A tenant without an alias keeps the configured list (as before).
+  host with `set_tenant_hosts`; no new setting. A tenant without an alias has OAuth off (T-203, below).
   `tests/test_tenant_acceptance.py` proves it: a tenant's token at its resource 200, at another tenant's 401.
 - **Rotate the key of a tenant** (T-185): `Tenants.rotate_tenant_key(tenant_id)` (tier B) gives a tenant a new vault
   key, encrypts every secret of its file again — TOTP secrets, provider tokens, the keys in its database and the
@@ -36,6 +36,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   bug) and `sha2` 0.11.2 → 0.11.3 (yanked); `cargo audit` is green again.
 
 ### Changed
+- **OAuth off for a tenant without an alias host** (T-203): such a tenant has no OAuth resource (they lie on its alias
+  hosts, T-193) and kept the instance list, so it issued access tokens that no resource accepted. Its configuration now
+  has `oauth_enabled` (and `oauth_service_clients`, `oauth_pairing_consent_enabled`) off: no authorization server
+  metadata, no authorize, token or registration endpoint (404). `set_tenant_hosts` with an alias switches it on at the
+  tenant's next request. With `oauth_enabled` the start warns once about the tenants in service without an alias, and
+  `create_tenant`/`set_tenant_hosts` (hoster API alike) warn for the tenant they leave without one (German with
+  `lang = "de"`). **To do:** give every tenant that should speak OAuth an application host
+  (`PUT /auth/hoster/api/tenants/<id>/hosts`).
 - **Dependency diet: joserfc instead of authlib, QR code without Pillow** (T-110): the extras `[oidc]`, `[gateway]` and
   `[all]` check ID tokens with `joserfc` (already the library of `[services]`) instead of `authlib.jose`; every rule
   stays — the fixed list of asymmetric algorithms, `iss`, `aud`, `azp`, `exp` required, the nonce and 60 s of clock
