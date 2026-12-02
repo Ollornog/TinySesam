@@ -279,9 +279,9 @@ BETA_PASSWORD = "a long password of beta 4711"
 # acme's own provider: the suites' test provider (tests/_test_idp.py) in a container of the gateway image, on the compose
 # network as http://idp:9000 — the gateway fetches discovery, token and key set from there, the test plays the browser.
 IDP_SCRIPT = (
-    "import sys; sys.path.insert(0, '/idp'); import uvicorn; from _test_idp import TestIdP; "
+    "import os, sys; sys.path.insert(0, '/idp'); import uvicorn; from _test_idp import TestIdP; "
     "idp = TestIdP({'kim': {'email': 'kim@acme.example', 'email_verified': True, 'groups': ['acme-staff']}}, "
-    f"client_id='acme-client', client_secret='{ACME_SECRET}', issuer='http://idp:9000'); "
+    "client_id='acme-client', client_secret=os.environ['ACME_CLIENT_SECRET'], issuer='http://idp:9000'); "
     "uvicorn.run(idp.app(), host='0.0.0.0', port=9000, log_level='warning')")
 
 # An automation key of a service account of the tenant hoster — what an operator makes once (README "Tenants").
@@ -364,7 +364,9 @@ def accept_tenants():
     idp_service = ("  idp:\n"
                    f"    image: {IMAGES[0]}\n    labels: [\"{LABEL}\"]\n"
                    "    entrypoint: [\"python\", \"-c\", %s]\n" % json.dumps(IDP_SCRIPT)
-                   + "    healthcheck:\n      disable: true\n"
+                   # The client secret comes from the compose call's environment, never written into the file.
+                   + "    environment:\n      ACME_CLIENT_SECRET: ${TS_TEST_ACME_CLIENT_SECRET:?}\n"
+                   "    healthcheck:\n      disable: true\n"
                    "    read_only: true\n    cap_drop: [ALL]\n    security_opt: [\"no-new-privileges:true\"]\n"
                    f"    volumes:\n      - {ROOT / 'tests/_test_idp.py'}:/idp/_test_idp.py:ro\n"
                    f"      - {ROOT / 'tests/_browser_stack.py'}:/idp/_browser_stack.py:ro\n"
@@ -372,7 +374,8 @@ def accept_tenants():
     stack = Stack("tenants", {
         "TS_TLS": "internal", "TS_AUTH_HOST": "auth.example.com", "TS_APP_HOST": "app.example.com",
         "TS_OIDC_ISSUER": "https://id.example.com", "TS_OIDC_CLIENT_ID": "quickstart",
-        "TS_OIDC_CLIENT_SECRET": "placeholder-only"}, variant=TENANTS, extra=idp_service)
+        "TS_OIDC_CLIENT_SECRET": "placeholder-only", "TS_TEST_ACME_CLIENT_SECRET": ACME_SECRET},
+        variant=TENANTS, extra=idp_service)
     try:
         stack.up()
         idp_port = int(stack.compose("port", "idp", "9000").stdout.strip().rsplit(":", 1)[1])
