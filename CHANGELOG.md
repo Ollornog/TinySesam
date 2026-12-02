@@ -5,6 +5,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **The sprint lane runs `gate-caddy` when a pull request changes the Docker scope** (T-205): the Docker suites
+  (quickstart stack, nginx and Traefik templates, SAML image, Caddy with caddy-jwt, reference stacks) ran first in the
+  closing pull request. A job `classify-docker` (scope `docker` of `scripts/_client_scope.sh`: `deploy/`, the images'
+  Dockerfiles, the Docker suites and their helpers, `ci.yml`) now lets a sprint pull request that touches it run
+  `gate-caddy`; any other leaves it skipped. `gate-caddy` stays a job of `ci.yml` (not a called workflow), so a skipped
+  one is reported as skipped and no required check hangs. `tests/test_ci_aggregate.py` runs the classifier against
+  throwaway pull requests.
 - **The CodeQL sprint lane names the source of a finding** (T-210): `scripts/_codeql_sprint.py` prints the related
   locations of a new finding under it (for a taint flow its source), and AGENTS.md warns that CodeQL takes the result
   of a function with `auth`, `pass…`, `secret` or `trusted` in its name for a secret.

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Sprint lane skips gate-caddy even for changes under deploy/ and the Docker suites
-status: offen
+status: erledigt
 points: 2
 id: T-205
 milestone: M-7

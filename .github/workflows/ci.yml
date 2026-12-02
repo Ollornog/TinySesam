@@ -155,6 +155,35 @@ jobs:
           fi
           echo "$reason"
 
+  # The Docker suites' own classifier (T-205): like `classify`, but in the sprint lane it answers `nur_text=ja` only when
+  # the pull request touches nothing of the Docker scope (scripts/_client_scope.sh docker: deploy/, the images'
+  # Dockerfiles, the Docker suites) — a sprint PR that changes a stack, a proxy template or the gateway image runs
+  # `gate-caddy`, any other leaves it skipped. `gate-caddy` is a job of this workflow, not a called one: a skipped job
+  # reports "skipped" (a green check), so a required `gate-caddy` never hangs on a text pull request.
+  classify-docker:
+    name: Text or code (docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      nur_text: ${{ steps.classify.outputs.nur_text }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          # The pull request's merge commit and its first parent: scripts/_nur_text.sh compares the two.
+          fetch-depth: 2
+      - name: Classify
+        id: classify
+        run: |
+          if reason="$(scripts/_nur_text.sh)"; then
+            if [[ "$reason" == "SPRINT LANE"* ]] && scope="$(scripts/_client_scope.sh docker)"; then
+              reason="$reason. But $scope"
+            else
+              echo "nur_text=ja" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          echo "$reason"
+
   # T-107: the browser suites as a matrix, one leg per suite, side by side instead of one after the other — and with
   # them the acceptance matrix of milestone M-2: every example (Ex1 shell on top, Ex2 at the side, Ex3 hybrid, Ex4
   # headless) with a local account, a provider's account through a real OpenID provider (tests/_test_idp.py) and both
@@ -284,8 +313,8 @@ jobs:
   # Since 2026-11-20 the same image also runs the quickstart stack (deploy/quickstart) together with the gateway image
   # of this commit — tests/test_quickstart.py, mandatory here with TINYSESAM_QUICKSTART_IMAGES.
   gate-caddy:
-    needs: classify
-    if: ${{ !cancelled() && needs.classify.outputs.nur_text != 'ja' }}
+    needs: classify-docker
+    if: ${{ !cancelled() && needs.classify-docker.outputs.nur_text != 'ja' }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:

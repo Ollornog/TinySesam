@@ -44,6 +44,8 @@ GATE = "${{ !cancelled() && needs.classify.outputs.nur_text != 'ja'"
 # T-107 an aggregate of their own: the required check `browser` over the matrix `browser-suite`.
 BROWSER_AGG = {"ci.yml": "browser"}
 BROWSER_GATE = "${{ !cancelled() && needs.classify-browser.outputs.nur_text != 'ja' }}"
+# The Docker suites (job `gate-caddy`) have a classifier of their own too (T-205, scope `docker`).
+DOCKER_GATE = "${{ !cancelled() && needs.classify-docker.outputs.nur_text != 'ja' }}"
 
 
 def jobs_of(text):
@@ -165,11 +167,14 @@ for wf, exempt in LANE.items():
     agg = WORKFLOWS.get(wf, (None,))[0]
     gated = {j for j, t in jobs.items() if GATE in if_of(t)}
     browser_gated = {j for j, t in jobs.items() if if_of(t) == BROWSER_GATE}
+    docker_gated = {j for j, t in jobs.items() if if_of(t) == DOCKER_GATE}
     if wf == "ci.yml":
         assert browser_gated == {"browser-suite"} and needs_of(jobs["browser-suite"]) == ["classify-browser"], \
             browser_gated
+        assert docker_gated == {"gate-caddy"} and needs_of(jobs["gate-caddy"]) == ["classify-docker"], docker_gated
     else:
         assert not browser_gated and "classify-browser" not in jobs, f"{wf}: classify-browser belongs to ci.yml"
+        assert not docker_gated and "classify-docker" not in jobs, f"{wf}: classify-docker belongs to ci.yml"
     for j in gated:
         cond = if_of(jobs[j])
         assert "classify" in needs_of(jobs[j]), f"{wf}/{j}: gated on classify without `needs: classify`"
@@ -181,8 +186,8 @@ for wf, exempt in LANE.items():
     while changed:
         changed = False
         for j, t in jobs.items():
-            if j in follows or j in ("classify", "classify-browser", agg, BROWSER_AGG.get(wf)) or j in exempt \
-                    or j in browser_gated:
+            if j in follows or j in ("classify", "classify-browser", "classify-docker", agg, BROWSER_AGG.get(wf)) \
+                    or j in exempt or j in browser_gated or j in docker_gated:
                 continue
             before = [n for n in needs_of(t) if n in follows]
             if not before:
@@ -193,8 +198,8 @@ for wf, exempt in LANE.items():
                     f"{wf}/{j}: its `if` runs it when {before} skipped — ask for `needs.<job>.result == 'success'`"
             follows.add(j)
             changed = True
-    rest = sorted(set(jobs) - follows - {"classify", "classify-browser", agg, BROWSER_AGG.get(wf)} - set(exempt)
-                  - browser_gated)
+    rest = sorted(set(jobs) - follows - {"classify", "classify-browser", "classify-docker", agg, BROWSER_AGG.get(wf)}
+                  - set(exempt) - browser_gated - docker_gated)
     assert not rest, f"{wf}: {rest} run in the sprint lane — gate them on classify or name the reason in LANE"
     for j in exempt:
         assert j in jobs, f"{wf}: LANE names `{j}`, which is not a job"
@@ -371,6 +376,30 @@ for path in ("scripts/probe.py", "clients/go/x.txt", "spec/vectors/x.json", "tes
     assert answer == "nur_text=ja", f"browser: a sprint PR changing only {path} must skip it: {answer!r} {log!r}"
 answer, log = classify("main", {"README.md": "more text\n"})
 assert answer == "nur_text=ja", f"browser: text only into main skips: {answer!r}"
+# The Docker classifier is the same with the scope `docker` (T-205): a sprint PR that changes a stack, a proxy template,
+# an image recipe or a Docker suite runs `gate-caddy`; any other sprint PR leaves it skipped. (Mutation probes: the
+# scope `docker` dropped from scripts/_client_scope.sh, `deploy/` dropped from its pattern, `gate-caddy` back on
+# `classify` → each red.)
+cd_ = jobs_of(texts["ci.yml"])["classify-docker"]
+docker_script, _ = step_script(cd_, "Classify")
+assert without_comments(docker_script) == without_comments(classify_script_saved.replace('"$WORKFLOW"', "docker")), \
+    "classify-docker differs from classify (other than the fixed scope `docker`)"
+classify_script = docker_script
+for path in ("deploy/quickstart/docker-compose.yml", "deploy/forward-auth/Caddyfile", "deploy/gateway/requirements.txt",
+             "deploy/saml-server/Dockerfile", "Dockerfile", "tests/test_quickstart.py", "tests/test_proxies.py",
+             "tests/test_saml_image.py", "tests/test_gate_caddy.py", "tests/proxies/Dockerfile", ".github/workflows/ci.yml"):
+    answer, log = classify("sprint/2026-11-28-probe", {path: "x\n"})
+    assert answer == "" and "docker: the pull request changes" in log, \
+        f"docker: a sprint PR changing {path} must run gate-caddy: {answer!r} {log!r}"
+for path in ("tinysesam/store.py", "tests/test_core.py", "scripts/probe.py", "clients/go/x.txt", "README.md", "docs/OPERATIONS.md",
+             "tests/test_browser.py", "backlog/T-1.md"):
+    answer, log = classify("sprint/2026-11-28-probe", {path: "x\n"})
+    assert answer == "nur_text=ja", f"docker: a sprint PR changing only {path} must skip gate-caddy: {answer!r} {log!r}"
+answer, log = classify("main", {"README.md": "more text\n"})
+assert answer == "nur_text=ja", f"docker: text only into main skips: {answer!r}"
+answer, log = classify("main", {"tinysesam/store.py": "x\n"})
+assert answer == "", f"docker: code into main (the closing pull request) runs gate-caddy: {answer!r} {log!r}"
+print("  classify-docker: sprint PR with deploy/, Dockerfile or a Docker suite → gate-caddy; other code or text → skipped")
 classify_script = classify_script_saved
 # The browser job installs what the examples it drives switch on: Ex4 offers passkeys (T-149), and without the extra
 # [passkey] its server does not start (`MissingExtra` at the router) — the closing PR of S8 was red on exactly that.
