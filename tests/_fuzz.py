@@ -50,6 +50,7 @@ if not os.environ.get("HYPOTHESIS_STORAGE_DIRECTORY"):      # a directory the ca
     os.environ["HYPOTHESIS_STORAGE_DIRECTORY"] = tempfile.mkdtemp(prefix="tinysesam-hypothesis-")
     atexit.register(shutil.rmtree, os.environ["HYPOTHESIS_STORAGE_DIRECTORY"], ignore_errors=True)
 
+from _markers import MARKERS  # noqa: E402
 from hypothesis import HealthCheck, Phase, given, seed, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
@@ -185,9 +186,7 @@ NASTY = ("", ".", "..", "=", "==", "/", "//", "\\", "%", "%00", "%2e", "%2f", "%
          "+", " ", "\t", "\r\n", "\n", "\x00", "\x7f", "\x85", " ", "﻿", "‮", "\ud800", "é", "\U0001f600",
          "\"", "'", "<", ">", "</script>", "{", "}", "[", "]", "null", "-1", "0", "1e999", "9007199254740993",
          "A" * 64, "=" * 8)
-#: Markers of the escaping targets: an element or attribute named `zq…` in a page came out of the input.
-MARKERS = ("<zq>", "\" zqa=1 x=\"", "' zqb=1 x='", "</script><zqs>", "</style><zqt>", "--><zqc>", "<zq/onx=1>",
-           "</textarea><zqx>", "]]><zqd>")
+#: Markers of the escaping targets — in `_markers.py`, which the browser suite imports without Hypothesis (T-216).
 NASTY = NASTY + MARKERS
 _ALPHABET = st.characters(codec="utf-8") | st.sampled_from(["\ud800", "\udfff"])
 

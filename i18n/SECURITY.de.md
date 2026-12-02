@@ -35,8 +35,9 @@ Rate-Limit, Open-Redirect-Schutz via `safe_next`). Trotzdem: vor produktivem Ein
 
 Die Token-Parser, die Forward-Auth-Kopfzeilen, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API und
 die API des Admin-Panels (T-215), die Prüfung der Weiterleitungsziele und das Escaping der eingebauten Seiten werden
-gefuzzt: wenige Sekunden in jedem Testlauf, zwei Minuten je Ziel jede Nacht (`tests/_fuzz.py`, `CONTRIBUTING.md` Regel 7). Ein Absturz von dort wird mit einem
-Regressionstest behoben (`tests/test_fuzz_findings.py`); ein sicherheitsrelevanter geht wie jeder andere über die
+gefuzzt — die im Browser gebauten Seiten (Kontoseite, Panel) mit jedem Marker im Live-DOM von Chrome (T-216):
+wenige Sekunden in jedem Testlauf, zwei Minuten je Ziel jede Nacht (`tests/_fuzz.py`, `CONTRIBUTING.md` Regel 7). Ein
+Absturz von dort wird mit einem Regressionstest behoben (`tests/test_fuzz_findings.py`); ein sicherheitsrelevanter geht wie jeder andere über die
 vertrauliche Meldung.
 
 ## Betriebshinweise (wichtig)
