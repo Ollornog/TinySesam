@@ -1950,6 +1950,16 @@ die des Hosters (dort registriert sich niemand), und der Server — ebenso `Tena
 **Hoster-API** `/auth/hoster/api/*` für einen Automations-Schlüssel eines Service-Kontos dieses Mandanten. Routen,
 Antworten und Fehlercodes: `docs/OPERATIONS.md` („Managing tenants“).
 
+**Der Quickstart mit Mandanten (T-194).** `deploy/quickstart/docker-compose.tenants.yml` über der Compose-Datei des
+Quickstarts startet das Gateway aus `tenants.toml` (`[tenants]`, Gate-Token, Code-Austausch) und Caddy aus
+`Caddyfile.tenants`: eine Site für die Anmelde-Hosts aller Mandanten und je Anwendungs-Host
+`import tenant-app <Haupt-Host des Mandanten> <Anwendungs-Host>` — die Gate-Vorlage je Mandant, deren
+`issuer_whitelist`/`audience_whitelist` das Gate-Token eines anderen Mandanten schon am Proxy abweisen. Die Sitzungen
+bleiben host-only auf dem Anmelde-Host des Mandanten; ein Anwendungs-Host verbindet sich über `/.tinysesam/*` damit
+(T-26). `tests/test_quickstart.py` fährt das in Containern mit zwei Mandanten über TLS — acme mit eigenem
+OIDC-Provider, beta mit Passwörtern: der Mandant jedes Hosts, `Remote-Tenant` an der Anwendung, Sitzung, Verbindung und
+Gate-Token des anderen Mandanten am Proxy abgewiesen, `deploy/forward-auth/acceptance.sh` je Anwendungs-Host.
+
 **Der Mandant im Gate (T-176, ADR-20 Punkt 9).** Forward-Auth eines Mandanten sendet `Remote-Tenant: <Mandanten-ID>`,
 und das Gate-Token trägt den Claim `ts_tenant` — den Mandanten des Hosts der Anwendung (bei `/auth/forward` der Host aus
 `X-Forwarded-Host`, so wie nginx und Traefik die Prüfung an TinySesams eigene Adresse schicken), nie einen Wert aus der

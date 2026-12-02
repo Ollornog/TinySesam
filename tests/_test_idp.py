@@ -7,6 +7,9 @@ discovery, the token and the key set itself and checks the ID token (RS256) as i
   config: oidc_issuer = idp.issuer, oidc_client_id = idp.client_id, oidc_client_secret = idp.client_secret
   browser: … on the provider's page click `#idp-kim` (`TestIdP.PICK`)
 
+With `issuer="http://idp:9000"` it starts no server of its own: the caller serves `app()` under that address
+(tests/test_quickstart.py runs it in a container of the gateway image, T-194).
+
 What it checks of the client: the client id, the one redirect URI it learnt from the first request, the client secret
 (form post), the PKCE verifier (S256), a code used once. It issues no refresh token and never asks for consent. Test
 material only — the key is made per instance and thrown away with it.
@@ -69,7 +72,7 @@ class TestIdP:
     PICK = "#idp-{name}"
 
     def __init__(self, users: dict[str, dict], *, client_id: str = "ts-matrix",
-                 client_secret: str = "matrix-secret"):
+                 client_secret: str = "matrix-secret", issuer: str = ""):
         self.users = {name: {"sub": f"{name}-sub", "preferred_username": name, **claims}
                       for name, claims in users.items()}
         self.client_id, self.client_secret = client_id, client_secret
@@ -81,11 +84,21 @@ class TestIdP:
         self._tokens: dict[str, str] = {}
         #: Every sign-in the provider granted, by name — the suites read whose round went through the provider.
         self.signed_in: list[str] = []
-        self.port, self.server = serve(self._app())
-        self.issuer = f"http://127.0.0.1:{self.port}"
+        if issuer:
+            # T-194: served by the caller under a fixed address (a container on a compose network: `app()` with
+            # uvicorn), not on a loopback port of this process.
+            self.port, self.server, self.issuer = None, None, issuer.rstrip("/")
+        else:
+            self.port, self.server = serve(self._app())
+            self.issuer = f"http://127.0.0.1:{self.port}"
 
     def close(self) -> None:
-        self.server.should_exit = True
+        if self.server is not None:
+            self.server.should_exit = True
+
+    def app(self) -> FastAPI:
+        """The provider as an ASGI application, for a caller that serves it itself (`issuer=` given)."""
+        return self._app()
 
     def _id_token(self, claims: dict) -> str:
         head = _b64u(json.dumps({"alg": "RS256", "typ": "JWT", "kid": self.kid}).encode())

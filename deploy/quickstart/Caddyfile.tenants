@@ -1,0 +1,196 @@
+# TinySesam quickstart with tenants (ADR-20, T-194) — Caddy in front of one gateway that serves several tenants.
+# docker-compose.tenants.yml mounts this file instead of ./Caddyfile, and tenants.toml instead of tinysesam.toml.
+#
+# A tenant is a set of host names: its primary host (its sign-in page, its base_url) and the hosts of its applications
+# (aliases; the hoster API sets them: `PUT /auth/hoster/api/tenants/<id>/hosts`). Per tenant, here:
+#   * its primary host in the TinySesam site below;
+#   * one `import tenant-app <primary host> <application host>` site per application host.
+# The example names two tenants — acme (its own OIDC provider) and beta (passwords), one application each — and the
+# hoster host of tenants.toml (`hoster_host`). Replace them with yours; every name must also be a host of its tenant.
+#
+#   TS_TLS        acme | dns | internal, as in ./Caddyfile. Not `ip`: tenants are told apart by host name.
+#   TS_AUTH_HOST  the installation's own host — the tenant main, base_url
+#
+# The application block is ./Caddyfile.gate's (deploy/forward-auth), once per tenant: Caddy checks the gate token
+# itself, and only a token of THIS host's tenant passes. One gate key signs the tokens of every tenant, so the two lines
+# `issuer_whitelist` (the tenant's base URL) and `audience_whitelist` (the application host) ARE the tenant check at the
+# proxy: another tenant's token fails them and takes the way back, where /auth/forward decides for the tenant of the
+# host (tests/test_quickstart.py measures both, and that the token of the host's own tenant passes).
+{
+	# Inside the container there is no trust store worth writing to (TS_TLS=internal: distribute the root by hand).
+	skip_install_trust
+}
+
+# ---------- TLS modes: `import tls-{$TS_TLS}` picks exactly one (reasons in ./Caddyfile) ----------
+(tls-acme) {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+(tls-dns) {
+	tls {
+		dns {$TS_DNS_PROVIDER} {env.TS_DNS_API_TOKEN}
+	}
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+(tls-internal) {
+	tls internal
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+# ---------- TinySesam: the installation (main), the hoster and the sign-in host of every tenant ----------
+https://{$TS_AUTH_HOST}, https://hoster.example.com, https://acme.example.com, https://beta.example.com {
+	import tls-{$TS_TLS:acme}
+	reverse_proxy {$TS_AUTH_UPSTREAM:tinysesam:8000}
+}
+
+# ---------- The gate key set for jwtauth, on loopback inside this container ----------
+# With tenants TinySesam answers registered host names only — `http://tinysesam:8000/auth/gate/jwks.json` names none
+# and gets 404, and every gate token would take the way back. This site asks with main's host instead: one gate key
+# signs the tokens of every tenant, so main's key set is every tenant's. Not reachable from outside the container.
+http://127.0.0.1:2080 {
+	bind 127.0.0.1
+	reverse_proxy {$TS_AUTH_UPSTREAM:tinysesam:8000} {
+		header_up Host {$TS_AUTH_HOST}
+	}
+}
+
+# ---------- One application host of a tenant: import tenant-app <tenant's primary host> <application host> ----------
+(tenant-app) {
+	import tls-{$TS_TLS:acme}
+
+	# ONLY this proxy sets the identity: every Remote-* the browser sends goes first, on every path (H1, T-58).
+	request_header -Remote-User
+	request_header -Remote-Name
+	request_header -Remote-Email
+	request_header -Remote-Groups
+	request_header -Remote-Id
+	request_header -Remote-Auth
+	request_header -Remote-Kind
+	request_header -Remote-Permissions
+	request_header -Remote-Tenant
+	# Nor a gate token in a header (T-84), nor a target the browser made up (F1).
+	request_header -X-TinySesam-Gate-Token
+	request_header -X-Original-URL
+	request_header -X-Original-URI
+
+	# Sign-out at the application (T-22) and the OAuth resource metadata (T-36), past the gate, decided by TinySesam for
+	# the tenant of this host.
+	handle /.tinysesam/* {
+		reverse_proxy {$TS_AUTH_UPSTREAM:tinysesam:8000}
+	}
+	handle /.well-known/oauth-protected-resource* {
+		reverse_proxy {$TS_AUTH_UPSTREAM:tinysesam:8000}
+	}
+
+	route {
+		jwtauth {
+			# The key set of TinySesam (the loopback site above) — one gate key for the instance; the `kid` picks the key.
+			jwk_url http://127.0.0.1:2080/auth/gate/jwks.json
+			sign_alg EdDSA
+			disable_authorization_fallback
+			from_cookies __Host-tinysesam_gate
+			# The tenant check: the issuer is the tenant's base URL, the audience this application host.
+			issuer_whitelist https://{args[0]}
+			audience_whitelist {args[1]}
+			user_claims sub
+			meta_claims ts_user ts_name ts_email ts_groups ts_id ts_auth ts_kind ts_perms ts_tenant
+		}
+		reverse_proxy {$TS_APP_UPSTREAM:app:9000} {
+			# The client's credentials end here (A-3): TinySesam has decided, the application trusts Remote-*.
+			header_up -Authorization
+			header_up -X-Api-Key
+			header_up Remote-User {http.auth.user.ts_user}
+			header_up Remote-Name {http.auth.user.ts_name}
+			header_up Remote-Email {http.auth.user.ts_email}
+			header_up Remote-Groups {http.auth.user.ts_groups}
+			header_up Remote-Id {http.auth.user.ts_id}
+			header_up Remote-Auth {http.auth.user.ts_auth}
+			header_up Remote-Kind {http.auth.user.ts_kind}
+			header_up Remote-Permissions {http.auth.user.ts_perms}
+			# The tenant (T-176): signed in the token, the same value the way back sets.
+			header_up Remote-Tenant {http.auth.user.ts_tenant}
+			# TinySesam's cookies, the gate cookie among them, do not reach the application (B-20).
+			header_up Cookie "(^|;)\s*(__Host-|__Secure-)?tinysesam_[^=;]*=[^;]*" ""
+			header_up Cookie "^[;\s]+" ""
+		}
+	}
+
+	# No gate token or none of this tenant: the way back via /auth/forward, which decides for the tenant of this host.
+	handle_errors 401 {
+		route {
+			reverse_proxy {$TS_AUTH_UPSTREAM:tinysesam:8000} {
+				method GET
+				rewrite /auth/forward
+				header_up X-Forwarded-Method {method}
+				header_up X-Forwarded-Uri {uri}
+				header_up -X-Original-URL
+				header_up -X-Original-URI
+				@ok status 200
+				handle_response @ok {
+					# Each header only when the answer carries it (T-58, see ./Caddyfile).
+					@ts_user not vars {rp.header.Remote-User} ""
+					@ts_name not vars {rp.header.Remote-Name} ""
+					@ts_email not vars {rp.header.Remote-Email} ""
+					@ts_groups not vars {rp.header.Remote-Groups} ""
+					@ts_id not vars {rp.header.Remote-Id} ""
+					@ts_auth not vars {rp.header.Remote-Auth} ""
+					@ts_kind not vars {rp.header.Remote-Kind} ""
+					@ts_perms not vars {rp.header.Remote-Permissions} ""
+					@ts_tenant not vars {rp.header.Remote-Tenant} ""
+					request_header @ts_user Remote-User {rp.header.Remote-User}
+					request_header @ts_name Remote-Name {rp.header.Remote-Name}
+					request_header @ts_email Remote-Email {rp.header.Remote-Email}
+					request_header @ts_groups Remote-Groups {rp.header.Remote-Groups}
+					request_header @ts_id Remote-Id {rp.header.Remote-Id}
+					request_header @ts_auth Remote-Auth {rp.header.Remote-Auth}
+					request_header @ts_kind Remote-Kind {rp.header.Remote-Kind}
+					request_header @ts_perms Remote-Permissions {rp.header.Remote-Permissions}
+					request_header @ts_tenant Remote-Tenant {rp.header.Remote-Tenant}
+					# The new gate token of this host's tenant goes to the browser with the application's response.
+					header +Set-Cookie {rp.header.X-Tinysesam-Gate-Cookie}
+				}
+				# OAuth resource (T-36): pass the 401 with its Bearer challenge through — before @denied.
+				@oauth {
+					status 401
+					header X-Tinysesam-Reason oauth
+				}
+				handle_response @oauth {
+					header WWW-Authenticate {rp.header.Www-Authenticate}
+					respond 401
+				}
+				# App passwords (T-66), see ./Caddyfile.
+				@basic {
+					status 401
+					header X-Tinysesam-Reason basic
+				}
+				handle_response @basic {
+					header WWW-Authenticate {rp.header.Www-Authenticate}
+					respond 401
+				}
+				@denied status 401
+				handle_response @denied {
+					redir {rp.header.X-Tinysesam-Location} 302
+				}
+				@norole status 403
+				handle_response @norole {
+					respond "Access denied: missing role." 403
+				}
+			}
+			reverse_proxy {$TS_APP_UPSTREAM:app:9000} {
+				header_up -Authorization
+				header_up -X-Api-Key
+				header_up Cookie "(^|;)\s*(__Host-|__Secure-)?tinysesam_[^=;]*=[^;]*" ""
+				header_up Cookie "^[;\s]+" ""
+			}
+		}
+	}
+}
+
+https://app.acme.example.com {
+	import tenant-app acme.example.com app.acme.example.com
+}
+
+https://app.beta.example.com {
+	import tenant-app beta.example.com app.beta.example.com
+}

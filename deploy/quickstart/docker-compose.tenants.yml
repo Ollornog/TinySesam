@@ -1,0 +1,24 @@
+# TinySesam quickstart with tenants (ADR-20, T-194) — over docker-compose.yml, from the repository root:
+#
+#   docker compose -f deploy/quickstart/docker-compose.yml -f deploy/quickstart/docker-compose.tenants.yml up -d
+#
+# The same services; the gateway reads tenants.toml, Caddy serves Caddyfile.tenants. .env as for the plain stack with
+# TS_TLS=acme, dns or internal (not ip), TS_AUTH_HOST the installation's own host, TS_COOKIE_DOMAIN empty. TS_APP_HOST
+# stays required by docker-compose.yml: it is main's redirect host; the tenants' application hosts stand in
+# Caddyfile.tenants. Then, once:
+#   1. a hoster administrator: docker compose … exec tinysesam python -m tinysesam tenants admin --config /etc/tinysesam.toml <name>
+#      (or an automation key of a service account of the tenant hoster for the hoster API);
+#   2. the tenants, their hosts and their sign-in through the hoster API on the hoster host (README, "Tenants"):
+#      POST /auth/hoster/api/tenants {"id": "acme", "hosts": ["acme.example.com", "app.acme.example.com"]},
+#      PUT …/tenants/acme/sign_in_methods and …/tenants/acme/sign_in.
+# tests/test_quickstart.py runs exactly this with two tenants: acme with its own OIDC provider, beta with passwords.
+
+services:
+  tinysesam:
+    # Compose merges volumes by their path in the container: this one replaces tinysesam.toml.
+    volumes:
+      - ./tenants.toml:/etc/tinysesam.toml:ro
+
+  caddy:
+    volumes:
+      - ./Caddyfile.tenants:/etc/caddy/Caddyfile:ro

@@ -1,0 +1,49 @@
+# TinySesam quickstart with tenants (ADR-20, T-194): one gateway for several customers, each on host names of its own.
+# The variant of tinysesam.toml next to it — docker-compose.tenants.yml mounts this file instead:
+#
+#   docker compose -f deploy/quickstart/docker-compose.yml -f deploy/quickstart/docker-compose.tenants.yml up -d
+#
+# What changes against tinysesam.toml: the table [tenants] (the hoster database, the folder of the tenant databases, the
+# hoster host) and the gate token, which Caddy checks per tenant (Caddyfile.tenants). The rest is main's configuration
+# — and the sign-in of every tenant that chose none; a tenant chooses its own through the hoster API (sign_in_methods,
+# sign_in: its own OIDC provider, passwords, LDAP). docs/OPERATIONS.md, "Switching tenants on".
+#
+# Needs the gateway image of the release that closes milestone M-3 or later.
+
+db_path = "/data/gateway.db"          # the tenant main: base_url's host (TS_AUTH_HOST)
+https_mode = "warn"                   # TLS ends at Caddy in front
+trusted_proxies = ["172.29.0.0/16"]   # the compose network: only from Caddy is a host name a tenant's
+
+oidc_enabled = true
+oidc_client_secret = "env:TINYSESAM_OIDC_CLIENT_SECRET"   # main's provider: issuer, client id and secret from .env
+oidc_scopes = "openid profile email"
+oidc_name = "SSO"
+oidc_group_claim = "groups"
+oidc_auto_create = true
+oidc_revalidate_minutes = 60
+oidc_rp_logout = true
+forward_auth_enabled = true
+# The login page, not "direct": that one needs OIDC as the only method — a tenant with passwords would have no way in.
+forward_login = "page"
+# The gate token (ADR-9): one key for the instance, issuer and audience per tenant — Caddy checks both.
+gate_token_enabled = true
+# The session stays on the tenant's sign-in host (host-only cookie); an application host of the tenant gets a
+# connection to it by a one-time code through /.tinysesam/* (T-26) — no cookie spans two hosts.
+gate_link_enabled = true
+session_ttl_hours = 168
+password_enabled = false
+passkey_enabled = false
+pin_enabled = false
+magiclink_enabled = false
+apikey_enabled = false
+totp_enabled = false
+allow_signup = false
+resource_locks_enabled = false
+admin_enabled = false
+account_enabled = false
+# No cookie_domain (leave TS_COOKIE_DOMAIN empty): with tenants every session cookie is host-only on its tenant's host.
+
+[tenants]
+hoster_db = "/data/hoster.db"         # tenants, host names, state; created on the first start
+directory = "/data/tenants"           # <tenant>.db of every tenant besides main
+hoster_host = "hoster.example.com"    # the hoster API and the hoster's accounts (tenant hoster)

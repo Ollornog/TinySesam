@@ -18,6 +18,16 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   hoster database when it meets a value of a key it has not loaded. `main` keeps the instance key and its way.
   Event `tenant.key_rotated`.
 
+- **Quickstart with tenants** (T-194): `deploy/quickstart/docker-compose.tenants.yml` with `tenants.toml` and
+  `Caddyfile.tenants` — one gateway, tenant hosts behind Caddy over TLS, the gate template per application host
+  (`import tenant-app <primary host> <application host>`; issuer and audience are the tenant check at the proxy), the
+  sessions host-only with the code exchange (T-26) to the application hosts. Caddy fetches the gate key set over a
+  loopback site with main's host: with tenants `http://tinysesam:8000` names no tenant and gets 404.
+  `tests/test_quickstart.py` (CI job `gate-caddy`) runs it with two tenants and two identity providers (acme's own
+  OIDC provider in a container, beta's passwords): each host's tenant, `Remote-Tenant` at the application, another
+  tenant's session, connection and gate token refused at the proxy, `acceptance.sh` per application host. The test
+  provider (`tests/_test_idp.py`) takes a fixed `issuer` and serves `app()` under it.
+
 ### Security
 - **Rate limit for the hoster API** (T-186): `/auth/hoster/api/*` no longer relies on the key check alone — 300
   requests per minute and address (IPv6 per /64, counted before the key is checked) and 120 per minute and key; beyond
@@ -34,6 +44,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   automation.
 
 ### Fixed
+- **`acceptance.sh` with the code exchange** (T-194): `/.tinysesam/after-logout` answers TinySesam's own 303 to
+  `/.tinysesam/start` on the host when `gate_link_enabled` is on — the script took that for the gate and failed; it
+  now accepts the 200 or that 303, and still fails on the gate's 302 to the sign-in (`tests/test_acceptance_script.py`).
 - **`test_tenant_acceptance` no longer depends on the clock** (B-29): the authorization code to redeem is made right
   before it is used instead of at set-up, so a slow runner can no longer let its 60 s lifetime run out during the sweep.
 
