@@ -79,15 +79,39 @@ def frontmatter(text: str) -> tuple[dict, str]:
     if not m:
         return {}, text
     felder: dict = {}
+    roh: dict[str, list[str]] = {}
+    block: dict[str, str] = {}
+    letzter = None
     for zeile in hygiene.zeilen_wie_grep(m.group(1)):
         if not zeile.strip() or zeile.lstrip().startswith("#"):
             continue
-        if zeile[:1] in " \t":          # verschachteltes YAML ist im Schema nicht vorgesehen
+        if zeile[:1] in " \t":
+            # Fortsetzung eines umbrochenen Werts (YAML-Dumper brechen bei ~80 Zeichen um):
+            # nur anhängen, wenn der Schlüssel davor schon einen Wert oder einen Blockindikator
+            # hatte. Verschachteltes YAML (leerer Wert + Einrückung) bleibt außen vor.
+            if letzter is not None and (roh[letzter] or letzter in block):
+                roh[letzter].append(zeile.strip())
             continue
         if ":" not in zeile:
+            letzter = None
             continue
         k, _, v = zeile.partition(":")
-        felder[k.strip()] = _skalar(v)
+        k, v = k.strip(), v.strip()
+        letzter = k
+        if v[:1] in (">", "|") and v.strip(">|+-") == "" and len(v) <= 2:
+            block[k] = v[0]
+            roh[k] = []
+        else:
+            roh[k] = [v] if v else []
+    for k, teile in roh.items():
+        if k in block:
+            felder[k] = ("\n" if block[k] == "|" else " ").join(teile)
+            continue
+        wert = " ".join(teile)
+        if len(wert) >= 2 and wert[0] == wert[-1] == "'":
+            felder[k] = wert[1:-1].replace("''", "'")
+        else:
+            felder[k] = _skalar(wert)
     return felder, text[m.end():]
 
 

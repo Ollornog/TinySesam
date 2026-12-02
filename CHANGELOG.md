@@ -74,6 +74,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   job (new leg).
 
 ### Changed
+- Test kit 0.82.0 → 0.85.0 (`repokit sync`): the pre-push hook finds packages in deeper folders and
+  single-file modules for the import path and reads a binary file without extension quietly.
+- Rust gate client: `pin-project-lite` 0.2.18 → 0.2.19 (0.2.18 was yanked; `cargo audit` refuses yanked crates).
 - **Pepper retirement counts the trusted browsers** (T-214): a trusted browser keeps the digest of the OAuth pepper it
   was made with, so `tinysesam keys retire --purpose oauth-pepper` ends its trust. It still does not refuse (the
   person types the code once more), but now warns with the number of live trusted browsers made before the rotation,

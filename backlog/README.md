@@ -93,7 +93,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-74](T-74-delegated-admins.md)** Delegated admins — a team admin who manages accounts within listed roles · M-7
 * ☑ **[T-75](T-75-sign-in-kind-in-forward-auth.md)** Sign-in kind in forward auth: a Remote-Auth header · M-7
 * ☑ **[T-76](T-76-top-bar-link-visibility.md)** Top bar: visibility per link, and the bar as JSON · M-7
-* ✗ **[T-77](T-77-admin-panel-extra-tabs.md)** Admin panel: extra tabs that link to the application''s own administration · M-7
+* ✗ **[T-77](T-77-admin-panel-extra-tabs.md)** Admin panel: extra tabs that link to the application's own administration · M-7
 * ☑ **[T-78](T-78-nginx-and-traefik-templates-through-the-real-proxies.md)** nginx and Traefik templates measured through the real proxies in the CI · M-7
 * ☑ **[T-79](T-79-diagnostics-report-and-bug-form-instead-of-telemetry.md)** Diagnostics report and bug form instead of telemetry · M-7
 * ☑ **[T-80](T-80-gate-client-in-go.md)** Gate client in Go · M-7
@@ -105,9 +105,9 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-86](T-86-python-gate-client.md)** Python gate client · M-7
 * ☑ **[T-87](T-87-accounts-page-and-role-levels-in-the-admin-panel.md)** Accounts page and role levels in the admin panel · M-7
 * ☑ **[T-88](T-88-account-kind-menu-links-logo-tooltip.md)** Account kind (Remote-Kind, spec v2), account menu links and the logo tooltip · M-7
-* ☑ **[T-89](T-89-approvals-confirm-one-sensitive-action-with-a-step.md)** 'Approvals: confirm one sensitive action with a step-up (stage A: TinySesam actions; stage B: application · M-7
-* ☑ **[T-90](T-90-account-api-for-applications-stage-a-create-read-u.md)** 'Account API for applications (stage A: create, read, update, lock, link; stage B: delete, panel, · M-7
-* ☑ **[T-91](T-91-app-frame-and-account-overview.md)** Two ways to use TinySesam: app frame on TinySesam''s pages and the own account as data · M-7
+* ☑ **[T-89](T-89-approvals-confirm-one-sensitive-action-with-a-step.md)** Approvals: confirm one sensitive action with a step-up (stage A: TinySesam actions; stage B: application actions) · M-7
+* ☑ **[T-90](T-90-account-api-for-applications-stage-a-create-read-u.md)** Account API for applications (stage A: create, read, update, lock, link; stage B: delete, panel, CLI) · M-7
+* ☑ **[T-91](T-91-app-frame-and-account-overview.md)** Two ways to use TinySesam: app frame on TinySesam's pages and the own account as data · M-7
 * ☑ **[T-92](T-92-role-catalog-roles-in-the-database-for-the-admin-panel.md)** Role catalog: roles in the database, so administrators add them in the panel · M-7
 * ☑ **[T-93](T-93-follow-ups-to-0-29-0-kid-rule-proxy-duty-key-purposes.md)** Follow-ups to 0.29.0: kid rule, server-side top bar vs. proxy duty, key purposes both ways · M-7
 * ☑ **[T-94](T-94-first-sign-in-by-link-recovery-codes-off-totp-hint-target.md)** First sign-in by one-time link: recovery codes switchable, TOTP app hint, target after the setup · M-7
@@ -272,7 +272,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[B-27](B-27-gate-caddy-test-takes-a-foreign-listener-for-its-caddy.md)** The gate Caddy test takes a foreign listener on its port for its own Caddy · M-7
 * ☑ **[B-28](B-28-client-rust-curve25519-dalek-5-0-0-hits-rustsec-20.md)** client-rust: curve25519-dalek 5.0.0 hits RUSTSEC-2026-0620, sha2 0.11.2 is yanked · M-7
 * ☑ **[B-29](B-29-test-tenant-acceptance-depends-on-time-the-kept-co.md)** test_tenant_acceptance depends on time: the kept code of the kit expires before own() redeems it · M-7
-* ☑ **[B-30](B-30-config-check-warns-that-a-tenant-vault-key-sits-ne.md)** Config check warns that a tenant vault key sits next to the database although tenant keys are wrapped · M-7
+* ☑ **[B-30](B-30-config-check-warns-that-a-tenant-vault-key-sits-ne.md)** Config check warns that a tenant vault key sits next to the database although tenant keys are wrapped in the hoster database · M-7
 * ☑ **[B-31](B-31-a-write-racing-a-rotation-elsewhere-may-name-the-retired.md)** A write racing a rotation in another process may name the retired tenant key · M-4
 
 ## Entscheidungen (ADR)

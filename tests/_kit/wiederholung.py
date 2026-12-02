@@ -317,6 +317,31 @@ def _bedingung(ifs: list[str], ereignis: str, workflow: str) -> bool | None:
     return False if False in werte else (None if None in werte else True)
 
 
+def concurrency_gruppen(text: str) -> list[str]:
+    """Group values of the workflow's top-level `concurrency:` (block with `group:`, or the inline form)."""
+    gruppen: list[str] = []
+    drin = False
+    for roh in text.split("\n"):
+        zeile = _ohne_kommentar(roh)
+        if not zeile.strip():
+            continue
+        if zeile[:1] not in " \t":
+            drin = zeile.startswith("concurrency:")
+            rest = zeile[len("concurrency:"):].strip() if drin else ""
+            if rest and not rest.startswith("{"):
+                gruppen.append(rest)
+            elif rest:
+                m = re.search(r"group:\s*([^,}]+)", rest)
+                if m:
+                    gruppen.append(m.group(1).strip())
+            continue
+        if drin:
+            m = re.match(r"\s+group:\s*(.+)$", zeile)
+            if m:
+                gruppen.append(m.group(1).strip())
+    return gruppen
+
+
 def fallen(text: str) -> tuple[list[str], list[str]]:
     """What happens when nightly-repeat calls this CI workflow. Returns (errors, warnings), both worded for the CI log.
 
@@ -325,6 +350,7 @@ def fallen(text: str) -> tuple[list[str], list[str]]:
         and nothing in its conditions names `github.workflow` → published a second time by the nightly run.
     (b) warning: a step that does not publish is skipped on schedule although it runs on push or pull_request →
         missing from the repeat.
+    (c) warning: a top-level concurrency group without `github.workflow` (kit 0.84.0).
     """
     fehler: list[str] = []
     warnungen: list[str] = []
@@ -357,6 +383,12 @@ def fallen(text: str) -> tuple[list[str], list[str]]:
             warnungen.append(f"{ort} is skipped when nightly-repeat calls this workflow (`github.event_name` is "
                              f"schedule there): the repeat does not run it. Add "
                              f"`|| github.workflow == 'nightly-repeat'` to its `if:` if it should run")
+    for gruppe in concurrency_gruppen(text):
+        if "github.workflow" not in gruppe:
+            warnungen.append(f"concurrency group `{gruppe}` has no `github.workflow`: called by nightly-repeat the "
+                             f"passes share the group of the push run on the same ref (`github.ref` is the caller's "
+                             f"too), so a push run on the default branch can displace a pending pass, or the other "
+                             f"way round. Start the group with `${{{{ github.workflow }}}}`")
     return fehler, warnungen
 
 
