@@ -43,6 +43,10 @@ the inventory and the diet need the module cut) and after the core of
 | [T-193](T-193-oauth-resources-per-tenant.md) | OAuth resources per tenant | 3 | 4–6 |
 | [T-194](T-194-docker-acceptance-stack-with-two-tenants.md) | Docker acceptance stack with two tenants | 3 | 4–6 |
 | [T-201](T-201-split-manager-py-before-it-grows-again.md) | split manager.py before it grows again | 2 | 2–3 |
+| [T-156](T-156-administration-action-confirmed-by-passkey-or-prov.md) | administration action confirmed by passkey or provider sign-in | 5 | 8–12 |
+| [T-202](T-202-gate-keys-served-on-every-tenant-host.md) | gate keys served on every tenant host | 2 | 2–3 |
+| [T-203](T-203-tenant-without-alias-hosts-while-oauth-is-on.md) | tenant without alias hosts while OAuth is on | 2 | 2–3 |
+| [T-204](T-204-several-processes-and-rotate-tenant-key-a-stale-ke.md) | several processes and tenant key rotation | 2 | 2–4 |
 | **Sum** | | see `dokutool offen` | |
 
 The external review itself takes calendar time outside the project. Estimates, not measured.

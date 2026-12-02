@@ -10,10 +10,10 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
 * ☑ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 31/31 erledigt
-* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 6/12 erledigt
+* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 6/15 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 100/122 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 100/126 erledigt
 
 ## Aufgaben
 
@@ -218,6 +218,12 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-199](T-199-token-mode-with-an-issuer-per-host-in-the-gate-cli.md)** Token mode with an issuer per host in the gate clients · M-7
 * ☐ **[T-200](T-200-nginx-template-sets-host-for-applications-with-a-t.md)** nginx template sets Host for applications with a tenant map · M-7
 * ☑ **[T-201](T-201-split-manager-py-before-it-grows-again.md)** Split manager.py before it grows again · M-4
+* ☐ **[T-202](T-202-gate-keys-served-on-every-tenant-host.md)** Gate keys served on every tenant host · M-4
+* ☐ **[T-203](T-203-tenant-without-alias-hosts-while-oauth-is-on.md)** Tenant without alias hosts while OAuth is on · M-4
+* ☐ **[T-204](T-204-several-processes-and-rotate-tenant-key-a-stale-ke.md)** Several processes and rotate_tenant_key: a stale key ring may write with the retired key · M-4
+* ☐ **[T-205](T-205-sprint-lane-skips-gate-caddy-even-for-changes-unde.md)** Sprint lane skips gate-caddy even for changes under deploy/ and the Docker suites · M-7
+* ☐ **[T-206](T-206-rotate-a-tenant-key-through-the-hoster-api.md)** Rotate a tenant key through the hoster API · M-7
+* ☐ **[T-207](T-207-configurable-rate-limit-budgets-of-the-hoster-api.md)** Configurable rate limit budgets of the hoster API · M-7
 
 ## Fehler
 
@@ -250,6 +256,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[B-27](B-27-gate-caddy-test-takes-a-foreign-listener-for-its-caddy.md)** The gate Caddy test takes a foreign listener on its port for its own Caddy · M-7
 * ☑ **[B-28](B-28-client-rust-curve25519-dalek-5-0-0-hits-rustsec-20.md)** client-rust: curve25519-dalek 5.0.0 hits RUSTSEC-2026-0620, sha2 0.11.2 is yanked · M-7
 * ☑ **[B-29](B-29-test-tenant-acceptance-depends-on-time-the-kept-co.md)** test_tenant_acceptance depends on time: the kept code of the kit expires before own() redeems it · M-7
+* ☐ **[B-30](B-30-config-check-warns-that-a-tenant-vault-key-sits-ne.md)** Config check warns that a tenant vault key sits next to the database although tenant keys are wrapped · M-7
 
 ## Entscheidungen (ADR)
 
