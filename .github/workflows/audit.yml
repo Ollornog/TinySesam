@@ -126,12 +126,21 @@ jobs:
 
       # Unused dependencies (shared kit 0.73.0): deptry over pyproject.toml and deploy/gateway/requirements.in,
       # `go mod tidy -diff` over every go.mod (clients/go, the caddy gate, audit), cargo-machete over
-      # clients/rust. It fetches its pinned tools, so it runs here and not in the offline hygiene. Exceptions with their
+      # clients/rust, knip over clients/js. It fetches its pinned tools, so it runs here and not in the offline hygiene. Exceptions with their
       # reasons: .github/abhaengigkeiten.json. A tool that cannot run is red, never a skip.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: stable
           cache: false
+      # knip over clients/js (T-136, clients/js/knip.json names the entry files): it maps a tool a script calls
+      # (`biome ci`) to its package through node_modules, so the client's locked dependencies are installed first —
+      # without running their install scripts.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: lts/*
+      - name: Dependencies of the JS client (for knip)
+        working-directory: clients/js
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Unused dependencies
         run: python scripts/_abhaengigkeiten.py
 
