@@ -467,7 +467,8 @@ class Approvals:
         if not isinstance(body, dict):
             raise ApprovalError("invalid_request", 400, "body")
         if app is not None:
-            if body.get("type") in APP_TYPES:
+            # A type that is no string (`[]`, `{}`) is unhashable: the set lookup ended in a 500 (T-121, fuzzing).
+            if isinstance(body.get("type"), str) and body["type"] in APP_TYPES:
                 if app.get("provisioning") is False:
                     raise ApprovalError("scope_missing", 403, RESET_SCOPE)
                 return self._create_for_app(request, u, app, body)
@@ -478,7 +479,7 @@ class Approvals:
             raise ApprovalError("invalid_request", 400, "subject is not allowed for TinySesam actions")
         extra = sorted(set(body) - {"type", "fields"})
         if extra:
-            raise ApprovalError("invalid_request", 400, f"unknown member {extra[0]}")
+            raise ApprovalError("invalid_request", 400, f"unknown member {str(extra[0])[:40]}")
         payload = normalize(body.get("type"), body.get("fields"))
         if payload["type"] in APP_TYPES:
             raise ApprovalError("invalid_type", 400, "only an application's service account requests this type")
@@ -515,7 +516,7 @@ class Approvals:
         prov = auth._provisioning()
         extra = sorted(set(body) - {"type", "subject", "fields"})
         if extra:
-            raise ApprovalError("invalid_request", 400, f"unknown member {extra[0]}")
+            raise ApprovalError("invalid_request", 400, f"unknown member {str(extra[0])[:40]}")
         try:
             prov.claim(request, app, write=False)
             if body.get("type") not in APP_TYPES:
@@ -1230,7 +1231,7 @@ def register_routes(r, auth) -> None:
     async def approval_request(request: Request):
         try:
             try:
-                body = await request.json()
+                body = security.json_body(await request.body())
             except Exception:
                 body = None
             return ok_json(svc.create(request, body), 201)

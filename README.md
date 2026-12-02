@@ -1888,7 +1888,10 @@ A config with a single client behaves exactly as before — no host mapping, no 
 **Which application a request is for comes from the proxy alone.** `/auth/forward` reads the target from
 `X-Forwarded-Host`/`-Proto`/`-Uri` (Caddy, Traefik) and from `X-Original-URL` only when no `X-Forwarded-Host` is there
 (nginx). A request that carries both with different targets gets the sign-in page (`X-TinySesam-Reason:
-forwarded-conflict`): one of the two came from the browser. Every per-application decision hangs on that target —
+forwarded-conflict`): one of the two came from the browser. A target that is no URL at all (`X-Forwarded-Host: [`, a
+port that is no number) gets a 400 (`X-TinySesam-Reason: forwarded-malformed`) before any credential is read; with
+both headers disagreeing it stays the conflict, only without a sign-in address. Every
+per-application decision hangs on that target —
 approval per client, app passwords, OAuth audience, "signed out here only" — so take the proxy templates in
 `deploy/` as they are: they remove `X-Original-URL` (Caddy), set all four headers (nginx) or neither trust nor copy the
 browser's forwarding headers (Traefik).
@@ -3619,7 +3622,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**186 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**187 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

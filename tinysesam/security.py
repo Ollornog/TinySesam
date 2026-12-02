@@ -40,6 +40,19 @@ def proof_attribute(cfg, source: str) -> str:
     return str(getattr(cfg, f"{source}_attr_email_verified", "") or "").strip()
 
 
+def json_body(raw):
+    """A request body as JSON — `ValueError` for anything a later step could neither store nor answer with: invalid
+    UTF-8 (RFC 8259 §8.1 demands UTF-8) and a lone surrogate from a `\\ud800` escape, which `json.loads` lets through
+    but SQLite and every JSON response refuse to encode. Until T-121 (fuzzing) such a name ended as a 500 after the
+    checks — the open client registration included. `json.loads` alone stays for data that never came from a
+    request."""
+    import json
+    text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+    value = json.loads(text)
+    json.dumps(value, ensure_ascii=False).encode("utf-8")      # UnicodeEncodeError (a ValueError) on a surrogate
+    return value
+
+
 def for_log(value) -> str:
     """Prepare a foreign value so that it cannot blow up a log line.
 
@@ -83,7 +96,10 @@ def url_for_log(url) -> str:
     host and path suffice; a `?…` shows that there was a query.
     """
     text = str(url or "")
-    parts = urlsplit(text) if "://" in text else None
+    try:
+        parts = urlsplit(text) if "://" in text else None
+    except ValueError:              # `https://[/` — the plain cut below still drops query and fragment (T-121)
+        parts = None
     if parts is not None and parts.netloc:
         rest = "?…" if (parts.query or parts.fragment) else ""
         text = f"{parts.scheme}://{parts.netloc}{parts.path}{rest}"

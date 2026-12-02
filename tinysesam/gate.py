@@ -125,7 +125,7 @@ def check(public: bytes, token: str, *, aud: str, iss: str, now: int) -> Optiona
     try:
         if int(content["nbf"]) > now or int(content["exp"]) <= now:
             return None
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError):    # OverflowError: `1e400` parses as infinity (T-121)
         return None
     return content
 

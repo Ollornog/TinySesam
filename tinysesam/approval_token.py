@@ -360,8 +360,9 @@ def key_set(keys: Any) -> Any:
 def verify(token: Any, *, keys: Any, issuer: str, app_id: str, expect_type: str, expect_fields: Mapping[str, Any],
            expect_sub: str, jti_store: Callable[[str, int], bool], expect_nonce: Optional[str] = None,
            now: Optional[int] = None, leeway: int = 0) -> dict:
-    """Check a confirmation before carrying the action out — the claims, or a `gate_client.TokenError` whose `kind` is
-    the class of spec/approval-token.md §5. Every class means: do not carry the action out.
+    """Check a confirmation before carrying the action out — the claims, or a `gate_client.GateError` whose `kind` is
+    the class of spec/approval-token.md §5: a `TokenError`, or a `HeaderError` for a header that is not EdDSA with this
+    `typ` (catch `GateError`, as the gate client's callers do). Every class means: do not carry the action out.
 
     `keys` is the APPROVAL key set (a JWKS document, kid → raw bytes, or a `JWKSKeys` that fetches it), never the gate
     key set; `issuer` TinySesam's

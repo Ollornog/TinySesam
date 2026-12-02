@@ -2575,6 +2575,9 @@
     "reason:forwarded-conflict": {
       "tier": "A"
     },
+    "reason:forwarded-malformed": {
+      "tier": "A"
+    },
     "reason:oauth": {
       "tier": "A"
     },

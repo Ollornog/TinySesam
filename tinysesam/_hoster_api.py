@@ -98,7 +98,7 @@ def build(tenants, auth) -> Any:
 
     async def body_of(request: Request) -> dict:
         try:
-            body = await request.json()
+            body = security.json_body(await request.body())
         except Exception:
             raise HosterApiError("invalid", 400, "a JSON object") from None
         if not isinstance(body, dict):
