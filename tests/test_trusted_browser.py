@@ -22,7 +22,6 @@ import hashlib
 import io
 import logging
 import os
-import re
 import sqlite3
 import sys
 import tempfile
