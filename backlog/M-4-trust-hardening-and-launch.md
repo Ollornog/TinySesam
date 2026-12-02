@@ -47,6 +47,16 @@ the inventory and the diet need the module cut) and after the core of
 | [T-202](T-202-gate-keys-served-on-every-tenant-host.md) | gate keys served on every tenant host | 2 | 2–3 |
 | [T-203](T-203-tenant-without-alias-hosts-while-oauth-is-on.md) | tenant without alias hosts while OAuth is on | 2 | 2–3 |
 | [T-204](T-204-several-processes-and-rotate-tenant-key-a-stale-ke.md) | several processes and tenant key rotation | 2 | 2–4 |
+| [B-31](B-31-a-write-racing-a-rotation-elsewhere-may-name-the-retired.md) | a write racing a rotation names the retired key | 2 | 2–4 |
+| [T-209](T-209-trust-this-browser-skip-the-second-factor-for-a-se.md) | trust this browser | 5 | 8–12 |
+| [T-208](T-208-trusted-browser-bound-to-a-non-extractable-webcryp.md) | trusted browser bound to a WebCrypto key | 3 | 4–6 |
+| [T-213](T-213-building-block-to-trust-a-browser-from-an-own-tot.md) | trust a browser from an own TOTP page | 2 | 2–4 |
+| [T-212](T-212-trusted-browsers-on-the-headless-surface.md) | trusted browsers on the headless surface | 3 | 4–6 |
+| [T-214](T-214-pepper-retirement-counts-trusted-browsers.md) | pepper retirement counts trusted browsers | 1 | 1–2 |
+| [T-220](T-220-oidc-skip-a-provider-jwks-entry-joserfc-cannot-load.md) | skip a provider key set entry that cannot be loaded | 2 | 2–4 |
+| [T-221](T-221-diagnose-reports-whether-outgoing-tls-offers-the-hybrid-group.md) | diagnose reports outgoing hybrid TLS | 1 | 1–2 |
+| [T-215](T-215-fuzz-the-hoster-api-and-the-admin-panel-json.md) | fuzz the hoster API and the panel JSON API | 2 | 2–4 |
+| [T-216](T-216-fuzz-the-escaping-of-the-script-rendered-pages.md) | fuzz the escaping of script-rendered pages | 3 | 4–6 |
 | **Sum** | | see `dokutool offen` | |
 
 The external review itself takes calendar time outside the project. Estimates, not measured.
