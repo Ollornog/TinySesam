@@ -1480,7 +1480,8 @@ def fetch_topbar(url: str, cookie_header: str = "") -> Topbar:
 SIGNED_OUT_ACCOUNT: Mapping[str, Any] = {"signed_in": False, "account": None, "sign_in": None, "sessions": None,
                                          "programs": None, "approvals": None, "permissions": None, "links": None,
                                          "actions": None, "events": None, "admin": None}
-_ACCOUNT_LINKS = ("account", "sessions", "totp", "passkeys", "devices", "app_passwords", "services", "approvals")
+_ACCOUNT_LINKS = ("account", "sessions", "totp", "passkeys", "devices", "app_passwords", "services", "trusted_browsers",
+                  "approvals")
 #: The own action pages of spec §8c, the members of `actions`.
 _ACCOUNT_ACTIONS = ("username", "email", "password", "pin", "totp", "recovery_codes", "passkeys", "api_keys",
                     "app_passwords", "sessions", "trusted_browsers", "programs", "services")

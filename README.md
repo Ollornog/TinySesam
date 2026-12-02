@@ -1559,7 +1559,8 @@ back link would lead straight back to the sign-in. The frame is chosen by `?app=
 `next`/`return_url`, or by `app=<host>` inside a relative `next` (so the step-up page keeps the frame of its target);
 `forward_frame_default` names the frame for everything else. **Every target comes from the configuration** — an unknown
 host changes nothing, and nothing of the request becomes a link. The account page's sections have stable anchors:
-`#sessions`, `#totp`, `#passkeys`, `#devices`, `#app-passwords`, `#services`.
+`#sessions`, `#totp`, `#passkeys`, `#devices`, `#app-passwords`, `#services`, `#trusted` (the trusted browsers;
+`account.json` names it as `links.trusted_browsers`).
 
 ```python
 TinySesamConfig(forward_apps={"team.example.com": {

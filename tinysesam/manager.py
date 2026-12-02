@@ -1225,7 +1225,7 @@ class TinySesam(metaclass=_BuildingBlocks):
     _ACCOUNT_JSON_PER_MINUTE = 60
     #: The sections of the account page an application can link to (`#…`), as named in `account_overview()["links"]`.
     _ACCOUNT_ANCHORS = {"sessions": "sessions", "totp": "totp", "passkeys": "passkeys", "devices": "devices",
-                       "app_passwords": "app-passwords", "services": "services"}
+                       "app_passwords": "app-passwords", "services": "services", "trusted_browsers": "trusted"}
 
     @staticmethod
     def _coarse_agent(agent) -> Optional[str]:

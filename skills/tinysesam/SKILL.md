@@ -207,7 +207,7 @@ account page, give the app's host a frame: TinySesam's pages then show "‹ Your
 account menu with *Security* — no TinySesam navigation. The frame is chosen by `?app=<host>` (or the host of an
 absolute `next`); every target comes from the config. Show the security state on your page from
 `auth.account_overview(…)` (the same data as `GET /auth/account.json`) and link every change to the account page and
-its anchors (`#sessions`, `#totp`, `#passkeys`, `#devices`, `#app-passwords`, `#services`):
+its anchors (`#sessions`, `#totp`, `#passkeys`, `#devices`, `#app-passwords`, `#services`, `#trusted`):
 
 ```python
 from fastapi import FastAPI, HTTPException, Request

@@ -5,6 +5,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **`account.json` links to the trusted browsers** (T-224): `links.trusted_browsers` is the account page's section
+  `#trusted` (with `app=<host>` on an application's host), `null` with `mfa_remember_days` off — the section's `id` and
+  the link come from the same condition. The gate clients (Python, Go, JS/TS, PHP, Rust) normalize it, spec §8a and
+  the account vectors name it; `tests/test_account_overview.py` (A14) pins link and anchor.
 - **The sprint lane runs `gate-caddy` when a pull request changes the Docker scope** (T-205): the Docker suites
   (quickstart stack, nginx and Traefik templates, SAML image, Caddy with caddy-jwt, reference stacks) ran first in the
   closing pull request. A job `classify-docker` (scope `docker` of `scripts/_client_scope.sh`: `deploy/`, the images'

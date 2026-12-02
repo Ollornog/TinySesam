@@ -378,7 +378,7 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
     the account's permissions for the application whose `apps[id].hosts` name `app_host`, T-101 — or, when `app_host`
     names none, for the application `app` (an id of `apps`, T-142: TinySesam's origin, a library) — None otherwise;
     never another account's); `links` (the account page
-    and its sections, absolute); `actions` (T-105: each own action of the register — `username`, `email`, `password`,
+    and its sections, absolute — `trusted_browsers` is `#trusted`, T-224); `actions` (T-105: each own action of the register — `username`, `email`, `password`,
     `pin`, `totp`, `recovery_codes`, `passkeys`, `api_keys`, `app_passwords`, `sessions`, `trusted_browsers`, `programs`,
     `services` — → the
     address of its action page `/auth/act/<name>`, None where not offered). None means "not offered here", `[]` "offered, empty". Never a hash, a secret, a key
@@ -461,7 +461,7 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
     # A section's link only where the page has the section (the same conditions as `templates._account`).
     offered = {"sessions": True, "totp": totp is not None, "passkeys": passkeys is not None,
                "devices": oauth is not None, "app_passwords": app_passwords is not None,
-               "services": services is not None}
+               "services": services is not None, "trusted_browsers": trusted is not None}
     for key, anchor in self._ACCOUNT_ANCHORS.items():
         links[key] = f"{account}#{anchor}" if cfg.account_enabled and offered[key] else None
     links["approvals"] = f"{base}/auth/approvals{q}" if pending is not None else None

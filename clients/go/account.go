@@ -172,7 +172,9 @@ type AccountLinks struct {
 	Devices      *string `json:"devices"`
 	AppPasswords *string `json:"app_passwords"`
 	Services     *string `json:"services"`
-	Approvals    *string `json:"approvals"`
+	// TrustedBrowsers is the section of the trusted browsers (`#trusted`, T-224).
+	TrustedBrowsers *string `json:"trusted_browsers"`
+	Approvals       *string `json:"approvals"`
 }
 
 // AccountActions are the own action pages of spec section 8c; nil when not offered to this account (or not a safe
@@ -223,7 +225,7 @@ func ParseAccount(body []byte) Account {
 		Links: &AccountLinks{Account: href(links["account"]), Sessions: href(links["sessions"]),
 			TOTP: href(links["totp"]), Passkeys: href(links["passkeys"]), Devices: href(links["devices"]),
 			AppPasswords: href(links["app_passwords"]), Services: href(links["services"]),
-			Approvals: href(links["approvals"])},
+			TrustedBrowsers: href(links["trusted_browsers"]), Approvals: href(links["approvals"])},
 		Actions: &AccountActions{Username: href(actions["username"]), Email: href(actions["email"]),
 			Password: href(actions["password"]), PIN: href(actions["pin"]), TOTP: href(actions["totp"]),
 			RecoveryCodes: href(actions["recovery_codes"]), Passkeys: href(actions["passkeys"]),
