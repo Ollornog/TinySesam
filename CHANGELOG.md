@@ -5,6 +5,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Scorecard alerts 570 to 573 triaged** (T-227): none is a fix in code. Two Pinned-Dependencies alerts are CI
+  installs of the tree under test (the browser job, the SAML image recipe's step), one is the SAML server recipe, which
+  installs the version the operator names (the published image stays hash-locked); SAST counts the commits of the
+  sprint lane, whose CodeQL run compares with main instead of uploading. Each recorded with its reason in
+  `.github/codeql/accepted.md` and dismissed through the API.
 - **Fuzz targets numbered uniquely, and a check that keeps them so** (T-226): the targets of
   `tests/test_fuzz_admin.py` are 14 to 16 (they shared 12 and 13 with `tests/test_fuzz_text.py`). `tests/test_fuzz_findings.py`
   now checks the numbers: every target has one number of its own, 1 to N without a gap, every section heading and every
