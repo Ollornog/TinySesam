@@ -12,11 +12,13 @@ What it proves:
   tenants: an address that spent its budget on one tenant is refused on the other at once; lockouts live in the
   tenant's file (a name locked in one tenant signs in in another);
 - OAuth: one issuer per tenant (its base URL, also in the metadata), a client registered in one tenant is unknown in
-  another; a tenant's resources are the configured paths on its alias hosts (T-193).
+  another; a tenant's resources are the configured paths on its alias hosts (T-193); a tenant without an alias has
+  OAuth off — no metadata, no authorize, no token — and the start, creating it and setting its hosts warn (T-203).
 """
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import sys
 import tempfile
@@ -50,6 +52,20 @@ def client(asgi, host):
 def at(asgi, host, address):
     """A client on `host` whose address is `address` — behind the trusted proxy, as X-Forwarded-For."""
     return TestClient(asgi, base_url=f"http://{host}", client=PROXY, headers={"X-Forwarded-For": address})
+
+
+class Warnings(logging.Handler):
+    """The warnings of the security log while it is attached."""
+
+    def __init__(self):
+        super().__init__(logging.WARNING)
+        self.lines: list = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+    def about(self, text):
+        return [line for line in self.lines if text in line]
 
 
 def config(folder, **kw):
@@ -143,8 +159,8 @@ E = tempfile.mkdtemp()
 tenants = Tenants(config(E, oauth_enabled=True, forward_auth_enabled=True, csrf_enabled=True,
                          oauth_resources=["https://app.example.com/mcp"]))
 asgi = tenants.app(factory)
-tenants.create_tenant("acme", ["acme.example.com"])
-tenants.create_tenant("beta", ["beta.example.com"])
+tenants.create_tenant("acme", ["acme.example.com", "app.acme.example.com"])     # an alias: a resource (T-203)
+tenants.create_tenant("beta", ["beta.example.com", "app.beta.example.com"])
 meta = {h: client(asgi, h).get("/.well-known/oauth-authorization-server").json()
         for h in ("acme.example.com", "beta.example.com", "auth.example.com")}
 assert meta["acme.example.com"]["issuer"] == "https://acme.example.com", meta["acme.example.com"]
@@ -160,7 +176,8 @@ with tenants.open("acme") as a, tenants.open("beta") as b:
     assert a.store.oauth_client(cid) is not None, "the client is not in acme"
     assert b.store.oauth_client(cid) is None, "acme's client is known in beta"
 q = {"response_type": "code", "client_id": cid, "redirect_uri": "http://127.0.0.1:8765/callback",
-     "code_challenge": "x" * 43, "code_challenge_method": "S256", "state": "s"}
+     "code_challenge": "x" * 43, "code_challenge_method": "S256", "state": "s",
+     "resource": "https://app.acme.example.com/mcp"}
 in_acme = client(asgi, "acme.example.com").get("/auth/oauth/authorize", params=q, follow_redirects=False)
 in_beta = client(asgi, "beta.example.com").get("/auth/oauth/authorize", params=q, follow_redirects=False)
 assert in_acme.status_code in (302, 303, 307) and in_beta.status_code == 400, (in_acme.status_code, in_beta.status_code)
@@ -230,7 +247,8 @@ tenants = Tenants(config(G, oauth_enabled=True, forward_auth_enabled=True, csrf_
 tenants.create_tenant("acme", ["acme.example.com"])
 with tenants.open("acme") as a, tenants.open("main") as m:
     configured = ["https://app.example.com/mcp", "https://docs.example.com:8443/api"]
-    assert a._oauth_server().resources() == configured, ("acme without an alias", a.cfg.oauth_resources)
+    assert a.cfg.oauth_enabled is False and a.cfg.oauth_resources == [], \
+        ("acme without an alias", a.cfg.oauth_enabled, a.cfg.oauth_resources)
     assert m._oauth_server().resources() == configured
 tenants.set_tenant_hosts("acme", ["acme.example.com", "mcp.acme.example.com", "tools.acme.example"])
 tenants.set_tenant_hosts("main", ["auth.example.com", "alias.example.com"])
@@ -252,10 +270,68 @@ gone = client(asgi, "acme.example.com").get("/.well-known/oauth-protected-resour
 assert gone.status_code == 404, gone.status_code
 assert _tenant_hosts.resources(["https://app.example.com/mcp", "https://other.example.com/mcp"], ["a.example"]) == \
     ["https://a.example/mcp"], "the same path twice on one alias"
+assert _tenant_hosts.resources(["https://app.example.com/mcp"], []) == [], "no alias, no resource (T-203)"
 ok("OAuth resources per tenant (T-193): a tenant's resources are the configured paths on each of its alias hosts "
-   "(scheme and port kept, the primary host never, no resource of main); without an alias it keeps the configured "
-   "list; main keeps its configured list; set_tenant_hosts takes effect at once; the resource document (RFC 9728) on "
-   "an alias names the tenant's issuer")
+   "(scheme and port kept, the primary host never, no resource of main); main keeps its configured list; "
+   "set_tenant_hosts takes effect at once; the resource document (RFC 9728) on an alias names the tenant's issuer")
+
+# ---------------------------------------------------------------- a tenant without an alias (T-203)
+# OAuth is off for it: no authorization server, so no token that no resource would accept; an alias switches it on.
+seen = Warnings()
+logging.getLogger("tinysesam.security").addHandler(seen)
+try:
+    tenants.create_tenant("solo", ["solo.example.com"])
+    assert any("1 tenant(s) have no alias host: solo" in line for line in seen.lines), seen.lines
+    seen.lines.clear()
+    tenants.create_tenant("duo", ["duo.example.com", "app.duo.example.com"])
+    assert not seen.about("alias host"), ("a tenant with an alias warned", seen.lines)
+    solo = client(asgi, "solo.example.com")
+    assert solo.get("/.well-known/oauth-authorization-server").status_code == 404
+    assert solo.get("/auth/oauth/authorize", params={"response_type": "code", "client_id": "x"},
+                    follow_redirects=False).status_code == 404
+    assert solo.post("/auth/oauth/token", data={"grant_type": "authorization_code"}).status_code == 404
+    assert solo.post("/auth/oauth/register", json={"redirect_uris": ["http://127.0.0.1:1/cb"]}).status_code == 404
+    duo = client(asgi, "duo.example.com").get("/.well-known/oauth-authorization-server")
+    assert duo.status_code == 200 and duo.json()["issuer"] == "https://duo.example.com", duo.status_code
+    assert client(asgi, "auth.example.com").get("/.well-known/oauth-authorization-server").status_code == 200
+    tenants.set_tenant_hosts("duo", ["duo.example.com"])
+    assert any("have no alias host: duo" in line for line in seen.lines), seen.lines
+    assert client(asgi, "duo.example.com").get("/.well-known/oauth-authorization-server").status_code == 404
+    seen.lines.clear()
+    tenants.set_tenant_hosts("solo", ["solo.example.com", "mcp.solo.example.com"])
+    assert not seen.about("alias host"), seen.lines
+    meta = client(asgi, "solo.example.com").get("/.well-known/oauth-authorization-server")
+    assert meta.status_code == 200 and meta.json()["issuer"] == "https://solo.example.com"
+    with tenants.open("solo") as s:
+        assert s._oauth_server().resources() == ["https://mcp.solo.example.com/mcp",
+                                                 "https://mcp.solo.example.com:8443/api"]
+    # The start names every tenant in service without an alias — not main, not an archived one; more than ten counted.
+    tenants.set_tenant_state("duo", "archived")
+    for i in range(11):
+        tenants.create_tenant(f"t{i:02d}", [f"t{i:02d}.example.com"])
+    tenants.close()
+    seen.lines.clear()
+    tenants = Tenants(config(G, oauth_enabled=True, forward_auth_enabled=True, csrf_enabled=True,
+                             oauth_resources=["https://app.example.com/mcp"]))
+    starts = seen.about("have no alias host")
+    assert len(starts) == 1 and "11 tenant(s) have no alias host: t00, t01" in starts[0] \
+        and "t09 (+1)" in starts[0] and "t10" not in starts[0] and "duo" not in starts[0] \
+        and "solo" not in starts[0], starts
+    tenants.close()
+    seen.lines.clear()
+    tenants = Tenants(config(G, oauth_enabled=True, forward_auth_enabled=True, csrf_enabled=True,
+                             oauth_resources=["https://app.example.com/mcp"], lang="de"))
+    assert any("11 Mandant(en) haben keinen Alias-Host" in line for line in seen.lines), seen.lines
+    tenants.close()
+    seen.lines.clear()
+    tenants = Tenants(config(G))
+    assert not seen.about("alias host"), ("OAuth off, still a warning", seen.lines)
+finally:
+    logging.getLogger("tinysesam.security").removeHandler(seen)
+ok("a tenant without an alias (T-203): OAuth off for it — no metadata, authorize, token or registration (404), no "
+   "token that no resource accepts; an alias switches it on, removing the last one off; creating it, setting its "
+   "hosts and the start warn (the start once, ten IDs named and the rest counted, archived ones and main left out, "
+   "in German with lang=de, nothing with OAuth off)")
 
 tenants.close()
 print("test_tenant_isolation: all green")

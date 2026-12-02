@@ -1874,7 +1874,9 @@ own OIDC provider or LDAP directory, the secret encrypted with the tenant's key)
 `hoster`, the first one from `tinysesam tenants admin` — manage the tenants in the browser at `/auth/hoster` on that
 host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"). A
 tenant trusts only its own host names as redirect targets — `trusted_redirect_hosts` stays `main`'s; an application
-host of a tenant is one of its host names (T-192). An acceptance test tries every credential of one tenant on every
+host of a tenant is one of its host names (T-192), and its OAuth resources are the paths of `oauth_resources` on its
+alias hosts (T-193) — a tenant without an alias has OAuth off, and the start, `create_tenant` and `set_tenant_hosts`
+warn about it (T-203). An acceptance test tries every credential of one tenant on every
 route of another, as a library and as the server (T-178). Every change is an event — follow them with `Tenants.tenant_events`:
 
 ```python

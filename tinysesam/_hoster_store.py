@@ -251,6 +251,13 @@ class HosterStore:
     def tenant_ids(self) -> list:
         return [r["id"] for r in self._all("SELECT id FROM tenant ORDER BY id")]
 
+    def without_alias(self) -> list:
+        """The IDs of the tenants in service (not archived) with no host name besides their primary one (T-203) —
+        one read."""
+        return [r["id"] for r in self._all(
+            "SELECT t.id FROM tenant t WHERE t.state <> 'archived' AND "
+            "(SELECT COUNT(*) FROM tenant_host h WHERE h.tenant_id = t.id) < 2 ORDER BY t.id")]
+
     # ---------- writing (internal until the hoster methods of T-172) ----------
     def add_tenant(self, tenant_id: str, hosts: list, name: str = "", wrapped_keys: tuple = (),
                    quotas: Optional[dict] = None) -> None:

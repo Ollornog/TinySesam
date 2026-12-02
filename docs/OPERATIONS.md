@@ -1055,8 +1055,14 @@ tenant `acme` on `acme.example.com` plus the alias `mcp.acme.example.com`, acme 
 `https://mcp.acme.example.com/mcp`, with its own issuer `https://acme.example.com`. Forward auth on that host decides
 for acme, so its own store checks the token; the proxy routes the alias like any application host of the tenant,
 including `/.well-known/oauth-protected-resource*` to TinySesam. The hoster gives a tenant a resource host with
-`set_tenant_hosts` (hoster API `PUT …/hosts`) — there is no list per tenant to keep. A tenant without an alias keeps
-the configured list: those hosts decide for another tenant, so its tokens are accepted nowhere (as before T-193).
+`set_tenant_hosts` (hoster API `PUT …/hosts`) — there is no list per tenant to keep. **A tenant without an alias has
+no resource, and OAuth is off for it** (T-203): no `/.well-known/oauth-authorization-server`, no authorize, token or
+registration endpoint (404), no service tokens and no pairing consent — instead of tokens that no resource would
+accept. Its grants stay in its file; the next request after `set_tenant_hosts` gives it an alias switches OAuth on
+again (and removing its last alias off). With `oauth_enabled` the start logs one warning naming the tenants in service
+without an alias (ten IDs, the rest counted; `main` and `hoster` left out), and `create_tenant` or `set_tenant_hosts`
+(hoster API alike) log it for the tenant they leave without one: `configuration: oauth_enabled=True, but 1 tenant(s)
+have no alias host: acme — …`.
 Isolation holds: a tenant's token at another tenant's resource is unknown there (`tests/test_tenant_acceptance.py`).
 
 **Open databases.** A tenant's database opens on its first request and stays open while it is used; above `open_max`

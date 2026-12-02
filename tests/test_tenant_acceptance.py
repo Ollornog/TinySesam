@@ -492,7 +492,8 @@ def matrix(asgi, tenants, label, make=factory):
     with tenants.open("main") as m:
         m.set_security("rate_limit_max", 100000)
     tenants.set_tenant_hosts("main", [HOSTS["main"], "app.example.com"])     # main's application and resource host
-    tenants.create_tenant("acme", [HOSTS["acme"]])
+    # Each with an alias: a tenant without one has OAuth off (T-203) and no OAuth credential for the matrix.
+    tenants.create_tenant("acme", [HOSTS["acme"], "login.acme.example"])
     tenants.create_tenant("beta", [HOSTS["beta"], "login.beta.example"])
     for t in ("acme", "beta", "hoster"):
         with tenants.open(t) as auth:
@@ -502,12 +503,11 @@ def matrix(asgi, tenants, label, make=factory):
         k = kits[t]
         assert k.issuer == k.base, (t, k.issuer)
         assert urlsplit(k.reset_url).hostname == k.host, (t, k.reset_url)
-    # OAuth resources per tenant (T-193): main keeps its configured list, beta gets its path on its alias host, acme
-    # (no alias) keeps the configured list, whose host decides for main — its tokens are accepted nowhere.
+    # OAuth resources per tenant (T-193): main keeps its configured list, acme and beta get its path on their alias.
     main, beta = kits["main"], kits["beta"]
     assert main.own_resources == main.resources == ["https://app.example.com/mcp"], main.resources
     assert beta.own_resources == beta.resources == ["https://login.beta.example/mcp"], beta.resources
-    assert kits["acme"].resources == ["https://app.example.com/mcp"] and not kits["acme"].own_resources
+    assert kits["acme"].own_resources == kits["acme"].resources == ["https://login.acme.example/mcp"]
     ok(f"{label}: each tenant's OAuth issuer is its base URL, its reset link lies on its own host; its OAuth resources "
        "are the configured paths on its alias hosts (main: the configured list)")
 

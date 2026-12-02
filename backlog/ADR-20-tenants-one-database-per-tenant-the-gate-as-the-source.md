@@ -107,6 +107,9 @@ cover the state that stays.
   with `set_tenant_hosts`; no hoster method and no setting per tenant. Decided in the sprint under the repository's
   rules (small surface, no setting without a reader); reasons in
   [T-193](T-193-oauth-resources-per-tenant.md).
+- **A tenant without an alias has OAuth off** (M-4 S2, 2026-12-02, [T-203](T-203-tenant-without-alias-hosts-while-oauth-is-on.md)):
+  it has no resource, so instead of the configured list (tokens accepted nowhere) its OAuth server is off; the start
+  and the hoster methods that leave a tenant without an alias warn.
 
 ## Consequences
 

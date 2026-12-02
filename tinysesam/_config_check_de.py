@@ -159,6 +159,12 @@ _DE: dict[str, str] = {
      "otherwise a foreign page could allow a device in the name of the signed-in person."):
         ("oauth_enabled=True mit csrf_enabled=False: Die Zustimmungsseite braucht den CSRF-Schutz — "
          "sonst könnte eine fremde Seite im Namen der angemeldeten Person ein Gerät erlauben."),
+    ("oauth_enabled=True, but {count} tenant(s) have no alias host: {tenants} — a tenant's OAuth resources lie on "
+     "its alias hosts, so OAuth is off for them (no authorization server, no access token) until set_tenant_hosts "
+     "gives them an application host."):
+        ("oauth_enabled=True, aber {count} Mandant(en) haben keinen Alias-Host: {tenants} — die OAuth-Ressourcen eines "
+         "Mandanten liegen auf seinen Alias-Hosts, also ist OAuth für sie aus (kein Autorisierungsserver, kein "
+         "Access-Token), bis set_tenant_hosts ihnen einen Anwendungs-Host gibt."),
     ("oauth_enabled=True, but oauth_resources is empty: tokens are issued only for a known "
      "resource (e.g. [\"https://app.example.com/mcp\"]) — without one every request is refused."):
         ("oauth_enabled=True, aber oauth_resources ist leer: Tokens gibt es nur für eine bekannte "
