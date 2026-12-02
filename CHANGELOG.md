@@ -5,6 +5,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **The CodeQL sprint lane names the source of a finding** (T-210): `scripts/_codeql_sprint.py` prints the related
+  locations of a new finding under it (for a taint flow its source), and AGENTS.md warns that CodeQL takes the result
+  of a function with `auth`, `pass…`, `secret` or `trusted` in its name for a secret.
 - **The escaping of the script-rendered pages in a real browser** (T-216): `tests/test_escaping_browser.py` stores
   the nine markers of the fuzz harness (now in `tests/_markers.py`, shared without Hypothesis) through TinySesam's own
   calls in every field the account page and the admin panel build in the browser — display names, user names, roles,

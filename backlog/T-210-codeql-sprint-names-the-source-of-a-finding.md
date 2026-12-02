@@ -1,7 +1,7 @@
 ---
 type: Task
 title: CodeQL sprint lane names the source of a finding
-status: offen
+status: erledigt
 points: 1
 id: T-210
 milestone: M-7
