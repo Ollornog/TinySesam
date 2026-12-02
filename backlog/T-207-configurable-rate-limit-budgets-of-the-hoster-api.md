@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Configurable rate limit budgets of the hoster API
-status: offen
+status: erledigt
 points: 1
 id: T-207
 milestone: M-7

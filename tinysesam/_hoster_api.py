@@ -32,7 +32,9 @@ refused (409 `in_use`, ask again). The event `tenant.key_rotated` names the call
 
 A limiter of its own (T-186), like the permission API's: `PER_ADDRESS_MINUTE` requests per minute and calling address
 (IPv6 per /64), counted before the key is checked, and `PER_KEY_MINUTE` per minute and key, after it — beyond either
-429 `too_many` with `Retry-After`. Another address or another key keeps its own budget.
+429 `too_many` with `Retry-After`. Another address or another key keeps its own budget. An operator who needs other
+values sets `tenants.hoster_api_per_address_minute` and `tenants.hoster_api_per_key_minute` (T-207); both are read per
+request, the constants are the defaults.
 """
 from __future__ import annotations
 
@@ -91,14 +93,20 @@ def build(tenants, auth) -> Any:
         return JSONResponse(body, status_code=e.status,
                             headers={**no_store, **({"Retry-After": "60"} if e.status == 429 else {})})
 
+    def budget(name: str, default: int) -> int:
+        """A budget of `tenants` (T-207, checked by config_check), else the module's default — read per request."""
+        value = (getattr(tenants.cfg, "tenants", None) or {}).get(name)
+        return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else default
+
     def throttle(request: Request, key=None) -> None:
         """429 beyond the budget of the address (`key` None) or of the key (T-186). The limiter keeps the key's stored
         digest (HMAC with the pepper, `Store.token_digest`), never the key."""
         if key is None:
             bucket, most, per = f"hoster_api_address:{security.ip_bucket(auth.client_ip(request))}", \
-                PER_ADDRESS_MINUTE, "address"
+                budget("hoster_api_per_address_minute", PER_ADDRESS_MINUTE), "address"
         else:
-            bucket, most, per = f"hoster_api_key:{auth.store.token_digest(key, 'apikey')}", PER_KEY_MINUTE, "key"
+            bucket, most, per = f"hoster_api_key:{auth.store.token_digest(key, 'apikey')}", \
+                budget("hoster_api_per_key_minute", PER_KEY_MINUTE), "key"
         if not auth.rl.allow(bucket, most, 60):
             raise HosterApiError("too_many", 429, f"at most {most} requests per minute and {per}")
 

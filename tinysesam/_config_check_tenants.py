@@ -9,7 +9,10 @@ from . import security
 from ._config_check_base import _t
 
 #: The keys of `TinySesamConfig.tenants`.
-TENANT_KEYS = ("hoster_db", "directory", "open_max", "hoster_host")
+TENANT_KEYS = ("hoster_db", "directory", "open_max", "hoster_host", "hoster_api_per_address_minute",
+               "hoster_api_per_key_minute")
+#: Largest budget of the hoster API per minute (T-207) — beyond it the limiter protects nothing.
+BUDGET_LIMIT = 100000
 #: Largest `open_max`: every open tenant holds a database connection and its in-memory state.
 OPEN_MAX_LIMIT = 10000
 #: How many tenant IDs a warning names before it counts the rest (an instance is designed for 1,000 tenants).
@@ -39,8 +42,8 @@ def tenant_findings(config) -> list:
     if not tenants:
         return []
     if not isinstance(tenants, dict):
-        return [_t(config, "tenants: a table with hoster_db (and optionally directory, open_max, hoster_host) — or "
-                           "empty")]
+        return [_t(config, "tenants: a table with hoster_db (and optionally directory, open_max, hoster_host, "
+                           "hoster_api_per_address_minute, hoster_api_per_key_minute) — or empty")]
     error = []
     unknown = sorted(str(k) for k in tenants if k not in TENANT_KEYS)
     if unknown:
@@ -60,6 +63,20 @@ def tenant_findings(config) -> list:
     if isinstance(open_max, bool) or not isinstance(open_max, int) or not 1 <= open_max <= OPEN_MAX_LIMIT:
         error.append(_t(config, "tenants.open_max={v!r}: a whole number from 1 to {limit}", v=open_max,
                         limit=OPEN_MAX_LIMIT))
+    budgets = {}
+    for key in ("hoster_api_per_address_minute", "hoster_api_per_key_minute"):
+        value = tenants.get(key)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= BUDGET_LIMIT:
+            error.append(_t(config, "tenants.{key}={v!r}: requests per minute, a whole number from 1 to {limit}",
+                            key=key, v=value, limit=BUDGET_LIMIT))
+        else:
+            budgets[key] = value
+    if len(budgets) == 2 and budgets["hoster_api_per_key_minute"] > budgets["hoster_api_per_address_minute"]:
+        error.append(_t(config, "tenants.hoster_api_per_key_minute={k} is above hoster_api_per_address_minute={a}: "
+                                "the address is counted first, so a key never gets more than its address",
+                        k=budgets["hoster_api_per_key_minute"], a=budgets["hoster_api_per_address_minute"]))
     hoster_host = tenants.get("hoster_host", "")
     from ._hoster_store import host_form
     if hoster_host != "" and (not isinstance(hoster_host, str) or not host_form(hoster_host)

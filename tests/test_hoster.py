@@ -45,8 +45,9 @@ def base(folder, **kw):
 
 
 def config(folder, hoster_host="hoster.example.com", **kw):
-    t = {"hoster_db": os.path.join(folder, "hoster.db"), **({"hoster_host": hoster_host} if hoster_host else {})}
-    return TinySesamConfig(**base(folder, **kw), tenants={**t, **kw.pop("tenants", {})})
+    t = {"hoster_db": os.path.join(folder, "hoster.db"), **({"hoster_host": hoster_host} if hoster_host else {}),
+         **kw.pop("tenants", {})}
+    return TinySesamConfig(**base(folder, **kw), tenants=t)
 
 
 def factory(auth):
@@ -362,10 +363,12 @@ from tinysesam import _hoster_api  # noqa: E402
 
 assert 60 <= _hoster_api.PER_KEY_MINUTE <= _hoster_api.PER_ADDRESS_MINUTE, "a budget a tool cannot work with"
 production = (_hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE)
-_hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE = 8, 4        # read per request: small budgets, quick test
-try:
+
+
+def limiter(budgets: dict, label: str) -> None:
+    """Address budget 8, key budget 4 — from the module's defaults or from `tenants` (T-207)."""
     L = tempfile.mkdtemp()
-    limited = Tenants(config(L))
+    limited = Tenants(config(L, tenants=budgets))
     with limited.open("hoster") as h:
         tool = h.create_service("tool")
         k1, k2 = (h.create_api_key(tool, name=n)["key"] for n in ("one", "two"))
@@ -378,7 +381,7 @@ try:
     path = "/auth/hoster/api/tenants"
     first = at("203.0.113.10")
     codes = [first.get(path, headers={"X-API-Key": k1}).status_code for _ in range(5)]
-    assert codes == [200] * 4 + [429], codes
+    assert codes == [200] * 4 + [429], (label, codes)
     r = first.get(path, headers={"X-API-Key": k1})
     assert r.status_code == 429 and r.json()["error"] == "too_many" and r.headers.get("retry-after") == "60" \
         and r.headers.get("cache-control") == "no-store", (r.status_code, r.text, dict(r.headers))
@@ -391,11 +394,17 @@ try:
     assert r.status_code == 429 and r.json()["error"] == "too_many", (r.status_code, r.text)
     assert at("203.0.113.21").get(path, headers={"X-API-Key": k2}).status_code == 200, "another address is held back"
     limited.close()
+
+
+_hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE = 8, 4        # read per request: small budgets, quick test
+try:
+    limiter({}, "defaults")
 finally:
     _hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE = production
+limiter({"hoster_api_per_address_minute": 8, "hoster_api_per_key_minute": 4}, "configured")      # T-207
 ok("hoster API limiter (T-186): beyond the budget of a key 429 too_many with Retry-After — from any address, another "
    "key unaffected; beyond the budget of an address 429 before the key is checked (guessed keys count), another "
-   "address unaffected")
+   "address unaffected — with the defaults and with budgets set in tenants (T-207)")
 
 from tinysesam import gateway  # noqa: E402
 
@@ -405,7 +414,8 @@ with open(toml, "w", encoding="utf-8") as fh:
     fh.write(f'db_path = "{os.path.join(S, "main.db")}"\nbase_url = "https://auth.example.com"\n'
              'cookie_secure = false\ncsrf_enabled = false\npasskey_enabled = false\napikey_enabled = true\n'
              'allow_signup = true\n'
-             f'[tenants]\nhoster_db = "{os.path.join(S, "hoster.db")}"\nhoster_host = "hoster.example.com"\n')
+             f'[tenants]\nhoster_db = "{os.path.join(S, "hoster.db")}"\nhoster_host = "hoster.example.com"\n'
+             'hoster_api_per_address_minute = 6000\nhoster_api_per_key_minute = 3000\n')
 saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("TINYSESAM_")}
 os.environ["TINYSESAM_CONFIG"] = toml
 try:
@@ -414,6 +424,7 @@ finally:
     os.environ.pop("TINYSESAM_CONFIG")
     os.environ.update(saved)
 server.tenants.create_tenant("acme", ["acme.example.com"])
+assert server.tenants.cfg.tenants["hoster_api_per_key_minute"] == 3000, "the TOML's budget did not reach the hoster API"
 with TestClient(server, base_url="http://localhost", client=PROXY):
     api_vectors(server, server.tenants, "server (TOML with [tenants])")
     form = {"username": "eve", "password": PW, "email": "eve@example.com"}

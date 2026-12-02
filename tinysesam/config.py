@@ -30,7 +30,9 @@ class TinySesamConfig:
     #: (how many tenant databases stay open at once, default 64; the others open on their next request) and
     #: `hoster_host` (optional: the host name of the reserved tenant `hoster` — its accounts are the hoster's, the
     #: hoster API `/auth/hoster/api/*` and the hoster panel `/auth/hoster` for its administrators answer there; without
-    #: it the hoster methods of `Tenants` work in Python only, T-172, T-173). `db_path`
+    #: it the hoster methods of `Tenants` work in Python only, T-172, T-173), `hoster_api_per_address_minute` and
+    #: `hoster_api_per_key_minute` (the hoster API's budgets, default 300 per calling address and 120 per key and minute,
+    #: T-186, T-207 — the key's budget at most the address's). `db_path`
     #: stays the installation's own database: it becomes the tenant `main` with the host of `base_url` (required) as its
     #: primary host name — switching on keeps every account, session and passkey; switching off works while no customer
     #: tenant exists (the reserved `hoster` does not count). In the server's file: a table

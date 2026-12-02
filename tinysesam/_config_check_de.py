@@ -1173,8 +1173,16 @@ _DE: dict[str, str] = {
         "idp_group_labels: eine Zuordnung Gruppe → Anzeigename",
     ("idp_group_labels: {g!r} — a group name and a display name of 1 to 80 characters without control characters"):
         ("idp_group_labels: {g!r} — ein Gruppenname und ein Anzeigename mit 1 bis 80 Zeichen ohne Steuerzeichen"),
-    "tenants: a table with hoster_db (and optionally directory, open_max, hoster_host) — or empty":
-        "tenants: eine Tabelle mit hoster_db (und wahlweise directory, open_max, hoster_host) — oder leer",
+    ("tenants: a table with hoster_db (and optionally directory, open_max, hoster_host, hoster_api_per_address_minute, "
+     "hoster_api_per_key_minute) — or empty"):
+        ("tenants: eine Tabelle mit hoster_db (und wahlweise directory, open_max, hoster_host, "
+         "hoster_api_per_address_minute, hoster_api_per_key_minute) — oder leer"),
+    "tenants.{key}={v!r}: requests per minute, a whole number from 1 to {limit}":
+        "tenants.{key}={v!r}: Anfragen je Minute, eine ganze Zahl von 1 bis {limit}",
+    ("tenants.hoster_api_per_key_minute={k} is above hoster_api_per_address_minute={a}: the address is counted first, "
+     "so a key never gets more than its address"):
+        ("tenants.hoster_api_per_key_minute={k} liegt über hoster_api_per_address_minute={a}: Die Adresse wird zuerst "
+         "gezählt, ein Schlüssel bekommt also nie mehr als seine Adresse"),
     ("tenants.hoster_host={v!r}: a host name without scheme or port — the host of the hoster API and the hoster panel "
      "(the reserved tenant hoster)"):
         ("tenants.hoster_host={v!r}: ein Hostname ohne Schema und Port — der Host der Hoster-API und des "

@@ -314,6 +314,16 @@ assert any("tenants.hoster_db" in z for z in findings(tenants={"directory": "/x"
 assert any("is db_path" in z for z in findings(tenants={"hoster_db": os.path.join(F, "main.db")}))
 assert any("open_max" in z for z in findings(tenants={"hoster_db": "/x/h.db", "open_max": 0}))
 assert any("open_max" in z for z in findings(tenants={"hoster_db": "/x/h.db", "open_max": True}))
+# The hoster API's budgets (T-207): whole numbers from 1, the key's at most the address's.
+assert findings(tenants={"hoster_db": "/x/h.db", "hoster_api_per_address_minute": 600,
+                         "hoster_api_per_key_minute": 600}) == []
+for _key in ("hoster_api_per_address_minute", "hoster_api_per_key_minute"):
+    for _bad in (0, -1, True, "120", 1.5, 100001):
+        assert any(f"tenants.{_key}" in z for z in findings(tenants={"hoster_db": "/x/h.db", _key: _bad})), (_key, _bad)
+assert any("never gets more than its address" in z for z in findings(
+    tenants={"hoster_db": "/x/h.db", "hoster_api_per_address_minute": 10, "hoster_api_per_key_minute": 11}))
+assert any("Anfragen je Minute" in z for z in findings(tenants={"hoster_db": "/x/h.db",
+                                                                 "hoster_api_per_key_minute": 0}, lang="de"))
 assert any("base_url" in z for z in findings(tenants={"hoster_db": "/x/h.db"}, base_url=""))
 assert any("db_path" in z for z in findings(tenants={"hoster_db": "/x/h.db"}, db_path=":memory:"))
 assert any("Mandanten main" in z for z in findings(tenants={"hoster_db": "/x/h.db"}, db_path=":memory:", lang="de"))
@@ -323,7 +333,8 @@ except ConfigError:
     pass
 else:
     raise AssertionError("Tenants without tenants")
-ok("the shape of tenants: unknown keys, hoster_db, open_max, base_url and db_path checked (German too); Tenants "
+ok("the shape of tenants: unknown keys, hoster_db, open_max, the hoster API budgets, base_url and db_path checked "
+   "(German too); Tenants "
    "without tenants refused")
 
 # ---------------------------------------------------------------- the server
