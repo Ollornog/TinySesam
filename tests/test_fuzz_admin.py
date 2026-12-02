@@ -6,12 +6,12 @@ The follow-up of T-121 (harness and run modes: `tests/_fuzz.py`): every target r
 writes nothing". Each target sends generated requests through Starlette's TestClient, checks the answer and then the
 whole stored state.
 
-12. `hoster_api` — `/auth/hoster/api/*` with the hoster key: create a tenant, rename it, its state, host names,
+14. `hoster_api` — `/auth/hoster/api/*` with the hoster key: create a tenant, rename it, its state, host names,
     quotas, sign-in methods and sign-in, delete it, the events — any JSON, any tenant ID in the path. Every answer is
     JSON (a tenant object, or `{"error"}` with a known code); after it every tenant's host is a host name of its own
     (each host belongs to one tenant), `main` and `hoster` keep the host from the configuration as their primary one
     and stay active, every name, quota and sign-in method is one the rules allow.
-13. `panel_api` — `<admin>/api/*` with a session and the CSRF token, as the owner, as an administrator who is no owner
+15. `panel_api` — `<admin>/api/*` with a session and the CSRF token, as the owner, as an administrator who is no owner
     and as a delegated admin (role `area-docs`, scope `docs-reader`/`docs-editor`, area `docs`): create accounts, set
     roles and the admin flag, lock, rename, a password, API keys, the role catalog (T-215) — and the hardening values,
     invitations, sign-in links, the permission matrix, resource secrets, the setup window, the owner role, deleting an
@@ -23,7 +23,7 @@ whole stored state.
     after a request by the delegate nothing outside its scope changed, every account it touched holds only roles of
     the scope, nobody new is an administrator, its invitations and links stay inside the scope and its permission
     changes inside its area; a refused request changed nothing.
-14. `account_api` — the account page's JSON routes as the signed-in `anna`: password (change and first), user name,
+16. `account_api` — the account page's JSON routes as the signed-in `anna`: password (change and first), user name,
     address, ending one or all sessions, API keys, app passwords, PIN, pairing a service and the pairing consent.
     Nothing of another account changes; anna's admin flag, lock and roles stay; her name is text without control
     characters; her keys and pairing codes carry only her roles, her app passwords only hosts that take them, all with
@@ -88,7 +88,7 @@ def no_controls(text: str) -> bool:
     return not any(c < " " or c == "\x7f" for c in text)
 
 
-# ---------- 12. the hoster API ----------
+# ---------- 14. the hoster API ----------
 
 D = tempfile.mkdtemp()
 tenants = Tenants(TinySesamConfig(
@@ -220,7 +220,7 @@ def lenient_hosts(hosts):
     return [h.strip().lower() for h in hosts]
 
 
-# ---------- 13. the admin panel's API ----------
+# ---------- 15. the admin panel's API ----------
 
 APPS = {"docs": {"name": "Documents", "permissions": [{"name": "docs.read"}, {"name": "docs.delete", "danger": True}]},
         "wiki": {"name": "Wiki", "permissions": [{"name": "wiki.edit"}]}}
@@ -450,7 +450,7 @@ def lenient_hardening(key, value):
     return value
 
 
-# ---------- 14. the account page's JSON ----------
+# ---------- 16. the account page's JSON ----------
 
 APP_HOST = "dav.example.com"
 own = TinySesam(TinySesamConfig(
