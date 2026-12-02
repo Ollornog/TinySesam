@@ -311,7 +311,7 @@ f4.close()
 # A trusted browser's digest is `token_digest(…, "trusted")` with the pepper of its making; nothing moves it. Retiring
 # that pepper ends the trust — no refusal (the person types the code once more), but the operator is told how many.
 # (Mutation probes: drop the count in `keys list` → the list check falls; drop the warning in `keys retire` → the
-# warning check falls; count every live row in `trusted_before` → the after-rotation check falls.)
+# warning check falls; count every live row in `remembered_browsers_before` → the after-rotation check falls.)
 db_g = os.path.join(tempfile.mkdtemp(), "trust.db")
 g1 = make(db_g)
 guid = g1.create_user("gina", password="a long probe password 4711")

@@ -39,7 +39,7 @@ def trust_touch(self, trust_id) -> None:
     self._exec("UPDATE trusted_browser SET last_used=? WHERE id=?", (_store._now(), int(trust_id)))
 
 
-def trusted_before(self, when: int, now: int) -> int:
+def remembered_browsers_before(self, when: int, now: int) -> int:
     """Trusted browsers made up to `when` that have not expired — what a pepper retired at `when` ends: their digest
     was made with it and never moves to a newer one, so after the retirement they ask for the code again (T-214)."""
     return int(self._one("SELECT COUNT(*) AS n FROM trusted_browser WHERE created_at <= ? AND expires_at > ?",
