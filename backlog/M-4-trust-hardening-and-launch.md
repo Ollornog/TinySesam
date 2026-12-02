@@ -57,6 +57,10 @@ the inventory and the diet need the module cut) and after the core of
 | [T-221](T-221-diagnose-reports-whether-outgoing-tls-offers-the-hybrid-group.md) | diagnose reports outgoing hybrid TLS | 1 | 1–2 |
 | [T-215](T-215-fuzz-the-hoster-api-and-the-admin-panel-json.md) | fuzz the hoster API and the panel JSON API | 2 | 2–4 |
 | [T-216](T-216-fuzz-the-escaping-of-the-script-rendered-pages.md) | fuzz the escaping of script-rendered pages | 3 | 4–6 |
+| [T-223](T-223-fuzz-the-remaining-admin-panel-routes-and-the-account-pag.md) | fuzz the remaining panel routes and the account JSON | 3 | 4–6 |
+| [T-224](T-224-account-json-links-carry-an-anchor-for-the-trusted-brows.md) | account.json links carry the trusted browsers anchor | 1 | 1–2 |
+| [T-225](T-225-test-that-factor-secrets-never-come-from-the-ident.md) | test that factor secrets never come from the provider (ADR-7) | 1 | 1–2 |
+| [T-226](T-226-number-the-fuzz-targets-uniquely.md) | number the fuzz targets uniquely | 1 | 1–2 |
 | **Sum** | | see `dokutool offen` | |
 
 The external review itself takes calendar time outside the project. Estimates, not measured.
