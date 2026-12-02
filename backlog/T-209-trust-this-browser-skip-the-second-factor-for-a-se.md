@@ -2,6 +2,7 @@
 type: Task
 title: 'Trust this browser: skip the second factor for a set number of days'
 status: offen
+points: 5
 id: T-209
 milestone: M-4
 created: '2026-12-02'
