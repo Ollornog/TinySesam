@@ -5,6 +5,8 @@ here runs beyond one truth test.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from . import security
 from ._config_check_base import _t
 
@@ -16,19 +18,21 @@ OPEN_MAX_LIMIT = 10000
 NAMED_MAX = 10
 
 
-def oauth_without_alias(config, tenant_ids: list) -> str:
-    """The warning for tenants without an alias host while OAuth is on (T-203) — "" when there is none or OAuth is
-    off. Such a tenant has no OAuth resource (they lie on its alias hosts, T-193), so OAuth is off for it. `Tenants`
-    gives it at start for all of them and when the hoster creates a tenant or sets its hosts; at most `NAMED_MAX` IDs,
-    the rest counted."""
-    if not getattr(config, "oauth_enabled", False) or not tenant_ids:
+def oauth_without_alias(lang: str, tenant_ids: list) -> str:
+    """The warning for tenants without an alias host while OAuth is on (T-203), in `lang` ("en" or "de") — "" when
+    there is none. Such a tenant has no OAuth resource (they lie on its alias hosts, T-193), so OAuth is off for it.
+    `Tenants` gives it at start for all of them and when the hoster creates a tenant or sets its hosts; at most
+    `NAMED_MAX` IDs, the rest counted. It takes the language, not the configuration: nothing of the configuration
+    reaches the log line."""
+    if not tenant_ids:
         return ""
     named = ", ".join(tenant_ids[:NAMED_MAX])
     if len(tenant_ids) > NAMED_MAX:
         named += f" (+{len(tenant_ids) - NAMED_MAX})"
-    return _t(config, "oauth_enabled=True, but {count} tenant(s) have no alias host: {tenants} — a tenant's OAuth "
-                      "resources lie on its alias hosts, so OAuth is off for them (no authorization server, no access "
-                      "token) until set_tenant_hosts gives them an application host.",
+    return _t(SimpleNamespace(lang=lang),
+              "oauth_enabled=True, but {count} tenant(s) have no alias host: {tenants} — a tenant's OAuth resources lie "
+              "on its alias hosts, so OAuth is off for them (no authorization server, no access token) until "
+              "set_tenant_hosts gives them an application host.",
               count=len(tenant_ids), tenants=named)
 
 

@@ -225,9 +225,10 @@ class Tenants:
         (`_tenant_hosts.oauth_off`). The reserved tenants are left out — `main` keeps its configured resources, `hoster`
         serves no resource."""
         from ._config_check_tenants import oauth_without_alias
-        text = oauth_without_alias(self.cfg, [t for t in tenant_ids if t not in RESERVED])
-        if text:
-            security.seclog.warning("configuration: %s", text)
+        ids = [t for t in tenant_ids if t not in RESERVED]
+        if ids and self.cfg.oauth_enabled:
+            lang = "de" if self.cfg.lang == "de" else "en"
+            security.seclog.warning("configuration: %s", oauth_without_alias(lang, ids))
 
     # ---------- the key of a tenant (T-171) ----------
     def _wrap(self, tenant_id: str, position: int, material: bytes) -> str:
