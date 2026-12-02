@@ -4,6 +4,22 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.34.0] — 2026-12-02
+
+**No breaking change.** A 0.33.0 database opens and is raised once at the start: the store to schema 30 (additive,
+trusted browsers), with `[tenants]` the hoster database to schema 2 (key generation per tenant). Passwords, TOTP
+secrets, API keys and the tenants' keys keep working. An older version refuses the raised files — keep the backup
+of the update until you are sure you stay. Two things you may notice: the `qr` field of a QR approval is now an SVG
+instead of a PNG `data:` URL, and the extras no longer pull in `authlib` or `Pillow` (declare them yourself if your
+code imported them).
+
+Milestone M-4, sprints 1 and 2: tenants complete (OAuth per tenant, tenant key rotation also with several processes,
+a rate limit for the hoster API, gate keys on every host, a container acceptance with two tenants), administration
+actions confirmed by passkey or provider sign-in, "trust this browser" (optional, off by default: skip the TOTP step
+for a set number of days, bound to a non-extractable WebCrypto key, also on your own pages), server fuzzing with
+seven fixed findings, a crypto inventory with measured post-quantum TLS, and a smaller dependency set (joserfc instead
+of Authlib, QR codes as SVG without Pillow).
+
 ### Added
 - **`diagnose` says whether outgoing TLS is post-quantum** (T-221): a line "Outgoing TLS" with the OpenSSL of the
   `ssl` module and whether its default context offers the hybrid group X25519MLKEM768 (with a key share), read from
