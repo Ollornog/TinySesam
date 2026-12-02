@@ -2,7 +2,7 @@
 //
 // It reads the account's state from /.tinysesam/account.json on this host (spec section 8a) and writes nothing: every
 // change is a link to one of TinySesam's action pages (section 8c) with `return` (this page) and `state` (a value
-// this page issued and keeps in sessionStorage). Back here, `ts_action`, `ts_result` and `state` say what happened —
+// this page issued and keeps in localStorage). Back here, `ts_action`, `ts_result` and `state` say what happened —
 // read by the gate client's parser (parseActionReturn, carried in by the server as `tsActionReturn`) — a hint for a
 // message, never a proof: the page reads account.json again. No password, code or key ever reaches it.
 // For a person who administers accounts in this application's area, account.json names TinySesam's administration
@@ -50,16 +50,19 @@
 
   function issued() {
     try {
-      const list = JSON.parse(sessionStorage.getItem(KEY) || '[]');
+      const list = JSON.parse(localStorage.getItem(KEY) || '[]');
       return Array.isArray(list) ? list : [];
     } catch {
       return [];
     }
   }
 
+  // localStorage, not sessionStorage (T-156): a round through a provider on another site moves the tab to a new
+  // browsing context group, and Chrome hands it a copy of sessionStorage that can be older than the state written just
+  // before the page was left — the way back then looked foreign. The list holds states only, never a secret.
   function remember(list) {
     try {
-      sessionStorage.setItem(KEY, JSON.stringify(list.slice(-20)));
+      localStorage.setItem(KEY, JSON.stringify(list.slice(-20)));
     } catch {
       // A page without storage still works; it then cannot tell its own results from others.
     }

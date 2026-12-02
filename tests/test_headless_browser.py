@@ -192,9 +192,9 @@ async def back_with(p: Page, result: str, action: str) -> None:
     await on_settings(p)
     notice = json.loads(await p.js("JSON.stringify({...document.getElementById('notice').dataset,"
                                    "hidden:document.getElementById('notice').hidden,search:location.search})"))
-    # On a mismatch the message names the state the way back carried and the states the page kept (sessionStorage).
+    # On a mismatch the message names the state the way back carried and the states the page kept (localStorage).
     assert notice == {"result": result, "action": action, "hidden": False, "search": ""}, \
-        (notice, href.split("state=")[-1][:30], await p.js("sessionStorage.getItem('ex4.states')"))
+        (notice, href.split("state=")[-1][:30], await p.js("localStorage.getItem('ex4.states')"))
 
 
 async def secret_dialog(p: Page) -> str:
