@@ -101,3 +101,4 @@ def qr_data_uri(uri: str):
     if svg is None:
         return None
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+# probe T-205 (b): to be closed unmerged
