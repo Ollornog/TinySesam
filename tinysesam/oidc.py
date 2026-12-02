@@ -8,6 +8,7 @@ Both libs are the optional extra `[oidc]`.
 from __future__ import annotations
 
 import hashlib
+import logging
 import sqlite3
 import time
 import secrets
@@ -24,6 +25,8 @@ from .messages import translate
 from . import errors
 from .store import now, name_invalid, norm_email, norm_identifier
 
+_log = logging.getLogger("tinysesam")
+
 
 def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":
     """Turn a bare import error into a message that says what to do.
@@ -34,6 +37,41 @@ def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":
     return errors.MissingExtra(
         "The extra [oidc] is not installed (pip install 'tinysesam[oidc]') — "
         f"missing: {e.name or 'joserfc'}.", extra="oidc")
+
+
+def _import_jwks(doc, where: str):
+    """The provider's key set, without the entries joserfc cannot load (T-220).
+
+    joserfc skips an entry of an unknown key type (`AKP`, …), but an `OKP`/`EC` entry with a curve it does not know, or
+    a malformed one, fails the whole import — and with it every sign-in at that provider, until the provider removes the
+    entry. A provider that publishes a new curve next to its RSA key must not take the sign-in down: such an entry is
+    skipped and logged, the others stay usable (the gate clients do the same, spec/gate-client.md §4.3). A set with no
+    usable key is an error and not cached — the next sign-in asks again."""
+    try:
+        from joserfc.jwk import KeySet
+    except ModuleNotFoundError as e:
+        raise _missing_extra(e) from e
+    try:
+        found = KeySet.import_key_set(doc)
+    except Exception:  # noqa: BLE001 — whatever one entry breaks, the entries are tried one by one below
+        entries = doc.get("keys") if isinstance(doc, dict) else None
+        if not isinstance(entries, list):
+            raise errors.ConfigError(f"OIDC: JWKS at {where} is not a key set (no `keys` list) — nothing cached, "
+                                     "the next login asks again.") from None
+        usable = []
+        for entry in entries:
+            try:
+                usable.extend(KeySet.import_key_set({"keys": [entry]}).keys)
+            except Exception as e:  # noqa: BLE001 — skip exactly this entry, whatever joserfc refuses in it
+                about = entry if isinstance(entry, dict) else {}
+                _log.warning("OIDC: JWKS at %s: entry skipped (kid=%s kty=%s crv=%s): %s", security.for_log(where),
+                             security.for_log(str(about.get("kid", "-"))), security.for_log(str(about.get("kty", "-"))),
+                             security.for_log(str(about.get("crv", "-"))), type(e).__name__)
+        found = KeySet(usable)
+    if isinstance(found, KeySet) and not found.keys:
+        raise errors.ConfigError(f"OIDC: JWKS at {where} holds no key TinySesam can use — nothing cached, the next "
+                                 "login asks again.")
+    return found
 
 
 def _hash(value: str) -> str:
@@ -186,7 +224,6 @@ class OIDCClient:
         if self._jwks is None or old_enough or enforce:
             try:
                 import httpx
-                from joserfc.jwk import KeySet
             except ModuleNotFoundError as e:
                 raise _missing_extra(e) from e
             response = httpx.get(self.meta()["jwks_uri"], timeout=10)
@@ -199,7 +236,7 @@ class OIDCClient:
                 raise errors.ConfigError(
                     f"OIDC: JWKS at {self.meta()['jwks_uri']} answers with {status} instead of 200 "
                     "— nothing cached, the next login asks again.")
-            self._jwks = KeySet.import_key_set(response.json())
+            self._jwks = _import_jwks(response.json(), self.meta()["jwks_uri"])
             self._jwks_when = time.time()
         return self._jwks
 

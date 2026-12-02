@@ -662,4 +662,91 @@ finally:
     else:
         sys.modules.pop("httpx", None)
 
+# ---------- 14) T-220: one entry joserfc cannot load does not take the sign-in down ----------
+# A provider publishes a key with a curve joserfc does not know (a new or misspelt `crv`) next to its RSA and EC keys.
+# Up to T-220 `KeySet.import_key_set` failed on it as a whole (`KeyError`) and every sign-in at that provider failed
+# until it removed the entry. Now the entry is skipped and logged, the others carry the sign-in; a set with no usable
+# key at all is a clear error and not cached. Mutation: put `KeySet.import_key_set(response.json())` back into
+# `OIDCClient._jwkset` and the two sign-in lines turn red.
+import logging as _logging  # noqa: E402
+from joserfc.jwk import ECKey as _ECKey  # noqa: E402
+
+_ec14 = _ECKey.generate_key("P-256", {"kid": "e1"})
+_UNKNOWN_CRV = {"kty": "OKP", "crv": "Ed9999", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo", "kid": "future"}
+_UNKNOWN_EC = {"kty": "EC", "crv": "P-999", "x": "AAAA", "y": "AAAA", "kid": "future-ec"}
+_BROKEN_RSA = {"kty": "RSA", "n": "!!", "e": "AQAB", "kid": "broken"}
+
+
+class _Lines(_logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+
+def _login14(jwks_document, id_token):
+    """None after a successful sign-in through the real `exchange()`, else the exception's class name."""
+    _oidc_environment(jwks_document, id_token)
+    try:
+        fresh_client().exchange("code", "https://app.example.com/cb", "n1")
+        return None
+    except Exception as e:  # noqa: BLE001 — every refusal counts as "no" here
+        return type(e).__name__
+
+
+real_httpx14 = sys.modules.get("httpx")
+_lines14 = _Lines()
+_logging.getLogger("tinysesam").addHandler(_lines14)
+try:
+    try:
+        _KeySet.import_key_set({"keys": [_UNKNOWN_CRV, *JWKS_RSA["keys"]]})
+        _whole = "loaded"
+    except Exception as e:  # noqa: BLE001
+        _whole = type(e).__name__
+    r.check("T-220: precondition — joserfc fails a whole set on one entry with an unknown crv", _whole != "loaded",
+            f"joserfc now loads it ({_whole}): the fallback is no longer needed, the test no longer measures it")
+    r.check("T-220: an unknown crv next to the RSA key — the RS256 sign-in goes through",
+            _login14({"keys": [_UNKNOWN_CRV, *JWKS_RSA["keys"]]}, _rs256(dict(PAYLOAD))) is None)
+    _es256 = _jwt.encode({"alg": "ES256", "kid": "e1"}, dict(PAYLOAD), _ec14)
+    r.check("T-220: unknown curves and a broken RSA entry next to the EC key — the ES256 sign-in goes through",
+            _login14({"keys": [_UNKNOWN_CRV, _UNKNOWN_EC, _BROKEN_RSA, _ec14.as_dict(private=False)]}, _es256) is None)
+    r.check("T-220: each skipped entry is logged with its kid",
+            all(any(f"kid={k} " in line for line in _lines14.lines) for k in ("future", "future-ec", "broken")),
+            str(_lines14.lines))
+    r.check("T-220: the key of a skipped entry is not usable — a token under that kid is refused",
+            _login14({"keys": [_UNKNOWN_CRV, *JWKS_RSA["keys"]]}, _rs256(dict(PAYLOAD), kid="future")) is not None)
+    _c14 = fresh_client()
+    _oidc_environment({"keys": [_UNKNOWN_CRV, _UNKNOWN_EC]}, "unused")
+    try:
+        _c14._jwkset()
+        _none_error = None
+    except _errors.ConfigError as e:
+        _none_error = str(e)
+    r.check("T-220: a set with no usable key is a clear error and not cached",
+            _none_error is not None and "no key" in _none_error and _c14._jwks is None, f"{_none_error!r}")
+    _oidc_environment({"keys": []}, "unused")
+    try:
+        _c14._jwkset()
+        _empty_error = None
+    except _errors.ConfigError as e:
+        _empty_error = str(e)
+    r.check("T-220: an empty set from a 200 is the same error (it used to be cached and failed every sign-in)",
+            _empty_error is not None and _c14._jwks is None)
+    _oidc_environment({"key": []}, "unused")
+    try:
+        _c14._jwkset()
+        _shape_error = None
+    except _errors.ConfigError as e:
+        _shape_error = str(e)
+    r.check("T-220: a document without a keys list is an error, not a crash",
+            _shape_error is not None and "not a key set" in _shape_error, f"{_shape_error!r}")
+finally:
+    _logging.getLogger("tinysesam").removeHandler(_lines14)
+    if real_httpx14 is not None:
+        sys.modules["httpx"] = real_httpx14
+    else:
+        sys.modules.pop("httpx", None)
+
 sys.exit(r.done())

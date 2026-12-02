@@ -154,9 +154,11 @@ The goal: a move to another signature algorithm is a new key and a new `alg` val
 - **Key sets can carry the next key before anyone signs with it.** An EC P-256 key and an ML-DSA-65 key as RFC 9964
   writes it (`kty` `AKP`, the key in `pub`) next to the Ed25519 key leave every verifier working: the gate client and
   the approval check (Python), the four clients (vectors `next-alg-ec` and `next-alg-akp` in `spec/vectors/jwks.json`),
-  and the OIDC client (joserfc 1.8.0 skips an `AKP` entry — joserfc issue #104 is fixed). Measured on the side: an
-  `OKP`/`EC` entry with a curve joserfc does not know (`crv` misspelt) still fails the whole provider key set with a
-  `KeyError` — [T-220](../backlog/T-220-oidc-skip-a-provider-jwks-entry-joserfc-cannot-load.md).
+  and the OIDC client (joserfc 1.8.0 skips an `AKP` entry — joserfc issue #104 is fixed). An `OKP`/`EC` entry with a
+  curve joserfc does not know, or a malformed one, fails joserfc's import of the whole set (`KeyError`, `ValueError`);
+  since [T-220](../backlog/T-220-oidc-skip-a-provider-jwks-entry-joserfc-cannot-load.md) the OIDC client then loads
+  the set entry by entry, skips and logs what joserfc refuses, and refuses only a set with no usable key (not cached).
+  The gate clients skip such an entry by the spec (vector `skip-crv-unknown`).
 - **Passkeys keep their algorithm.** The stored passkey is the authenticator's COSE public key, unchanged; the COSE key
   names its `alg` (label 3), and py_webauthn reads it from there. py_webauthn 3.0.1 already knows the COSE ids of
   ML-DSA (-48, -49, -50), but nothing offers them (below).
@@ -273,11 +275,12 @@ names the row of the tables above.
 | D4 | `tinysesam/oauth.py` | `pkce_s256` | `hashlib.sha256` |
 | D4 | `tinysesam/oauth_services.py` | `code_binding` | `hashlib.sha256` |
 | S3 | `tinysesam/oauth_services.py` | `verify` | `joserfc.jws.deserialize_compact` |
-| S4 | `tinysesam/oidc.py` | `OIDCClient._jwkset` | `joserfc.jwk.KeySet.import_key_set` |
 | S4 | `tinysesam/oidc.py` | `OIDCClient._registry` | `joserfc.jws.JWSRegistry` |
 | S4 | `tinysesam/oidc.py` | `OIDCClient._verify` | `joserfc.jwt.JWTClaimsRegistry` |
 | S4 | `tinysesam/oidc.py` | `OIDCClient._verify` | `joserfc.jwt.decode` |
 | D4 | `tinysesam/oidc.py` | `_hash` | `hashlib.sha256` |
+| S4 | `tinysesam/oidc.py` | `_import_jwks` | `joserfc.jwk.KeySet` |
+| S4 | `tinysesam/oidc.py` | `_import_jwks` | `joserfc.jwk.KeySet.import_key_set` |
 | D4 | `tinysesam/oidc.py` | `pkce_pair` | `hashlib.sha256` |
 | D5 | `tinysesam/oidc.py` | `register_oidc_routes.oidc_callback` | `hashlib.sha256` |
 | P1 | `tinysesam/passwords.py` | `<module>` | `argon2.PasswordHasher` |
