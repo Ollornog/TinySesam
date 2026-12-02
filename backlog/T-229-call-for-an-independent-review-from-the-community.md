@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Call for an independent review from the community
-status: offen
+status: erledigt
 id: T-229
 milestone: M-4
 points: 2

@@ -5,6 +5,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **A call for review to the community** (T-229): there is no budget for a paid audit, so `docs/call-for-review.md`
+  (German: `i18n/call-for-review.de.md`) asks for an independent review on top of `docs/review-brief.md` — what to
+  look at, the probe installation, private reporting of security findings (SECURITY.md), what counts as a review for
+  T-123 (a written report covering at least sign-in and step-up, the gate and forward auth and the OAuth server, with
+  version, method and findings), and credit with consent in the CHANGELOG and the list of reviewers. An issue template
+  "Review report (non-security)" for everything that is not a vulnerability. The README (en/de) links it next to the
+  security status ("Help wanted: independent review"). T-123 stays open until a report exists.
 - **A release without manual steps** (T-228): what the maintainer checked by hand up to 0.34.0 is now part of the
   pipeline. Before the tag, the suite `tests/test_release_case.py` (CI on every pull request, the release pull request
   included, and release.yml `verify` on the tag) has the code of the previous release — derived from git, the highest

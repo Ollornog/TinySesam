@@ -31,7 +31,9 @@ Hang one class in front of your app, done: login page, sessions and route guards
 
 > **Security status: hardened, not independently reviewed.** Every audit so far was the project's own; what TinySesam
 > promises, against whom, and which test holds each promise is in the
-> [threat model](https://github.com/Ollornog/TinySesam/blob/main/docs/threat-model.md).
+> [threat model](https://github.com/Ollornog/TinySesam/blob/main/docs/threat-model.md). **Help wanted: independent
+> review** — the [call for review](https://github.com/Ollornog/TinySesam/blob/main/docs/call-for-review.md) says what
+> to look at, how to report and how reviewers are credited.
 
 **Sign-in methods — freely combinable:**
 - 🔑 **Passkey / WebAuthn** (passwordless, phishing-resistant)

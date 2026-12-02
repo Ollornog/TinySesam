@@ -1,0 +1,59 @@
+name: Review report (non-security)
+description: An independent review of TinySesam, or part of one — everything that is not a vulnerability. See docs/call-for-review.md.
+title: "Review: "
+labels: ["review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **A security vulnerability does not belong here.** Report it privately, as described in
+        [SECURITY.md](https://github.com/Ollornog/TinySesam/blob/main/SECURITY.md)
+        (Security tab → *Report a vulnerability*), and file this report once it is fixed — or leave those findings out.
+
+        What counts as a review and how reviewers are credited:
+        [docs/call-for-review.md](https://github.com/Ollornog/TinySesam/blob/main/docs/call-for-review.md).
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit reviewed
+      placeholder: "v0.34.0 or a commit SHA"
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      description: The areas of the review brief (docs/review-brief.md) you looked at.
+      options:
+        - label: Sign-in and step-up
+        - label: Sessions and tokens
+        - label: The OAuth authorization server
+        - label: The gate and forward auth
+        - label: The account and approval API
+        - label: The admin panel
+        - label: Tenants
+        - label: Trusted browsers
+  - type: input
+    id: method
+    attributes:
+      label: Method and time spent
+      placeholder: "code review, black-box test or both; about how many hours"
+    validations:
+      required: true
+  - type: textarea
+    id: findings
+    attributes:
+      label: Findings
+      description: Each finding with the steps to reproduce it — or, per area, that it held up and what you tried.
+    validations:
+      required: true
+  - type: dropdown
+    id: credit
+    attributes:
+      label: Credit
+      description: Reviewers are named in the CHANGELOG and in the list of reviewers, with their consent.
+      options:
+        - Name me with my GitHub account
+        - Credit "an independent reviewer" (anonymous)
+    validations:
+      required: true
