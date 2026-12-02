@@ -1219,7 +1219,18 @@ line (`keys rotate|reencrypt|retire --tenant hoster`).
 is checked — 300 per minute, so guessed keys meet it — and per key after it — 120 per minute. Beyond either it answers
 `429 too_many` with `Retry-After: 60`; another address or another key keeps its budget. The counters live in the
 instance's rate limiter (in memory per process, or Redis with `redis_url`) in the namespace of the tenant `hoster`.
-Tooling that creates many tenants backs off on 429.
+Tooling that creates many tenants backs off on 429. Other budgets (T-207), only when a hoster's tooling needs them —
+in the `[tenants]` table, read per request:
+
+```toml
+[tenants]
+hoster_db = "/data/hoster.db"
+hoster_host = "hoster.example.com"
+hoster_api_per_address_minute = 600   # default 300
+hoster_api_per_key_minute = 300       # default 120; at most the address's budget (the address is counted first)
+```
+
+Whole numbers from 1 to 100,000; anything else, or a key budget above the address budget, stops the start.
 
 **The hoster panel (T-173).** The hoster's administrators manage the tenants in the browser at
 `https://<hoster_host>/auth/hoster`. A hoster administrator is an **administrator of the tenant `hoster`**, signed in

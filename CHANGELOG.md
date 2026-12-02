@@ -5,6 +5,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Configurable budgets of the hoster API** (T-207): `tenants.hoster_api_per_address_minute` (default 300) and
+  `tenants.hoster_api_per_key_minute` (default 120) set the hoster API's limiter (T-186), read per request. Only for an
+  operator whose tooling needs other values; whole numbers from 1 to 100,000, the key's budget at most the address's
+  (the address is counted first) — anything else is a configuration error at start (German too).
 - **Rotate a tenant key through the hoster API** (T-206): `POST /auth/hoster/api/tenants/{id}/key/rotate` runs
   `Tenants.rotate_tenant_key` (T-185) for the calling service account of the tenant `hoster` — a new vault key, every
   secret of the tenant's file encrypted again, the previous key retired — and answers `{"kid", "reencrypted",
