@@ -15,6 +15,7 @@ export {
   type AccountEvent,
   type AccountLinks,
   type AccountSession,
+  type AccountTrustedBrowser,
   type AccountUse,
   actionUrl,
   fetchAccount,

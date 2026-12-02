@@ -407,7 +407,7 @@ _PART_METHODS = {
         "_trust_label", "_trust_script_file", "_trust_set_cookie",
         "_trust_offered", "_trust_proof_cookie", "_trust_proven", "_trust_revoke", "_trust_script", "_trust_section",
         "_trust_spki",
-        "_trust_skip", "_trusted_row", "_trusted_view",
+        "_trust_cookie_here", "_trust_skip", "_trusted_row", "_trusted_view",
     ),
     "selfservice": (
         "_forgot_outcome", "_magic_request_outcome", "_register_outcome", "_reset_outcome", "_self_outcome",

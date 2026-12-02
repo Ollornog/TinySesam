@@ -1701,7 +1701,9 @@ https://auth.example.com/auth/act/password?app=docs&return=https%3A%2F%2Fdocs.ex
 ```
 
 - **Which actions.** `username`, `email`, `password`, `pin`, `totp`, `recovery_codes`, `passkeys`, `api_keys`,
-  `app_passwords`, `sessions`, `programs` (connected programs and the pairing code) and `services`. The member
+  `app_passwords`, `sessions`, `trusted_browsers` (T-212: list and revoke the trusted browsers; `account.json` names
+  them under `sign_in.trusted_browsers` — label, times, `current`, never the digest), `programs` (connected programs
+  and the pairing code) and `services`. The member
   `actions` of `account.json` (and of `account_overview`) holds the address of each one this installation offers this
   account — in the application's frame on its host —, `null` for the others. The application adds `return` and `state`.
 - **One session.** Every session carries a session handle — an opaque random reference, worthless for signing in,

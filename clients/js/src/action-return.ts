@@ -5,7 +5,7 @@
 
 /** The way back an action page gave: which action and how it ended — a hint for a message, never a proof. */
 export interface ActionReturn {
-  /** One of the 21 action names of the register: the own actions and the administration's (`admin_*`). */
+  /** One of the 22 action names of the register: the own actions and the administration's (`admin_*`). */
   readonly action: string;
   /** `done`, `cancelled` or `unavailable`. */
   readonly result: string;
@@ -49,6 +49,7 @@ export function parseActionReturn(address: string, state?: string | null): Actio
     'app_passwords',
     'sessions',
     'session_end',
+    'trusted_browsers',
     'programs',
     'services',
     'admin_totp_reset',

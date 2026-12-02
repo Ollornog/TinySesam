@@ -1068,7 +1068,7 @@ class AccountProbe:
             self.auth = TinySesam(TinySesamConfig(
                 db_path=os.path.join(self.dir, "probe.db"), base_url=ISSUER, rp_name="Example", oidc_enabled=False,
                 passkey_enabled=True, totp_enabled=True, pin_enabled=True, apikey_enabled=True,
-                approvals_enabled=True, forward_auth_enabled=True,
+                approvals_enabled=True, forward_auth_enabled=True, mfa_remember_days=30,
                 forward_apps={"dav.example.com": {"app_passwords": True}},
                 apps={self.APP: {"account": "svc-example", "name": {"en": "Example"},
                                  "approvals": {"types": {"example.collection.archive": {
@@ -1090,6 +1090,9 @@ class AccountProbe:
             # The session handles (T-105) are random; fixed ones keep the vectors reproducible.
             a.store._exec("UPDATE session_handle SET handle = printf('%032x', rowid)")
             a.store.add_api_key(uid, "backup", "tsk_probe", "key-hash")
+            # T-212: one trusted browser (its digest is never part of the answer).
+            a.store.trust_add(uid, a.store.token_digest("trusted-probe-token", "trusted"), NOW + 30 * 86400,
+                              "Firefox · Linux")
             a.create_app_password(uid, "Phone calendar", expires_days=30)
             from tinysesam import approvals as apv
             text = apv.canonical({"type": "example.collection.archive", "collection": "c_81f2"})
@@ -1154,7 +1157,9 @@ SIGNED_OUT_ACCOUNT = {"signed_in": False, "account": None, "sign_in": None, "ses
 ACCOUNT_API_KEY = ("name", "kind", "created_at", "last_used", "expires_at")
 #: The own action pages of spec §8c, the members of `actions` (T-105, normalized since T-148): each an href or None.
 ACCOUNT_ACTIONS = ("username", "email", "password", "pin", "totp", "recovery_codes", "passkeys", "api_keys",
-                   "app_passwords", "sessions", "programs", "services")
+                   "app_passwords", "sessions", "trusted_browsers", "programs", "services")
+#: The members of an entry of `sign_in.trusted_browsers.items` (T-212).
+ACCOUNT_TRUSTED = ("label", "created_at", "expires_at", "last_used", "current")
 
 
 def account_vectors(ap: AccountProbe) -> list:
@@ -1170,6 +1175,9 @@ def account_vectors(ap: AccountProbe) -> list:
     assert sorted(raw) == sorted(SIGNED_OUT_ACCOUNT), sorted(raw)
     assert all(sorted(e) == ["at", "by_admin", "event"] for e in raw["events"]) and raw["events"], raw["events"]
     assert [sorted(k) for k in raw["programs"]["api_keys"]] == [sorted(ACCOUNT_API_KEY)], raw["programs"]
+    trusted = raw["sign_in"]["trusted_browsers"]
+    assert trusted["count"] == 1 and [sorted(k) for k in trusted["items"]] == [sorted(ACCOUNT_TRUSTED)], trusted
+    assert trusted["items"][0]["current"] is None, "the probe's answer knows no request, so no current browser"
     assert raw["admin"] is None, "the probe's answer names the administration data without an application host"
     full = copy.deepcopy(raw)
     assert sorted(full["actions"]) == sorted(ACCOUNT_ACTIONS), sorted(full["actions"])
@@ -1183,16 +1191,19 @@ def account_vectors(ap: AccountProbe) -> list:
     assert full["account"]["source"] == ["local"], full["account"]
     assert [p["name"] for p in full["programs"]["app_passwords"]] == ["Phone calendar"], full["programs"]
     # Valid and complete: the normalized form IS the answer (every href safe, every member of its type).
-    add("signed-in", "GET /auth/account.json for a person with password, TOTP, a passkey, a PIN, two sessions, an API "
-        "key and one approval waiting; its `actions` (spec §8c), every session's `handle` and `end`, its `events` and "
-        "`programs.api_keys` (T-106) included.", copy.deepcopy(raw), copy.deepcopy(full))
+    add("signed-in", "GET /auth/account.json for a person with password, TOTP, a passkey, a PIN, a trusted browser, two "
+        "sessions, an API key and one approval waiting; its `actions` (spec §8c), every session's `handle` and `end`, "
+        "its `events`, `programs.api_keys` (T-106) and `sign_in.trusted_browsers` (T-212) included.",
+        copy.deepcopy(raw), copy.deepcopy(full))
     less_raw = ap.answer(totp_enabled=False, pin_enabled=False, passkey_enabled=False, apikey_enabled=False,
-                         approvals_enabled=False, account_enabled=False)
+                         approvals_enabled=False, account_enabled=False, mfa_remember_days=0)
     less = copy.deepcopy(less_raw)
     assert less["programs"]["api_keys"] is None and less["events"], less
     assert less["sign_in"]["totp"] is None and less["links"]["account"] is None, less
+    assert less["sign_in"]["trusted_browsers"] is None, less["sign_in"]
     assert set(less["actions"].values()) == {None} and {e["end"] for e in less["sessions"]["items"]} == {None}, less
-    add("offered-less", "An installation without TOTP, PIN, passkeys, API keys, approvals and account page: `null` "
+    add("offered-less", "An installation without TOTP, PIN, passkeys, trusted browsers, API keys, approvals and account "
+        "page: `null` "
         "means not offered here — every action page and every session's `end` included.", less_raw, copy.deepcopy(less))
     add("signed-out-401", "The body of the 401 answer: signed out.", {"authenticated": False, "signed_in": False},
         SIGNED_OUT_ACCOUNT)
@@ -1218,6 +1229,9 @@ def account_vectors(ap: AccountProbe) -> list:
     wrong["sign_in"]["totp"] = {"enabled": "yes", "recovery_left": -1, "recovery_low": 1}
     wrong["sign_in"]["passkeys"] = {"count": 1.5, "items": {"name": "x"}}
     wrong["sign_in"]["pin"] = "true"
+    wrong["sign_in"]["trusted_browsers"] = {"count": "1", "items": [5, {"label": 7, "created_at": -1, "expires_at": 1.5,
+                                                                       "last_used": True, "current": "yes",
+                                                                       "token_hash": "ab12"}]}
     wrong["sessions"] = {"count": "2", "items": ["x", {"created_at": "1", "last_seen": True, "method": 7,
                                                         "device": ["a"], "current": "yes", "handle": 7,
                                                         "end": True}]}
@@ -1227,7 +1241,8 @@ def account_vectors(ap: AccountProbe) -> list:
     want = copy.deepcopy(full)
     want["account"]["username"] = None
     want["sign_in"] = {"password": None, "totp": {"enabled": None, "recovery_left": None, "recovery_low": None},
-                       "passkeys": {"count": None, "items": []}, "pin": None}
+                       "passkeys": {"count": None, "items": []}, "pin": None,
+                       "trusted_browsers": {"count": None, "items": [dict.fromkeys(ACCOUNT_TRUSTED)]}}
     want["sessions"] = {"count": None, "items": [{"created_at": None, "last_seen": None, "method": None,
                                                   "device": None, "current": None, "handle": None, "end": None}]}
     want["programs"] = {"oauth": None, "services": None, "app_passwords": [], "api_keys_active": None,
@@ -1252,7 +1267,7 @@ def account_vectors(ap: AccountProbe) -> list:
     add("groups-wrong-type", "A group of the wrong type (a string, a number, a boolean, a list) reads as an empty one: "
         "every member `null`, the lists empty.", groups,
         {"signed_in": True, "account": {"username": None, "display_name": None, "source": None},
-         "sign_in": {"password": None, "totp": None, "passkeys": None, "pin": None},
+         "sign_in": {"password": None, "totp": None, "passkeys": None, "pin": None, "trusted_browsers": None},
          "sessions": {"count": None, "items": []},
          "programs": {"oauth": None, "services": None, "app_passwords": None, "api_keys_active": None,
                       "api_keys": None},
@@ -1271,6 +1286,19 @@ def account_vectors(ap: AccountProbe) -> list:
     want = copy.deepcopy(full)
     want["account"]["source"] = None
     add("source-not-list", "`account.source` as a single string is no list: `null`.", one, want, attack="account-types")
+    # §8a `sign_in.trusted_browsers` (T-212): an object or `null`, its `items` always a list.
+    odd = copy.deepcopy(full)
+    odd["sign_in"]["trusted_browsers"] = [{"label": "Firefox · Linux"}]
+    want = copy.deepcopy(full)
+    want["sign_in"]["trusted_browsers"] = None
+    add("trusted-browsers-not-object", "`sign_in.trusted_browsers` that is no object reads as not offered (`null`).",
+        odd, want, attack="account-types")
+    odd = copy.deepcopy(full)
+    odd["sign_in"]["trusted_browsers"] = {"count": 1, "items": {"label": "x"}}
+    want = copy.deepcopy(full)
+    want["sign_in"]["trusted_browsers"] = {"count": 1, "items": []}
+    add("trusted-browsers-items-not-list", "`sign_in.trusted_browsers.items` that is no list reads as `[]`.", odd, want,
+        attack="account-types")
     bool_pending = copy.deepcopy(full)
     bool_pending["approvals"] = {"pending": True}
     want = copy.deepcopy(full)
@@ -1580,7 +1608,7 @@ def action_url_vectors(ap: AccountProbe) -> list:
 
 #: Every action name an action page hands back in `ts_action`: the own actions and the administration's (T-147).
 ACTION_NAMES = ("username", "email", "password", "pin", "totp", "recovery_codes", "passkeys", "api_keys",
-                "app_passwords", "sessions", "session_end", "programs", "services",
+                "app_passwords", "sessions", "session_end", "trusted_browsers", "programs", "services",
                 "admin_totp_reset", "admin_lock", "admin_unlock", "admin_roles", "admin_key_revoke",
                 "admin_program_revoke", "admin_session_end", "admin_signin_link")
 ACTION_RESULTS = ("done", "cancelled", "unavailable")

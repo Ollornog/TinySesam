@@ -8,7 +8,7 @@ use std::fmt;
 /// application reads the account overview again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ActionReturn {
-    /// One of the 21 action names of the register: the own actions and the administration's (`admin_*`).
+    /// One of the 22 action names of the register: the own actions and the administration's (`admin_*`).
     pub action: String,
     /// `done`, `cancelled` or `unavailable`.
     pub result: String,
@@ -36,7 +36,7 @@ impl fmt::Display for ActionReturnRefused {
 impl std::error::Error for ActionReturnRefused {}
 
 /// The names an action page hands back in `ts_action`: the own actions and the administration's.
-const ACTION_NAMES: [&str; 21] = [
+const ACTION_NAMES: [&str; 22] = [
     "username",
     "email",
     "password",
@@ -48,6 +48,7 @@ const ACTION_NAMES: [&str; 21] = [
     "app_passwords",
     "sessions",
     "session_end",
+    "trusted_browsers",
     "programs",
     "services",
     "admin_totp_reset",

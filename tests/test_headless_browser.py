@@ -38,6 +38,9 @@ suite can show that no secret ever reached it.
   X9 origin "mixed" (T-107): the configuration with its optional provider block switched on (T-162), the provider a
      real one (`_test_idp`); a provider's account signs in through it beside the local ones and gets the same
      application under the same rules.
+  X11 trusted browsers (T-212): lou signs in with password and code and trusts this browser; the settings page lists
+     the trusted browsers from account.json (`current` null on the application's host) and revokes the other one on
+     the action page `trusted_browsers` (which marks this browser) and back with done.
   X1/X3 also show the account's own events and its API keys by name, from account.json (T-106).
 
 Skipped without Chrome, `websockets`, `uvicorn`, the extra [passkey] (Ex4 offers passkeys) or [oidc] (T-107); needs `node` ≥ 22.18 (CI installs it in the jobs that run this suite).
@@ -165,6 +168,7 @@ if NODE:
 SETTINGS = "document.getElementById('settings')&&document.getElementById('settings').dataset.loaded==='1'"
 ACTION = "!!document.getElementById('ts_back')"
 SECRETS: list = [PW, NEW_PW]
+TOTP: list = []           # lou's authenticator secret, once X7 has set it up (X11 signs in with it)
 
 
 async def on_settings(p: Page) -> None:
@@ -277,6 +281,7 @@ async def part_own(p: Page) -> None:
     import pyotp
     secret = await p.js("document.querySelector('.mono').textContent")
     SECRETS.append(secret)
+    TOTP.append(secret)
     await p.js(f"document.querySelector('#tstotp [name=code]').value={pyotp.TOTP(secret).now()!r};"
                "document.querySelector('#tstotp button').click();true")
     shown = "!!document.getElementById('rcbox')&&!document.getElementById('rcbox').hidden"
@@ -324,6 +329,62 @@ async def part_own(p: Page) -> None:
     await own_action(p, "passkeys", "document.querySelector('[data-act=addpk]').click()",
                      check=lambda: bool(auth.store.list_webauthn(LOU)))
     ok("X7 a passkey: registered on its action page (a virtual authenticator), back with done")
+    await part_trusted(p)
+
+
+async def part_trusted(p: Page) -> None:
+    """X11 (T-212): lou signs in again with password and code and trusts this browser; the settings page shows the
+    trusted browsers from account.json, and one is revoked on the action page `trusted_browsers` and back with done."""
+    import pyotp
+    assert TOTP, "X7 set up no authenticator app"
+    await p.go("about:blank")
+    await p.cmd("Network.clearBrowserCookies")
+    await p.go(EX4 + "/settings", "!!document.querySelector('input[name=username]')")
+    await p.js(f"document.querySelector('input[name=username]').value='lou';"
+               f"document.querySelector('input[name=password]').value={json.dumps(NEW_PW)};"
+               "window.__old=true;document.querySelector('input[name=password]').form.requestSubmit();true")
+    await p.until("window.__old===undefined&&document.readyState==='complete'&&location.pathname==='/auth/totp'"
+                  "&&!!document.getElementById('trust')", "no TOTP page offering trust")
+    # The step of the setup code is used up: allow this window's code again (as test_trusted_pages_browser does).
+    auth.store._exec("UPDATE totp_cred SET last_step=NULL WHERE user_id=?", (LOU,))
+    await p.js(f"document.querySelector('input[name=code]').value={json.dumps(pyotp.TOTP(TOTP[0]).now())};"
+               "document.getElementById('trust').checked=true;"
+               "window.__old=true;document.querySelector('input[name=code]').form.requestSubmit();true")
+    await p.until(f"window.__old===undefined&&location.origin==={json.dumps(EX4)}&&{SETTINGS}",
+                  "not back on the settings page after the code")
+    rows = auth.store.trust_list(LOU)
+    assert len(rows) == 1 and rows[0]["public_key"], "no key-bound trust for this browser"
+    far = int(time.time()) + 20 * 86400
+    auth.store.trust_add(LOU, auth.store.token_digest("x11-another-browser-0123456789abcdef", "trusted"), far,
+                         "Firefox · Android", "")
+    await p.go(EX4 + "/settings", SETTINGS)
+    assert await p.js("document.querySelector('#row-trusted_browsers span').textContent") == "Trusted browsers: 2"
+    shown = json.loads(await p.js("JSON.stringify([0,1].map(i=>document.querySelector('#row-trusted-'+i+' span')"
+                                  ".textContent))"))
+    assert shown[0].startswith("Firefox · Android · until ") and not shown[0].endswith("(this browser)"), shown
+    # On the application's host the browser never sends the host-only trust cookie: account.json cannot tell which
+    # one this is (`current` null), so the page marks none.
+    assert shown[1].startswith("Chrome · Linux · until ") and "(this browser)" not in shown[1], shown
+    assert await p.js("fetch('/.tinysesam/account.json').then(r=>r.json()).then(j=>JSON.stringify("
+                      "j.sign_in.trusted_browsers.items.map(i=>i.current)))") == "[null,null]"
+    await to_action(p, "trusted_browsers", "/auth/act/trusted_browsers")
+    assert await p.js("document.querySelectorAll('#tblist li form.tbrevoke').length") == 2
+    # TinySesam's own page sees the trust cookie: it marks this browser.
+    assert "Chrome" in await p.js("document.querySelector('#tblist li .badge').closest('li').textContent")
+    await p.js("window.__old=true;[...document.querySelectorAll('#tblist li')].find(li=>!li.querySelector('.badge'))"
+               ".querySelector('form.tbrevoke button').click();true")
+    await p.until("window.__old===undefined&&document.readyState==='complete'"
+                  "&&document.querySelectorAll('#tblist li form.tbrevoke').length===1"
+                  "&&document.getElementById('ts_back').dataset.state==='done'", "the browser was not revoked")
+    assert await p.js("location.pathname") == "/auth/act/trusted_browsers", "the page left the action page"
+    assert [r["label"] for r in auth.store.trust_list(LOU)] == [rows[0]["label"]], "not the other browser revoked"
+    await back_with(p, "done", "trusted_browsers")
+    assert await p.js("document.querySelector('#row-trusted_browsers span').textContent") == "Trusted browsers: 1"
+    assert (await p.js("document.querySelector('#row-trusted-0 span').textContent")).startswith("Chrome · Linux")
+    ok("X11 trusted browsers (T-212): lou signs in with password and code and trusts this browser; the settings page "
+       "lists both browsers from account.json (on the application's host `current` is null), TinySesam's action page "
+       "marks this one and revokes the other (sent by its script, the page reloads as done), back with done — the "
+       "settings show only this browser")
 
 
 async def admin_action(p: Page, name: str, *, roles: tuple = (), check=None) -> None:
@@ -671,6 +732,7 @@ async def part_x(p: Page) -> None:
                            "+JSON.stringify(Object.assign({},localStorage))")
     assert not any(s in page_text for s in SECRETS), "a secret on the application's page or in its storage"
     assert not any("tinysesam_session" in req for req in proxy.seen), "TinySesam's session cookie reached the app"
+    assert not any("tinysesam_trust" in req for req in proxy.seen), "TinySesam's trust cookie reached the app"
     ok(f"X5 no secret in the application: {len(SECRETS)} secrets (passwords, API key, TOTP secret, recovery codes, "
        f"app password, pairing code, mail and sign-in links) are in none of the "
        f"{len(proxy.seen)} requests the application received, nor on its page or in its storage; nor the session cookie")

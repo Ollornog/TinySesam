@@ -58,6 +58,8 @@ ACTIONS: dict = {a.name: a for a in (
     Action("app_passwords", "own", "window", ("app_passwords",)),
     Action("sessions", "own", "window", ("sessions",)),
     Action("session_end", "own", "window", ("session_end",), target="session"),
+    # T-212: the trusted browsers (T-209) — revoking one or all asks no fresh confirmation, like the account page.
+    Action("trusted_browsers", "own", "window", ("trusted",)),
     Action("programs", "own", "window", ("programs", "pairing")),
     Action("services", "own", "window", ("services",)),
     # Scope `admin` (T-147, `_admin_actions`): an account the viewer administers, `?target=<account id>`; class
@@ -103,6 +105,8 @@ def offered(auth, view: dict) -> set:
         out.add("passkeys")
     if "pin" in account_methods(auth):
         out.add("pin")
+    if sign_in.get("trusted_browsers") is not None:
+        out.add("trusted_browsers")
     for key in ("app_passwords", "services"):
         if programs.get(key) is not None:
             out.add(key)

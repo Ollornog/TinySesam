@@ -18,6 +18,10 @@ Checked here:
   F. Done: `ts_done=1` starts the way back as `done`; the setup of TOTP comes back to the action page marked as done;
      a program's revocation is sent by the page's script (the browser test sees the rest).
   G. The account page still shows every section.
+  I. Trusted browsers (T-212): `sign_in.trusted_browsers` in `account.json` (label, times, `current`; never the
+     digest or an id; null with the feature off) and the action page `trusted_browsers`: it lists them, its script
+     sends a revocation (JSON back, no redirect) so the page reloads as done and its way back says `done`; the plain
+     form still goes to the account page; another account's browser is never revoked.
   H. The session handle (schema 29): every session has one, it survives a rotation, `account.json` names it with the
      action page that ends that one session (not the current one); `POST /auth/sessions/end` wants a fresh
      confirmation, ends only an own other session (with its superseded tokens) and audits it; the action page
@@ -25,6 +29,7 @@ Checked here:
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -46,7 +51,7 @@ APP_HOST = "docs.example.com"
 OTHER = "wiki.example.com"
 PW = "a long probe password 4711"
 OWN = ("username", "email", "password", "pin", "totp", "recovery_codes", "passkeys", "api_keys", "app_passwords",
-       "sessions", "session_end", "programs", "services")
+       "sessions", "session_end", "trusted_browsers", "programs", "services")
 
 
 def ok(name):
@@ -101,7 +106,9 @@ assert all(a.scope in ("own", "admin") and a.cls in ("window", "each") for a in 
 data = c.get("/auth/account.json").json()
 assert set(data["actions"]) == set(OWN) - {"session_end"}, data["actions"]
 on = {k for k, v in data["actions"].items() if v}
-# Mail is not configured, no PIN, no passkeys, no app passwords, no services; TOTP is off, so no recovery codes.
+# Mail is not configured, no PIN, no passkeys, no app passwords, no services; TOTP is off, so no recovery codes; trusted
+# browsers are off (no `mfa_remember_days`).
+assert data["sign_in"]["trusted_browsers"] is None, data["sign_in"]
 assert on == {"username", "password", "totp", "api_keys", "sessions", "programs"}, on
 assert data["actions"]["password"] == f"{BASE}/auth/act/password", data["actions"]
 view = auth.account_overview(auth.get_user(ann), app_host=APP_HOST)
@@ -217,7 +224,7 @@ auth.store.oauth_add_client("probe-cli", "Probe CLI", ["http://127.0.0.1/cb"], n
 grant = auth.store.oauth_create_grant("probe-code", "probe-cli", ann, f"https://{APP_HOST}/mcp", "mcp", now,
                                       "192.0.2.1", now + 3600, [("probe-token-hash", "refresh", "mcp", now + 3600)])
 r = c.get("/auth/act/programs?app=docs")
-assert f"action='/auth/oauth/devices/{grant}/revoke'" in r.text and "closest('form.devrevoke')" in r.text, "by script"
+assert f"action='/auth/oauth/devices/{grant}/revoke'" in r.text and "closest('form.devrevoke,form.tbrevoke')" in r.text, "by script"
 csrf = c.cookies.get(auth.csrf_cookie_name)
 assert "headers:{'Accept':'application/json'}" in r.text, "the script asks for the answer, not the account page"
 r = c.post(f"/auth/oauth/devices/{grant}/revoke", data={"_csrf": csrf}, headers={"Accept": "application/json"})
@@ -332,5 +339,60 @@ ok("H. the session handle: one per session, kept through a rotation, named in ac
    "(not the current one); ending wants a fresh confirmation, ends only an own other session with its superseded "
    "token and audits it; the action page shows that session, anything else is not offered; a schema-28 file gets "
    "handles at the start")
+
+# ── I. trusted browsers (T-212) ──────────────────────────────────────────────────────────────────────────────────────
+ta, tapp = make(mfa_remember_days=30)
+tim = int(ta.create_user("tim", password=PW))
+tc = session(ta, tapp, tim)
+mine_raw, far = "trust-token-of-this-browser-0123456789", int(time.time()) + 20 * 86400
+here_id = ta.store.trust_add(tim, ta.store.token_digest(mine_raw, "trusted"), far, "Chrome · Linux", "")
+other_id = ta.store.trust_add(tim, ta.store.token_digest("trust-token-of-another-browser-01234", "trusted"), far,
+                              "Firefox · Android", "")
+ta.store.trust_add(int(ta.create_user("una", password=PW)),
+                   ta.store.token_digest("trust-token-of-someone-else-0123456789", "trusted"), far, "Safari · iOS", "")
+tc.cookies.set(ta._trust_cookie(), mine_raw)
+data = tc.get("/auth/account.json").json()
+tb = data["sign_in"]["trusted_browsers"]
+assert tb["count"] == 2 and [i["label"] for i in tb["items"]] == ["Firefox · Android", "Chrome · Linux"], tb
+assert all(sorted(i) == ["created_at", "current", "expires_at", "label", "last_used"] for i in tb["items"]), tb
+assert [i["current"] for i in tb["items"]] == [False, True] and tb["items"][0]["expires_at"] == far, tb
+digests = {r["token_hash"] for r in ta.store._all("SELECT token_hash FROM trusted_browser")}
+assert not any(d in json.dumps(data) for d in digests), "a digest in account.json"
+assert data["actions"]["trusted_browsers"] == f"{BASE}/auth/act/trusted_browsers", data["actions"]
+view = ta.account_overview(ta.get_user(tim), app_host=APP_HOST)
+assert [i["current"] for i in view["sign_in"]["trusted_browsers"]["items"]] == [None, None], "current without request"
+# On an application's host the browser never sends the host-only trust cookie: `current` cannot be told there.
+on_app = tc.get("/auth/account.json", headers={"X-Forwarded-Host": APP_HOST}).json()["sign_in"]["trusted_browsers"]
+assert [i["current"] for i in on_app["items"]] == [None, None], on_app
+assert view["actions"]["trusted_browsers"] == f"{BASE}/auth/act/trusted_browsers?app={APP_HOST}", view["actions"]
+page = f"/auth/act/trusted_browsers?app=docs&return=https%3A%2F%2F{APP_HOST}%2Fsettings&state=s1"
+r = tc.get(page)
+assert r.status_code == 200 and "<h1>Trusted browsers</h1>" in r.text and "id=tblist" in r.text, r.text[-2000:]
+href, state, _ = back(r.text)
+assert state == "cancelled" and query(href)["ts_result"] == "cancelled", href
+assert r.text.count("<form method=post class=tbrevoke action='/auth/trusted-browsers/revoke'>") == 3, \
+    "every revoke form (two browsers and all) is one the page's script sends"
+assert "closest('form.devrevoke,form.tbrevoke')" in r.text, "the page's script does not send the revocation"
+assert f"id=tb_{here_id}><b>Chrome · Linux</b> <span class=badge>" in r.text, "this browser is not marked"
+csrf = tc.cookies.get(ta.csrf_cookie_name)
+# The script's request: JSON back, no redirect to the full account page — the action page reloads itself as done.
+r = tc.post("/auth/trusted-browsers/revoke", data={"_csrf": csrf, "id": str(other_id)},
+            headers={"Accept": "application/json"})
+assert r.status_code == 200 and r.json() == {"ok": True, "revoked": 1} and "location" not in r.headers, r.text
+assert [b["id"] for b in ta._trusted_view(None, tim)] == [here_id], "not exactly the one browser revoked"
+assert any(a["event"] == "trusted_browser_revoked" for a in ta.store.recent_audit(20))
+r = tc.get(page + "&ts_done=1")
+href, state, _ = back(r.text)
+assert state == "done" and query(href) == {"ts_action": "trusted_browsers", "ts_result": "done", "state": "s1"}, href
+assert tc.get("/auth/account.json").json()["sign_in"]["trusted_browsers"]["count"] == 1
+# Without script the plain form still goes to the account page; another account's browser is never revoked.
+r = tc.post("/auth/trusted-browsers/revoke", data={"_csrf": csrf, "id": str(other_id + 1)})
+assert r.status_code == 303 and r.headers["location"] == "/auth/account#trusted", r.headers
+assert len(ta.store._all("SELECT id FROM trusted_browser")) == 2, "a browser of another account was revoked"
+# The offer follows the feature: without `mfa_remember_days` the page says "not offered".
+assert "This is not offered here." in c.get("/auth/act/trusted_browsers").text
+ok("I. trusted browsers: account.json names them (label, times, current; no digest, no id; null with the feature off), "
+   "the action page lists them, its script revokes one (JSON, no redirect) and the page comes back as done; the plain "
+   "form goes to the account page; another account's browser stays")
 
 print("OK test_action_pages")

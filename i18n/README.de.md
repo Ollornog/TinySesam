@@ -1743,7 +1743,9 @@ https://auth.example.com/auth/act/password?app=docs&return=https%3A%2F%2Fdocs.ex
 ```
 
 - **Welche Aktionen.** `username`, `email`, `password`, `pin`, `totp`, `recovery_codes`, `passkeys`, `api_keys`,
-  `app_passwords`, `sessions`, `programs` (verbundene Programme und der Kopplungscode) und `services`. Das Mitglied
+  `app_passwords`, `sessions`, `trusted_browsers` (T-212: die vertrauten Browser zeigen und widerrufen;
+  `account.json` nennt sie unter `sign_in.trusted_browsers` — Bezeichnung, Zeiten, `current`, nie den Digest),
+  `programs` (verbundene Programme und der Kopplungscode) und `services`. Das Mitglied
   `actions` von `account.json` (und von `account_overview`) enthält die Adresse jeder Aktion, die diese Installation
   diesem Konto anbietet — auf dem Host der Anwendung in ihrem Rahmen —, `null` für die übrigen. Die Anwendung hängt
   `return` und `state` an.

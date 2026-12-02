@@ -1438,7 +1438,8 @@ session is signed in but not freshly confirmed: new access (a passkey, a key, an
   administrator role) unless `mfa_remember_admins = true`. A tenant switches it with the sign-in method
   `trusted_browser` (with `totp`) in its sign-in choice; the days are the instance's.
 - **End of trust:** the expiry; a new password or PIN, the PIN removed; the authenticator app reset or removed;
-  "sign out everywhere"; a lock; the account deleted; on the account page "Trusted browsers" one by one or all; in
+  "sign out everywhere"; a lock; the account deleted; on the account page "Trusted browsers" one by one or all (and
+  on its action page `/auth/act/trusted_browsers` for an application that draws its own settings page, T-212); in
   the panel (account → authenticator app) all of an account (`POST <admin>/api/users/{uid}/trusted-browsers/revoke`).
 - **Bound to the browser's key** (T-208): granting needs WebCrypto in the browser (a non-extractable ECDSA P-256 key
   in IndexedDB; the row's column `public_key`); each trusted sign-in fetches a one-time challenge from
@@ -1448,6 +1449,10 @@ session is signed in but not freshly confirmed: new access (a passkey, a key, an
 - **Own pages** (T-213): an application's own TOTP page grants trust with `login_totp(…, trust=…)` and includes the
   page script `GET /auth/trusted-browsers.js` (with its CSP nonce); its own sign-in form carries
   `data-ts-trust="prove"`. README, "Trust this browser on your own pages".
+- **Headless** (T-212): `account.json` names them under `sign_in.trusted_browsers` (count; label, times and
+  `current` per browser — never the digest or an id; `current` is `null` on an application's host, which never gets
+  the host-only trust cookie), `null` with the feature off; `actions.trusted_browsers` is the action page that lists
+  and revokes them.
 - **Pepper rotation:** retiring the OAuth pepper (`tinysesam keys retire --purpose oauth-pepper`) makes the rows made
   with it unreadable — those browsers are asked for the code again; nothing else breaks. `keys list` counts them on the
   previous pepper, `retire` warns with their number (T-214).

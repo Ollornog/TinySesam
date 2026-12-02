@@ -364,7 +364,8 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
     Members: `account` (username, display name, `source`: where the account comes from — a list of `local`, `oidc`,
     `saml`, `ldap`, two or more for a mixed account, T-99); `sign_in` — `password` ("set", "unset", "directory" or None when
     passwords are off), `totp` ({enabled, recovery_left, recovery_low} or None), `passkeys` ({count, items} or None),
-    `pin` (bool or None); `sessions` ({count, items: created_at, last_seen, method, device, current, handle, end — the
+    `pin` (bool or None), `trusted_browsers` (T-212: {count, items: label, created_at, expires_at, last_used, current — the
+    browser of `request`, None without one} or None with `mfa_remember_days` off); `sessions` ({count, items: created_at, last_seen, method, device, current, handle, end — the
     session handle and the action page that ends this session, T-105, None for the current one}); `programs` —
     `oauth`, `services`, `app_passwords` (lists of {name, created_at, last_used}, None when the feature is off),
     `api_keys_active` (a number, None when keys are off: the keys that still sign in — neither revoked nor expired,
@@ -378,7 +379,8 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
     names none, for the application `app` (an id of `apps`, T-142: TinySesam's origin, a library) — None otherwise;
     never another account's); `links` (the account page
     and its sections, absolute); `actions` (T-105: each own action of the register — `username`, `email`, `password`,
-    `pin`, `totp`, `recovery_codes`, `passkeys`, `api_keys`, `app_passwords`, `sessions`, `programs`, `services` — → the
+    `pin`, `totp`, `recovery_codes`, `passkeys`, `api_keys`, `app_passwords`, `sessions`, `trusted_browsers`, `programs`,
+    `services` — → the
     address of its action page `/auth/act/<name>`, None where not offered). None means "not offered here", `[]` "offered, empty". Never a hash, a secret, a key
     prefix, an address or an id of another object.
 
@@ -415,6 +417,12 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
                  for c in self.store.list_webauthn(uid)]
         passkeys = {"count": len(items), "items": items}
     pin = bool(self.has_pin(uid)) if cfg.pin_enabled else None
+    # T-212: the trusted browsers of the account page (T-209) — label, times and `current`, never the digest or the id.
+    trusted = None
+    if int(cfg.mfa_remember_days or 0) > 0:
+        items = [{k: b[k] for k in ("label", "created_at", "expires_at", "last_used", "current")}
+                 for b in self._trusted_view(request, uid)]
+        trusted = {"count": len(items), "items": items}
     current = None
     if request is not None:
         # The own cookie, on an application's host also its connection (T-26) — the session of this request.
@@ -468,7 +476,8 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
     permissions = {"app": perm_app, "names": self.permissions_of(row, app=perm_app)} if perm_app else None
     view = {"account": {"username": row["username"], "display_name": row["display_name"] or row["username"],
                         "source": source},
-            "sign_in": {"password": password, "totp": totp, "passkeys": passkeys, "pin": pin},
+            "sign_in": {"password": password, "totp": totp, "passkeys": passkeys, "pin": pin,
+                        "trusted_browsers": trusted},
             "sessions": {"count": len(sessions), "items": sessions},
             "programs": {"oauth": oauth, "services": services, "app_passwords": app_passwords,
                          "api_keys_active": keys, "api_keys": api_keys},

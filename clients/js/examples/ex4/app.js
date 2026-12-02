@@ -21,6 +21,7 @@
     app_passwords: 'App passwords',
     sessions: 'Other sessions',
     session_end: 'Session',
+    trusted_browsers: 'Trusted browsers',
     programs: 'Connected programs',
     services: 'Services',
     admin_lock: 'Lock an account',
@@ -163,6 +164,15 @@
     if (sign.pin !== null && sign.pin !== undefined) {
       sec.push(row('pin', `PIN: ${sign.pin ? 'set' : 'not set'}`, a.pin, 'Manage'));
     }
+    // T-212: the browsers that skip the authenticator code — label and times only; revoking happens on TinySesam's page.
+    const trusted = sign.trusted_browsers;
+    if (trusted && Array.isArray(trusted.items)) {
+      sec.push(row('trusted_browsers', `Trusted browsers: ${trusted.items.length}`, a.trusted_browsers, 'Manage'));
+      for (const [i, b] of trusted.items.entries()) {
+        const here = b.current === true ? ' (this browser)' : '';
+        sec.push(row(`trusted-${i}`, `${b.label || '—'} · until ${when(b.expires_at)}${here}`, null, ''));
+      }
+    }
     out.append(section('Signing in', sec));
     const items = (data.sessions && Array.isArray(data.sessions.items) && data.sessions.items) || [];
     const sess = items.map((s, i) =>
@@ -246,7 +256,7 @@
   /** Back from an action page: a message for a result this page asked for, and the address without the three. */
   function result() {
     // The gate client's parser (parseActionReturn, carried in by the server as `tsActionReturn`) reads the way back:
-    // only the 21 action names and three results of the register, the state compared in constant time. A value from
+    // only the 22 action names and three results of the register, the state compared in constant time. A value from
     // the address becomes a key of this page's own tables, never text of its own.
     const read = (state) => {
       try {

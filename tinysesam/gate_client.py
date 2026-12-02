@@ -1483,7 +1483,7 @@ SIGNED_OUT_ACCOUNT: Mapping[str, Any] = {"signed_in": False, "account": None, "s
 _ACCOUNT_LINKS = ("account", "sessions", "totp", "passkeys", "devices", "app_passwords", "services", "approvals")
 #: The own action pages of spec §8c, the members of `actions`.
 _ACCOUNT_ACTIONS = ("username", "email", "password", "pin", "totp", "recovery_codes", "passkeys", "api_keys",
-                    "app_passwords", "sessions", "programs", "services")
+                    "app_passwords", "sessions", "trusted_browsers", "programs", "services")
 
 
 def _text(value: Any) -> Optional[str]:
@@ -1517,6 +1517,8 @@ _USED = {"name": _text, "created_at": _count, "last_used": _count}
 _APP_PASSWORD = {**_USED, "expires_at": _count}
 _API_KEY = {"name": _text, "kind": _text, "created_at": _count, "last_used": _count, "expires_at": _count}
 _EVENT = {"at": _count, "event": _text, "by_admin": _flag}
+#: A trusted browser (T-212): its label, times and whether it is the browser of the request — never the digest.
+_TRUSTED = {"label": _text, "created_at": _count, "expires_at": _count, "last_used": _count, "current": _flag}
 _SESSION = {"created_at": _count, "last_seen": _count, "method": _text, "device": _text, "current": _flag,
             "handle": _text, "end": _href}
 
@@ -1536,7 +1538,7 @@ def parse_account(data: Any) -> dict[str, Any]:
     account, sign_in = _group(data.get("account")), _group(data.get("sign_in"))
     sessions, programs, links = _group(data.get("sessions")), _group(data.get("programs")), _group(data.get("links"))
     actions = _group(data.get("actions"))
-    totp, passkeys = sign_in.get("totp"), sign_in.get("passkeys")
+    totp, passkeys, trusted = sign_in.get("totp"), sign_in.get("passkeys"), sign_in.get("trusted_browsers")
     approvals = data.get("approvals")
     pending = _count(approvals.get("pending")) if isinstance(approvals, dict) else None
     admin = data.get("admin")
@@ -1552,7 +1554,10 @@ def parse_account(data: Any) -> dict[str, Any]:
             "passkeys": {"count": _count(passkeys.get("count")),
                          "items": _items(passkeys.get("items"), _USED) if isinstance(passkeys.get("items"), list)
                          else []} if isinstance(passkeys, dict) else None,
-            "pin": _flag(sign_in.get("pin"))},
+            "pin": _flag(sign_in.get("pin")),
+            "trusted_browsers": {"count": _count(trusted.get("count")),
+                                 "items": _items(trusted.get("items"), _TRUSTED) if isinstance(trusted.get("items"), list)
+                                 else []} if isinstance(trusted, dict) else None},
         "sessions": {"count": _count(sessions.get("count")),
                      "items": _items(sessions["items"], _SESSION) if isinstance(sessions.get("items"), list) else []},
         "programs": {"oauth": _offered_list(programs.get("oauth"), _USED),
@@ -1635,7 +1640,7 @@ def action_url(href: str, return_to: str, state: Optional[str] = None) -> str:
 #: Every name an action page hands back in `ts_action` (spec §8c): the own actions and the administration's.
 _ACTION_NAMES = frozenset({
     "username", "email", "password", "pin", "totp", "recovery_codes", "passkeys", "api_keys", "app_passwords",
-    "sessions", "session_end", "programs", "services",
+    "sessions", "session_end", "trusted_browsers", "programs", "services",
     "admin_totp_reset", "admin_lock", "admin_unlock", "admin_roles", "admin_key_revoke", "admin_program_revoke",
     "admin_session_end", "admin_signin_link"})
 #: Every result an action page hands back in `ts_result` — a hint for a message, never a proof.

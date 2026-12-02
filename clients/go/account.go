@@ -79,6 +79,25 @@ type AccountSignIn struct {
 	TOTP     *AccountTOTP     `json:"totp"`
 	Passkeys *AccountPasskeys `json:"passkeys"`
 	PIN      *bool            `json:"pin"`
+	// TrustedBrowsers are the browsers that skip the authenticator code (T-212); nil when not offered.
+	TrustedBrowsers *AccountTrustedBrowsers `json:"trusted_browsers"`
+}
+
+// AccountTrustedBrowsers are the trusted browsers of the account; Items is never nil.
+type AccountTrustedBrowsers struct {
+	Count *int64                  `json:"count"`
+	Items []AccountTrustedBrowser `json:"items"`
+}
+
+// AccountTrustedBrowser is one trusted browser: a short label ("browser · system", text), its times (Unix seconds;
+// LastUsed nil = never used) and Current — true for the browser of this request, false for the others, nil when the
+// answer does not know. Never its token or digest.
+type AccountTrustedBrowser struct {
+	Label     *string `json:"label"`
+	CreatedAt *int64  `json:"created_at"`
+	ExpiresAt *int64  `json:"expires_at"`
+	LastUsed  *int64  `json:"last_used"`
+	Current   *bool   `json:"current"`
 }
 
 // AccountTOTP is the state of the authenticator app.
@@ -169,8 +188,10 @@ type AccountActions struct {
 	APIKeys       *string `json:"api_keys"`
 	AppPasswords  *string `json:"app_passwords"`
 	Sessions      *string `json:"sessions"`
-	Programs      *string `json:"programs"`
-	Services      *string `json:"services"`
+	// TrustedBrowsers is the page that lists and revokes the trusted browsers (T-212).
+	TrustedBrowsers *string `json:"trusted_browsers"`
+	Programs        *string `json:"programs"`
+	Services        *string `json:"services"`
 }
 
 // ParseAccount normalizes the body of a 200 answer of /.tinysesam/account.json or /auth/account.json (spec section
@@ -207,8 +228,8 @@ func ParseAccount(body []byte) Account {
 			Password: href(actions["password"]), PIN: href(actions["pin"]), TOTP: href(actions["totp"]),
 			RecoveryCodes: href(actions["recovery_codes"]), Passkeys: href(actions["passkeys"]),
 			APIKeys: href(actions["api_keys"]), AppPasswords: href(actions["app_passwords"]),
-			Sessions: href(actions["sessions"]), Programs: href(actions["programs"]),
-			Services: href(actions["services"])},
+			Sessions: href(actions["sessions"]), TrustedBrowsers: href(actions["trusted_browsers"]),
+			Programs: href(actions["programs"]), Services: href(actions["services"])},
 		Events: []AccountEvent{},
 	}
 	for _, e := range objects(data["events"]) {
@@ -234,6 +255,14 @@ func ParseAccount(body []byte) Account {
 	}
 	if p, ok := signIn["passkeys"].(map[string]any); ok {
 		out.SignIn.Passkeys = &AccountPasskeys{Count: count(p["count"]), Items: uses(p["items"])}
+	}
+	if t, ok := signIn["trusted_browsers"].(map[string]any); ok {
+		out.SignIn.TrustedBrowsers = &AccountTrustedBrowsers{Count: count(t["count"]), Items: []AccountTrustedBrowser{}}
+		for _, e := range objects(t["items"]) {
+			out.SignIn.TrustedBrowsers.Items = append(out.SignIn.TrustedBrowsers.Items, AccountTrustedBrowser{
+				Label: text(e["label"]), CreatedAt: count(e["created_at"]), ExpiresAt: count(e["expires_at"]),
+				LastUsed: count(e["last_used"]), Current: flag(e["current"])})
+		}
 	}
 	for _, e := range objects(sessions["items"]) {
 		out.Sessions.Items = append(out.Sessions.Items, AccountSession{CreatedAt: count(e["created_at"]),

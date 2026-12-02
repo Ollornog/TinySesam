@@ -10,7 +10,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
 * ☑ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 31/31 erledigt
-* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 19/25 erledigt
+* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 20/25 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
 * ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 100/129 erledigt
@@ -228,7 +228,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-209](T-209-trust-this-browser-skip-the-second-factor-for-a-se.md)** Trust this browser: skip the second factor for a set number of days · M-4
 * ☐ **[T-210](T-210-codeql-sprint-names-the-source-of-a-finding.md)** CodeQL sprint lane names the source of a finding · M-7
 * ☐ **[T-211](T-211-quickstart-suite-takes-a-project-name-prefix.md)** Quickstart suite takes a compose project name prefix · M-7
-* ☐ **[T-212](T-212-trusted-browsers-on-the-headless-surface.md)** Trusted browsers on the headless surface · M-4
+* ☑ **[T-212](T-212-trusted-browsers-on-the-headless-surface.md)** Trusted browsers on the headless surface · M-4
 * ☑ **[T-213](T-213-building-block-to-trust-a-browser-from-an-own-tot.md)** Building block to trust a browser from an own TOTP page · M-4
 * ☑ **[T-214](T-214-pepper-retirement-counts-trusted-browsers.md)** Pepper retirement counts the trusted browsers · M-4
 * ☐ **[T-215](T-215-fuzz-the-hoster-api-and-the-admin-panel-json.md)** Fuzz the hoster API and the admin panel's JSON API · M-4

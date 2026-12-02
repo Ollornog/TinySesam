@@ -4,6 +4,17 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **Trusted browsers on the headless surface** (T-212): `account_overview` and `account.json` name the trusted
+  browsers of T-209 under `sign_in.trusted_browsers` (`count`; per browser `label`, `created_at`, `expires_at`,
+  `last_used`, `current` — never the digest or an id; `current` is `null` on an application's host, which never gets
+  the host-only trust cookie; `null` without `mfa_remember_days`). A new action page
+  `trusted_browsers` (scope `own`, class `window`, `actions.trusted_browsers`) lists and revokes them; its script sends
+  the revocation (`POST /auth/trusted-browsers/revoke` answers `{"ok", "revoked"}` to `Accept: application/json`), so
+  the page stays itself and its way back says `done`. The gate clients (Python, Go, Rust, JS/TS, PHP) normalize the
+  member and the action (spec §8a, §8c: 22 action names); `spec/vectors/account.json` regenerated. Example Ex4 shows
+  the trusted browsers and revokes one over the action page (`deploy/ex4/tinysesam.toml`: `mfa_remember_days = 30`).
+
 ### Changed
 - **Pepper retirement counts the trusted browsers** (T-214): a trusted browser keeps the digest of the OAuth pepper it
   was made with, so `tinysesam keys retire --purpose oauth-pepper` ends its trust. It still does not refuse (the

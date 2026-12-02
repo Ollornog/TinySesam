@@ -510,6 +510,7 @@ The members (TinySesam's answer; `null` means "not offered by this installation"
 | `sign_in.totp` | object or null | `enabled` (boolean), `recovery_left` (integer or null), `recovery_low` (boolean) |
 | `sign_in.passkeys` | object or null | `count` (integer), `items` (list of `name`, `created_at`, `last_used`) |
 | `sign_in.pin` | boolean or null | a PIN is set |
+| `sign_in.trusted_browsers` | object or null | the browsers that skip the authenticator code (T-212; `null` without "trust this browser"): `count` (integer), `items` (list of `label` — a short "browser · system", text —, `created_at`, `expires_at`, `last_used`, `current`) |
 | `sessions` | object | `count` (integer), `items` (list of `created_at`, `last_seen`, `method`, `device`, `current`) |
 | `programs.oauth` | list or null | connected programs (OAuth): `name`, `created_at`, `last_used` |
 | `programs.services` | list or null | paired services: `name`, `created_at`, `last_used` |
@@ -521,7 +522,7 @@ The members (TinySesam's answer; `null` means "not offered by this installation"
 | `events` | list | the account's own events of the account page (T-106), newest first, at most 20: `at` (time), `event` (TinySesam's event name, text — an application shows it or its own word for it, and keeps an unknown one as text), `by_admin` (boolean: another person caused it) |
 | `permissions` | object or null | on an application's host (§3.4): `app` (string, the application id) and `names` (list of strings); `null` on any other host — except `/auth/account.json?app=<id>` on TinySesam's origin, which names the person's own permissions for that application (T-142; on an application's host the host decides) |
 | `links` | object | `account`, `sessions`, `totp`, `passkeys`, `devices`, `app_passwords`, `services`, `approvals`: each an `href` or `null` |
-| `actions` | object | the own action pages of §8c (T-105): `username`, `email`, `password`, `pin`, `totp`, `recovery_codes`, `passkeys`, `api_keys`, `app_passwords`, `sessions`, `programs`, `services` — each an `href` or `null` (not offered to this account) |
+| `actions` | object | the own action pages of §8c (T-105): `username`, `email`, `password`, `pin`, `totp`, `recovery_codes`, `passkeys`, `api_keys`, `app_passwords`, `sessions`, `trusted_browsers`, `programs`, `services` — each an `href` or `null` (not offered to this account) |
 
 Every entry of `sessions.items` also carries `handle` (the session handle: an opaque random reference, never the token
 or its hash; text, an application must not read a format into it) and `end` (the action page that ends exactly that
@@ -529,7 +530,9 @@ session, `null` for the session of the request). Both, and `actions`, are normal
 dropped them like members it does not know.
 
 `programs.api_keys`, `events` and `admin` (T-106) are normalized since T-161; a client before it dropped them like
-members it does not know.
+members it does not know. `sign_in.trusted_browsers` and the action `trusted_browsers` are normalized since T-212;
+a client before it dropped them likewise. A trusted browser carries no id and never its token or digest: the action
+page `trusted_browsers` lists and revokes them.
 
 **Refusals** (T-106). Every answer but a `200` carries `error`, a text for programs (the person sees the
 application's own words): `signed_out` (`401`, also with `authenticated` and `signed_in` `false`), `cross_site`
@@ -540,7 +543,9 @@ before anything else is looked at — the page of the application's own host sen
 
 Times are Unix seconds (integer) or `null` (never used). `device` is a coarse "browser · system" taken from the
 User-Agent, or `null`; `current` is `true` for the session of this request, `false` for the others, `null` when the
-answer does not know the request's session. The answer never carries an address, a hash, a secret, a key prefix or the
+answer does not know the request's session — the same for a trusted browser's `current` and the request's browser,
+which is always `null` on an application's host (the trust cookie is host-only on TinySesam's own host).
+The answer never carries an address, a hash, a secret, a key prefix or the
 id of another object. On an application's host the links carry `app=<host>`, so TinySesam's account page opens in that
 application's frame; the anchors (`#sessions`, `#totp`, `#passkeys`, `#devices`, `#app-passwords`, `#services`) are
 stable.
@@ -555,15 +560,17 @@ The normalized result of a helper (`vectors/account.json` shows it):
     2^53 − 1 (a negative number, a fraction, a boolean or a string is none);
   - `account`, `sign_in`, `sessions`, `programs`, `links` and `actions` are always objects: an answer without them,
     or with another type, gives the object with every member `null`;
-  - `sign_in.totp` and `sign_in.passkeys` are an object or `null` (not offered); `programs.oauth`, `programs.services`
-    and `programs.app_passwords` a list or `null`; `sessions.items` and `sign_in.passkeys.items` always a list (`[]`
-    when the answer has none or no list); an entry of a list that is no object is dropped, the members of an entry
-    follow the same rules;
+  - `sign_in.totp`, `sign_in.passkeys` and `sign_in.trusted_browsers` are an object or `null` (not offered);
+    `programs.oauth`, `programs.services` and `programs.app_passwords` a list or `null`; `sessions.items`,
+    `sign_in.passkeys.items` and `sign_in.trusted_browsers.items` always a list (`[]` when the answer has none or no
+    list); an entry of a list that is no object is dropped, the members of an entry follow the same rules (a trusted
+    browser: `label` text, `created_at`, `expires_at` and `last_used` times, `current` a flag; an unknown member
+    dropped);
   - `approvals` is `{"pending": <count>}` when `pending` is a count, otherwise `null`;
   - `permissions` is `{"app": <text or null>, "names": [<texts>]}` when the answer's member is an object (an entry of
     `names` that is no string is dropped; `names` that is no list reads as `[]`), otherwise `null` — also signed out;
   - every member of `links` and of `actions`, and every session's `end`, is an `href` that passes the rule of §8, or
-    `null`; an action name besides the twelve of the table is dropped (the administration's actions of §8c are no
+    `null`; an action name besides the thirteen of the table is dropped (the administration's actions of §8c are no
     members); a session's `handle` is text or `null`;
   - `sign_in.password` is kept as text — a value besides the three of the table is for the application to ignore;
   - `account.source` is a list of texts or `null`: an entry that is no string is dropped, a value that is no list reads
@@ -679,8 +686,8 @@ GET <actions.password>&return=<url>&state=<opaque>        (?return=… when the 
      `expected.return: null`), it refuses nothing.
   3. Otherwise it refuses with `invalid`: one of the three names more than once, `ts_action` or `ts_result` missing, a
      value whose written form is not printable ASCII (`0x21`–`0x7e`) or carries a `%` without two hex digits, an action
-     besides the 21 names of the register (the thirteen own ones — the twelve of `actions` and `session_end` — and the
-     eight administration actions below), a result besides `done`, `cancelled` and `unavailable`, and a `state` that
+     besides the 22 names of the register (the fourteen own ones — the thirteen of `actions` and `session_end` — and
+     the eight administration actions below), a result besides `done`, `cancelled` and `unavailable`, and a `state` that
      is not printable ASCII of at most 128 characters. A value is decoded before it is compared: `+` is a space,
      `%XX` the octet (either case of hex digit); names are compared exactly, case included.
   4. Then it compares the `state` that came back (none: empty) with the one issued, octet by octet in constant time,
