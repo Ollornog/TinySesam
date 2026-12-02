@@ -21,8 +21,8 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 - **Quickstart with tenants** (T-194): `deploy/quickstart/docker-compose.tenants.yml` with `tenants.toml` and
   `Caddyfile.tenants` — one gateway, tenant hosts behind Caddy over TLS, the gate template per application host
   (`import tenant-app <primary host> <application host>`; issuer and audience are the tenant check at the proxy), the
-  sessions host-only with the code exchange (T-26) to the application hosts. Caddy fetches the gate key set over a
-  loopback site with main's host: with tenants `http://tinysesam:8000` names no tenant and gets 404.
+  sessions host-only with the code exchange (T-26) to the application hosts. Caddy fetches the gate key set from the
+  gateway's service address (T-202).
   `tests/test_quickstart.py` (CI job `gate-caddy`) runs it with two tenants and two identity providers (acme's own
   OIDC provider in a container, beta's passwords): each host's tenant, `Remote-Tenant` at the application, another
   tenant's session, connection and gate token refused at the proxy, `acceptance.sh` per application host. The test
@@ -54,6 +54,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   automation.
 
 ### Fixed
+- **The gate key set on every host with tenants** (T-202): `/auth/gate/jwks.json` answered only on a tenant's host, so
+  a proxy fetching it from TinySesam's service address (`jwk_url http://tinysesam:8000/…`) got 404 and every gate token
+  took the way back. `Tenants.app` now answers it on every host and for any peer, like `/healthz`, with the instance's
+  public gate keys (one gate key per instance, ADR-20 point 9), without opening a tenant; nothing else answers on a host
+  without a tenant. `deploy/quickstart/Caddyfile.tenants` drops its loopback site and fetches over the upstream
+  (`tests/test_tenant_gate.py`, `tests/test_quickstart.py`).
 - **`acceptance.sh` with the code exchange** (T-194): `/.tinysesam/after-logout` answers TinySesam's own 303 to
   `/.tinysesam/start` on the host when `gate_link_enabled` is on — the script took that for the gate and failed; it
   now accepts the 200 or that 303, and still fails on the gate's 302 to the sign-in (`tests/test_acceptance_script.py`).

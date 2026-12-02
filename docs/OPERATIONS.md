@@ -1115,7 +1115,9 @@ signed, and keeps no host-to-tenant list of its own:
   start.
 - **One gate key per instance:** every tenant signs its gate tokens with `main`'s gate keyring
   (`TINYSESAM_GATE_KEY`, `gate_key_file` or `main`'s database) — one JWKS, served at `/auth/gate/jwks.json` on every
-  host, for every proxy and gate client. Rotate it on `main`: `tinysesam keys rotate --purpose gate --db <db_path>`
+  host, for every proxy and gate client: also on a host that names no tenant (TinySesam's service address, which the
+  templates' `jwk_url` asks, an unknown or archived host) and for any peer, like `/healthz` — the public keys only, no
+  tenant file opened (T-202). Rotate it on `main`: `tinysesam keys rotate --purpose gate --db <db_path>`
   (with `--tenant` the command refuses). The tenants stay apart by `iss` (each tenant's base URL), `aud` (its host) and
   `ts_tenant`, and a tenant issues gate tokens **only for its own host names** — `main`'s `trusted_redirect_hosts` and
   `oidc_clients` are `main`'s. A tenant created before this version may still hold a gate key row of its own; it is no

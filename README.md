@@ -1914,7 +1914,8 @@ gate token carries the claim `ts_tenant` — the tenant of the application's hos
 `X-Forwarded-Host`, as nginx and Traefik send the check to TinySesam's own address), never a value from the request.
 `main` says `main`; without tenants neither exists. The forward-auth slot is `tenant` (renamable in `forward_headers`,
 never dropped; naming it without tenants is a configuration error). Every tenant signs its gate tokens with **one gate
-key per instance** — `main`'s, so one JWKS (`/auth/gate/jwks.json` on any host) serves every proxy and gate client, and
+key per instance** — `main`'s, so one JWKS (`/auth/gate/jwks.json` on any host, TinySesam's service address included,
+T-202) serves every proxy and gate client, and
 `tinysesam keys rotate --purpose gate --db <db_path>` rotates it for all; tenants stay apart by `iss` (each tenant's
 base URL), `aud` (its host) and `ts_tenant`. A tenant issues gate tokens only for its own host names. The proxy templates
 strip a client's `Remote-Tenant` and set TinySesam's. In the application the gate clients check it against a tenant

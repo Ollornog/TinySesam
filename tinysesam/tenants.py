@@ -79,6 +79,9 @@ MARKER_SETTING = "tenants_hoster_db"
 #: The path prefix of the hoster API (T-172) on the hosts of the tenant `hoster`.
 HOSTER_API_PREFIX = "/auth/hoster/api"
 
+#: The gate key set (T-48), served by `Tenants.app` for every host (T-202).
+GATE_JWKS_PATH = "/auth/gate/jwks.json"
+
 #: Housekeeping (T-180): every tenant is cleaned at least once in this many seconds, the ones in use every run. The
 #: tenants not used since their last run are spread over the day — a run opens at most `ceil(N / SWEEP_RUNS)` of them.
 SWEEP_SEC = 86400
@@ -449,7 +452,8 @@ class Tenants:
 
     def app(self, factory: Callable[[Any], Any]) -> Callable:
         """The ASGI application of all tenants: per request the tenant of the host name, its `TinySesam` opened on
-        demand and the application `factory(auth)` built for it (once per open tenant). An unknown host gets 404.
+        demand and the application `factory(auth)` built for it (once per open tenant). An unknown host gets 404 —
+        only the gate key set answers on every host (T-202).
 
         The applications the factory builds run without their own lifespan; `Tenants` closes each tenant's `auth`
         when it leaves the set of open ones and all of them at shutdown."""
@@ -461,6 +465,9 @@ class Tenants:
                 return
             if self._closed:
                 await _not_found(scope, send, status=503)
+                return
+            if kind == "http" and self._gate_keys_asked(scope):
+                await self._gate_keys(send)
                 return
             route = self._tenant_of(scope) if kind in ("http", "websocket") else None
             # The lifecycle at the door (T-177): an archived tenant is out of service — its hosts answer like an
@@ -502,6 +509,24 @@ class Tenants:
 
         asgi.tenants = self    # type: ignore[attr-defined]
         return asgi
+
+    def _gate_keys_asked(self, scope) -> bool:
+        """A GET of the gate key set (T-202) while forward auth is on — answered for every host and every peer, like
+        `/healthz`: the proxy fetches it from TinySesam's service address (`jwk_url`), which names no tenant host."""
+        return (scope.get("path") == GATE_JWKS_PATH and scope.get("method") == "GET"
+                and bool(self.cfg.forward_auth_enabled) and self._gate is not None)
+
+    async def _gate_keys(self, send) -> None:
+        """The instance's gate key set (T-202, ADR-20 point 9: one gate key per instance) — the document every tenant
+        serves at `/auth/gate/jwks.json` (`gate_jwks`): the active key and the previous ones within their overlap,
+        public keys only. No tenant is opened; the tenants stay apart at the proxy by `iss` and `aud`."""
+        import json
+        from . import manager as _manager
+        body = json.dumps(_keys.jwks(self._gate, _manager._wall_now()), separators=(",", ":")).encode()
+        await send({"type": "http.response.start", "status": 200,
+                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),
+                                (b"cache-control", b"public, max-age=300"), (b"x-content-type-options", b"nosniff")]})
+        await send({"type": "http.response.body", "body": body})
 
     async def _lifespan(self, receive, send) -> None:
         while True:
