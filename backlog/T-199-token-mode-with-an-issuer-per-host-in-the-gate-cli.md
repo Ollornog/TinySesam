@@ -4,6 +4,7 @@ title: Token mode with an issuer per host in the gate clients
 status: offen
 id: T-199
 milestone: M-7
+points: 3
 created: '2026-11-29'
 ---
 # T-199 — Token mode with an issuer per host in the gate clients

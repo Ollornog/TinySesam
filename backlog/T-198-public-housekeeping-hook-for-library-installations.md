@@ -4,6 +4,7 @@ title: Public housekeeping hook for library installations with tenants
 status: offen
 id: T-198
 milestone: M-7
+points: 1
 created: '2026-11-29'
 ---
 # T-198 — Public housekeeping hook for library installations with tenants

@@ -4,6 +4,7 @@ title: The hoster panel shows and edits sign_in_methods
 status: offen
 id: T-188
 milestone: M-7
+points: 2
 created: '2026-11-29'
 ---
 # T-188 — The hoster panel shows and edits sign_in_methods

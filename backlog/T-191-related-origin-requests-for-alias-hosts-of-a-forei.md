@@ -5,6 +5,7 @@ status: offen
 id: T-191
 milestone: M-7
 tags: [on-demand]
+points: 3
 created: '2026-11-29'
 ---
 # T-191 — Related origin requests for alias hosts of a foreign domain

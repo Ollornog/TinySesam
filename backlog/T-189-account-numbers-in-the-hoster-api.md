@@ -4,6 +4,7 @@ title: Account numbers in the hoster API
 status: offen
 id: T-189
 milestone: M-7
+points: 1
 created: '2026-11-29'
 ---
 # T-189 — Account numbers in the hoster API

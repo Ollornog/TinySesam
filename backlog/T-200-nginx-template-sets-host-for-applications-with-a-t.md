@@ -4,6 +4,7 @@ title: nginx template sets Host for applications with a tenant map
 status: offen
 id: T-200
 milestone: M-7
+points: 1
 created: '2026-11-29'
 ---
 # T-200 — nginx template sets Host for applications with a tenant map

@@ -5,6 +5,7 @@ status: offen
 id: T-190
 milestone: M-7
 tags: [on-demand]
+points: 2
 created: '2026-11-29'
 ---
 # T-190 — Export and restore of a tenant through the hoster API

@@ -4,6 +4,7 @@ title: Tenant administrators choose their sign-in in their own admin panel
 status: offen
 id: T-187
 milestone: M-7
+points: 3
 created: '2026-11-29'
 ---
 # T-187 — Tenant administrators choose their sign-in in their own admin panel
