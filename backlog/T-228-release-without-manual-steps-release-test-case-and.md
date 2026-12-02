@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Release without manual steps: release test case and artifact checks as jobs'
-status: offen
+status: erledigt
 id: T-228
 milestone: M-5
 points: 5

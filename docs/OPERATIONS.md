@@ -1307,7 +1307,9 @@ database runs in WAL mode, and a plain copy of the file can miss what is still i
 too (`cp auth.db.key copy/auth.db.key`, mode 0600; or set the same `TINYSESAM_SECRETS_KEY` / `secrets_key_file`): without
 it the copy starts, but TOTP secrets, provider tokens and every other secret in the vault cannot be read. Then run
 `tinysesam diagnose --db copy/auth.db` and start the new version on the copy. `tests/test_upgrade_release.py` does
-exactly this with a database made by 0.30.0 (T-195).
+exactly this with a database made by 0.30.0 (T-195). Before a release is tagged, the same step runs from the release before
+it (`tests/test_release_case.py`, T-228): a single installation and one with tenants made by the previous
+release open with the new one, every password, vault value and API key works, and without the key both are refused.
 
 **One list per release series, worked through from yours up.** "Upgrading from 0.30.x" holds every break of 0.31.0;
 "Upgrading from 0.31.x" every break since 0.31.0 (the next release). Whoever comes from 0.30.x works through both lists,
