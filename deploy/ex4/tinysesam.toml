@@ -12,6 +12,9 @@ lang = "en"
 # Local accounts: password, authenticator app, API keys — every change on one of TinySesam's action pages.
 password_enabled = true
 totp_enabled = true
+# T-212: "trust this browser" on the TOTP page for 30 days (administrators excluded) — the settings page lists the
+# trusted browsers, the action page "trusted_browsers" revokes them.
+mfa_remember_days = 30
 apikey_enabled = true
 pin_enabled = true
 # Passkeys (needs the extra [passkey], which the gateway image carries): rp_id is the host of base_url.

@@ -252,7 +252,8 @@ with `signed_in: true` is `Account::signedOut()`. `Account::parse($body)` normal
 href safe or `null`, a member of the wrong type `null`, unknown members dropped. Escape every string. Changes happen on
 TinySesam's account page, which `links` lead to, or on its action pages (spec §8c): `actions` holds their addresses,
 and every session its `handle` and `end`, the page that ends exactly that session; `events` are the account's own
-events, `programs.api_keys` its API keys (name, kind, times), and `admin` — for a person who administers accounts
+events, `programs.api_keys` its API keys (name, kind, times), `sign_in.trusted_browsers` its trusted browsers (label,
+times, `current`; T-212), and `admin` — for a person who administers accounts
 inside the application's area — names the administration data, which `Account::parseAdminAccounts($body)` normalizes
 (spec section 8b; every account with `id`, names, roles, lock state and the addresses of the administration action
 pages, an unsafe href `null`). `Account::actionUrl($href,

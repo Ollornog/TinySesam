@@ -53,6 +53,19 @@ export interface AccountEvent {
   readonly by_admin: boolean | null;
 }
 
+/**
+ * A trusted browser of the account (spec section 8a, T-212): a short label ("browser · system", text), its times (Unix
+ * seconds; `last_used` null = never used) and `current` — true for the browser of this request, false for the others,
+ * null when the answer does not know. Never its token or digest.
+ */
+export interface AccountTrustedBrowser {
+  readonly label: string | null;
+  readonly created_at: number | null;
+  readonly expires_at: number | null;
+  readonly last_used: number | null;
+  readonly current: boolean | null;
+}
+
 /** The own action pages of spec section 8c; null when not offered to this account (or not a safe link). */
 export interface AccountActions {
   readonly username: string | null;
@@ -65,6 +78,8 @@ export interface AccountActions {
   readonly api_keys: string | null;
   readonly app_passwords: string | null;
   readonly sessions: string | null;
+  /** The page that lists and revokes the trusted browsers (T-212). */
+  readonly trusted_browsers: string | null;
   readonly programs: string | null;
   readonly services: string | null;
 }
@@ -102,6 +117,11 @@ export interface SignedInAccount {
     } | null;
     readonly passkeys: { readonly count: number | null; readonly items: readonly AccountUse[] } | null;
     readonly pin: boolean | null;
+    /** The browsers that skip the authenticator code (T-212); null when not offered. */
+    readonly trusted_browsers: {
+      readonly count: number | null;
+      readonly items: readonly AccountTrustedBrowser[];
+    } | null;
   };
   readonly sessions: { readonly count: number | null; readonly items: readonly AccountSession[] };
   readonly programs: {
@@ -230,6 +250,7 @@ const ACTIONS = [
   'api_keys',
   'app_passwords',
   'sessions',
+  'trusted_browsers',
   'programs',
   'services',
 ] as const;
@@ -253,6 +274,7 @@ export function parseAccount(body: string | Uint8Array): Account {
   const actions = group(data, 'actions');
   const totp = own(signIn, 'totp');
   const passkeys = own(signIn, 'passkeys');
+  const trusted = own(signIn, 'trusted_browsers');
   const approvals = own(data, 'approvals');
   const pending = isObject(approvals) ? count(approvals, 'pending') : null;
   const appPasswords = own(programs, 'app_passwords');
@@ -278,6 +300,18 @@ export function parseAccount(body: string | Uint8Array): Account {
         : null,
       passkeys: isObject(passkeys) ? { count: count(passkeys, 'count'), items: uses(own(passkeys, 'items')) } : null,
       pin: flag(signIn, 'pin'),
+      trusted_browsers: isObject(trusted)
+        ? {
+            count: count(trusted, 'count'),
+            items: objects(own(trusted, 'items')).map((e) => ({
+              label: text(e, 'label'),
+              created_at: count(e, 'created_at'),
+              expires_at: count(e, 'expires_at'),
+              last_used: count(e, 'last_used'),
+              current: flag(e, 'current'),
+            })),
+          }
+        : null,
     },
     sessions: {
       count: count(sessions, 'count'),

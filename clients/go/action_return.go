@@ -18,7 +18,7 @@ var (
 // ActionReturn is the way back an action page gave (spec section 8c): which action and how it ended — a hint for a
 // message, never a proof. The application reads the account overview again.
 type ActionReturn struct {
-	// Action is one of the 21 action names of the register: the own actions and the administration's (admin_*).
+	// Action is one of the 22 action names of the register: the own actions and the administration's (admin_*).
 	Action string `json:"action"`
 	// Result is "done", "cancelled" or "unavailable".
 	Result string `json:"result"`
@@ -28,7 +28,7 @@ type ActionReturn struct {
 var (
 	actionNames = map[string]bool{"username": true, "email": true, "password": true, "pin": true, "totp": true,
 		"recovery_codes": true, "passkeys": true, "api_keys": true, "app_passwords": true, "sessions": true,
-		"session_end": true, "programs": true, "services": true, "admin_totp_reset": true, "admin_lock": true,
+		"session_end": true, "trusted_browsers": true, "programs": true, "services": true, "admin_totp_reset": true, "admin_lock": true,
 		"admin_unlock": true, "admin_roles": true, "admin_key_revoke": true, "admin_program_revoke": true,
 		"admin_session_end": true, "admin_signin_link": true}
 	actionResults = map[string]bool{"done": true, "cancelled": true, "unavailable": true}

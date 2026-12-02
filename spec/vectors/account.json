@@ -12,7 +12,7 @@
     {
       "id": "signed-in",
       "attack": null,
-      "reason": "GET /auth/account.json for a person with password, TOTP, a passkey, a PIN, two sessions, an API key and one approval waiting; its `actions` (spec §8c), every session's `handle` and `end`, its `events` and `programs.api_keys` (T-106) included.",
+      "reason": "GET /auth/account.json for a person with password, TOTP, a passkey, a PIN, a trusted browser, two sessions, an API key and one approval waiting; its `actions` (spec §8c), every session's `handle` and `end`, its `events`, `programs.api_keys` (T-106) and `sign_in.trusted_browsers` (T-212) included.",
       "input": {
         "account": {
           "signed_in": true,
@@ -40,7 +40,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -120,6 +132,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -153,7 +166,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -233,6 +258,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -242,7 +268,7 @@
     {
       "id": "offered-less",
       "attack": null,
-      "reason": "An installation without TOTP, PIN, passkeys, API keys, approvals and account page: `null` means not offered here — every action page and every session's `end` included.",
+      "reason": "An installation without TOTP, PIN, passkeys, trusted browsers, API keys, approvals and account page: `null` means not offered here — every action page and every session's `end` included.",
       "input": {
         "account": {
           "signed_in": true,
@@ -257,7 +283,8 @@
             "password": "set",
             "totp": null,
             "passkeys": null,
-            "pin": null
+            "pin": null,
+            "trusted_browsers": null
           },
           "sessions": {
             "count": 2,
@@ -327,6 +354,7 @@
             "api_keys": null,
             "app_passwords": null,
             "sessions": null,
+            "trusted_browsers": null,
             "programs": null,
             "services": null
           }
@@ -347,7 +375,8 @@
             "password": "set",
             "totp": null,
             "passkeys": null,
-            "pin": null
+            "pin": null,
+            "trusted_browsers": null
           },
           "sessions": {
             "count": 2,
@@ -417,6 +446,7 @@
             "api_keys": null,
             "app_passwords": null,
             "sessions": null,
+            "trusted_browsers": null,
             "programs": null,
             "services": null
           }
@@ -481,7 +511,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -561,6 +603,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -615,7 +658,19 @@
                   }
                 ]
               },
-              "pin": true
+              "pin": true,
+              "trusted_browsers": {
+                "count": 1,
+                "items": [
+                  {
+                    "label": "Firefox · Linux",
+                    "created_at": 1767225600,
+                    "expires_at": 1769817600,
+                    "last_used": null,
+                    "current": null
+                  }
+                ]
+              }
             },
             "sessions": {
               "count": 2,
@@ -695,6 +750,7 @@
               "api_keys": "https://auth.example.com/auth/act/api_keys",
               "app_passwords": "https://auth.example.com/auth/act/app_passwords",
               "sessions": "https://auth.example.com/auth/act/sessions",
+              "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
               "programs": null,
               "services": null
             }
@@ -749,7 +805,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -829,6 +897,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -862,7 +931,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -942,6 +1023,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -975,7 +1057,21 @@
                 "name": "x"
               }
             },
-            "pin": "true"
+            "pin": "true",
+            "trusted_browsers": {
+              "count": "1",
+              "items": [
+                5,
+                {
+                  "label": 7,
+                  "created_at": -1,
+                  "expires_at": 1.5,
+                  "last_used": true,
+                  "current": "yes",
+                  "token_hash": "ab12"
+                }
+              ]
+            }
           },
           "sessions": {
             "count": "2",
@@ -1038,6 +1134,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -1065,7 +1162,19 @@
               "count": null,
               "items": []
             },
-            "pin": null
+            "pin": null,
+            "trusted_browsers": {
+              "count": null,
+              "items": [
+                {
+                  "label": null,
+                  "created_at": null,
+                  "expires_at": null,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": null,
@@ -1119,6 +1228,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -1157,6 +1267,18 @@
               ]
             },
             "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            },
             "password_age_days": 12
           },
           "sessions": {
@@ -1217,6 +1339,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           },
@@ -1253,7 +1376,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -1318,6 +1453,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -1368,7 +1504,8 @@
             "password": null,
             "totp": null,
             "passkeys": null,
-            "pin": null
+            "pin": null,
+            "trusted_browsers": null
           },
           "sessions": {
             "count": null,
@@ -1406,6 +1543,7 @@
             "api_keys": null,
             "app_passwords": null,
             "sessions": null,
+            "trusted_browsers": null,
             "programs": null,
             "services": null
           },
@@ -1458,7 +1596,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -1538,6 +1688,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -1573,7 +1724,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -1653,6 +1816,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -1688,7 +1852,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -1768,6 +1944,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -1799,7 +1976,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -1879,6 +2068,487 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
+            "programs": null,
+            "services": null
+          }
+        }
+      }
+    },
+    {
+      "id": "trusted-browsers-not-object",
+      "attack": "account-types",
+      "reason": "`sign_in.trusted_browsers` that is no object reads as not offered (`null`).",
+      "input": {
+        "account": {
+          "signed_in": true,
+          "account": {
+            "username": "anna",
+            "display_name": "Anna Berg",
+            "source": [
+              "local"
+            ]
+          },
+          "sign_in": {
+            "password": "set",
+            "totp": {
+              "enabled": true,
+              "recovery_left": 2,
+              "recovery_low": true
+            },
+            "passkeys": {
+              "count": 1,
+              "items": [
+                {
+                  "name": "Security key",
+                  "created_at": 1767225600,
+                  "last_used": null
+                }
+              ]
+            },
+            "pin": true,
+            "trusted_browsers": [
+              {
+                "label": "Firefox · Linux"
+              }
+            ]
+          },
+          "sessions": {
+            "count": 2,
+            "items": [
+              {
+                "created_at": 1767225600,
+                "last_seen": 1767225600,
+                "method": "password",
+                "device": "Firefox · Linux",
+                "current": null,
+                "handle": "00000000000000000000000000000001",
+                "end": "https://auth.example.com/auth/act/session_end?target=00000000000000000000000000000001"
+              },
+              {
+                "created_at": 1767225600,
+                "last_seen": 1767225600,
+                "method": "passkey",
+                "device": null,
+                "current": null,
+                "handle": "00000000000000000000000000000002",
+                "end": "https://auth.example.com/auth/act/session_end?target=00000000000000000000000000000002"
+              }
+            ]
+          },
+          "programs": {
+            "oauth": null,
+            "services": null,
+            "app_passwords": [
+              {
+                "name": "Phone calendar",
+                "created_at": 1767225600,
+                "last_used": null,
+                "expires_at": 1769817600
+              }
+            ],
+            "api_keys_active": 1,
+            "api_keys": [
+              {
+                "name": "backup",
+                "kind": "automation",
+                "created_at": 1767225600,
+                "last_used": null,
+                "expires_at": null
+              }
+            ]
+          },
+          "approvals": {
+            "pending": 1
+          },
+          "permissions": null,
+          "events": [
+            {
+              "at": 1767225600,
+              "event": "app_password_create",
+              "by_admin": false
+            }
+          ],
+          "links": {
+            "account": "https://auth.example.com/auth/account",
+            "sessions": "https://auth.example.com/auth/account#sessions",
+            "totp": "https://auth.example.com/auth/account#totp",
+            "passkeys": "https://auth.example.com/auth/account#passkeys",
+            "devices": null,
+            "app_passwords": "https://auth.example.com/auth/account#app-passwords",
+            "services": null,
+            "approvals": "https://auth.example.com/auth/approvals"
+          },
+          "admin": null,
+          "actions": {
+            "username": "https://auth.example.com/auth/act/username",
+            "email": null,
+            "password": "https://auth.example.com/auth/act/password",
+            "pin": "https://auth.example.com/auth/act/pin",
+            "totp": "https://auth.example.com/auth/act/totp",
+            "recovery_codes": "https://auth.example.com/auth/act/recovery_codes",
+            "passkeys": "https://auth.example.com/auth/act/passkeys",
+            "api_keys": "https://auth.example.com/auth/act/api_keys",
+            "app_passwords": "https://auth.example.com/auth/act/app_passwords",
+            "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
+            "programs": null,
+            "services": null
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "account": {
+          "signed_in": true,
+          "account": {
+            "username": "anna",
+            "display_name": "Anna Berg",
+            "source": [
+              "local"
+            ]
+          },
+          "sign_in": {
+            "password": "set",
+            "totp": {
+              "enabled": true,
+              "recovery_left": 2,
+              "recovery_low": true
+            },
+            "passkeys": {
+              "count": 1,
+              "items": [
+                {
+                  "name": "Security key",
+                  "created_at": 1767225600,
+                  "last_used": null
+                }
+              ]
+            },
+            "pin": true,
+            "trusted_browsers": null
+          },
+          "sessions": {
+            "count": 2,
+            "items": [
+              {
+                "created_at": 1767225600,
+                "last_seen": 1767225600,
+                "method": "password",
+                "device": "Firefox · Linux",
+                "current": null,
+                "handle": "00000000000000000000000000000001",
+                "end": "https://auth.example.com/auth/act/session_end?target=00000000000000000000000000000001"
+              },
+              {
+                "created_at": 1767225600,
+                "last_seen": 1767225600,
+                "method": "passkey",
+                "device": null,
+                "current": null,
+                "handle": "00000000000000000000000000000002",
+                "end": "https://auth.example.com/auth/act/session_end?target=00000000000000000000000000000002"
+              }
+            ]
+          },
+          "programs": {
+            "oauth": null,
+            "services": null,
+            "app_passwords": [
+              {
+                "name": "Phone calendar",
+                "created_at": 1767225600,
+                "last_used": null,
+                "expires_at": 1769817600
+              }
+            ],
+            "api_keys_active": 1,
+            "api_keys": [
+              {
+                "name": "backup",
+                "kind": "automation",
+                "created_at": 1767225600,
+                "last_used": null,
+                "expires_at": null
+              }
+            ]
+          },
+          "approvals": {
+            "pending": 1
+          },
+          "permissions": null,
+          "events": [
+            {
+              "at": 1767225600,
+              "event": "app_password_create",
+              "by_admin": false
+            }
+          ],
+          "links": {
+            "account": "https://auth.example.com/auth/account",
+            "sessions": "https://auth.example.com/auth/account#sessions",
+            "totp": "https://auth.example.com/auth/account#totp",
+            "passkeys": "https://auth.example.com/auth/account#passkeys",
+            "devices": null,
+            "app_passwords": "https://auth.example.com/auth/account#app-passwords",
+            "services": null,
+            "approvals": "https://auth.example.com/auth/approvals"
+          },
+          "admin": null,
+          "actions": {
+            "username": "https://auth.example.com/auth/act/username",
+            "email": null,
+            "password": "https://auth.example.com/auth/act/password",
+            "pin": "https://auth.example.com/auth/act/pin",
+            "totp": "https://auth.example.com/auth/act/totp",
+            "recovery_codes": "https://auth.example.com/auth/act/recovery_codes",
+            "passkeys": "https://auth.example.com/auth/act/passkeys",
+            "api_keys": "https://auth.example.com/auth/act/api_keys",
+            "app_passwords": "https://auth.example.com/auth/act/app_passwords",
+            "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
+            "programs": null,
+            "services": null
+          }
+        }
+      }
+    },
+    {
+      "id": "trusted-browsers-items-not-list",
+      "attack": "account-types",
+      "reason": "`sign_in.trusted_browsers.items` that is no list reads as `[]`.",
+      "input": {
+        "account": {
+          "signed_in": true,
+          "account": {
+            "username": "anna",
+            "display_name": "Anna Berg",
+            "source": [
+              "local"
+            ]
+          },
+          "sign_in": {
+            "password": "set",
+            "totp": {
+              "enabled": true,
+              "recovery_left": 2,
+              "recovery_low": true
+            },
+            "passkeys": {
+              "count": 1,
+              "items": [
+                {
+                  "name": "Security key",
+                  "created_at": 1767225600,
+                  "last_used": null
+                }
+              ]
+            },
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": {
+                "label": "x"
+              }
+            }
+          },
+          "sessions": {
+            "count": 2,
+            "items": [
+              {
+                "created_at": 1767225600,
+                "last_seen": 1767225600,
+                "method": "password",
+                "device": "Firefox · Linux",
+                "current": null,
+                "handle": "00000000000000000000000000000001",
+                "end": "https://auth.example.com/auth/act/session_end?target=00000000000000000000000000000001"
+              },
+              {
+                "created_at": 1767225600,
+                "last_seen": 1767225600,
+                "method": "passkey",
+                "device": null,
+                "current": null,
+                "handle": "00000000000000000000000000000002",
+                "end": "https://auth.example.com/auth/act/session_end?target=00000000000000000000000000000002"
+              }
+            ]
+          },
+          "programs": {
+            "oauth": null,
+            "services": null,
+            "app_passwords": [
+              {
+                "name": "Phone calendar",
+                "created_at": 1767225600,
+                "last_used": null,
+                "expires_at": 1769817600
+              }
+            ],
+            "api_keys_active": 1,
+            "api_keys": [
+              {
+                "name": "backup",
+                "kind": "automation",
+                "created_at": 1767225600,
+                "last_used": null,
+                "expires_at": null
+              }
+            ]
+          },
+          "approvals": {
+            "pending": 1
+          },
+          "permissions": null,
+          "events": [
+            {
+              "at": 1767225600,
+              "event": "app_password_create",
+              "by_admin": false
+            }
+          ],
+          "links": {
+            "account": "https://auth.example.com/auth/account",
+            "sessions": "https://auth.example.com/auth/account#sessions",
+            "totp": "https://auth.example.com/auth/account#totp",
+            "passkeys": "https://auth.example.com/auth/account#passkeys",
+            "devices": null,
+            "app_passwords": "https://auth.example.com/auth/account#app-passwords",
+            "services": null,
+            "approvals": "https://auth.example.com/auth/approvals"
+          },
+          "admin": null,
+          "actions": {
+            "username": "https://auth.example.com/auth/act/username",
+            "email": null,
+            "password": "https://auth.example.com/auth/act/password",
+            "pin": "https://auth.example.com/auth/act/pin",
+            "totp": "https://auth.example.com/auth/act/totp",
+            "recovery_codes": "https://auth.example.com/auth/act/recovery_codes",
+            "passkeys": "https://auth.example.com/auth/act/passkeys",
+            "api_keys": "https://auth.example.com/auth/act/api_keys",
+            "app_passwords": "https://auth.example.com/auth/act/app_passwords",
+            "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
+            "programs": null,
+            "services": null
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "account": {
+          "signed_in": true,
+          "account": {
+            "username": "anna",
+            "display_name": "Anna Berg",
+            "source": [
+              "local"
+            ]
+          },
+          "sign_in": {
+            "password": "set",
+            "totp": {
+              "enabled": true,
+              "recovery_left": 2,
+              "recovery_low": true
+            },
+            "passkeys": {
+              "count": 1,
+              "items": [
+                {
+                  "name": "Security key",
+                  "created_at": 1767225600,
+                  "last_used": null
+                }
+              ]
+            },
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": []
+            }
+          },
+          "sessions": {
+            "count": 2,
+            "items": [
+              {
+                "created_at": 1767225600,
+                "last_seen": 1767225600,
+                "method": "password",
+                "device": "Firefox · Linux",
+                "current": null,
+                "handle": "00000000000000000000000000000001",
+                "end": "https://auth.example.com/auth/act/session_end?target=00000000000000000000000000000001"
+              },
+              {
+                "created_at": 1767225600,
+                "last_seen": 1767225600,
+                "method": "passkey",
+                "device": null,
+                "current": null,
+                "handle": "00000000000000000000000000000002",
+                "end": "https://auth.example.com/auth/act/session_end?target=00000000000000000000000000000002"
+              }
+            ]
+          },
+          "programs": {
+            "oauth": null,
+            "services": null,
+            "app_passwords": [
+              {
+                "name": "Phone calendar",
+                "created_at": 1767225600,
+                "last_used": null,
+                "expires_at": 1769817600
+              }
+            ],
+            "api_keys_active": 1,
+            "api_keys": [
+              {
+                "name": "backup",
+                "kind": "automation",
+                "created_at": 1767225600,
+                "last_used": null,
+                "expires_at": null
+              }
+            ]
+          },
+          "approvals": {
+            "pending": 1
+          },
+          "permissions": null,
+          "events": [
+            {
+              "at": 1767225600,
+              "event": "app_password_create",
+              "by_admin": false
+            }
+          ],
+          "links": {
+            "account": "https://auth.example.com/auth/account",
+            "sessions": "https://auth.example.com/auth/account#sessions",
+            "totp": "https://auth.example.com/auth/account#totp",
+            "passkeys": "https://auth.example.com/auth/account#passkeys",
+            "devices": null,
+            "app_passwords": "https://auth.example.com/auth/account#app-passwords",
+            "services": null,
+            "approvals": "https://auth.example.com/auth/approvals"
+          },
+          "admin": null,
+          "actions": {
+            "username": "https://auth.example.com/auth/act/username",
+            "email": null,
+            "password": "https://auth.example.com/auth/act/password",
+            "pin": "https://auth.example.com/auth/act/pin",
+            "totp": "https://auth.example.com/auth/act/totp",
+            "recovery_codes": "https://auth.example.com/auth/act/recovery_codes",
+            "passkeys": "https://auth.example.com/auth/act/passkeys",
+            "api_keys": "https://auth.example.com/auth/act/api_keys",
+            "app_passwords": "https://auth.example.com/auth/act/app_passwords",
+            "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -1916,7 +2586,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -1996,6 +2678,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -2029,7 +2712,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -2107,6 +2802,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -2144,7 +2840,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -2226,8 +2934,9 @@
             "api_keys": "data:text/html,<script>",
             "app_passwords": "javascript:alert(1)",
             "sessions": "//evil.example.com/act",
-            "programs": "/\\evil.example.com",
-            "services": "https://auth.example.com/auth/act/x y",
+            "trusted_browsers": "/\\evil.example.com",
+            "programs": "https://auth.example.com/auth/act/x y",
+            "services": "/auth/act/x\u0007",
             "admin_lock": "/auth/act/admin_lock"
           }
         }
@@ -2260,7 +2969,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -2340,6 +3061,7 @@
             "api_keys": null,
             "app_passwords": null,
             "sessions": null,
+            "trusted_browsers": null,
             "programs": null,
             "services": null
           }
@@ -2377,7 +3099,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -2457,6 +3191,7 @@
             "api_keys": "/auth/act/api_keys?app=app.example.com",
             "app_passwords": "/auth/act/app_passwords?app=app.example.com",
             "sessions": "/auth/act/sessions?app=app.example.com",
+            "trusted_browsers": "/auth/act/trusted_browsers?app=app.example.com",
             "programs": "/auth/act/programs?app=app.example.com",
             "services": "/auth/act/services?app=app.example.com"
           }
@@ -2490,7 +3225,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -2570,6 +3317,7 @@
             "api_keys": "/auth/act/api_keys?app=app.example.com",
             "app_passwords": "/auth/act/app_passwords?app=app.example.com",
             "sessions": "/auth/act/sessions?app=app.example.com",
+            "trusted_browsers": "/auth/act/trusted_browsers?app=app.example.com",
             "programs": "/auth/act/programs?app=app.example.com",
             "services": "/auth/act/services?app=app.example.com"
           }
@@ -2607,7 +3355,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -2707,7 +3467,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -2787,6 +3559,7 @@
             "api_keys": null,
             "app_passwords": null,
             "sessions": null,
+            "trusted_browsers": null,
             "programs": null,
             "services": null
           }
@@ -2824,7 +3597,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -2919,7 +3704,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -2999,6 +3796,7 @@
             "api_keys": null,
             "app_passwords": null,
             "sessions": null,
+            "trusted_browsers": null,
             "programs": null,
             "services": null
           }
@@ -3036,7 +3834,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -3122,6 +3932,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -3155,7 +3966,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -3241,6 +4064,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -3278,7 +4102,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -3369,6 +4205,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -3402,7 +4239,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -3487,6 +4336,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -3524,7 +4374,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -3607,6 +4469,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -3640,7 +4503,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -3723,6 +4598,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -3760,7 +4636,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -3842,6 +4730,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -3875,7 +4764,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -3955,6 +4856,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -3992,7 +4894,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -4102,6 +5016,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -4135,7 +5050,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -4237,6 +5164,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -4274,7 +5202,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -4345,6 +5285,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -4378,7 +5319,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -4444,6 +5397,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -4481,7 +5435,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -4544,6 +5510,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -4577,7 +5544,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -4641,6 +5620,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           },
@@ -4680,7 +5660,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -4763,6 +5755,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -4796,7 +5789,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -4878,6 +5883,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -4915,7 +5921,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -4997,6 +6015,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -5030,7 +6049,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -5110,6 +6141,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -5147,7 +6179,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -5229,6 +6273,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -5262,7 +6307,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -5342,6 +6399,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -5379,7 +6437,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -5461,6 +6531,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -5494,7 +6565,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -5574,6 +6657,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -5611,7 +6695,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -5691,6 +6787,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -5724,7 +6821,19 @@
                 }
               ]
             },
-            "pin": true
+            "pin": true,
+            "trusted_browsers": {
+              "count": 1,
+              "items": [
+                {
+                  "label": "Firefox · Linux",
+                  "created_at": 1767225600,
+                  "expires_at": 1769817600,
+                  "last_used": null,
+                  "current": null
+                }
+              ]
+            }
           },
           "sessions": {
             "count": 2,
@@ -5804,6 +6913,7 @@
             "api_keys": "https://auth.example.com/auth/act/api_keys",
             "app_passwords": "https://auth.example.com/auth/act/app_passwords",
             "sessions": "https://auth.example.com/auth/act/sessions",
+            "trusted_browsers": "https://auth.example.com/auth/act/trusted_browsers",
             "programs": null,
             "services": null
           }
@@ -6308,6 +7418,22 @@
         "ok": true,
         "return": {
           "action": "session_end",
+          "result": "done"
+        }
+      }
+    },
+    {
+      "id": "action-trusted-browsers",
+      "attack": null,
+      "reason": "The way back of the action page `trusted_browsers`.",
+      "input": {
+        "url": "https://app.example.com/settings?ts_action=trusted_browsers&ts_result=done&state=s-81f2",
+        "state": "s-81f2"
+      },
+      "expected": {
+        "ok": true,
+        "return": {
+          "action": "trusted_browsers",
           "result": "done"
         }
       }

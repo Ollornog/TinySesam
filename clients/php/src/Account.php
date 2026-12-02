@@ -25,14 +25,14 @@ final class Account
         'approvals'];
     /** The own action pages of spec section 8c, the members of `actions`. */
     private const array ACTIONS = ['username', 'email', 'password', 'pin', 'totp', 'recovery_codes', 'passkeys',
-        'api_keys', 'app_passwords', 'sessions', 'programs', 'services'];
+        'api_keys', 'app_passwords', 'sessions', 'trusted_browsers', 'programs', 'services'];
     /** The longest `state` an action page carries back (spec section 8c). */
     public const int ACTION_STATE_MAX = 128;
     /** The names an action page hands back in `ts_action`: the own actions and the administration's. */
     private const array ACTION_NAMES = ['username', 'email', 'password', 'pin', 'totp', 'recovery_codes', 'passkeys',
-        'api_keys', 'app_passwords', 'sessions', 'session_end', 'programs', 'services', 'admin_totp_reset',
-        'admin_lock', 'admin_unlock', 'admin_roles', 'admin_key_revoke', 'admin_program_revoke', 'admin_session_end',
-        'admin_signin_link'];
+        'api_keys', 'app_passwords', 'sessions', 'session_end', 'trusted_browsers', 'programs', 'services',
+        'admin_totp_reset', 'admin_lock', 'admin_unlock', 'admin_roles', 'admin_key_revoke', 'admin_program_revoke',
+        'admin_session_end', 'admin_signin_link'];
     /** The administration actions of spec section 8c, the members of `actions` in the administration data. */
     private const array ADMIN_ACTIONS = ['admin_totp_reset', 'admin_lock', 'admin_unlock', 'admin_roles',
         'admin_key_revoke', 'admin_program_revoke', 'admin_session_end', 'admin_signin_link'];
@@ -77,6 +77,7 @@ final class Account
         $actions = self::group($data, 'actions');
         $totp = Strict::member($signIn, 'totp');
         $passkeys = Strict::member($signIn, 'passkeys');
+        $trusted = Strict::member($signIn, 'trusted_browsers');
         $approvals = Strict::member($data, 'approvals');
         $pending = $approvals instanceof \stdClass ? self::count($approvals, 'pending') : null;
         $appPasswords = Strict::member($programs, 'app_passwords');
@@ -106,6 +107,17 @@ final class Account
                 'passkeys' => $passkeys instanceof \stdClass ? ['count' => self::count($passkeys, 'count'),
                     'items' => self::uses(Strict::member($passkeys, 'items'))] : null,
                 'pin' => self::flag($signIn, 'pin'),
+                // The browsers that skip the authenticator code (T-212): label, times, current — never the digest.
+                'trusted_browsers' => $trusted instanceof \stdClass ? [
+                    'count' => self::count($trusted, 'count'),
+                    'items' => array_map(static fn (\stdClass $e): array => [
+                        'label' => self::text($e, 'label'),
+                        'created_at' => self::count($e, 'created_at'),
+                        'expires_at' => self::count($e, 'expires_at'),
+                        'last_used' => self::count($e, 'last_used'),
+                        'current' => self::flag($e, 'current'),
+                    ], self::objects(Strict::member($trusted, 'items'))),
+                ] : null,
             ],
             'sessions' => [
                 'count' => self::count($sessions, 'count'),

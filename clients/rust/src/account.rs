@@ -108,6 +108,33 @@ pub struct SignIn {
     pub passkeys: Option<Passkeys>,
     /// Whether a PIN is set; `None` when PINs are off.
     pub pin: Option<bool>,
+    /// The browsers that skip the authenticator code (T-212), `None` when not offered.
+    pub trusted_browsers: Option<TrustedBrowsers>,
+}
+
+/// The trusted browsers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TrustedBrowsers {
+    /// How many.
+    pub count: Option<u64>,
+    /// Each one (always a list).
+    pub items: Vec<TrustedBrowser>,
+}
+
+/// One trusted browser: a short label ("browser · system", text), its times (Unix seconds) and whether it is the
+/// browser of this request — never its token or digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TrustedBrowser {
+    /// The label (text).
+    pub label: Option<String>,
+    /// Trusted since.
+    pub created_at: Option<u64>,
+    /// Trusted until.
+    pub expires_at: Option<u64>,
+    /// Last used; `None` = never.
+    pub last_used: Option<u64>,
+    /// `true` for the browser of this request, `false` for the others, `None` when the answer does not know.
+    pub current: Option<bool>,
 }
 
 /// The authenticator app.
@@ -249,6 +276,8 @@ pub struct Actions {
     pub app_passwords: Option<String>,
     /// The sessions.
     pub sessions: Option<String>,
+    /// The trusted browsers (T-212).
+    pub trusted_browsers: Option<String>,
     /// The connected programs.
     pub programs: Option<String>,
     /// The paired services.
@@ -356,6 +385,21 @@ pub fn normalize(data: &Value) -> Account {
                     items: used(p.get("items")),
                 }),
             pin: flag(sign_in, "pin"),
+            trusted_browsers: sign_in
+                .get("trusted_browsers")
+                .and_then(Value::as_object)
+                .map(|t| TrustedBrowsers {
+                    count: count(t, "count"),
+                    items: objects(t.get("items"))
+                        .map(|e| TrustedBrowser {
+                            label: text(e, "label"),
+                            created_at: count(e, "created_at"),
+                            expires_at: count(e, "expires_at"),
+                            last_used: count(e, "last_used"),
+                            current: flag(e, "current"),
+                        })
+                        .collect(),
+                }),
         }),
         sessions: Some(Sessions {
             count: count(sessions, "count"),
@@ -442,6 +486,7 @@ pub fn normalize(data: &Value) -> Account {
             api_keys: action("api_keys"),
             app_passwords: action("app_passwords"),
             sessions: action("sessions"),
+            trusted_browsers: action("trusted_browsers"),
             programs: action("programs"),
             services: action("services"),
         }),

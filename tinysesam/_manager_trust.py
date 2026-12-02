@@ -265,13 +265,29 @@ def _trust_script(self, kind: str) -> str:
     return f"<script>{self._trust_fill(js)}</script>"
 
 
-def _trusted_view(self, request: Request, user_id) -> list:
+def _trusted_view(self, request: Optional[Request], user_id) -> list:
     """The account page's list: `[{id, label, created_at, expires_at, last_used, current}]` — `current` for the
-    browser of this request."""
-    here = self._trusted_row(request, user_id)
+    browser of this request; None where the request cannot tell (no request, or one on an application's host, which
+    never gets the host-only trust cookie, `_trust_cookie_here`). One source for the page and `account_overview`
+    (T-212), which leaves out the `id`."""
+    known = request is not None and self._trust_cookie_here(request)
+    here = self._trusted_row(request, user_id) if known else None
     return [{"id": int(r["id"]), "label": r["label"] or "—", "created_at": int(r["created_at"]),
              "expires_at": int(r["expires_at"]), "last_used": r["last_used"],
-             "current": bool(here and int(here["id"]) == int(r["id"]))} for r in self.store.trust_list(user_id)]
+             "current": (bool(here and int(here["id"]) == int(r["id"])) if known else None)}
+            for r in self.store.trust_list(user_id)]
+
+
+def _trust_cookie_here(self, request: Request) -> bool:
+    """Does the browser send the trust cookie to this request? It is host-only on TinySesam's own host (the host of
+    `base_url`): a request to another host — an application's `/.tinysesam/account.json` — never carries it, so
+    "not this browser" cannot be told from "unknown" there (T-212). Without a `base_url` (a library on its own origin)
+    every request is on the own host."""
+    own = security.host_name(self.cfg.base_url)
+    if not own:
+        return True
+    h = request.headers
+    return security.host_name((h.get("x-forwarded-host") or h.get("host") or "").split(",")[0]) == own
 
 
 def _trust_revoke(self, request: Request, user_id, trust_id=None, *, by: str = "self") -> int:
@@ -285,7 +301,8 @@ def _trust_revoke(self, request: Request, user_id, trust_id=None, *, by: str = "
 
 def _trust_section(self, ctx: dict) -> str:
     """The account page's section "Trusted browsers": one line per browser with its own revoke form, and "revoke
-    all" — plain forms with the CSRF field, no script."""
+    all" — forms with the CSRF field that work without script; the page's script sends them and reloads (T-212: the
+    action page `trusted_browsers` stays itself and marks its way back as done), like a program's revocation."""
     from . import templates as _t
     items = ctx.get("trusted")
     if items is None:
@@ -300,10 +317,11 @@ def _trust_section(self, ctx: dict) -> str:
         + (f" <span class=badge>{e(t('acc.trusted_here'))}</span>" if b["current"] else "")
         + f"<br><small class=msg>{e(t('acc.trusted_since'))} {e(when(b['created_at']))} · "
         f"{e(t('acc.trusted_until'))} {e(when(b['expires_at']))} · {e(t('acc.device_last'))} {e(when(b['last_used']))}"
-        f"</small><form method=post action='{action}'>{_t._cf(ctx)}<input type=hidden name=id value='{int(b['id'])}'>"
+        f"</small><form method=post class=tbrevoke action='{action}'>{_t._cf(ctx)}"
+        f"<input type=hidden name=id value='{int(b['id'])}'>"
         f"<button type=submit class=warn>{e(t('acc.trusted_revoke'))}</button></form></li>"
         for b in items) or f"<li>{e(t('acc.trusted_none'))}</li>"
-    every = (f"<form method=post action='{action}'>{_t._cf(ctx)}<input type=hidden name=all value=1>"
+    every = (f"<form method=post class=tbrevoke action='{action}'>{_t._cf(ctx)}<input type=hidden name=all value=1>"
              f"<button type=submit class=warn id=tb_all>{e(t('acc.trusted_revoke_all'))}</button></form>"
              if items else "")
     return (f"<div class=sec><h2 id=trusted>{e(t('acc.trusted'))}</h2>"

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Trusted browsers on the headless surface
-status: offen
+status: erledigt
 points: 3
 id: T-212
 milestone: M-4

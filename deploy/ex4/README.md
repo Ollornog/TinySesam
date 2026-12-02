@@ -59,6 +59,9 @@ the role `docs-reader` at every sign-in — and goes at the next one when the pr
 - **Every own action** (T-149): user name, address (offered once a mailer is configured, `smtp_host`), password, PIN,
   authenticator app with recovery codes, passkeys, API keys, app passwords for this host, services (pairing code),
   sessions and connected programs — each on its action page and back. `tests/test_headless_browser.py` drives every one.
+- **Trusted browsers** (T-212, `mfa_remember_days = 30`): a person who ticks "trust this browser" on the TOTP page sees
+  the trusted browsers on the settings page (from `sign_in.trusted_browsers` of `account.json`: label, until when,
+  "this browser") and revokes one on the action page `trusted_browsers` and back.
 - **Administration** (T-147, T-106): a person who administers accounts inside the application's area — an
   administrator, or a holder of the delegate role `docs-admin` (`[admin_delegates.docs-admin]`: the accounts with
   `docs-reader`, area `docs`) — sees an *Administration* section. `account.json` names TinySesam's administration data

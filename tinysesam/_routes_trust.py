@@ -27,7 +27,9 @@ def add_routes(r, auth) -> None:
     @r.post("/auth/trusted-browsers/revoke")
     async def trusted_browsers_revoke(request: Request):
         """`id=<n>` revokes one trusted browser of the signed-in account, `all=1` every one — a person in the
-        browser only (taking trust away needs no fresh confirmation, like revoking a key)."""
+        browser only (taking trust away needs no fresh confirmation, like revoking a key). Back to the account page —
+        or, asked by the page's script (`Accept: application/json`, T-212), `{"ok": true, "revoked": n}`, so an action
+        page stays itself."""
         form = await request.form()
         auth.require_csrf(request, form.get("_csrf"))
         if request.headers.get("authorization") or request.headers.get("x-api-key"):
@@ -37,9 +39,11 @@ def add_routes(r, auth) -> None:
             raise HTTPException(401, auth.t("api.not_signed_in"))
         which = str(form.get("id") or "")
         if form.get("all") == "1":
-            auth._trust_revoke(request, u["id"])
+            n = auth._trust_revoke(request, u["id"])
         elif which.isdigit() and len(which) < 12:
-            auth._trust_revoke(request, u["id"], int(which))
+            n = auth._trust_revoke(request, u["id"], int(which))
         else:
             raise HTTPException(400, auth.t("api.invalid", reason="id"))
+        if "application/json" in (request.headers.get("accept") or ""):
+            return JSONResponse({"ok": True, "revoked": n}, headers={"Cache-Control": "no-store"})
         return RedirectResponse(auth.browser_path(request, "/auth/account") + "#trusted", 303)
