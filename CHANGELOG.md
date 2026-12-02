@@ -123,6 +123,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   `gate.check` answers None instead of raising `OverflowError` for `exp: 1e400`, and `security.url_for_log` no longer
   raises on a URL `urlsplit` cannot read. `approval_token.verify` says what it raises: a `GateError` (`HeaderError` for
   the header) — the example already caught that.
+- **OIDC: one key the library cannot load no longer stops every sign-in** (T-220): a provider key set with an entry
+  joserfc refuses — a curve it does not know, a malformed key — failed as a whole (`KeyError`), and every sign-in at
+  that provider failed until the provider removed the entry. The set is now loaded entry by entry when the whole
+  import fails; a refused entry is skipped and logged (`OIDC: JWKS at … entry skipped (kid=… kty=… crv=…)`), the
+  others carry the sign-in. A set with no usable key (also an empty one from a 200) is an error and not cached —
+  until now an empty set was cached and failed every sign-in for an hour. The gate clients already skip such an
+  entry; the key-set vector `skip-crv-unknown` pins it in all four.
 - **Restoring a tenant from a damaged copy** (found with T-209): a damaged schema page can make SQLite's error
   message bytes that are not UTF-8; Python then raised `UnicodeDecodeError` instead of `sqlite3.DatabaseError`, and
   `restore_tenant` failed with it instead of refusing `invalid`. Both now refuse the copy as not readable.

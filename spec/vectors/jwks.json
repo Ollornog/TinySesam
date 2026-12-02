@@ -166,6 +166,39 @@
       }
     },
     {
+      "id": "skip-crv-unknown",
+      "attack": "jwks-entry",
+      "reason": "An entry with crv Ed9999, a curve no library knows is skipped; the others stay usable.",
+      "input": {
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed9999",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            },
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "hTRqJPFZl52gIri4LXR1T3l8uxcZXNN9VGZ68dfykis",
+              "kid": "6ccee68f2fc14294",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": true,
+        "kids": [
+          "6ccee68f2fc14294"
+        ]
+      }
+    },
+    {
       "id": "skip-x-short",
       "attack": "jwks-entry",
       "reason": "An entry with x of 31 bytes (its kid computed over those bytes, so only the length is wrong) is skipped; the others stay usable.",

@@ -724,6 +724,8 @@ def jwks_sets() -> list:
             ("kty-rsa", entry(kty="RSA"), "kty RSA"),
             ("crv-x25519", entry(crv="X25519"), "crv X25519 is a key-agreement curve"),
             ("crv-ed448", entry(crv="Ed448"), "crv Ed448 is not this protocol's curve"),
+            # T-220: a curve no library knows yet (new or misspelt) — skipped, never a failed key set.
+            ("crv-unknown", entry(crv="Ed9999"), "crv Ed9999, a curve no library knows"),
             ("x-short", entry(x=b64u(_public("A")[:31]), kid=gate_kid(_public("A")[:31])),
              "x of 31 bytes (its kid computed over those bytes, so only the length is wrong)"),
             ("x-padded", entry(x=b64u(_public("A")) + "="), "x with padding"),
