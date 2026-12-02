@@ -5,6 +5,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **A brief for an independent review** (T-123, own share): `docs/review-brief.md` — the scope (sign-in and step-up,
+  sessions and tokens, the OAuth server, the gate and forward auth, the account and approval API, the admin panel,
+  tenants, trusted browsers), the threat model as its start, a probe installation (library, quickstart with and without
+  tenants, the test identity providers, the quickstart suite), how to run the suites and the fuzz targets, and private
+  reporting with findings as `B-` entries. The review itself (who, budget, date) is open; T-123 stays open until a
+  report exists.
 - **A public threat model** (T-122): `docs/threat-model.md` names what is protected, the trust boundaries, seven
   attackers (network, user, compromised application, writer to the database file, malicious identity provider,
   compromised proxy, tenant against tenant and the hoster), 45 promises each with the test that holds it, what is left
