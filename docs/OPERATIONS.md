@@ -501,6 +501,10 @@ log (`key_rotated`, `key_retired`).
   or an app-host link from before the rotation still runs (`--force`: those people sign in again). **Recovery codes**
   keep the pepper they were made with until they are used or replaced; `retire` refuses while one from before the
   rotation is unused (`--force`: those codes stop working, the people generate new ones on their account page).
+  **Trusted browsers** (T-209) keep the pepper they were made with until they expire; they are no refusal — after the
+  retirement those people type their authenticator code once more and may trust the browser again. `keys list` shows
+  on each previous pepper how many live trusted browsers it still carries (`trusted browsers: N`), and `retire` warns
+  with their number (T-214).
 - **Approval:** `tinysesam keys rotate --purpose approval` → restart. Applications that check confirmations fetch
   `/auth/approvals/jwks.json` (active key + previous keys for `keys.APPROVAL_OVERLAP_SEC`, 10 minutes) and follow by
   themselves: a confirmation with an unknown `kid` makes them fetch once more. An application configured with a fixed
@@ -1445,7 +1449,8 @@ session is signed in but not freshly confirmed: new access (a passkey, a key, an
   page script `GET /auth/trusted-browsers.js` (with its CSP nonce); its own sign-in form carries
   `data-ts-trust="prove"`. README, "Trust this browser on your own pages".
 - **Pepper rotation:** retiring the OAuth pepper (`tinysesam keys retire --purpose oauth-pepper`) makes the rows made
-  with it unreadable — those browsers are asked for the code again; nothing else breaks.
+  with it unreadable — those browsers are asked for the code again; nothing else breaks. `keys list` counts them on the
+  previous pepper, `retire` warns with their number (T-214).
 - `gc()` deletes expired rows (key `trusted_browsers`, with the switch on).
 
 ### From a version before 0.30.0: two steps

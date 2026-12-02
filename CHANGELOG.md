@@ -99,6 +99,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   bug) and `sha2` 0.11.2 → 0.11.3 (yanked); `cargo audit` is green again.
 
 ### Changed
+- **Pepper retirement counts the trusted browsers** (T-214): a trusted browser keeps the digest of the OAuth pepper it
+  was made with, so `tinysesam keys retire --purpose oauth-pepper` ends its trust. It still does not refuse (the
+  person types the code once more), but now warns with the number of live trusted browsers made before the rotation,
+  and `keys list` shows that number on each previous pepper (`trusted browsers: N`). New store method
+  `Store.remembered_browsers_before`.
 - **OAuth off for a tenant without an alias host** (T-203): such a tenant has no OAuth resource (they lie on its alias
   hosts, T-193) and kept the instance list, so it issued access tokens that no resource accepted. Its configuration now
   has `oauth_enabled` (and `oauth_service_clients`, `oauth_pairing_consent_enabled`) off: no authorization server

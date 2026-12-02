@@ -424,7 +424,8 @@ _PART_METHODS = {
         "recovery_codes_before", "set_password_hash", "set_pin_hash", "set_totp", "update_webauthn_signcount",
     ),
     "trust": (
-        "gc_trust", "trust_add", "trust_by_digest", "trust_list", "trust_revoke", "trust_touch",
+        "gc_trust", "remembered_browsers_before", "trust_add", "trust_by_digest", "trust_list", "trust_revoke",
+        "trust_touch",
     ),
     "federation": (
         "account_sources", "clear_sign_in_factors", "close_name_binding", "confirm_idp", "discard_oidc_session", "federation_since",
