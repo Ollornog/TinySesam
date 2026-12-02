@@ -67,7 +67,7 @@ def _start_clients(self, config) -> None:
         # checked, and pairing and token requests answer `server_error` (fail-closed). Warned like every extra.
         _demand("joserfc", "oauth_service_clients", "services", _MISSING_EXTRA_SERVICES_FAIL)
     if config.oidc_enabled and config.oidc_issuer and config.oidc_client_id:
-        _demand("authlib", "oidc_enabled", "oidc")
+        _demand("joserfc", "oidc_enabled", "oidc")
         from .oidc import OIDCClients, DEFAULT_CLIENT
         # `self.oidc` stays the single client and with it the public surface of 0.18.0
         # (tests and foreign code access it). `self.oidc_clients` is the mapping

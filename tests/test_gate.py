@@ -185,18 +185,25 @@ for was, wrong in cases.items():
 assert check_config(new_signed(base)), "the counter-check (re-signed unchanged) must pass"
 ok(f"check rejects {len(cases)} forgeries, the unchanged counter-check passes")
 
-# Independent counter-check: a foreign JOSE implementation (authlib, extra [oidc]) reads the token
+# Independent counter-check: a foreign JOSE implementation (joserfc, extras [oidc]/[services]) reads the token
 # the same way. If it is missing, only this part is omitted — otherwise the suite checks the format itself.
 try:
-    from authlib.jose import JsonWebToken, OKPKey
+    from joserfc import jwt as foreign_jwt
+    from joserfc.jwk import OKPKey
 except ImportError:
-    print("  – authlib missing: counter-check with foreign JOSE implementation omitted")
+    print("  – joserfc missing: counter-check with foreign JOSE implementation omitted")
 else:
+    import warnings
+    from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-    claims = JsonWebToken(["EdDSA"]).decode(tok, OKPKey.import_key(Ed25519PublicKey.from_public_bytes(PUB)))
-    claims.validate()
+    pem = Ed25519PublicKey.from_public_bytes(PUB).public_bytes(serialization.Encoding.PEM,
+                                                               serialization.PublicFormat.SubjectPublicKeyInfo)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")      # joserfc warns on `EdDSA` (RFC 9864); the gate token names it on purpose
+        claims = foreign_jwt.decode(tok, OKPKey.import_key(pem), algorithms=["EdDSA", "Ed25519"]).claims
+    foreign_jwt.JWTClaimsRegistry().validate(claims)
     assert claims["ts_user"] == "anna" and claims["aud"] == "app.example.com"
-    ok("authlib (foreign JOSE implementation) checks the token and reads the same claims")
+    ok("joserfc (foreign JOSE implementation) checks the token and reads the same claims")
 
 # ---------- Claims follow forward_headers ----------
 auth2, app2 = instance(forward_headers={"user": "X-WEBAUTH-USER"})

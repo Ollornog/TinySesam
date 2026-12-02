@@ -1866,7 +1866,7 @@ def server_routes() -> tuple:
     (`TINYSESAM_CONFIG`) with every feature on that the installed extras allow — the server, not the library."""
     import importlib.util
     from tinysesam import gateway
-    missing = {name for name, module in (("oidc", "authlib"), ("passkey", "webauthn"), ("saml", "onelogin"))
+    missing = {name for name, module in (("oidc", "joserfc"), ("passkey", "webauthn"), ("saml", "onelogin"))
                if importlib.util.find_spec(module) is None}
     folder = tempfile.mkdtemp(prefix="tinysesam-parity-")
     lines = [f'db_path = "{os.path.join(folder, "server.db")}"', 'base_url = "https://auth.example.com"',

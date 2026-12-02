@@ -718,13 +718,9 @@ _turns("chain with TOTP setup", _c, lambda cl: cl.post(
     headers={"X-CSRF-Token": cl.cookies.get(CK)}))
 
 # OIDC return path (no network: discovery prefilled, token exchange as a dummy)
-if importlib.util.find_spec("authlib") is None:
-    print("  - OIDC skipped: extra [oidc] (authlib) missing — guard E3 covers the route structurally")
+if importlib.util.find_spec("joserfc") is None or importlib.util.find_spec("httpx") is None:
+    print("  - OIDC skipped: extra [oidc] (joserfc, httpx) missing — guard E3 covers the route structurally")
 else:
-    class _Claims(dict):
-        def validate(self, *a, **k):
-            pass
-
     _idp = "https://idp.example.com"
     _a, _ap = _instance(oidc_enabled=True, oidc_issuer=_idp, oidc_client_id="probe",
                        oidc_client_secret="secret")
@@ -732,7 +728,7 @@ else:
                      "token_endpoint": _idp + "/token", "userinfo_endpoint": _idp + "/userinfo",
                      "jwks_uri": _idp + "/jwks"}
     _a.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-        _Claims({"sub": "oidc-1", "preferred_username": "olga", "name": "Olga",
+        dict({"sub": "oidc-1", "preferred_username": "olga", "name": "Olga",
                  "email": "olga@example.com", "email_verified": True, "nonce": nonce}),
         {"access_token": "at"})
     _a.oidc.userinfo = lambda at, expected_sub="": {}

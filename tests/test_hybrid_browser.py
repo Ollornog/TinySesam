@@ -38,7 +38,7 @@ from voraussetzung import braucht, braucht_modul, find_chrome, pflicht_werkzeug 
 
 braucht_modul("websockets")
 braucht_modul("uvicorn")
-braucht_modul("authlib", extra="oidc")      # T-107: the provider's account signs in through a real provider
+braucht_modul("joserfc", extra="oidc")      # T-107: the provider's account signs in through a real provider
 CHROME = find_chrome()
 braucht(CHROME, "no Chrome found")
 

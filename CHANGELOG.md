@@ -26,6 +26,16 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   bug) and `sha2` 0.11.2 → 0.11.3 (yanked); `cargo audit` is green again.
 
 ### Changed
+- **Dependency diet: joserfc instead of authlib, QR code without Pillow** (T-110): the extras `[oidc]`, `[gateway]` and
+  `[all]` check ID tokens with `joserfc` (already the library of `[services]`) instead of `authlib.jose`; every rule
+  stays — the fixed list of asymmetric algorithms, `iss`, `aud`, `azp`, `exp` required, the nonce and 60 s of clock
+  tolerance for `exp`/`iat`/`nbf`. Header fields joserfc does not know do not refuse a token (as before), `crit` with
+  an unknown name does. The extra `[qr]` installs `qrcode` without Pillow: the QR codes (TOTP enrollment, sign-in link,
+  cross-device sign-in) are drawn as SVG from the module matrix, so the `qr` field of `totp_start`, `qr_start` and the
+  sign-in link is now a `data:image/svg+xml;base64,…` address instead of `data:image/png;…` — an `<img src>` shows it
+  the same. The gateway image loses authlib (24 instead of 25 Python packages); `[all]` resolves 41 instead of 43
+  packages. **To do:** nothing for the extras and the image. Code that imported `authlib` or `PIL` itself because
+  TinySesam's extra brought it along must declare it on its own; code that decodes the QR as PNG must read SVG.
 - **`manager.py` split before it grows again** (T-201): the constructor's tail — the clients of the sign-in methods a
   configuration switches on and the start checks of existing data — moves into the building block
   `_manager_startup.py`; `manager.py` goes from 1,495 to 1,297 of its 1,500 lines. No change in behaviour or public

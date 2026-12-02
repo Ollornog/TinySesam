@@ -154,7 +154,7 @@ from tinysesam import security as _security  # noqa: E402
 
 _FULL = {
     "passkey_enabled": ("webauthn", dict(passkey_enabled=True)),
-    "oidc_enabled": ("authlib", dict(oidc_enabled=True, oidc_issuer="https://idp.example.com", oidc_client_id="ts",
+    "oidc_enabled": ("joserfc", dict(oidc_enabled=True, oidc_issuer="https://idp.example.com", oidc_client_id="ts",
                                      oidc_client_secret="probe", base_url="https://auth.example.com")),
     "saml_enabled": ("onelogin", dict(saml_enabled=True, saml_idp_sso_url="https://idp.example.com/sso",
                                       saml_idp_entity_id="https://idp.example.com", saml_idp_x509cert="MIIB" + "A" * 40,

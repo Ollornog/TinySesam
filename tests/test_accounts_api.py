@@ -578,7 +578,7 @@ if with_passkey:
     assert r.status_code >= 400 and not cc.cookies.get(ap.session_cookie_name), (r.status_code, r.text)
 else:
     print("  - 18 passkey skipped: extra [passkey] or cbor2 missing (a skip is not a green — check.sh installs it)")
-with_oidc = all(importlib.util.find_spec(m) is not None for m in ("authlib", "httpx"))
+with_oidc = all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx"))
 if with_oidc:
     IDP = "https://idp.example.com"
 

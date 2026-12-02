@@ -272,7 +272,7 @@ ok("T-63: two typos stay quiet; notify_login_failures=False keeps the hook, send
 # ══ T-49: auth_time / max_age ═══════════════════════════════════════════════════════════════════
 import importlib.util  # noqa: E402
 
-HAS_OIDC = all(importlib.util.find_spec(m) is not None for m in ("authlib", "httpx"))
+HAS_OIDC = all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx"))
 
 
 def t49():

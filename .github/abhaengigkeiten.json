@@ -7,7 +7,7 @@
       "cryptography": "lock-list input of the gateway image: TinySesam's own dependency, installed --no-deps before the package",
       "pyotp": "lock-list input of the gateway image: TinySesam's own dependency, installed --no-deps before the package",
       "httpx": "lock-list input of the gateway image: extra gateway of TinySesam, installed --no-deps before the package",
-      "authlib": "lock-list input of the gateway image: extra gateway of TinySesam, installed --no-deps before the package"
+      "joserfc": "lock-list input of the gateway image: extra gateway of TinySesam (ID-token check since T-110), installed --no-deps before the package"
     }
   }
 }
