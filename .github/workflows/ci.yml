@@ -53,6 +53,29 @@ jobs:
           fi
           echo "$reason"
 
+  # ruff (T-197): the rule set of pyproject.toml over every Python file of the tree, the kit's files excluded. A few
+  # seconds, so it runs in every lane, the sprint lane and the text lane included. The tool from its own environment,
+  # pinned with hashes (.github/lint/requirements.txt), not from the environment it checks. `ruff format --check` is
+  # not part of it yet: the format pass comes after the sprint (T-231), until then pyproject.toml excludes every file
+  # from formatting.
+  lint:
+    name: lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Tool
+        run: |
+          python -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --require-hashes --no-deps -r .github/lint/requirements.txt
+      - name: ruff check
+        run: '"$RUNNER_TEMP/lint/bin/ruff" check --output-format github .'
+
   # Full run with all extras over the managed matrix — the last THREE stable
   # minors (PO 2026-09-22). The versions do NOT live here: they are managed
   # in repokit (tests/_kit/python_matrix.json), and the same trio is carried by the
@@ -478,14 +501,14 @@ jobs:
       - name: Tree must be unchanged
         run: scripts/_residue_check.sh check --seit "$RUNNER_TEMP/tree-before.txt"
 
-  # Aggregate for the branch protection (T-115): the Python suite on every version of the matrix.
+  # Aggregate for the branch protection (T-115): the Python suite on every version of the matrix, and the lint (T-197).
   # A matrix leg added or dropped needs no change of the protection — it names this job only.
   # `always()`: the job also runs when a leg failed or was cancelled — then it is red itself; a skipped leg is green
   # only in the sprint or text lane (`classify`, T-131). Not skipped itself, so a required check never hangs.
   suite-ok:
     name: suite-ok
     if: ${{ always() }}
-    needs: [classify, full]
+    needs: [classify, full, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

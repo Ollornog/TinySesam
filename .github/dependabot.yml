@@ -42,7 +42,7 @@ updates:
       # A bump here would deviate from the template, and the PR would never turn green (kit 0.36.0).
       - dependency-name: "actions/create-github-app-token"
   - package-ecosystem: pip
-    directories: ["/.github/packaging", "/.github/audit"]
+    directories: ["/.github/packaging", "/.github/audit", "/.github/lint"]
     # Waiting period before version updates (PO 2026-09-28), does not apply to security updates.
     cooldown:
       default-days: 3

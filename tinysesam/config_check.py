@@ -1511,7 +1511,7 @@ def _combinations(config, error: list, warnings: list) -> None:
                 config,
                 "cookie_domain={domain!r} does not cover the host of base_url ({host}). The "
                 "browser discards a cookie for a foreign domain — nobody would stay signed in.",
-                domain=getattr(config, 'cookie_domain'), host=host))
+                domain=config.cookie_domain, host=host))
     # Demo mode next to a real sign-in path (B3-8): the demo accounts have a known
     # password, one is admin. Next to OIDC/SAML/LDAP that is no demo any more, but a
     # production instance with a back door.

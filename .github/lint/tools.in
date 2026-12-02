@@ -1,0 +1,4 @@
+# The lint tool of the CI job `lint` and of scripts/check.sh (T-197). Pinned with hashes (requirements.txt next to
+# it), like the tools of the audit gate; Dependabot bumps the line with its hashes (pip ecosystem, this directory).
+# Deliberately NOT `requirements.in`: see .github/audit/tools.in.
+ruff

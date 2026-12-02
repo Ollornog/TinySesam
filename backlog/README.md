@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/15 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 107/130 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 108/132 erledigt
 
 ## Aufgaben
 
@@ -213,7 +213,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-194](T-194-docker-acceptance-stack-with-two-tenants.md)** Docker acceptance stack with two tenants · M-4
 * ☑ **[T-195](T-195-upgrade-test-with-a-real-release-database.md)** Upgrade test with a real release database · M-3
 * ☑ **[T-196](T-196-copy-probe-for-an-update-backup-and-key.md)** Copy probe for an update: backup and key · M-3
-* ☐ **[T-197](T-197-ruff-in-ci-and-the-format-pass.md)** ruff in the CI and the format pass · M-7
+* ☑ **[T-197](T-197-ruff-in-ci-and-the-format-pass.md)** ruff in the CI and the format pass · M-7
 * ☐ **[T-198](T-198-public-housekeeping-hook-for-library-installations.md)** Public housekeeping hook for library installations with tenants · M-7
 * ☐ **[T-199](T-199-token-mode-with-an-issuer-per-host-in-the-gate-cli.md)** Token mode with an issuer per host in the gate clients · M-7
 * ☐ **[T-200](T-200-nginx-template-sets-host-for-applications-with-a-t.md)** nginx template sets Host for applications with a tenant map · M-7
@@ -243,6 +243,8 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-227](T-227-triage-the-scorecard-alerts-570-to-573.md)** Triage the Scorecard alerts 570 to 573 · M-7
 * ☑ **[T-228](T-228-release-without-manual-steps-release-test-case-and.md)** Release without manual steps: release test case and artifact checks as jobs · M-5
 * ☑ **[T-229](T-229-call-for-an-independent-review-from-the-community.md)** Call for an independent review from the community · M-4
+* ☐ **[T-231](T-231-the-ruff-format-pass-into-main.md)** The ruff format pass into main, and `ruff format --check` · M-7
+* ☐ **[T-232](T-232-fix-the-bugbear-findings-b904-b905-b023-b007.md)** Fix the bugbear findings B904, B905, B023, B007 and take them out of the ignore list · M-7
 
 ## Fehler
 
