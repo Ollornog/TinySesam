@@ -44,17 +44,6 @@ https://{$TS_AUTH_HOST}, https://hoster.example.com, https://acme.example.com, h
 	reverse_proxy {$TS_AUTH_UPSTREAM:tinysesam:8000}
 }
 
-# ---------- The gate key set for jwtauth, on loopback inside this container ----------
-# With tenants TinySesam answers registered host names only — `http://tinysesam:8000/auth/gate/jwks.json` names none
-# and gets 404, and every gate token would take the way back. This site asks with main's host instead: one gate key
-# signs the tokens of every tenant, so main's key set is every tenant's. Not reachable from outside the container.
-http://127.0.0.1:2080 {
-	bind 127.0.0.1
-	reverse_proxy {$TS_AUTH_UPSTREAM:tinysesam:8000} {
-		header_up Host {$TS_AUTH_HOST}
-	}
-}
-
 # ---------- One application host of a tenant: import tenant-app <tenant's primary host> <application host> ----------
 (tenant-app) {
 	import tls-{$TS_TLS:acme}
@@ -85,8 +74,9 @@ http://127.0.0.1:2080 {
 
 	route {
 		jwtauth {
-			# The key set of TinySesam (the loopback site above) — one gate key for the instance; the `kid` picks the key.
-			jwk_url http://127.0.0.1:2080/auth/gate/jwks.json
+			# The key set of TinySesam over the upstream — one gate key for the instance, served on every host (T-202), the
+			# service address too; the `kid` picks the key.
+			jwk_url http://{$TS_AUTH_UPSTREAM:tinysesam:8000}/auth/gate/jwks.json
 			sign_alg EdDSA
 			disable_authorization_fallback
 			from_cookies __Host-tinysesam_gate

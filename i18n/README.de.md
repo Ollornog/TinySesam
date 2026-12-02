@@ -1966,7 +1966,7 @@ und das Gate-Token trägt den Claim `ts_tenant` — den Mandanten des Hosts der 
 Anfrage. `main` sagt `main`; ohne Mandanten gibt es beides nicht. Der Forward-Auth-Slot heißt `tenant` (in
 `forward_headers` umbenennbar, nie weglassbar; ohne Mandanten ist er ein Konfigurationsfehler). Alle Mandanten signieren
 ihre Gate-Tokens mit **einem Gate-Schlüssel je Instanz** — dem von `main`: ein JWKS (`/auth/gate/jwks.json` auf jedem
-Host) für jeden Proxy und Gate-Client, und `tinysesam keys rotate --purpose gate --db <db_path>` rotiert ihn für alle;
+Host, auch auf der Dienstadresse von TinySesam, T-202) für jeden Proxy und Gate-Client, und `tinysesam keys rotate --purpose gate --db <db_path>` rotiert ihn für alle;
 getrennt bleiben die Mandanten über `iss` (die Basis-URL des Mandanten), `aud` (sein Host) und `ts_tenant`. Ein Mandant
 stellt Gate-Tokens nur für seine eigenen Hostnamen aus. Die Proxy-Vorlagen entfernen ein `Remote-Tenant` des Clients und
 setzen das von TinySesam. In der Anwendung prüfen die Gate-Clients es gegen eine Mandantenzuordnung (Host →

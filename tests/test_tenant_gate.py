@@ -151,6 +151,28 @@ for tid in ("acme", "beta"):
 assert TestClient(asgi, base_url="http://beta.example.com", client=PROXY).get("/auth/gate/jwks.json").json() == main_jwks
 ok("one gate key per instance: every tenant signs with main's keyring, serves the same JWKS, keeps no key of its own")
 
+# T-202: the proxy fetches the key set from TinySesam's service address (`jwk_url http://tinysesam:8000/…`), which
+# names no tenant host — it gets the instance's key set there too, and from an unknown or archived host, never more.
+tenants.create_tenant("gone", ["gone.example.com"])
+tenants.set_tenant_state("gone", "archived")
+tenants._drop("gone")                  # creating it opened it
+for base in ("http://tinysesam.example.net:8000", "http://unknown.example.org", "http://gone.example.com"):
+    r = TestClient(asgi, base_url=base, client=PROXY).get("/auth/gate/jwks.json")
+    assert r.status_code == 200 and r.json() == main_jwks, (base, r.status_code, r.text[:200])
+    assert r.headers["cache-control"] == "public, max-age=300" and r.headers["x-content-type-options"] == "nosniff"
+    assert all(set(k) <= {"kty", "crv", "x", "kid", "use", "alg"} for k in r.json()["keys"]), r.json()
+r = TestClient(asgi, base_url="http://elsewhere.example.org", client=("203.0.113.9", 5000)).get("/auth/gate/jwks.json")
+assert r.status_code == 200 and r.json() == main_jwks, "the key set is public: any peer, like /healthz"
+for path in ("/auth/login", "/auth/gate/jwks.json/x", "/auth/approvals/jwks.json"):
+    assert proxy(asgi).get(path).status_code == 404, path
+assert proxy(asgi).post("/auth/gate/jwks.json").status_code == 404
+assert "gone" not in {e.tenant_id for e in tenants._cache.values()}, "the archived tenant was opened for its key set"
+off = Tenants(config(tempfile.mkdtemp(), forward_auth_enabled=False, gate_token_enabled=False))
+assert proxy(off.app(factory)).get("/auth/gate/jwks.json").status_code == 404, "forward auth off: no key set"
+off.close()
+ok("the gate key set on every host (T-202): the service address, an unknown and an archived host get the instance's "
+   "public keys from any peer, no tenant opened; nothing else answers there, and nothing at all with forward auth off")
+
 # ---------------------------------------------------------------- the Python gate client with a tenant mapping
 mapping = {"acme.example.com": "acme", "beta.example.com": "beta"}
 pub = base64.b64encode(instance_key).decode()
