@@ -2,7 +2,7 @@
 id: T-223
 type: Task
 title: "Fuzz the remaining admin panel routes and the account page JSON"
-status: offen
+status: erledigt
 points: 3
 milestone: M-4
 tags: [security, fuzzing, hardening]

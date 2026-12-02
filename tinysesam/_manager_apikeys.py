@@ -620,6 +620,9 @@ def password_policy_error(self, password, *, username=None, email=None, api: boo
     (`password_min_length`) and maximum length (R4-07), the built-in plus the custom
     blocklist and context-related words — service name (`rp_name`), username and the
     local part of the email address (B2-5/H-17). Details: `passwords.password_defect`."""
+    # T-223: a password that is no text (`1` from a JSON body) crashed `len()`, a 500 on every setter's route.
+    if password is not None and not isinstance(password, str):
+        return self.t("api.invalid", reason="password")
     context = [self.cfg.rp_name, username or ""]
     if email:
         context.append(str(email).split("@", 1)[0])

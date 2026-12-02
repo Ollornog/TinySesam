@@ -49,7 +49,8 @@ jobs:
   # seconds with fixed inputs; here every round starts from a fresh random seed until the budget is spent. Unlike the
   # prerelease job above this one judges: a red night is a finding — the log names the target, the seed and the
   # smallest failing input, which becomes a regression test (tests/test_fuzz_findings.py) or a corpus seed.
-  # Budget: 120 s per target, at most 7 targets in one suite → about 15 minutes for the longest leg.
+  # Budget: 120 s per target, at most 7 targets in one suite → about 15 minutes for the longest leg
+  # (test_fuzz_admin.py: hoster API, admin panel, account page — T-215, T-223).
   fuzz:
     name: fuzz (${{ matrix.suite }})
     timeout-minutes: 30

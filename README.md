@@ -2889,7 +2889,8 @@ All optional (on/off by config), usable individually and combined, front end rep
   passkey, totp, magic`.
 - **PIN per user:** `pin_enabled` — user+PIN, its own strict lockout, combinable with TOTP.
 - **Shared resource secret:** `resource_locks_enabled` — `auth.set_resource_secret(name, secret,
-  kind="pin"|"password")`, guard `Depends(auth.require_resource(name))`, with no user account at all.
+  kind="pin"|"password")`, guard `Depends(auth.require_resource(name))`, with no user account at all. Name, label
+  and secret are text; a control or format character in the name or label is refused (`ConfigError`).
 - **Magic-link:** `magiclink_enabled` + SMTP config **or** `auth.set_mailer(fn)`; `/auth/magic/request`,
   redeemed at `/auth/magic/{token}` — **that endpoint is the sign-in link and nothing else.**
 - **`base_url` is mandatory** as soon as a mail path (`magiclink_enabled`,
@@ -3628,9 +3629,9 @@ Every Python block in both files runs in the test suite, and every name they men
 ## Status
 
 **193 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
-The parsers and the HTTP surface are fuzzed (Hypothesis, 13 targets: gate and confirmation tokens, the
-`/auth/forward` headers, the OAuth endpoints, the account and approval APIs, redirect targets, the escaping of the
-built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).
+The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
+`/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
+account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

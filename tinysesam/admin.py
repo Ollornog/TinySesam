@@ -947,6 +947,9 @@ def build_admin_router(auth) -> APIRouter:
             if scope is not None:
                 delegate_roles_in(b, scope, "invite")       # a delegate invites like they create (T-74)
             auth._require_fresh(request, person)
+            # T-223: an address that is no text (`1`) crashed `.strip()`, a 500.
+            if b.get("email") is not None and not isinstance(b.get("email"), str):
+                raise HTTPException(400, auth.t("api.invalid", reason="email"))
             email = (b.get("email") or "").strip()
             # The invitation link goes by mail to a third party and carries a valid
             # token — it must never be built from the Host header (R4-01).
@@ -1005,7 +1008,8 @@ def build_admin_router(auth) -> APIRouter:
         async def resource_set(request: Request):
             guard(request)
             b = await auth.json_body(request)
-            name = (b.get("name") or "").strip()
+            # T-223: a name that is no text (`5`) crashed `.strip()`, a 500; `set_resource_secret` checks the rest.
+            name = b.get("name").strip() if isinstance(b.get("name"), str) else ""
             if not name or not b.get("secret"):
                 raise HTTPException(400, auth.t("api.name_secret_req"))
             try:

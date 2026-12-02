@@ -2961,7 +2961,8 @@ Alles optional (per Config an/aus), einzeln und kombiniert nutzbar, Frontend üb
   `require(factors=[...], strict=...)`. Faktoren: `password, pin, oidc, passkey, totp, magic`.
 - **PIN pro User:** `pin_enabled` — Benutzer+PIN, eigener strenger Lockout, mit TOTP kombinierbar.
 - **Geteiltes Ressourcen-Geheimnis:** `resource_locks_enabled` — `auth.set_resource_secret(name, secret,
-  kind="pin"|"password")`, Guard `Depends(auth.require_resource(name))`, ganz ohne Benutzerkonto.
+  kind="pin"|"password")`, Guard `Depends(auth.require_resource(name))`, ganz ohne Benutzerkonto. Name, Bezeichnung
+  und Geheimnis sind Text; ein Steuer- oder Formatzeichen in Name oder Bezeichnung wird abgelehnt (`ConfigError`).
 - **Magic-Link:** `magiclink_enabled` + SMTP-Config **oder** `auth.set_mailer(fn)`; `/auth/magic/request`,
   eingelöst unter `/auth/magic/{token}` — **dieser Endpunkt ist der Anmelde-Link und sonst nichts.**
 - **`base_url` ist Pflicht**, sobald ein Mail-Weg (`magiclink_enabled`,
@@ -3724,9 +3725,9 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 ## Status
 
 **193 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
-(`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 13 Ziele: Gate- und
-Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API,
-Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht
+(`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
+Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
+die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht
 (`tests/_fuzz.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,

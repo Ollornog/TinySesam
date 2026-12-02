@@ -36,6 +36,21 @@ T-215, the fuzzing of the panel's API (`tests/test_fuzz_admin.py`, target `panel
     500. Now at most `KEY_MAX_DAYS` (36500) either way, else `ValueError`, 400.   (the bound removed)
 14. `POST <admin>/api/users/<id>/password` with a password that is no text (`true`): `len()` crashed, a 500. Now
     400.                                                             (the type check removed)
+
+T-223, the fuzzing of the remaining panel routes and the account page's JSON (`tests/test_fuzz_admin.py`, targets
+`panel_api` and `account_api`):
+
+15. `POST <admin>/api/invite` with an address that is no text (`1`): `.strip()` crashed, a 500. Now 400.
+                                                                    (the type check removed)
+16. `POST /auth/sessions/revoke` with a `scope` that is no text (`null`): the other sessions were already ended when
+    the audit line crashed, a 500; any other text ended them as `others`. Now only `all` or `others`, else 400 before
+    anything ends.                                                   (the scope check removed)
+17. `POST <admin>/api/resources` (and `set_resource_secret`) stored a name or a label with a control character
+    (`\x1b`) as given.                                              (the `name_invalid` checks removed)
+18. The same with a label that is no text (`[]`): the database refused it, a 500; with a name that is no text (`5`)
+    `.strip()` crashed. Now 400 (`ConfigError` from the library).    (the type checks removed)
+19. `POST /auth/password` with a new password that is no text (`1`): `len()` crashed in the password rule, a 500 —
+    every setter goes through `password_policy_error`, which now names it invalid.   (the type check removed)
 """
 import base64
 import json
@@ -227,5 +242,66 @@ ok("12–13: no key with a name that is no text or a lifetime beyond 36500 days,
 r = pc.post(f"/auth/admin/api/users/{bob}/password", json={"password": True}, headers=hdr)
 assert r.status_code == 400, (r.status_code, r.text[:200])
 ok("14: the panel's password reset with a password that is no text: 400, no 500")
+
+# ══ 15.–16. the remaining panel routes and the account page (T-223) ═══════════════════════════════════════════
+inviting = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "invite.db"), lang="en", base_url=BASE,
+                                     cookie_secure=False, passkey_enabled=False, magiclink_enabled=True,
+                                     resource_locks_enabled=True, admin_require_mfa=False))
+inviting_app = FastAPI()
+inviting_app.include_router(inviting.router())
+ida = inviting.create_user("ada", password="a long probe password 4711", is_admin=True)
+ic = TestClient(inviting_app, base_url=BASE, follow_redirects=False)
+ic.cookies.set(inviting.session_cookie_name, inviting.store.create_session(ida, 86400, True, "password",
+                                                                           factors=["password"]))
+ic.cookies.set(inviting.csrf_cookie_name, "csrfProbeToken0123456789abcdefgh")
+for email in (1, [], {"a": "b"}, True):
+    r = ic.post("/auth/admin/api/invite", json={"email": email, "roles": []}, headers=hdr)
+    assert r.status_code == 400, (email, r.status_code, r.text[:200])
+assert not inviting.store._all("SELECT 1 FROM magic_token WHERE purpose='invite'"), "a refused invitation was stored"
+r = ic.post("/auth/admin/api/invite", json={"email": "", "roles": []}, headers=hdr)
+assert r.status_code == 200 and r.json()["url"].startswith(f"{BASE}/"), (r.status_code, r.text[:200])
+ok("15: an invitation with an address that is no text: 400 and nothing stored, no 500; without an address it works")
+
+other = panel.store.create_session(ada, 86400, True, "password", ua="curl/8.0", factors=["password"])
+for scope in (None, 5, [], "some", "ALL"):
+    r = pc.post("/auth/sessions/revoke", json={"scope": scope}, headers=hdr)
+    assert r.status_code == 400, (scope, r.status_code, r.text[:200])
+    assert panel.store.get_session(other) is not None, f"scope {scope!r} was refused but ended the other session"
+r = pc.post("/auth/sessions/revoke", json={}, headers=hdr)
+assert r.status_code == 200 and panel.store.get_session(other) is None, (r.status_code, r.text[:200])
+ok("16: ending the own sessions with a scope other than all/others: 400 and nothing ended, no 500; without a scope "
+   "it ends the others as before")
+
+for body in ({"name": "vault\x1b", "secret": "4711"}, {"name": "vault", "secret": "4711", "label": "a\x1fb"},
+             {"name": "vault", "secret": "4711", "label": []}, {"name": 5, "secret": "4711"},
+             {"name": "vault", "secret": {"a": 1}}, {"name": "va\u202eult", "secret": "4711"}):
+    r = ic.post("/auth/admin/api/resources", json=body, headers=hdr)
+    assert r.status_code == 400, (body, r.status_code, r.text[:200])
+assert not inviting.list_resource_secrets(), "a refused resource secret was stored"
+for name, label in (("vault\x1b", None), ("vault", "a\nb")):
+    try:
+        inviting.set_resource_secret(name, "4711", label=label)
+        raise AssertionError(f"set_resource_secret took {name!r}/{label!r}")
+    except ValueError:
+        pass
+r = ic.post("/auth/admin/api/resources", json={"name": " vault ", "secret": "4711", "label": "Vault"}, headers=hdr)
+assert r.status_code == 200 and [x["name"] for x in inviting.list_resource_secrets()] == ["vault"], r.text[:200]
+ok("17–18: no resource secret with a name or label holding a control or format character, nor one whose name, label "
+   "or secret is no text (400, no 500; also through set_resource_secret); a plain one is stored, its name trimmed")
+
+iwen = inviting.create_user("wen", password="a long probe password 4711")
+wc = TestClient(inviting_app, base_url=BASE, follow_redirects=False)
+wc.cookies.set(inviting.session_cookie_name, inviting.store.create_session(iwen, 86400, True, "password",
+                                                                          factors=["password"]))
+wc.cookies.set(inviting.csrf_cookie_name, "csrfProbeToken0123456789abcdefgh")
+for new in (1, True, ["x" * 20], {"a": "b"}):
+    r = wc.post("/auth/password", json={"current": "a long probe password 4711", "new": new}, headers=hdr)
+    assert r.status_code == 400, (new, r.status_code, r.text[:200])
+    assert inviting.password_policy_error(new) is not None, new
+r = wc.post("/auth/password", json={"current": "a long probe password 4711", "new": "another long password 42"},
+            headers=hdr)
+assert r.status_code == 200, (r.status_code, r.text[:200])
+ok("19: a new password that is no text: 400 from the account page's route and a finding of password_policy_error, "
+   "no 500; a plain one is set")
 
 print("fuzz findings: all regressions green")

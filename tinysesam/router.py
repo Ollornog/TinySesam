@@ -1187,6 +1187,10 @@ def build_router(auth) -> APIRouter:
             raise HTTPException(401)
         u = auth.require_mfa(request)
         scope = (await auth.json_body(request)).get("scope", "others")
+        # T-223: `scope` is `all` or `others` — anything else (`null` crashed the audit line, a 500 after the sessions
+        # were gone; any other text ended the others) is refused before anything is ended.
+        if scope not in ("all", "others"):
+            raise HTTPException(400, auth.t("api.invalid", reason="scope (all, others)"))
         # An API key is a second, equivalent sign-in — it hangs on no session.
         # "end all" is the panic button (account probably taken over): the key belongs there.
         # "end others" is tidying up: the key stays, and the answer says how many keep
