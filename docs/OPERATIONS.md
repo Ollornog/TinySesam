@@ -1106,8 +1106,10 @@ another tenant does not open there, and the hoster database alone opens nothing.
   value for it and when it meets a value of a key it has not loaded — it re-reads the keys only when the number moved
   (not on a plain read). So after a rotation elsewhere — `rotate_tenant_key` in another process, or the command line's
   steps while the service runs — its next write uses the new key, never a retired one, and its write between
-  `reencrypt` and `retire` does not make `retire` refuse. A write that had read the number just before the rotation and
-  lands while it runs is counted by `retire`, which then keeps the old key (`kept`) instead of retiring it. Other
+  `reencrypt` and `retire` does not make `retire` refuse. A write that had read the number just before the rotation:
+  if it commits before `retire` counts, `retire` sees its value and keeps the old key (`kept`); if `retire` counted
+  and removed the key first, the writer reads the number again after its commit, finds it moved and writes its value
+  anew with the new key while the old one is still in memory (B-31, a warning in the log). Other
   tenants and `main` stay as
   they are; `main` keeps the instance key and its way (`--tenant main` points to `--db`). Each rotation is an event
   (`tenant.key_rotated`) and an audit line (`key_rotated`, `key_retired`) in the tenant's file.

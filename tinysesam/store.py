@@ -1011,7 +1011,16 @@ class Store(metaclass=_StoreParts):
                 yield
             except BaseException:
                 self._discard()
+                self._settle(False)
                 raise
+        self._settle(True)
+
+    def _settle(self, committed: bool) -> None:
+        """After a write (B-31): the vault checks whether a value this thread sealed may name a key another process
+        retired meanwhile (`Vault.settle`) — outside the lock, its repair writes on a connection of its own."""
+        vault = self.__dict__.get("vault")
+        if vault is not None and hasattr(vault, "settle"):
+            vault.settle(committed)
 
     def _exec(self, sql, args=()):
         with self._writing():

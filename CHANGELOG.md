@@ -75,6 +75,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   vault reads that one number before it encrypts and when it meets an unknown key, and re-reads the keys only when it
   moved (the re-read on an unknown key is no longer limited to once a second). `rotate_tenant_key` is no longer
   limited to one process; a write that raced the rotation keeps the old key (`kept`) instead of losing the value.
+- **A write racing a rotation elsewhere no longer names the retired key** (B-31): a process that had read a tenant's
+  key generation just before another one rotated, and committed after that rotation's `retire` had counted the old
+  key's values, stored a value nobody could read any more. The writer now reads the number again after every commit
+  that sealed a value; when it moved, it writes the tenant's values that name no current key again with the active
+  key, reading them with the old key still in memory (a warning in the log).
 - **`acceptance.sh` with the code exchange** (T-194): `/.tinysesam/after-logout` answers TinySesam's own 303 to
   `/.tinysesam/start` on the host when `gate_link_enabled` is on — the script took that for the gate and failed; it
   now accepts the 200 or that 303, and still fails on the gate's 302 to the sign-in (`tests/test_acceptance_script.py`).

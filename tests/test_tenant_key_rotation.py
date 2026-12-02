@@ -17,7 +17,9 @@ What it proves:
 - several processes on one hoster database (T-204): another process that has the tenant open writes after a rotation
   there with the new key, never with the retired one — it reads the key generation (one number) before it encrypts and
   the keys only when it moved, not on a read; after the command line's rotate and reencrypt its write does not make
-  `retire` refuse; a hoster database of schema 1 takes the step to 2 at the next start.
+  `retire` refuse; a hoster database of schema 1 takes the step to 2 at the next start;
+- the window between that check and the commit (B-31): a rotation with retire in A after B read the number and before
+  B commits leaves no value under the retired key — B checks again after its commit and writes the value anew.
 """
 from __future__ import annotations
 
@@ -257,11 +259,14 @@ assert out["retired"] == [old] and first._hoster.key_generation("acme") > gen_be
 calls.update(key_generation=0, wrapped_keys=0)
 with second.open("acme") as b:
     b.store.set_totp(uid, TOTP_B, confirmed=False)       # a write that reads nothing before: the number moved,
-    assert calls == {"key_generation": 1, "wrapped_keys": 1}, calls   # the keys are read once
-    again = b.totp_begin(uid)["secret"]      # the next write: one number, no keys
-    assert calls == {"key_generation": 2, "wrapped_keys": 1}, ("re-read without a change", calls)
+    # the keys are read once; one number before sealing, one after the commit (B-31)
+    assert calls == {"key_generation": 2, "wrapped_keys": 1}, calls
+    b.store.set_totp(uid, TOTP_B, confirmed=False)       # the next write: two numbers, no keys
+    assert calls == {"key_generation": 4, "wrapped_keys": 1}, ("re-read without a change", calls)
+    again = b.totp_begin(uid)["secret"]
+    seen = dict(calls)
     assert b.store.get_totp(uid)["secret"] == again
-    assert calls["key_generation"] == 2, ("a read consulted the key generation", calls)
+    assert calls == seen, ("a read consulted the key generation", calls)
 assert set(kids_in(acme_db)) == {new}, ("B wrote with the retired key", kids_in(acme_db), old, new)
 with first.open("acme") as a:
     assert a.store.get_totp(uid)["secret"] == again
@@ -280,6 +285,44 @@ first.close()
 ok("several processes (T-204): after a rotation in A, B writes with the new key (one number read per write, the keys "
    "only when it moved, nothing on a read); after the command line's rotate and reencrypt B's write does not make "
    "retire refuse; both read every value")
+
+# The window between the check and the commit (B-31), made deterministic: B reads the key generation before it seals,
+# then A rotates and retires completely — its count of the old key's values cannot see B's value yet — and only then B
+# seals with the key it has and commits. Without the check after the commit that value names a retired key.
+H = tempfile.mkdtemp()
+first, secrets_of = prepare(H)
+second = Tenants(config(H))
+acme_db = os.path.join(H, "tenants", "acme.db")
+uid = secrets_of["acme"][0]
+with second.open("acme") as b:
+    before = b.store.vault.active_kid
+real_generation = second._hoster.key_generation
+armed = [True]
+rotated = {}
+
+
+def generation_then_rotation(tenant_id):
+    seen = real_generation(tenant_id)
+    if armed[0]:
+        armed[0] = False
+        rotated.update(first.rotate_tenant_key("acme"))      # A: new key, file rewritten, old key counted and retired
+    return seen
+
+
+second._hoster.key_generation = generation_then_rotation
+with second.open("acme") as b:
+    b.store.set_totp(uid, TOTP_B, confirmed=False)           # B seals with the key it has, after A's retire
+second._hoster.key_generation = real_generation
+assert rotated and rotated["retired"] == [before] and rotated["kept"] == [], rotated
+assert set(kids_in(acme_db)) == {rotated["kid"]}, ("a value names the retired key", kids_in(acme_db), before)
+with first.open("acme") as a, second.open("acme") as b:
+    assert a.store.get_totp(uid)["secret"] == TOTP_B and b.store.get_totp(uid)["secret"] == TOTP_B
+    assert b.store.vault.active_kid == rotated["kid"]
+second.close()
+first.close()
+ok("the window between check and commit (B-31): A rotates and retires after B read the key generation and before B "
+   "commits — B sees the moved generation after its commit and writes the value again with the new key while the old "
+   "one is in memory; nothing names the retired key, both read it")
 
 # A hoster database of schema 1 (made by this version and stamped back): the next start takes the one step.
 G = tempfile.mkdtemp()
