@@ -70,11 +70,15 @@ class LegacyValueError(ValueError):
 class Vault:
     """Encrypt with the active key of the keyring, decrypt with whichever key a value names."""
 
-    def __init__(self, keyring, reload: Optional[Callable[[], Optional[_keys.Keyring]]] = None):
+    def __init__(self, keyring, reload: Optional[Callable[[], Optional[_keys.Keyring]]] = None,
+                 fresh: Optional[Callable[[], Optional[_keys.Keyring]]] = None):
+        """`reload`: the keyring anew when a value names a key this one does not have. `fresh`: asked before every
+        encryption — a newer keyring when the keys changed elsewhere (another process rotated them, T-204), else None."""
         if isinstance(keyring, (bytes, bytearray)):
             keyring = _keys.Keyring(_keys.VAULT, [_keys.Key(_keys.fingerprint(_keys.VAULT, bytes(keyring)),
                                                             bytes(keyring))], "memory")
         self._reload = reload
+        self._fresh = fresh
         self._use(keyring)
 
     def _use(self, keyring) -> None:
@@ -91,6 +95,12 @@ class Vault:
         return b"tinysesam/vault/v2\x00" + kid.encode("ascii") + b"\x00" + ctx.encode("utf-8")
 
     def encrypt(self, plaintext: str, ctx: str) -> str:
+        if self._fresh is not None:
+            newer = self._fresh()
+            if newer is not None:
+                log.info("TinySesam: vault keyring re-read before writing — the keys changed elsewhere (a rotation "
+                         "in another process).")
+                self._use(newer)
         kid = self.active_kid
         nonce = secrets.token_bytes(12)
         ciphertext = self._aeads[kid].encrypt(nonce, plaintext.encode("utf-8"), self._aad(kid, ctx))

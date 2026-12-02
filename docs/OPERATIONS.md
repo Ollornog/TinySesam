@@ -989,7 +989,10 @@ and an installation behaves as it always did.
 with the host of `base_url` as its primary host name. Nothing is copied and no row migrates: accounts, sessions,
 passkeys (the RP ID stays, because the host stays), TOTP setups, API keys and open links keep working, under the same
 vault key. The hoster database — tenants, host names, state, quotas, allowed sign-in methods; no account and no secret
-of a tenant — comes into being at the first start with tenants:
+of a tenant — comes into being at the first start with tenants. It carries a schema stamp of its own (2 since T-204,
+the key generation of each tenant): a version with this change takes a hoster database of schema 1 to 2 at its start in
+one step; an older version refuses a hoster database of schema 2 ("written by a newer version") and touches nothing —
+going back means the hoster database of a backup taken before the update:
 
 ```toml
 # the server's file (TINYSESAM_CONFIG) — the rest stays as it was; base_url is required
@@ -1096,10 +1099,16 @@ another tenant does not open there, and the hoster database alone opens nothing.
   one stays previous, nothing in the tenant's file changes) → restart the service (all workers) → `tinysesam keys
   reencrypt --tenant <id> --config <file>` rewrites every secret of the tenant's file, the provider secrets of its
   sign-in choice included → `tinysesam keys retire --purpose vault --tenant <id> --config <file>`, which refuses while a
-  value of the file still names the old key. A running service that meets a value of the new key before its restart
-  re-reads the tenant's keys from the hoster database (as it re-reads the instance key file). In a process that serves
-  the tenants alone, `Tenants.rotate_tenant_key(tenant_id)` does the three steps at once: refused while a request uses
-  the tenant, and requests to the tenant wait while it runs. Other tenants and `main` stay as
+  value of the file still names the old key. `Tenants.rotate_tenant_key(tenant_id)` does the three steps at once:
+  refused while a request of this process uses the tenant, and its requests to the tenant wait while it runs.
+  **Several processes on one hoster database** (T-204): every change of a tenant's wrapped keys raises its key
+  generation in the hoster database, and a process that has the tenant open reads that one number before it encrypts a
+  value for it and when it meets a value of a key it has not loaded — it re-reads the keys only when the number moved
+  (not on a plain read). So after a rotation elsewhere — `rotate_tenant_key` in another process, or the command line's
+  steps while the service runs — its next write uses the new key, never a retired one, and its write between
+  `reencrypt` and `retire` does not make `retire` refuse. A write that had read the number just before the rotation and
+  lands while it runs is counted by `retire`, which then keeps the old key (`kept`) instead of retiring it. Other
+  tenants and `main` stay as
   they are; `main` keeps the instance key and its way (`--tenant main` points to `--db`). Each rotation is an event
   (`tenant.key_rotated`) and an audit line (`key_rotated`, `key_retired`) in the tenant's file.
 - **Back up the instance key and the hoster database together with the tenant files**: a tenant's file is useless
