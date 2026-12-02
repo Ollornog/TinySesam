@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Pepper retirement counts the trusted browsers
-status: offen
+status: erledigt
 points: 1
 id: T-214
 milestone: M-4

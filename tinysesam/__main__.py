@@ -751,6 +751,9 @@ def _keys(argv) -> int:
                 extra = f"  values: {counts.get(k.kid, 0)}" if purpose == K.VAULT else ""
                 if purpose in K.SIGNING and i and k.since is not None:
                     extra = ("  published" if now - k.since <= K.OVERLAP_SEC[purpose] else "  no longer published")
+                if purpose == K.PEPPER and i:
+                    # T-214: a trusted browser keeps the pepper of its making — retiring this key ends its trust.
+                    extra = f"  trusted browsers: {store.trusted_before(now if k.since is None else k.since, now)}"
                 note = f"  note: {k.note}" if k.note else ""
                 print(f"{purpose:<13} {k.kid}  {state}  [{ring.origin}]{extra}{note}")
         old = store.old_format_count()
@@ -862,7 +865,7 @@ def _keys(argv) -> int:
         else:
             print("Connected programs stay connected, app passwords, API keys and open links stay valid and nobody is "
                   "signed out (looked up with the previous pepper; a program's next refresh and the next use of an app "
-                  "password or API key move them to the new one, a session or link keeps its pepper until it ends). "
+                  "password or API key move them to the new one, a session or link keeps its pepper until it ends; a trusted browser keeps its trust until the retirement). "
                   "tinysesam keys retire --purpose oauth-pepper once `keys retire` no longer refuses.")
         return 0
 
@@ -922,6 +925,10 @@ def _keys(argv) -> int:
         print("Not retired:\n  " + "\n  ".join(refusals), file=sys.stderr)
         return 1
     gone = [k.kid for k in chosen]
+    # T-214: trusted browsers are no refusal (nothing breaks, the person types the code once more) — but the warning
+    # names them. A key whose `since` is unknown may have digested every live row.
+    trusted = (store.trusted_before(max(now if k.since is None else k.since for k in chosen), now)
+               if purpose == K.PEPPER else 0)
     if ring.origin == "database":
         store.key_ring_retire(purpose, gone)
     else:
@@ -932,6 +939,9 @@ def _keys(argv) -> int:
             return 1
     store.audit_log("key_retired", None, None, f"purpose={purpose} kid={','.join(gone)} source=cli")
     print(f"Retired {purpose} key(s): {', '.join(gone)}.")
+    if trusted:
+        print(f"Warning: {trusted} trusted browser(s) made before the rotation no longer count — those people type "
+              f"their authenticator code at the next sign-in and may trust the browser again.", file=sys.stderr)
     return 0
 
 

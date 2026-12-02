@@ -955,8 +955,8 @@ a tenant switches it with the sign-in method `trusted_browser`. The trust is bou
 of the browser (T-208): a copy of the cookie alone does not skip the code (`mfa_remember_without_webcrypto` allows a
 cookie-only trust for browsers without WebCrypto). A trusted sign-in is not a fresh confirmation: new
 access and administration actions still ask. Trust ends at its expiry, a new password or PIN, a reset of the
-authenticator app, "sign out everywhere", a lock or a revocation on the account page ("Trusted browsers") or in the
-panel. Why it is off by default: `SECURITY.md`, "Trusted browser". Operation: `docs/OPERATIONS.md`, "Trusted browsers".
+authenticator app, "sign out everywhere", a lock, a revocation on the account page ("Trusted browsers") or in the
+panel, or the retirement of the OAuth pepper it was made with (`keys retire` names how many, T-214). Why it is off by default: `SECURITY.md`, "Trusted browser". Operation: `docs/OPERATIONS.md`, "Trusted browsers".
 
 ## Own step-up page
 

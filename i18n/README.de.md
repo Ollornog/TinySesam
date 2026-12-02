@@ -975,8 +975,8 @@ Anmeldemethode `trusted_browser`. Das Vertrauen hängt an einem nicht exportierb
 (T-208): eine Kopie des Cookies allein überspringt den Code nicht (`mfa_remember_without_webcrypto` erlaubt Browsern
 ohne WebCrypto ein Vertrauen nur per Cookie). Eine vertraute Anmeldung ist keine frische Bestätigung: neuer Zugang und
 Verwaltungsaktionen fragen weiter. Das Vertrauen endet mit Ablauf, neuem Passwort oder neuer PIN, Zurücksetzen der
-Authenticator-App, „Überall abmelden“, einer Sperre oder einem Widerruf auf der Kontoseite („Vertraute Browser“) oder
-im Panel. Warum es aus ist: `SECURITY.md`, „Trusted browser“. Betrieb: `docs/OPERATIONS.md`, „Trusted browsers“.
+Authenticator-App, „Überall abmelden“, einer Sperre, einem Widerruf auf der Kontoseite („Vertraute Browser“) oder im
+Panel oder mit dem Ausmustern des OAuth-Peppers, mit dem es entstand (`keys retire` nennt, wie viele, T-214). Warum es aus ist: `SECURITY.md`, „Trusted browser“. Betrieb: `docs/OPERATIONS.md`, „Trusted browsers“.
 
 ## Eigene Step-up-Seite
 

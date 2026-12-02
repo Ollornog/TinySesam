@@ -15,6 +15,8 @@ which never lives readable in the file. Pinned here:
       digest, and a pepper rotation keeps them valid until `keys retire` (which refuses while one still needs it)
   (f) recovery codes (@344f94) likewise: a planted plain sha256 is no second factor, a pepper rotation keeps unused
       codes valid, and `keys retire` refuses while one from before the rotation is unused
+  (g) T-214: trusted browsers keep the pepper of their making — `keys list` counts those a retirement would end, and
+      `keys retire` (no refusal) warns with their number; a browser trusted after the rotation is not counted
 
     python tests/run_all.py test_session_pepper.py
 """
@@ -304,5 +306,38 @@ r.check("(f) once the account generated new codes the retire goes through, and t
         out.returncode == 0 and f4._verify_recovery_code(f1uid, fresh_codes[0]) is True
         and f4._verify_recovery_code(f1uid, old_codes[1]) is False, (out.stdout + out.stderr)[-400:])
 f4.close()
+
+# ---------------------------------------------------------------- (g) trusted browsers (T-214)
+# A trusted browser's digest is `token_digest(…, "trusted")` with the pepper of its making; nothing moves it. Retiring
+# that pepper ends the trust — no refusal (the person types the code once more), but the operator is told how many.
+# (Mutation probes: drop the count in `keys list` → the list check falls; drop the warning in `keys retire` → the
+# warning check falls; count every live row in `trusted_before` → the after-rotation check falls.)
+db_g = os.path.join(tempfile.mkdtemp(), "trust.db")
+g1 = make(db_g)
+guid = g1.create_user("gina", password="a long probe password 4711")
+far = int(time.time()) + 30 * 86400
+g1.store.trust_add(guid, g1.store.token_digest(secrets.token_urlsafe(32), "trusted"), far, "Firefox on Linux")
+g1.store.trust_add(guid, g1.store.token_digest(secrets.token_urlsafe(32), "trusted"), int(time.time()) - 5, "gone")
+g1.close()
+time.sleep(1.1)       # `since` of the rotation lies after `created_at` of the rows
+out = subprocess.run([sys.executable, "-m", "tinysesam", "keys", "rotate", "--purpose", "oauth-pepper", "--db", db_g],
+                     capture_output=True, text=True, env=env, timeout=120, cwd=str(ROOT))
+time.sleep(1.1)       # the next row lies after `since`
+g2 = make(db_g)
+g2.store.trust_add(guid, g2.store.token_digest(secrets.token_urlsafe(32), "trusted"), far, "Chrome on Android")
+g2.close()
+listed = subprocess.run([sys.executable, "-m", "tinysesam", "keys", "list", "--db", db_g],
+                        capture_output=True, text=True, env=env, timeout=120, cwd=str(ROOT))
+pepper_lines = [ln for ln in listed.stdout.splitlines() if ln.startswith("oauth-pepper")]
+r.check("(g) `keys list` counts on the previous pepper the live trusted browsers made before the rotation (not the "
+        "expired one, not the one after)",
+        out.returncode == 0 and listed.returncode == 0 and len(pepper_lines) == 2
+        and "trusted browsers" not in pepper_lines[0] and pepper_lines[1].endswith("trusted browsers: 1"),
+        (out.stderr + listed.stdout + listed.stderr)[-500:])
+out = subprocess.run([sys.executable, "-m", "tinysesam", "keys", "retire", "--purpose", "oauth-pepper", "--db", db_g],
+                     capture_output=True, text=True, env=env, timeout=120, cwd=str(ROOT))
+r.check("(g) `keys retire` does not refuse over trusted browsers but warns with their number",
+        out.returncode == 0 and "Retired oauth-pepper key(s)" in out.stdout
+        and "Warning: 1 trusted browser(s) made before the rotation" in out.stderr, (out.stdout + out.stderr)[-500:])
 
 sys.exit(r.done())
