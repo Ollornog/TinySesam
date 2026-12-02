@@ -23,6 +23,10 @@ from .manager import (
 
 
 # ---------- API keys / service accounts (machine access, daemons) ----------
+
+#: The longest lifetime an API key can be given in days (100 years; T-215) — `expires_days=0` is the unlimited one.
+KEY_MAX_DAYS = 36500
+
 def create_service(self, username, roles=None, display_name=None) -> int:
     """Service/daemon account: no interactive login, API keys only. Roles = rights scope."""
     return self.create_user(username, is_service=True, roles=roles, display_name=display_name or username)
@@ -46,7 +50,8 @@ def create_api_key(self, user_id, name=None, expires_days=None, roles=None,
     A missing `expires_days` on an automation key is not without consequence: then
     `apikey_default_days` applies (default 90). `expires_days=0` means "unlimited" and needs
     `apikey_allow_unlimited=True` — a key without expiry outlives the person who
-    issued it, and the project it was meant for.
+    issued it, and the project it was meant for. At most `KEY_MAX_DAYS` (36500) either way and a `name` that is text
+    or None — anything else raises `ValueError` (T-215).
 
     `roles` is a **scope**, not a rights increase: the list is trimmed to the owner's roles.
     A key can thus do less than its owner, never more.
@@ -80,6 +85,12 @@ def create_api_key(self, user_id, name=None, expires_days=None, roles=None,
     if expires_days is None:
         expires_days = int(self.cfg.apikey_default_days or 0)
     expires_days = int(expires_days)
+    if name is not None and not isinstance(name, str):
+        # T-215: a list as the name reached the database (a 500 from the panel and the account page's route).
+        raise ValueError("name: text")
+    if abs(expires_days) > KEY_MAX_DAYS:
+        # T-215: a lifetime beyond any date the database can hold was a 500 from the panel (an integer overflow).
+        raise ValueError(f"expires_days: at most {KEY_MAX_DAYS} days either way")
     # Exactly ZERO means unlimited. A negative value is an expiry in the past,
     # i.e. a key dead from the start — that is not nonsense but the way to create a key
     # that is invalid at once (the suite uses it to test the expiry check itself).

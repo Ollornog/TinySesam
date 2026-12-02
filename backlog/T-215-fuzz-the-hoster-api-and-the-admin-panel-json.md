@@ -2,7 +2,7 @@
 id: T-215
 type: Task
 title: "Fuzz the hoster API and the admin panel's JSON API"
-status: offen
+status: erledigt
 points: 2
 milestone: M-4
 tags: [security, fuzzing, hardening]

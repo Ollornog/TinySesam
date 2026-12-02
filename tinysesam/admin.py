@@ -439,6 +439,10 @@ def build_admin_router(auth) -> APIRouter:
     async def user_create(request: Request):
         person, scope = team(request)
         b = await auth.json_body(request)
+        # T-215: the texts are texts — a number, a flag or a list there used to crash further down (a 500).
+        for field in ("username", "email", "password", "display_name"):
+            if b.get(field) is not None and not isinstance(b[field], str):
+                raise HTTPException(400, auth.t("api.invalid", reason=field))
         if scope is not None:
             # A delegate (T-74): only accounts within the listed roles, never an admin or a service — and always from
             # a fresh confirmation: an account with the team's roles is a way into what those roles open.
@@ -467,6 +471,16 @@ def build_admin_router(auth) -> APIRouter:
         if auth.identifier_taken(username):
             raise HTTPException(409, auth.t("api.user_exists"))
         roles = roles_from(b)
+        # T-215: the display name follows the rule of the account API — text of 1 to 150 characters without control
+        # characters, or none. Anything else used to reach the database (a list: a 500; a control character: stored).
+        display = b.get("display_name")
+        if display in (None, ""):
+            display = None
+        elif (not isinstance(display, str) or not display.strip() or len(display.strip()) > _provisioning.DISPLAY_MAX
+              or name_invalid(display.strip())):
+            raise HTTPException(400, auth.t("api.invalid", reason="display_name"))
+        else:
+            display = display.strip()
         # Service account + admin (R6-2): `is_admin` used to be dropped silently here, yet the
         # roles route could still set the flag afterwards. Such an account cannot
         # sign in, its keys never carry the flag (R6-5) — it only counts as "there is
@@ -483,11 +497,11 @@ def build_admin_router(auth) -> APIRouter:
                 raise HTTPException(400, defect)
         try:
             if b.get("is_service"):
-                uid = auth.create_service(username, roles=roles, display_name=b.get("display_name"))
+                uid = auth.create_service(username, roles=roles, display_name=display)
             else:
                 uid = auth.create_user(username, password=b.get("password") or None,
                                        is_admin=bool(b.get("is_admin")), roles=roles,
-                                       display_name=b.get("display_name"), email=email)
+                                       display_name=display, email=email)
         except ConfigError as e:
             # Race (G12c): assigned between the checks above and the creation — same
             # reply as there, instead of a 500.
@@ -516,17 +530,21 @@ def build_admin_router(auth) -> APIRouter:
         b = await auth.json_body(request)
         if not b.get("password"):
             raise HTTPException(400, auth.t("api.password_req"))
+        if not isinstance(b["password"], str):
+            raise HTTPException(400, auth.t("api.invalid", reason="password"))      # T-215: a flag there was a 500
         destination = auth.store.get_user(uid)
-        defect = auth.password_policy_error(b["password"], username=destination["username"] if destination else None,
-                                      email=destination["email"] if destination else None, api=True)
+        if destination is None:
+            # T-215: no account, no password — a 404 (until then the write failed further down, a 500).
+            raise HTTPException(404, auth.t("api.not_found"))
+        defect = auth.password_policy_error(b["password"], username=destination["username"],
+                                            email=destination["email"], api=True)
         if defect:
             raise HTTPException(400, defect)   # B2-13: the admin reset obeys the rule as well
         # `by_operator`: a start secret (T-46) — the next password sign-in asks for an own password —
         # and the holder learns of it (T-47: event, mail, and the line below on the account page).
         auth.set_password(uid, b["password"], by_operator=True)
-        if destination is not None:
-            auth.audit("password_set_by_admin", destination["username"],
-                       detail=f"must_change={int(bool(cfg.admin_password_must_change))}")
+        auth.audit("password_set_by_admin", destination["username"],
+                   detail=f"must_change={int(bool(cfg.admin_password_must_change))}")
         auth.store.delete_user_sessions(uid)   # admin reset → end all sessions (force re-login)
         # Newly bound: failed password attempts and the series block (B2-6) end here — the series
         # COMPLETELY, unlike the self-service reset: here the operator decides, not whoever
@@ -789,7 +807,9 @@ def build_admin_router(auth) -> APIRouter:
     @ar.post("/api/users/{uid}/keys")
     async def user_key_create(request: Request, uid: int):
         person = guard(request)
-        owner_protection(person, uid)
+        # T-215: an account that does not exist is a 404 — the key's row used to fail its foreign key, a 500.
+        if owner_protection(person, uid) is None:
+            raise HTTPException(404, auth.t("api.not_found"))
         # Same rule as on the self-service route (`_only_with_session`, R6-6):
         # keys are issued by a human, not by a key. It was missing here — the panel path was
         # the detour on which a key mints a new key, for ANY account.

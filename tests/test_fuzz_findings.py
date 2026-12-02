@@ -18,6 +18,24 @@ Each block names the input the fuzzer found and the mutation that turns it red a
                                                                     (the surrogate check in `json_body` removed)
 7. `approval_return_url_ok` (the registered return addresses of confirmations) allowed a backslash:
    `https://evil.example\\app.example.com/` is `evil.example` to a browser.     (the backslash rule removed)
+
+T-215, the fuzzing of the panel's API (`tests/test_fuzz_admin.py`, target `panel_api`):
+
+8. `POST <admin>/api/users/<id>/keys` for an account that does not exist: the key's row failed its foreign key, a 500.
+   Now 404.                                                         (the `is None` check removed)
+9. `POST <admin>/api/users/<id>/password` for an account that does not exist (found by a sweep of every route with an
+   account in its path, after finding 8): the write failed, a 500. Now 404.      (the `is None` check removed)
+10. `POST <admin>/api/users` with a display name that is no text (`[null]`): the database refused it, a 500; with a
+    control character it was stored. Now the rule of the account API: text of 1 to 150 characters without control
+    characters, or none — else 400.                                  (the display-name check removed)
+11. The same route with a user name, address or password that is no text (`true`): `.strip()`/`len()` crashed, a
+    500. Now 400.                                                    (the type loop removed)
+12. `create_api_key` with a name that is no text (`[]`, from the panel or `POST /auth/apikeys`): a 500 at the
+    database. Now `ValueError`, 400 on both routes.                  (the name check removed)
+13. `create_api_key` with `expires_days` beyond any date (`106751991146512`): an integer overflow at the database, a
+    500. Now at most `KEY_MAX_DAYS` (36500) either way, else `ValueError`, 400.   (the bound removed)
+14. `POST <admin>/api/users/<id>/password` with a password that is no text (`true`): `len()` crashed, a 500. Now
+    400.                                                             (the type check removed)
 """
 import base64
 import json
@@ -152,5 +170,62 @@ for url in ("https://evil.example\\app.example.com/", "https://app.example.com\\
     assert not approval_return_url_ok(url), url
 assert approval_return_url_ok("https://app.example.com/approvals/return")
 ok("7: a registered return address with a backslash is refused; a plain one passes")
+
+# ══ 8.–9. the panel's routes for an account that does not exist (T-215) ═════════════════════════════════════════
+panel = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "panel.db"), lang="en",
+                                  cookie_secure=False, passkey_enabled=False, apikey_enabled=True,
+                                  admin_require_mfa=False))
+panel_app = FastAPI()
+panel_app.include_router(panel.router())
+ada = panel.create_user("ada", password="a long probe password 4711", is_admin=True)
+bob = panel.create_user("bob", password="a long probe password 4711")
+pc = TestClient(panel_app, base_url=BASE, follow_redirects=False)
+pc.cookies.set(panel.session_cookie_name, panel.store.create_session(ada, 86400, True, "password",
+                                                                     factors=["password"]))
+pc.cookies.set(panel.csrf_cookie_name, "csrfProbeToken0123456789abcdefgh")
+hdr = {"X-CSRF-Token": "csrfProbeToken0123456789abcdefgh"}
+for path, body in (("keys", {"name": "ci"}), ("password", {"password": "another long probe password 0815"})):
+    r = pc.post(f"/auth/admin/api/users/999999/{path}", json=body, headers=hdr)
+    assert r.status_code == 404, (path, r.status_code, r.text[:200])
+    r = pc.post(f"/auth/admin/api/users/{bob}/{path}", json=body, headers=hdr)
+    assert r.status_code == 200, (path, r.status_code, r.text[:200])
+ok("8–9: the panel creates no key and sets no password for an account that does not exist (404, no 500); for one "
+   "that does both still work")
+
+# ══ 10.–14. bodies of the wrong type for the panel and the key routes (T-215) ═══════════════════════════════════
+users = "/auth/admin/api/users"
+for body, field in (({"username": "nina", "display_name": [None]}, "display_name"),
+                    ({"username": "nina", "display_name": "x\x07y"}, "display_name"),
+                    ({"username": "nina", "display_name": "x" * 151}, "display_name"),
+                    ({"username": True}, "username"), ({"username": "nina", "email": 5}, "email"),
+                    ({"username": "nina", "password": True}, "password")):
+    r = pc.post(users, json=body, headers=hdr)
+    assert r.status_code == 400, (field, r.status_code, r.text[:200])
+assert panel.store.get_user_by_name("nina") is None, "a refused account was created"
+r = pc.post(users, json={"username": "nina", "display_name": "  Nina N.  "}, headers=hdr)
+assert r.status_code == 200 and panel.get_user(r.json()["id"])["display_name"] == "Nina N.", r.text[:200]
+r = pc.post(users, json={"username": "nils", "display_name": ""}, headers=hdr)
+assert r.status_code == 200 and panel.get_user(r.json()["id"])["display_name"] in (None, "nils"), r.text[:200]
+ok("10–11: the panel creates no account from a display name, user name, address or password that is no text, nor "
+   "from a display name with a control character or above 150 characters (400, no 500); a plain one is trimmed")
+
+for body in ({"name": []}, {"name": "ci", "expires_days": 106751991146512}, {"name": "ci", "expires_days": -36501}):
+    r = pc.post(f"/auth/admin/api/users/{ada}/keys", json=body, headers=hdr)
+    assert r.status_code == 400, (body, r.status_code, r.text[:200])
+    r = pc.post("/auth/apikeys", json=body, headers=hdr)
+    assert r.status_code == 400, (body, r.status_code, r.text[:200])
+for days in (36500, -36500):
+    assert panel.create_api_key(ada, name="edge", expires_days=days)["key"].startswith("tsk_"), days
+try:
+    panel.create_api_key(ada, name="edge", expires_days=36501)
+    raise AssertionError("a key beyond KEY_MAX_DAYS was made")
+except ValueError:
+    pass
+ok("12–13: no key with a name that is no text or a lifetime beyond 36500 days, from the panel or the account page's "
+   "route (400, no 500); 36500 days either way still works")
+
+r = pc.post(f"/auth/admin/api/users/{bob}/password", json={"password": True}, headers=hdr)
+assert r.status_code == 400, (r.status_code, r.text[:200])
+ok("14: the panel's password reset with a password that is no text: 400, no 500")
 
 print("fuzz findings: all regressions green")
