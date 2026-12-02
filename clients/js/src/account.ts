@@ -93,6 +93,8 @@ export interface AccountLinks {
   readonly devices: string | null;
   readonly app_passwords: string | null;
   readonly services: string | null;
+  /** The section of the trusted browsers (`#trusted`, T-224). */
+  readonly trusted_browsers: string | null;
   readonly approvals: string | null;
 }
 
@@ -238,7 +240,17 @@ function uses(v: unknown): AccountUse[] {
   }));
 }
 
-const LINKS = ['account', 'sessions', 'totp', 'passkeys', 'devices', 'app_passwords', 'services', 'approvals'] as const;
+const LINKS = [
+  'account',
+  'sessions',
+  'totp',
+  'passkeys',
+  'devices',
+  'app_passwords',
+  'services',
+  'trusted_browsers',
+  'approvals',
+] as const;
 const ACTIONS = [
   'username',
   'email',

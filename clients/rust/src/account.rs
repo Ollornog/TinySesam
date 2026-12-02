@@ -249,6 +249,8 @@ pub struct Links {
     pub app_passwords: Option<String>,
     /// Its paired services.
     pub services: Option<String>,
+    /// Its trusted browsers (`#trusted`, T-224).
+    pub trusted_browsers: Option<String>,
     /// The approvals.
     pub approvals: Option<String>,
 }
@@ -473,6 +475,7 @@ pub fn normalize(data: &Value) -> Account {
             devices: href("devices"),
             app_passwords: href("app_passwords"),
             services: href("services"),
+            trusted_browsers: href("trusted_browsers"),
             approvals: href("approvals"),
         }),
         actions: Some(Actions {

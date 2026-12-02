@@ -2,7 +2,7 @@
 id: T-224
 type: Task
 title: "account.json links carry an anchor for the trusted browsers section"
-status: offen
+status: erledigt
 points: 1
 milestone: M-4
 tags: [frontend, account-page]

@@ -1595,7 +1595,8 @@ Hell/Dunkel/System und *Abmelden* (das Abmelden von TinySesam: die Sitzung endet
 absoluten `next`/`return_url` oder über `app=<host>` in einem relativen `next` (so behält die Step-up-Seite den Rahmen
 ihres Ziels); `forward_frame_default` nennt den Rahmen für alles andere. **Jedes Ziel kommt aus der Konfiguration** —
 ein unbekannter Host ändert nichts, und nichts aus der Anfrage wird zum Link. Die Abschnitte der Kontoseite haben feste
-Anker: `#sessions`, `#totp`, `#passkeys`, `#devices`, `#app-passwords`, `#services`.
+Anker: `#sessions`, `#totp`, `#passkeys`, `#devices`, `#app-passwords`, `#services`, `#trusted` (die vertrauten
+Browser; `account.json` nennt ihn als `links.trusted_browsers`).
 
 ```python
 TinySesamConfig(forward_apps={"team.example.com": {

@@ -22,7 +22,7 @@ use TinySesam\Gate\Jwks\JwksCache;
 final class Account
 {
     private const array LINKS = ['account', 'sessions', 'totp', 'passkeys', 'devices', 'app_passwords', 'services',
-        'approvals'];
+        'trusted_browsers', 'approvals'];
     /** The own action pages of spec section 8c, the members of `actions`. */
     private const array ACTIONS = ['username', 'email', 'password', 'pin', 'totp', 'recovery_codes', 'passkeys',
         'api_keys', 'app_passwords', 'sessions', 'trusted_browsers', 'programs', 'services'];

@@ -285,7 +285,7 @@ assert [p["name"] for p in progs["app_passwords"]] == ["Phone"], progs["app_pass
 assert set(progs["app_passwords"][0]) == {"name", "created_at", "last_used", "expires_at"}
 assert progs["api_keys_active"] == 1, progs
 assert set(j["links"]) == {"account", "sessions", "totp", "passkeys", "devices", "app_passwords", "services",
-                           "approvals"}, j["links"]
+                           "trusted_browsers", "approvals"}, j["links"]
 ok("A11: per session created_at, last_seen, method, a coarse device ('Firefox · Linux', 'curl'), current; per program "
    "name, created_at, last_used; anchor links per section")
 
@@ -329,5 +329,20 @@ finally:
     del auth.account_overview
 assert calls, "the account page does not read account_overview"
 ok("A13: the account page builds its state from account_overview (one source)")
+
+# ══ A14: the trusted browsers have an anchor (T-224) ══════════════════════════════════════════════════════════════
+assert ca.get("/auth/account.json").json()["links"]["trusted_browsers"] is None, "mfa_remember_days=0 → no section"
+assert "id=trusted" not in ca.get("/auth/account", headers=HTML).text
+auth_t, app_t = make(mfa_remember_days=30)
+tok_t = session(auth_t, auth_t.create_user("anna", password=PW))
+links = client(auth_t, app_t, tok_t).get("/auth/account.json").json()["links"]
+assert links["trusted_browsers"] == f"{BASE}/auth/account#trusted", links
+r = client(auth_t, app_t, tok_t).get("/.tinysesam/account.json", headers={"X-Forwarded-Host": APP})
+assert r.json()["links"]["trusted_browsers"] == f"{BASE}/auth/account?app={APP}#trusted", r.json()["links"]
+page = client(auth_t, app_t, tok_t).get("/auth/account", headers=HTML).text
+assert re.search(r"<h2 id=trusted>", page), "the link names an anchor the account page does not have"
+auth_t.close()
+ok("A14: links.trusted_browsers → the account page's #trusted (with app= on an application's host), the section "
+   "carries the id; None with mfa_remember_days=0")
 
 print("account overview OK")

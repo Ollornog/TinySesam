@@ -521,7 +521,7 @@ The members (TinySesam's answer; `null` means "not offered by this installation"
 | `admin` | object or null | on an application's host, for a person who administers accounts inside its area (§8b): `accounts` (the path of the administration data, `/.tinysesam/admin/accounts.json`); `null` for anyone else and on any other host |
 | `events` | list | the account's own events of the account page (T-106), newest first, at most 20: `at` (time), `event` (TinySesam's event name, text — an application shows it or its own word for it, and keeps an unknown one as text), `by_admin` (boolean: another person caused it) |
 | `permissions` | object or null | on an application's host (§3.4): `app` (string, the application id) and `names` (list of strings); `null` on any other host — except `/auth/account.json?app=<id>` on TinySesam's origin, which names the person's own permissions for that application (T-142; on an application's host the host decides) |
-| `links` | object | `account`, `sessions`, `totp`, `passkeys`, `devices`, `app_passwords`, `services`, `approvals`: each an `href` or `null` |
+| `links` | object | `account`, `sessions`, `totp`, `passkeys`, `devices`, `app_passwords`, `services`, `trusted_browsers` (the section `#trusted`, T-224), `approvals`: each an `href` or `null` |
 | `actions` | object | the own action pages of §8c (T-105): `username`, `email`, `password`, `pin`, `totp`, `recovery_codes`, `passkeys`, `api_keys`, `app_passwords`, `sessions`, `trusted_browsers`, `programs`, `services` — each an `href` or `null` (not offered to this account) |
 
 Every entry of `sessions.items` also carries `handle` (the session handle: an opaque random reference, never the token
@@ -531,7 +531,8 @@ dropped them like members it does not know.
 
 `programs.api_keys`, `events` and `admin` (T-106) are normalized since T-161; a client before it dropped them like
 members it does not know. `sign_in.trusted_browsers` and the action `trusted_browsers` are normalized since T-212;
-a client before it dropped them likewise. A trusted browser carries no id and never its token or digest: the action
+a client before it dropped them likewise; `links.trusted_browsers` since T-224 (a client before it dropped it likewise).
+A trusted browser carries no id and never its token or digest: the action
 page `trusted_browsers` lists and revokes them.
 
 **Refusals** (T-106). Every answer but a `200` carries `error`, a text for programs (the person sees the
@@ -547,7 +548,7 @@ answer does not know the request's session — the same for a trusted browser's 
 which is always `null` on an application's host (the trust cookie is host-only on TinySesam's own host).
 The answer never carries an address, a hash, a secret, a key prefix or the
 id of another object. On an application's host the links carry `app=<host>`, so TinySesam's account page opens in that
-application's frame; the anchors (`#sessions`, `#totp`, `#passkeys`, `#devices`, `#app-passwords`, `#services`) are
+application's frame; the anchors (`#sessions`, `#totp`, `#passkeys`, `#devices`, `#app-passwords`, `#services`, `#trusted`) are
 stable.
 
 The normalized result of a helper (`vectors/account.json` shows it):

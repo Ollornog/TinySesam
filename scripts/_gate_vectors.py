@@ -1149,7 +1149,8 @@ class AccountProbe:
 
 
 #: The members of the normalized account overview (spec §8a) — every one present in every signed-in result.
-ACCOUNT_LINKS = ("account", "sessions", "totp", "passkeys", "devices", "app_passwords", "services", "approvals")
+ACCOUNT_LINKS = ("account", "sessions", "totp", "passkeys", "devices", "app_passwords", "services", "trusted_browsers",
+                 "approvals")
 SIGNED_OUT_ACCOUNT = {"signed_in": False, "account": None, "sign_in": None, "sessions": None, "programs": None,
                       "approvals": None, "permissions": None, "links": None, "actions": None, "events": None,
                       "admin": None}
@@ -1215,7 +1216,8 @@ def account_vectors(ap: AccountProbe) -> list:
     evil["account"]["display_name"] = "<img src=x onerror=alert(1)>"
     evil["links"].update(account="javascript:alert(1)", sessions="//evil.example.com/a", totp="/\\evil.example.com",
                          passkeys="data:text/html,<script>", devices="https://ok.example.com/a b",
-                         app_passwords="/x\x07", services=5, approvals="/auth/approvals")
+                         app_passwords="/x\x07", services=5, trusted_browsers="JavaScript:alert(1)",
+                         approvals="/auth/approvals")
     want = copy.deepcopy(full)
     want["account"]["display_name"] = "<img src=x onerror=alert(1)>"
     want["links"] = {k: None for k in ACCOUNT_LINKS}
