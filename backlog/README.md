@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/15 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 106/130 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 107/130 erledigt
 
 ## Aufgaben
 
@@ -240,7 +240,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-224](T-224-account-json-links-carry-an-anchor-for-the-trusted-brows.md)** account.json links carry an anchor for the trusted browsers section · M-4
 * ☑ **[T-225](T-225-test-that-factor-secrets-never-come-from-the-ident.md)** Test that factor secrets never come from the identity provider (ADR-7) · M-4
 * ☑ **[T-226](T-226-number-the-fuzz-targets-uniquely.md)** Number the fuzz targets uniquely · M-4
-* ☐ **[T-227](T-227-triage-the-scorecard-alerts-570-to-573.md)** Triage the Scorecard alerts 570 to 573 · M-7
+* ☑ **[T-227](T-227-triage-the-scorecard-alerts-570-to-573.md)** Triage the Scorecard alerts 570 to 573 · M-7
 * ☑ **[T-228](T-228-release-without-manual-steps-release-test-case-and.md)** Release without manual steps: release test case and artifact checks as jobs · M-5
 * ☑ **[T-229](T-229-call-for-an-independent-review-from-the-community.md)** Call for an independent review from the community · M-4
 
