@@ -545,7 +545,7 @@
     },
     "login_totp": {
       "server": "POST /auth/totp",
-      "sig": "(request: 'Request', code: 'str', *, next: 'str' = '', csrf: 'Optional[str]' = None) -> 'LoginResult'",
+      "sig": "(request: 'Request', code: 'str', *, next: 'str' = '', csrf: 'Optional[str]' = None, trust: 'Union[bool, str]' = False) -> 'LoginResult'",
       "tier": "A"
     },
     "logout": {

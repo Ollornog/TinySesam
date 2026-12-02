@@ -1,12 +1,20 @@
 """The routes of trusted browsers (T-209): revoking one or all from the account page. Registered only with
-`mfa_remember_days` (the feature registry); granting happens on the TOTP page (`router`, `_trust_grant`)."""
+`mfa_remember_days` (the feature registry); granting happens in `login_totp(…, trust=…)`; the page script for
+own pages is served here too (T-213)."""
 from __future__ import annotations
 
 from fastapi import HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 
 def add_routes(r, auth) -> None:
+    @r.get("/auth/trusted-browsers.js")
+    def trusted_browser_script(request: Request):
+        """T-213: the page script of the browser's key for an application's own sign-in and TOTP pages — include it
+        with the page's CSP nonce. Built from this configuration (cookie names, the sign-in route), so not cached."""
+        return Response(auth._trust_script_file(request), media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache"})
+
     @r.post("/auth/trusted-browsers/challenge")
     def trusted_browser_challenge(request: Request):
         """T-208: a fresh one-time challenge for the key-bound trust the browser's cookie names — `{"challenge": …}`,

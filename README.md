@@ -564,6 +564,75 @@ The same pattern exists for a step-up of your own ([Own step-up page](#own-step-
 `confirm_*`) and for changing the password ([Own password change page](#own-password-change-page),
 `change_password`).
 
+### Trust this browser on your own pages
+
+With `mfa_remember_days` (T-209) your own TOTP page can offer "trust this browser" too: pass `trust` to
+`auth.login_totp` — the public key the page script made in the browser (the form field `trust_key`, T-208), or `True`
+for a browser without WebCrypto (granted only with `mfa_remember_without_webcrypto`). Trust is granted only when that
+code completes a sign-in and the account may (`mfa_remember_admins`), never at a step-up; the cookie goes out with
+`result.redirect()` or `result.set_cookie(response)`. The script `/auth/trusted-browsers.js` comes from TinySesam's
+router, built for this configuration: on your TOTP page it makes a non-extractable key pair where the form has the box
+`name=trust`; on your sign-in page it signs a fresh challenge (`POST /auth/trusted-browsers/challenge`) before a form
+`data-ts-trust="prove"` goes out, so that `login_password` skips the TOTP step for this browser. Under a strict CSP give
+the script tag your page's nonce. An account that may not be trusted simply is not — the box changes nothing then.
+
+```python
+from html import escape
+
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from tinysesam import TinySesam, TinySesamConfig
+
+auth = TinySesam(TinySesamConfig(db_path="app.db", mfa_remember_days=30))
+app = FastAPI()
+app.include_router(auth.router())     # serves /auth/trusted-browsers.js and /auth/trusted-browsers/challenge too
+
+# Give the script your page's CSP nonce: <script nonce="…" src="/auth/trusted-browsers.js"></script>
+SCRIPT = "<script src='/auth/trusted-browsers.js'></script>"
+
+
+def page(request: Request, fields: str, action: str, extra: str = "") -> HTMLResponse:
+    csrf = escape(auth.csrf_token(request))
+    resp = HTMLResponse(f"<form method=post action={action} {extra}><input type=hidden name=_csrf value='{csrf}'>"
+                        f"{fields}<button>Continue</button></form>{SCRIPT}")
+    auth.ensure_csrf(request, resp)
+    return resp
+
+
+@app.get("/login")
+def login_page(request: Request):       # data-ts-trust=prove: the script signs the challenge before it sends
+    return page(request, "<input name=username><input name=password type=password>", "/login",
+                "data-ts-trust=prove")
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(""), password: str = Form(""),
+          csrf: str = Form("", alias="_csrf")):
+    result = auth.login_password(request, username, password, next="/", csrf=csrf)
+    if not result:
+        return HTMLResponse(escape(result.message), status_code=result.status)
+    # A trusted browser with its key has no open factor here; anyone else goes on to the code.
+    response = RedirectResponse("/totp" if result.next_factor == "totp" else result.next_url, 303)
+    result.set_cookie(response)
+    return response
+
+
+@app.get("/totp")
+def totp_page(request: Request):        # the box `name=trust`: the script makes the key and adds `trust_key`
+    return page(request, "<input name=code inputmode=numeric autocomplete=one-time-code>"
+                         "<label><input type=checkbox name=trust value=1> Trust this browser</label>", "/totp")
+
+
+@app.post("/totp")
+def totp(request: Request, code: str = Form(""), trust: str = Form(""), trust_key: str = Form(""),
+         csrf: str = Form("", alias="_csrf")):
+    result = auth.login_totp(request, code, next="/", csrf=csrf,
+                             trust=(trust_key or True) if trust == "1" else False)
+    if not result:
+        return HTMLResponse(escape(result.message), status_code=result.status)
+    return result.redirect()              # the session cookie and, when trust was granted, the trust cookie
+```
+
 ### CSRF in your own pages
 
 Every form your app renders itself needs the token in a hidden `_csrf` field (or, for `fetch`,
