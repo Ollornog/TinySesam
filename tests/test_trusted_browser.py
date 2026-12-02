@@ -252,7 +252,7 @@ def panel(cl):
 
 
 ends("revoked all in the admin panel", panel)
-cookie, cl = trusted_cookie(auth, app, tom, sec)
+trusted_cookie(auth, app, tom, sec)                 # a trust row of tom's for the next check
 foreign = browser(app)
 foreign.cookies.set(auth.session_cookie_name, auth.store.create_session(ann, 3600, True, "password",
                                                                        factors=["password", "totp"]))

@@ -219,7 +219,7 @@ def undecodable(target):
         except UnicodeDecodeError:
             return True
         except sqlite3.Error:
-            pass
+            continue        # SQLite refused this copy with a readable message: not the case looked for, try the next
         finally:
             db.close()
     return False
