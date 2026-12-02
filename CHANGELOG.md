@@ -5,6 +5,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Factor secrets never come from the identity provider — now a test holds it** (T-225, ADR-7):
+  `tests/test_factors_not_from_idp.py` signs in through OIDC (claims in the ID token and the userinfo document), SAML
+  (attributes of a really signed assertion) and LDAP (the client's answer, and a directory entry through the real ldap3
+  client) with a TOTP secret and a PIN under the names an operator might use. An account keeps its own factor rows byte
+  for byte, an account without factors gets none, and neither the provider's PIN nor a code of its TOTP secret opens
+  anything. The statement moves from "Gaps" to the promise table of `docs/threat-model.md` as P46.
 - **Configurable budgets of the hoster API** (T-207): `tenants.hoster_api_per_address_minute` (default 300) and
   `tenants.hoster_api_per_key_minute` (default 120) set the hoster API's limiter (T-186), read per request. Only for an
   operator whose tooling needs other values; whole numbers from 1 to 100,000, the key's budget at most the address's
