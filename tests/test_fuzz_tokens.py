@@ -16,6 +16,7 @@ plus structure-aware inputs: the header and claims of a valid token changed memb
 configured key (the rules must hold) or with a foreign one (must never pass).
 """
 import base64
+import contextlib
 import json
 import os
 import sys
@@ -88,16 +89,14 @@ def _resigned_gate():
     """(signer, leeway, header, claims): the valid header and claims changed member by member, signed again."""
     head = _fuzz.tweak_object(BASE_HEAD, keys=("crit", "jwk", "jku", "x5u", "b64", "cty", "zip"), max_changes=2)
     claims = _fuzz.tweak_object(BASE_CLAIMS, keys=("ts_tenant",), max_changes=3)
+    # Raw JSON a dict cannot hold: repeated members, a lone surrogate, a constant, a number too big for a double.
+    head_of = '{"iss":"https://auth.example.com","aud":"app.example.com",'
     raw_claims = st.sampled_from([
-        # Raw JSON a dict cannot hold: repeated members, a lone surrogate, a constant, a number too big for a double.
-        '{"iss":"https://auth.example.com","aud":"app.example.com","sub":"1","sub":"2","iat":1767225600,'
-        '"nbf":1767225600,"exp":1767225900,"ts_kind":"user"}',
-        '{"iss":"https://auth.example.com","aud":"app.example.com","sub":"\\ud800","iat":1767225600,'
-        '"nbf":1767225600,"exp":1767225900,"ts_kind":"user","ts_user":"\\udfff"}',
-        '{"iss":"https://auth.example.com","aud":"app.example.com","sub":"1","iat":NaN,"nbf":1767225600,'
-        '"exp":1767225900,"ts_kind":"user"}',
-        '{"iss":"https://auth.example.com","aud":"app.example.com","sub":"1","iat":1767225600,'
-        '"nbf":1767225600,"exp":1e400,"ts_kind":"user"}',
+        head_of + '"sub":"1","sub":"2","iat":1767225600,"nbf":1767225600,"exp":1767225900,"ts_kind":"user"}',
+        head_of + '"sub":"\\ud800","iat":1767225600,"nbf":1767225600,"exp":1767225900,"ts_kind":"user",'
+        + '"ts_user":"\\udfff"}',
+        head_of + '"sub":"1","iat":NaN,"nbf":1767225600,"exp":1767225900,"ts_kind":"user"}',
+        head_of + '"sub":"1","iat":1767225600,"nbf":1767225600,"exp":1e400,"ts_kind":"user"}',
     ])
     return st.tuples(st.sampled_from(("A", "A", "A", "B", "X")), st.sampled_from((0, 0, 30, 60)), head,
                      claims | raw_claims)
@@ -183,10 +182,10 @@ def gate_rules(token: str, claims: dict, identity, issuer: str, audience: str, n
     assert identity.account_kind == claims["ts_kind"], identity
 
 
-def check_gate_client(drawn, client_class=gc.GateClient):
+def check_gate_client(drawn):
     token, issuer, audience, now, leeway, signer, original = gate_case(drawn)
     keys = [base64.b64encode(GATE_PUBLIC[n]).decode("ascii") for n in ("A", "B")]
-    client = client_class(mode="token", issuer=issuer, audience=audience, gate_keys=keys, leeway=leeway)
+    client = gc.GateClient(mode="token", issuer=issuer, audience=audience, gate_keys=keys, leeway=leeway)
     try:
         identity, claims = client.verify(token, now=now)
     except gc.GateError as e:
@@ -221,10 +220,9 @@ def _approval_claims():
             c["authorization_details"] = [e]
             if digest_of_entry:
                 # The digest of the changed entry — otherwise every changed entry ends at the digest check.
-                try:
+                # An entry the canonical form cannot hold (a float, a lone surrogate) keeps the old digest.
+                with contextlib.suppress(TypeError, ValueError):
                     c["ts_payload_sha256"] = apt.payload_digest(e)
-                except (TypeError, ValueError):
-                    pass
         return c
 
     return st.builds(with_entry, st.tuples(claims, entry), st.booleans())
@@ -325,8 +323,8 @@ HEADER_INPUTS = st.one_of(
 )
 
 
-def check_headers(pairs, client=None):
-    client = client or gc.GateClient(mode="header")
+def check_headers(pairs):
+    client = gc.GateClient(mode="header")
     try:
         identity = client.identify(pairs)
     except gc.GateError as e:
@@ -353,18 +351,6 @@ def _lenient_check(public, token, *, aud, iss, now):
         claims["nbf"] <= now < claims["exp"] else None
 
 
-class _LenientClient(gc.GateClient):
-    """A client whose `alg` check is gone (the planted error of the self-probe)."""
-
-    def verify(self, token, now=None, host=None):
-        saved = gc._check_alg
-        gc._check_alg = lambda head: None
-        try:
-            return super().verify(token, now=now, host=host)
-        finally:
-            gc._check_alg = saved
-
-
 def _lenient_verify(token, **kw):
     saved = apt._check_digest
     apt._check_digest = lambda claims, entry: None
@@ -372,16 +358,6 @@ def _lenient_verify(token, **kw):
         return apt.verify(token, **kw)
     finally:
         apt._check_digest = saved
-
-
-class _LenientHeaders(gc.GateClient):
-    def identify(self, headers, peer=None, host=None):
-        saved = gc._check_header_controls
-        gc._check_header_controls = lambda text: text
-        try:
-            return super().identify(headers, peer=peer, host=host)
-        finally:
-            gc._check_header_controls = saved
 
 
 #: Every vector unchanged — the spec's verdicts are the first regression corpus of each target.
@@ -400,10 +376,12 @@ if __name__ == "__main__":
         # Seeds left out on purpose: the planted error must be found by the generated inputs, not by a vector.
         _fuzz.must_fail("gate_token_server", GATE_INPUTS, lambda d: check_gate_server(d, check=_lenient_check),
                         examples=EXAMPLES)
-        _fuzz.must_fail("gate_token_client", GATE_INPUTS, lambda d: check_gate_client(d, client_class=_LenientClient),
-                        examples=EXAMPLES)
+        # The client without its `alg` check (the planted error).
+        _fuzz.must_fail("gate_token_client", GATE_INPUTS,
+                        _fuzz.planted(gc, "_check_alg", lambda head: None, check_gate_client), examples=EXAMPLES)
         _fuzz.must_fail("approval_token", APPROVAL_INPUTS, lambda d: check_approval(d, verify=_lenient_verify),
                         examples=EXAMPLES)
         _fuzz.must_fail("gate_headers_client", HEADER_INPUTS,
-                        lambda p: check_headers(p, client=_LenientHeaders(mode="header")), examples=EXAMPLES)
+                        _fuzz.planted(gc, "_check_header_controls", lambda text: text, check_headers),
+                        examples=EXAMPLES)
     print("fuzz tokens: all targets green")
