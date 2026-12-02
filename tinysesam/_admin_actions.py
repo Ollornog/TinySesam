@@ -316,7 +316,7 @@ def grant(auth, method: str, ticket: str, uid, authenticated) -> None:
 def provider_ready(auth, me, ticket: str, method: str) -> bool:
     """Is a provider confirmation of this ticket waiting for `me` (read only — the POST consumes it)?"""
     g = auth.store.peek_flow(PROVIDERS[method] + ticket) if ticket_ok(ticket) else None
-    return bool(g) and g.get("user_id") == int(me["id"])
+    return g is not None and g.get("user_id") == int(me["id"])
 
 
 def challenge(nonce: bytes, ticket: str, flow: dict) -> bytes:
@@ -344,7 +344,7 @@ def passkey_options(auth, me, name: str, ticket: str) -> Optional[str]:
     return approval_options(auth, me, challenge(nonce, ticket, flow))
 
 
-def confirm(auth, request: Request, me, ticket: str, flow: dict, fields: dict):
+def confirmation(auth, request: Request, me, ticket: str, flow: dict, fields: dict):
     """The confirmation of THIS ticket (popped by the caller): `(method, None)` when it holds, else `(None, refusal)`
     — the refusal a `LoginResult` of the step-up checker, or None (a passkey or provider answer that does not fit)."""
     offered = auth._confirm_options(me)

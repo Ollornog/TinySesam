@@ -591,8 +591,9 @@ ONLY_SESSION = {"/auth/totp/setup/start", "/auth/totp/setup", "/auth/passkey/reg
 #: (`set_initial_password`); never an API key, never over an existing password (that is /auth/password).
 FIRST_PASSWORD = {"/auth/password/set"}
 #: An administration action (T-147, class `each`): its own confirmation of THIS action in the same POST (password, TOTP
-#: or PIN through `_stepup_secret`), stronger than the window — tests/test_admin_actions.py.
-EACH = {"/auth/act/{name}/{ticket}"}
+#: or PIN through `_stepup_secret`, a passkey or provider bound to the ticket, T-156), stronger than the window — and
+#: the WebAuthn options of that ticket (they change nothing) — tests/test_admin_actions.py.
+EACH = {"/auth/act/{name}/{ticket}", "/auth/act/{name}/{ticket}/passkey"}
 #: Touches no account and no session: the browser's CSP violation reports (T-52) — no cookie, only a log line.
 NO_ACCOUNT = {"/auth/csp-report"}
 #: Known open — with justification. If one of them gets bound, it belongs in STEPUP.

@@ -142,7 +142,7 @@ async def admin_post(auth, request: Request, name: str, ticket: str):
     if account is None or not _adm.offered(auth, me, scopes, name, account):
         return _admin_render(auth, request, me, scopes, name, uid, account, args, status=409)
     methods = auth._confirm_options(me)
-    procedure, refused = _adm.confirm(auth, request, me, ticket, flow, fields) if methods else (None, None)
+    procedure, refused = _adm.confirmation(auth, request, me, ticket, flow, fields) if methods else (None, None)
     if procedure is None:
         auth.audit("admin_action_denied", me["username"], auth.client_ip(request),
                    f"act={name} uid={uid} reason=stepup")
