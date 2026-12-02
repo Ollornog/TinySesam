@@ -35,7 +35,7 @@ Konfiguration je Repo: `.github/release-automatik.json`
     }
 
 Schutz vor falschen Patch-Releases (seit 0.55.0): `vorbereiten` schneidet nur einen Patch. Steht unter [Unreleased] aber
-Neues (`### Added`, `### Changed` …) oder Text ohne Kategorie, verweigert es (rc 1, Meldung samt Job-Summary): Das ist ein
+Neues (`### Added`, `### Changed` …) oder Text ohne Kategorie, verweigert es (seit 0.65.0 als grüner Halt, rc 0 mit Meldung samt Job-Summary; bis 0.64 rc 1): Das ist ein
 Minor und gehört einem Menschen. Erlaubt sind die Kategorien aus `changelog.erlaubt` (Namen ohne Beachtung der
 Groß-/Kleinschreibung; ein Zusatz nach ` — ` an der Überschrift zählt nicht); Vorgabe je Sprache: en Fixed, Security,
 Dependencies · de Behoben, Sicherheit, Abhängigkeiten. `["*"]` schaltet die Prüfung ab. Gilt für `keepachangelog`.
