@@ -20,7 +20,9 @@ the stack.
 Images: TINYSESAM_QUICKSTART_IMAGES="<gateway image> <caddy image>" — the CI job `gate-caddy` builds both from this
 commit and sets it; set, it is required. Without it the suite reports "skipped". Docker must be usable by the caller
 (locally: `sg docker -c '…'`). Every container carries the label `tinysesam.test=quickstart`, every port is bound to
-127.0.0.1 only, and the stack (containers, network, volumes) is removed afterwards, also on failure.
+127.0.0.1 only, and the stack (containers, network, volumes) is removed afterwards, also on failure. The compose
+projects are named `<prefix>-<mode>-<pid>`: the prefix is `tsqs` unless TINYSESAM_QUICKSTART_PROJECT_PREFIX names one
+(lower-case letters, digits, '-', '_') — next to other stacks on the same Docker host the names are the caller's.
 """
 import http.client
 import json
@@ -37,6 +39,7 @@ import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _quickstart_names  # noqa: E402
 from voraussetzung import braucht  # noqa: E402
 
 IMAGES = os.environ.get("TINYSESAM_QUICKSTART_IMAGES", "").split()
@@ -108,7 +111,7 @@ class Stack:
         """`variant`: a shipped compose file over docker-compose.yml (docker-compose.tenants.yml); `extra`: services
         only the test brings (acme's provider)."""
         self.mode = mode
-        self.project = f"tsqs-{mode}-{os.getpid()}"
+        self.project = _quickstart_names.project_name(os.environ, mode, os.getpid())
         override = os.path.join(_tmp, f"override-{mode}.yml")
         labels = '    labels: ["%s"]\n' % LABEL
         with open(override, "w", encoding="utf-8") as f:

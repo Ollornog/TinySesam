@@ -62,6 +62,14 @@ git config core.hooksPath .githooks    # once per clone; runs the suite before e
 ./scripts/check.sh
 ```
 
+## Docker suites next to other stacks
+
+`tests/test_quickstart.py` starts compose projects named `<prefix>-<mode>-<pid>` (`tsqs-ip-1234`), every container with
+a test label (see the suite's header), and checks per project that nothing is left behind. On a Docker host that runs
+other stacks (yours, an agent's) set `TINYSESAM_QUICKSTART_PROJECT_PREFIX=<name>` (lower-case letters, digits, `-`, `_`)
+and the names are yours; a value Compose would refuse stops the run. The naming is tested without Docker by
+`tests/test_quickstart_names.py`.
+
 ## Testing a commit before a release
 
 A commit between two releases carries the version of the last release. `pip install "tinysesam @ git+…@<sha>"` over an
