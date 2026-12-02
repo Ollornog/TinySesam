@@ -20,3 +20,11 @@ deadline as a failure (golang/go#75804). Fixed upstream for Go 1.26.12 and 1.27.
 
 ## Acceptance
 - Fuzz step on a duration, green on stable and oldstable; the backlog entry closes with the Go version.
+
+## Status 2026-12-02 (M-4 S4): not yet
+
+- The fix is merged upstream and backported: golang/go#75804 closed 2026-07-23 (milestone Go1.28), the backports
+  golang/go#82363 (Go1.27.5) and golang/go#82362 (Go1.26.12) closed 2026-11-17 and 2026-11-20.
+- Not released: the newest stable releases are go1.27.4 and go1.26.11 (go.dev/dl). `client-go.yml` fuzzes on
+  `stable` and `oldstable`, `clients/go/go.mod` says `go 1.26.0`.
+- So nothing changes: the count (`-fuzztime=300000x`) stays until both 1.27.5 and 1.26.12 are out.
