@@ -183,7 +183,7 @@ def _quiet():
 
 #: Characters that break parsers: separators of the formats under test, quotes, escapes, controls, odd Unicode.
 NASTY = ("", ".", "..", "=", "==", "/", "//", "\\", "%", "%00", "%2e", "%2f", "%5c", "@", ":", ";", ",", "?", "#", "&",
-         "+", " ", "\t", "\r\n", "\n", "\x00", "\x7f", "\x85", " ", "﻿", "‮", "\ud800", "é", "\U0001f600",
+         "+", " ", "\t", "\r\n", "\n", "\x00", "\x7f", "\x85", "\u2028", "\ufeff", "\u202e", "\ud800", "é", "\U0001f600",
          "\"", "'", "<", ">", "</script>", "{", "}", "[", "]", "null", "-1", "0", "1e999", "9007199254740993",
          "A" * 64, "=" * 8)
 #: Markers of the escaping targets — in `_markers.py`, which the browser suite imports without Hypothesis (T-216).

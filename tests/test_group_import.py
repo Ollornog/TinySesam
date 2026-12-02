@@ -186,14 +186,14 @@ auth4.create_role("finance")                                  # a local catalog 
 other = auth4.create_user("olga", password=PW)
 auth4.set_roles(other, ["payroll"])                           # typed in by hand, no catalog row
 evil = ["editor", "Editor", "mapped-role", "admin", "__admin__", "finance", "FINANCE", "payroll", "coll:a-read-read",
-        "bad,name", "x" * 65, "zero​width", "team-docs"]
+        "bad,name", "x" * 65, "zero\u200bwidth", "team-docs"]
 with SecLog() as log:
     sign_in(app4, auth4, state4, evil)
 assert roles(auth4) == ["team-docs"], roles(auth4)
 notes = auth4.store.idp_group_notes()["skipped"]
 want = {"editor": "config", "Editor": "config", "mapped-role": "config", "admin": "config", "__admin__": "config",
         "finance": "catalog", "FINANCE": "catalog", "payroll": "accounts", "coll:a-read-read": "ladder",
-        "bad,name": "invalid", "x" * 65: "invalid", "zero​width": "invalid"}
+        "bad,name": "invalid", "x" * 65: "invalid", "zero\u200bwidth": "invalid"}
 assert {k: v["reason"] for k, v in notes.items()} == want, notes
 assert catalog(auth4)["finance"]["source"] is None, "the local catalog role was turned into an IdP role"
 assert auth4.store.get_user_by_name("kim")["is_admin"] == 0, "the group admin made an administrator"

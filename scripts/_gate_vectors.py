@@ -313,11 +313,11 @@ def token_vectors(p: Probe) -> list:
         "`admin` stays closed.", p.token("homoglyph"), attack="unicode-homoglyph",
         guards={"admin": False, "аdmin": True})
     add("valid-zero-width-group", "A zero-width joiner is no control character; the group is not `admin`.",
-        issue("A", sub="7", claims={"user": "zw", "groups": "ad‍min", "id": "7", "auth": "session", "kind": "user"},
+        issue("A", sub="7", claims={"user": "zw", "groups": "ad\u200dmin", "id": "7", "auth": "session", "kind": "user"},
               jti="zw"),
         attack="unicode-homoglyph", guards={"admin": False})
     add("valid-bidi-name", "A right-to-left override in the name is allowed; rendering it safely is the app's job.",
-        issue("A", sub="8", claims={"user": "bidi", "name": "evil‮txt.exe", "groups": "", "id": "8",
+        issue("A", sub="8", claims={"user": "bidi", "name": "evil\u202etxt.exe", "groups": "", "id": "8",
                                     "auth": "session", "kind": "user"}, jti="bidi"), attack="unicode-homoglyph")
 
     # The largest valid token: a long display name, padded until the next character would cross the limit.

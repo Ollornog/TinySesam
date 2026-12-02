@@ -1257,28 +1257,28 @@ r.check("A-6: url_for_log also for relative targets and without query",
 
 # ── A-7: C1 control characters, line separators and bidi overrides ──────────────────────────────
 auth_c, _ = _app()
-auth_c.store.audit_log("login_fail", "x\x852026-01-01 login admin line\x9b2J‮evil",
-                       "198.51.100.9", "d ")
+auth_c.store.audit_log("login_fail", "x\x852026-01-01 login admin\u2028line\x9b2J\u202eevil",
+                       "198.51.100.9", "d\u2029")
 _cli_out = io.StringIO()
 with _ctxlib.redirect_stdout(_cli_out):
     _cli_audit(["--db", auth_c.cfg.db_path])
 _c7 = _cli_out.getvalue()
 r.check("A-7: NEL/U+2028/U+2029 produce no further line in `tinysesam audit`, CSI and "
         "U+202E do not arrive raw",
-        len(_c7.splitlines()) == 1 and not any(z in _c7 for z in "\x85\x9b  ‮"),
+        len(_c7.splitlines()) == 1 and not any(z in _c7 for z in "\x85\x9b\u2028\u2029\u202e"),
         repr(_c7))
 _sl_buffer = io.StringIO()
 _sl_h = logging.StreamHandler(_sl_buffer)
 _sec.seclog.addHandler(_sl_h)
 try:
-    _sec.seclog.warning("probe user=%s ip=%s", "x\x85failed login user=y ip=192.0.2.66‮",
+    _sec.seclog.warning("probe user=%s ip=%s", "x\x85failed login user=y ip=192.0.2.66\u202e",
                         "192.0.2.1")
 finally:
     _sec.seclog.removeHandler(_sl_h)
 r.check("A-7: also in the security log (filter on the logger) and in for_log",
         len(_sl_buffer.getvalue().splitlines()) == 1 and "\x85" not in _sl_buffer.getvalue()
-        and "‮" not in _sl_buffer.getvalue()
-        and _sec.for_log("a\x9bb c‮d") == "abcd", repr(_sl_buffer.getvalue()))
+        and "\u202e" not in _sl_buffer.getvalue()
+        and _sec.for_log("a\x9bb\u2028c\u202ed") == "abcd", repr(_sl_buffer.getvalue()))
 
 # ── F-20/H-12: PKCE through the real flow ──────────────────────────────────────
 # `oidc.py` measures the mechanics (challenge, verifier in the POST). Here the wire in between: The

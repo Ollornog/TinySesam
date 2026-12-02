@@ -16,8 +16,8 @@ seclog = logging.getLogger("tinysesam.security")
 
 #: Unicode format characters that flip the reading direction (bidi overrides/isolates). They do not
 #: break a line, but make a terminal show something other than what is stored (A-7).
-_BIDI = frozenset("؜‎‏‪‫‬‭‮"
-                  "⁦⁧⁨⁩")
+_BIDI = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e"
+                  "\u2066\u2067\u2068\u2069")
 
 
 def _line_breaker(z: str) -> bool:
@@ -281,7 +281,7 @@ def attach_security_log(path: str) -> bool:
     # Own marker on the handler, so that the same path is not attached twice. `setattr`
     # instead of direct assignment: the attribute is ours, not the class's — a type checker
     # would otherwise rightly report an error here.
-    setattr(h, "_tinysesam_path", path)
+    setattr(h, "_tinysesam_path", path)  # noqa: B010 — on purpose, see the comment above
     seclog.addHandler(h)
     # Without its own level the logger inherits the root's; if that is ERROR, exactly the
     # WARNING lines with the failed attempts are missing.

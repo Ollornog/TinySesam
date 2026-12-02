@@ -43,7 +43,7 @@ assert norm_email("u@Bücher.example") == norm_email("u@xn--bcher-kva.example") 
 assert norm_email("u@straße.example") == "u@straße.example"
 assert not valid_email("аdmin@example.com"), "Cyrillic а between Latin letters"
 assert not valid_email("admin@exаmple.com"), "look-alike in the domain"
-assert not valid_email("ad​min@example.com") and not valid_email("ad‍min@example.com"), "invisible"
+assert not valid_email("ad\u200bmin@example.com") and not valid_email("ad\u200dmin@example.com"), "invisible"
 assert valid_email("müller@example.com") and valid_email("иван@example.com"), "a single script stays allowed"
 # Attack A6: scripts that belong together in one language may mix — Japanese writes
 # kanji with hiragana/katakana. Latin stays out of every group.
