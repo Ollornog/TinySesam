@@ -5,6 +5,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Rotate a tenant key through the hoster API** (T-206): `POST /auth/hoster/api/tenants/{id}/key/rotate` runs
+  `Tenants.rotate_tenant_key` (T-185) for the calling service account of the tenant `hoster` — a new vault key, every
+  secret of the tenant's file encrypted again, the previous key retired — and answers `{"kid", "reencrypted",
+  "retired", "kept"}`, never a key. The same callers, limiter and codes as every hoster API route: `main` 409
+  `reserved`, a tenant in use (and `hoster`, which the call itself uses) 409 `in_use`, an unknown tenant 404. The event
+  `tenant.key_rotated` names the caller. A hosting panel needs no shell for it; the server entry of `rotate_tenant_key`
+  in the surface now names the route (ADR-16).
 - **A call for review to the community** (T-229): there is no budget for a paid audit, so `docs/call-for-review.md`
   (German: `i18n/call-for-review.de.md`) asks for an independent review on top of `docs/review-brief.md` — what to
   look at, the probe installation, private reporting of security findings (SECURITY.md), what counts as a review for

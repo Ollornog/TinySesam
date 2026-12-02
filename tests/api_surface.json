@@ -132,7 +132,7 @@
       "tier": "B"
     },
     "rotate_tenant_key": {
-      "server": "library: rotates one tenant's key in the process that serves it; the server's way is the command line tinysesam keys rotate|reencrypt|retire --tenant",
+      "server": "POST /auth/hoster/api/tenants/{tenant_id}/key/rotate",
       "sig": "(tenant_id: 'str', *, actor: 'str' = '') -> 'dict'",
       "tier": "B"
     },

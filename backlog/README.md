@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 26/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/15 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 104/130 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 105/130 erledigt
 
 ## Aufgaben
 
@@ -222,7 +222,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-203](T-203-tenant-without-alias-hosts-while-oauth-is-on.md)** Tenant without alias hosts while OAuth is on · M-4
 * ☑ **[T-204](T-204-several-processes-and-rotate-tenant-key-a-stale-ke.md)** Several processes and rotate_tenant_key: a stale key ring may write with the retired key · M-4
 * ☑ **[T-205](T-205-sprint-lane-skips-gate-caddy-even-for-changes-unde.md)** Sprint lane skips gate-caddy even for changes under deploy/ and the Docker suites · M-7
-* ☐ **[T-206](T-206-rotate-a-tenant-key-through-the-hoster-api.md)** Rotate a tenant key through the hoster API · M-7
+* ☑ **[T-206](T-206-rotate-a-tenant-key-through-the-hoster-api.md)** Rotate a tenant key through the hoster API · M-7
 * ☐ **[T-207](T-207-configurable-rate-limit-budgets-of-the-hoster-api.md)** Configurable rate limit budgets of the hoster API · M-7
 * ☑ **[T-208](T-208-trusted-browser-bound-to-a-non-extractable-webcryp.md)** Trusted browser bound to a non-extractable WebCrypto key · M-4
 * ☑ **[T-209](T-209-trust-this-browser-skip-the-second-factor-for-a-se.md)** Trust this browser: skip the second factor for a set number of days · M-4
