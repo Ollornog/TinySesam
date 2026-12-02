@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # _client_scope.sh <workflow> — does this pull request touch the gate client a workflow checks? (T-150) Also the
-# scope `browser`: the browser suites of ci.yml (job `browser`, its own classifier `classify-browser`).
+# scope `browser`: the browser suites of ci.yml (job `browser`, its own classifier `classify-browser`); and the scope
+# `docker`: the Docker suites of ci.yml (job `gate-caddy`, its own classifier `classify-docker`, T-205).
 #
 # The one place for the scope of the client workflows (client-go, client-js, client-php, client-rust): the client's
 # folder, the specification spec/ (its text and vectors concern every client) and the workflow itself; for Go also the
@@ -24,6 +25,10 @@ case "${1:-}" in
     # The browser suites drive TinySesam's pages and the examples behind a proxy: the library, the examples and their
     # deployments, the suites and their helpers, the workflow. (The sprint lane missed it for T-149: #451 was red.)
     browser) pattern='^(tinysesam/|examples/|clients/js/examples/|deploy/ex[0-9]+/|tests/test_[a-z_]*browser\.py$|tests/_browser_stack\.py$|tests/_test_idp\.py$|tests/_cdp\.py$|tests/voraussetzung\.py$|\.github/workflows/ci\.yml$)' ;;
+    # The Docker suites (job `gate-caddy`: test_gate_caddy, test_proxies, test_quickstart, test_saml_image and the
+    # acceptance of the reference stacks) measure what `deploy/` ships — the stacks, the proxy templates, the gateway's
+    # image recipe — the images' Dockerfiles, the suites and their helpers, and the workflow itself.
+    docker) pattern='^(deploy/|Dockerfile$|tests/proxies/|tests/test_(gate_caddy|proxies|quickstart|saml_image)\.py$|tests/_(gate_caddy_binary|quickstart_names)\.py$|tests/voraussetzung\.py$|\.github/workflows/ci\.yml$)' ;;
     *)
         echo "workflow ${1:-<none>} has no scope here"
         exit 1
