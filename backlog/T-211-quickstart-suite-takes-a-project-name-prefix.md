@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Quickstart suite takes a compose project name prefix
-status: offen
+status: erledigt
 points: 1
 id: T-211
 milestone: M-7
