@@ -6,7 +6,7 @@
 # exactly this distinction the runner did not make earlier.
 from voraussetzung import braucht_modul  # noqa: E402
 braucht_modul("webauthn", extra="passkey")
-braucht_modul("authlib", extra="oidc")
+braucht_modul("joserfc", extra="oidc")
 import os
 import tempfile
 from fastapi import FastAPI

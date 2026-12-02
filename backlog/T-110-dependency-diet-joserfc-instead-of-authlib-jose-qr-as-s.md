@@ -2,7 +2,7 @@
 id: T-110
 type: Task
 title: "Dependency diet: joserfc instead of authlib.jose, QR as SVG without Pillow, SAML as its own image variant"
-status: offen
+status: erledigt
 points: 5
 milestone: M-4
 blocked_by: [T-112]
@@ -28,3 +28,16 @@ Cheap supply-chain gains found by the Python-versus-Go analysis ([ADR-15](ADR-15
 Moved to [M-4](M-4-trust-hardening-and-launch.md) (later, not on the critical path). The SAML image variant is part of
 [T-97](T-97-stage-s1-the-server-can-do-everything-toml-configuratio.md) (the server builds both images); this entry
 keeps joserfc and the QR code without Pillow.
+
+## Result (2026-12-02)
+
+- `tinysesam/oidc.py` checks ID tokens with joserfc: `_registry()` (the fixed asymmetric list, `HS*`/`none` refused
+  at construction) and `_verify()` (signature, `iss`, `aud`, `exp` required, `iat`/`nbf`, 60 s tolerance); `azp` and
+  the nonce stay with `_check_audience` and `exchange`. authlib is no longer used anywhere — `[oidc]`, `[gateway]` and
+  `[all]` name `joserfc>=1.7.6`, the gateway lock list drops authlib.
+- `tinysesam/totp.py` draws the QR as SVG from qrcode's matrix (`qr_svg`, `qr_data_uri`), `[qr]` = `qrcode>=7`.
+- Mutation proof per rule in `tests/test_oidc_jwks.py` (sections 4, 7, 10, 11, 13): algorithm list, symmetric guard,
+  `exp`, `iss`, `aud` (in `_verify` and the floor), `azp`, nonce, tolerance (0 and unbounded), lenient header check —
+  each removed rule turns its line red.
+- Gateway image: 25 → 24 Python distributions, pip-audit 0 → 0, Grype 59 → 59 (all in the base: Debian libraries and
+  the interpreter, none in a Python package). Pillow was never in the image (`[gateway]` has no QR).

@@ -1,6 +1,5 @@
 """TOTP (time-based 2FA) — pyotp; optional qrcode for the enrollment QR."""
 from __future__ import annotations
-import io
 import base64
 
 import pyotp
@@ -60,16 +59,45 @@ def matching_step(secret: str, code: str, window: int = 1, ahead=None):
     return None
 
 
-def qr_data_uri(uri: str):
-    """PNG QR as data: URI (or None if qrcode is not installed → the UI then shows the secret).
+def qr_svg(uri: str):
+    """The QR code of `uri` as SVG text (or None if qrcode is not installed → the UI then shows the secret).
 
-    qrcode (and Pillow behind it) is imported here, when an enrollment QR is drawn — not with the module: every
-    start imports `totp`, most never draw a QR (T-112, heavy optional imports only where they are used)."""
+    Drawn from qrcode's module matrix, without an image library (T-110: until then `qrcode[pil]` pulled Pillow, a large
+    C library, for one PNG). Error correction M and a quiet zone of four modules, as `qrcode.make` drew it. One path,
+    no `style` attribute and no script; the dark modules take SVG's default fill, the white background is the
+    quiet zone a scanner needs on any page, dark mode included.
+
+    qrcode is imported here, when a QR is drawn — not with the module: every start imports `totp`, most never draw a
+    QR (T-112, heavy optional imports only where they are used)."""
     try:
         import qrcode
     except Exception:
         return None
-    img = qrcode.make(uri)
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
+    code.add_data(uri)
+    code.make(fit=True)
+    matrix = code.get_matrix()
+    size = len(matrix)
+    path = []
+    for y, row in enumerate(matrix):
+        x = 0
+        while x < size:
+            if not row[x]:
+                x += 1
+                continue
+            run = 1
+            while x + run < size and row[x + run]:
+                run += 1
+            path.append(f"M{x} {y}h{run}v1h-{run}z")
+            x += run
+    return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {size} {size}' shape-rendering='crispEdges'>"
+            f"<rect width='{size}' height='{size}' fill='#fff'/><path d='{''.join(path)}'/></svg>")
+
+
+def qr_data_uri(uri: str):
+    """The QR code of `uri` as an SVG `data:` URI for an `<img src>` (or None without qrcode) — see `qr_svg`.
+    Until T-110 a PNG; an `<img>` shows both, and the strict CSP's `img-src` allows `data:` for both."""
+    svg = qr_svg(uri)
+    if svg is None:
+        return None
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()

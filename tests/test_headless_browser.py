@@ -60,7 +60,7 @@ from voraussetzung import braucht, braucht_modul, find_chrome, pflicht_werkzeug 
 braucht_modul("websockets")
 braucht_modul("uvicorn")
 braucht_modul("webauthn", extra="passkey")      # Ex4 offers passkeys (T-149): without the extra its server cannot start
-braucht_modul("authlib", extra="oidc")          # T-107: a provider's account signs in through a real provider
+braucht_modul("joserfc", extra="oidc")          # T-107: a provider's account signs in through a real provider
 CHROME = find_chrome()
 braucht(CHROME, "no Chrome found")
 

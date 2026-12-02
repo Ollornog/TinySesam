@@ -2439,7 +2439,7 @@ import tempfile as _tmp  # noqa: E402
 from tinysesam import TinySesam, TinySesamConfig  # noqa: E402
 from tinysesam.errors import ConfigError as _CfgErr  # noqa: E402
 
-_EXTRA_MODULE = {"passkey_enabled": ("webauthn", "passkey"), "oidc_enabled": ("authlib", "oidc"),
+_EXTRA_MODULE = {"passkey_enabled": ("webauthn", "passkey"), "oidc_enabled": ("joserfc", "oidc"),
                 "saml_enabled": ("onelogin", "saml"), "ldap_enabled": ("ldap3", "ldap")}
 
 

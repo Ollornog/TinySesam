@@ -141,11 +141,11 @@ client.get("/auth/login")
 client.post("/auth/login", data={"username": "nobody", "password": "not the password"})
 
 print(json.dumps({"modules": sorted(m for m in sys.modules if m.startswith("tinysesam.")
-                                    or m.split(".")[0] in ("ldap3", "onelogin", "authlib", "webauthn", "qrcode", "PIL")),
+                                    or m.split(".")[0] in ("ldap3", "onelogin", "joserfc", "webauthn", "qrcode", "PIL")),
                   # as FastAPI itself lists them (the routers are included lazily in newer FastAPI versions)
                   "paths": sorted(app.openapi()["paths"])}))
 """
-HEAVY = ("ldap3", "onelogin", "authlib", "webauthn", "qrcode", "PIL")
+HEAVY = ("ldap3", "onelogin", "joserfc", "webauthn", "qrcode", "PIL")
 
 
 def feature_probe(**over):
