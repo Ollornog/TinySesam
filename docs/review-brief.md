@@ -3,7 +3,8 @@
 For a person outside the project who reviews TinySesam — a penetration test or a code review (T-123). Every audit so
 far was the project's own; the README says so ("hardened, not independently reviewed") until a review report exists.
 This page says what to look at, how to stand up a probe installation, how to run the project's own tests and fuzz
-targets, and how to report.
+targets, and how to report. There is no budget for a paid audit: the [call for review](call-for-review.md) asks the
+community, says what counts as a review and how reviewers are credited.
 
 **Start with the [threat model](threat-model.md):** the attackers considered, the trust boundaries, the promises with
 the test behind each, what is left to the operator and the application, and the known gaps. A finding that breaks a

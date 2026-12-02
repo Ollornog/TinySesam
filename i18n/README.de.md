@@ -27,7 +27,8 @@ Eine Klasse davorhängen, fertig: Login-Seite, Sessions und Route-Guards inklusi
 
 > **Sicherheitsstand: gehärtet, nicht unabhängig geprüft.** Jede Prüfung bisher war die des Projekts selbst; was
 > TinySesam verspricht, gegen wen, und welcher Test jedes Versprechen hält, steht im
-> [Bedrohungsmodell](../docs/threat-model.md) (Englisch).
+> [Bedrohungsmodell](../docs/threat-model.md) (Englisch). **Gesucht: ein unabhängiges Review** — der
+> [Aufruf zum Review](call-for-review.de.md) sagt, was anzusehen ist, wie man meldet und wie Prüfer genannt werden.
 
 **Anmelde-Methoden — beliebig kombinierbar:**
 - 🔑 **Passkey / WebAuthn** (passwortlos, phishing-resistent)
