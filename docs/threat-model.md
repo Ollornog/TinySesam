@@ -6,8 +6,8 @@ its own: every line comes from [SECURITY.md](../SECURITY.md), the decisions in [
 [Gaps](#gaps), not as a promise.
 
 **Status: hardened, not independently reviewed.** Every audit so far was done by the project itself (rounds in
-`backlog/`, fuzzing, attack rounds). An outside review is planned
-([T-123](../backlog/T-123-independent-review-external-penetration-test-or-human.md)) but has not happened.
+`backlog/`, fuzzing, attack rounds). An outside review is prepared ([review brief](review-brief.md),
+[T-123](../backlog/T-123-independent-review-external-penetration-test-or-human.md)) but has not happened.
 
 **How the list is kept.** `tests/test_security_doc.py` reads the [promise table](#promises): every row has an ID and at
 least one link to a test file, every linked file exists, every ID named elsewhere on this page is in the table. A

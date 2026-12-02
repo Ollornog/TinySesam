@@ -72,15 +72,16 @@ print("  License, SECURITY, CHANGELOG, both READMEs, py.typed, all workflows pre
 
 # ---------- docs/ now contains only attachments; the pages are built by the action ----------
 # Exceptions: OPERATIONS.md, the operator docs (failure behaviour, sessions, sign-in paths), HOME-NETWORK.md
-# (domain or bare IP in a home network, T-37), crypto.md (the crypto inventory, T-124) and threat-model.md (T-122).
-# They are source text like API.md, not a built page — the Pages action does not publish docs/.
+# (domain or bare IP in a home network, T-37), crypto.md (the crypto inventory, T-124), threat-model.md (T-122) and
+# review-brief.md (T-123). They are source text like API.md, not a built page — the Pages action does not publish
+# docs/.
 docs = [f for f in FILES if f.startswith("docs/")]
 assert sorted(docs) == ["docs/.nojekyll", "docs/HOME-NETWORK.md", "docs/OPERATIONS.md", "docs/crypto.md",
-                        "docs/theme.css", "docs/threat-model.md", "docs/wizard.png"], docs
+                        "docs/review-brief.md", "docs/theme.css", "docs/threat-model.md", "docs/wizard.png"], docs
 assert not any(f.endswith(".html") for f in FILES), "generated HTML does not belong in the repo"
 assert "_site/" in read(".gitignore")
-print("  docs/: only OPERATIONS.md, HOME-NETWORK.md, crypto.md, threat-model.md, theme.css, wizard.png, .nojekyll — "
-      "no generated HTML in the repo")
+print("  docs/: only OPERATIONS.md, HOME-NETWORK.md, crypto.md, threat-model.md, review-brief.md, theme.css, "
+      "wizard.png, .nojekyll — no generated HTML in the repo")
 
 # ---------- docs/OPERATIONS.md says what the code does ----------
 # Operator docs whose numbers drift away from the code are worse than none: People plan
