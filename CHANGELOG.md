@@ -14,6 +14,17 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   the page stays itself and its way back says `done`. The gate clients (Python, Go, Rust, JS/TS, PHP) normalize the
   member and the action (spec §8a, §8c: 22 action names); `spec/vectors/account.json` regenerated. Example Ex4 shows
   the trusted browsers and revokes one over the action page (`deploy/ex4/tinysesam.toml`: `mfa_remember_days = 30`).
+- **Fuzzing of the hoster API and the admin panel's API** (T-215): `tests/test_fuzz_admin.py` with two targets —
+  `hoster_api` (`/auth/hoster/api/*` with the hoster key: every route, any JSON, any tenant ID) and `panel_api`
+  (`<admin>/api/*` with a session and CSRF, as an administrator and as a delegated admin: accounts, roles and the admin
+  flag, lock, rename, a password, API keys, the role catalog). Properties: never a 5xx, every answer JSON; after any
+  call every tenant host is a host name of exactly one tenant, `main` and `hoster` keep their configured primary host
+  and stay active, names, quotas and sign-in methods follow their rules; a delegate never changes an account outside
+  its scope, never grants a role outside it and makes nobody an administrator; every role is a valid name, every
+  display name text without control characters, no service account is an administrator, an active administrator
+  remains. A self-probe each (a host check that takes any text; a delegate
+  scope that takes every account). 200 inputs per target in every suite run, two minutes each in the nightly `fuzz`
+  job (new leg).
 
 ### Changed
 - **Pepper retirement counts the trusted browsers** (T-214): a trusted browser keeps the digest of the OAuth pepper it
@@ -21,6 +32,15 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   person types the code once more), but now warns with the number of live trusted browsers made before the rotation,
   and `keys list` shows that number on each previous pepper (`trusted browsers: N`). New store method
   `Store.remembered_browsers_before`.
+
+### Fixed
+- **Seven findings of the T-215 fuzzing, each a 500 or a value past its rule in the admin panel** (regressions 8–14
+  in `tests/test_fuzz_findings.py`): a key or a password for an account that does not exist (now 404); a user name,
+  address, password or display name that is no text when an account is created, and a password that is no text at the
+  password reset (now 400); a display name with a control character or above 150 characters was stored (now the rule
+  of the account API, 400); an API key with a name that is no text, or a lifetime beyond any date
+  (`create_api_key` now refuses with `ValueError` beyond 36500 days either way — the panel and `POST /auth/apikeys`
+  answer 400).
 
 ## [0.34.0] — 2026-12-02
 

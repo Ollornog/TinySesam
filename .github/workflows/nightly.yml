@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [test_fuzz_tokens.py, test_fuzz_http.py, test_fuzz_text.py]
+        suite: [test_fuzz_tokens.py, test_fuzz_http.py, test_fuzz_text.py, test_fuzz_admin.py]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
