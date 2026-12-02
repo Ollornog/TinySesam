@@ -9,6 +9,7 @@ import secrets
 from .errors import ConfigError
 from .passwords import hash_password
 from .passwords import verify_password
+from .store import name_invalid
 from fastapi import HTTPException
 from fastapi import Request
 from . import manager as _manager
@@ -19,7 +20,16 @@ from .manager import (
 
 # ---------- Shared resource secrets (PIN or passphrase, without a user account) ----------
 def set_resource_secret(self, name, secret, kind="pin", label=None):
-    """Set/change the secret for a realm. kind='pin' (numeric) | 'password' (passphrase)."""
+    """Set/change the secret for a realm. kind='pin' (numeric) | 'password' (passphrase).
+
+    `name` and `label` are text without control, format or line-separator characters (T-223: the panel stored
+    them as given, and a label that was no text failed at the database — a 500); `secret` is text."""
+    if not isinstance(name, str) or not name.strip() or name_invalid(name):
+        raise ConfigError("the name is text without control characters")
+    if label is not None and (not isinstance(label, str) or name_invalid(label)):
+        raise ConfigError("the label is text without control characters")
+    if not isinstance(secret, str):
+        raise ConfigError("the secret is text")
     if not secret:
         raise ConfigError("empty secret")
     if kind not in ("pin", "password"):

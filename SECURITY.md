@@ -33,8 +33,8 @@ established building blocks (argon2id/scrypt for passwords & PINs, server-side r
 WebAuthn with `sign_count` clone detection, one-time/API tokens and session handles as an HMAC with a pepper kept outside the database file, brute-force lockout +
 rate limit, open-redirect protection via `safe_next`). Even so: review it yourself before production use.
 
-The token parsers, the forward-auth headers, the OAuth endpoints, the account and approval APIs, the hoster API and
-the admin panel's API (T-215), the redirect checks and the escaping of the built-in pages are fuzzed — the pages
+The token parsers, the forward-auth headers, the OAuth endpoints, the account and approval APIs, the hoster API,
+every route of the admin panel's API (T-215, T-223) and the account page's JSON routes (T-223), the redirect checks and the escaping of the built-in pages are fuzzed — the pages
 built in the browser (account page, panel) with every marker in the live DOM of Chrome (T-216): a few seconds in
 every test run, two minutes per target every night (`tests/_fuzz.py`, `CONTRIBUTING.md` rule 7). A crash found there is fixed with a regression test
 (`tests/test_fuzz_findings.py`); a security-relevant one goes through private reporting like any other.

@@ -5,6 +5,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Fuzzing of the remaining admin panel routes and the account page's JSON** (T-223): the target `panel_api`
+  (`tests/test_fuzz_admin.py`) now also sends the hardening values, invitations, sign-in links, the permission matrix,
+  resource secrets, the setup window, the owner role, deleting an account and service pairing — as the owner, as an
+  administrator who is no owner and as a delegated admin — and checks the owner model, the hardening bounds, the
+  delegate's scope and area, the roles of every new one-time token and that a refusal writes nothing. A new target
+  `account_api` sends the account page's JSON routes (password, name, address, sessions, API keys, app passwords,
+  PIN, pairing) and checks that nothing of another account changes and the own rights stay. Self-probes for both, in
+  the short run and the nightly `fuzz` job.
 - **`account.json` links to the trusted browsers** (T-224): `links.trusted_browsers` is the account page's section
   `#trusted` (with `app=<host>` on an application's host), `null` with `mfa_remember_days` off — the section's `id` and
   the link come from the same condition. The gate clients (Python, Go, JS/TS, PHP, Rust) normalize it, spec §8a and
@@ -61,6 +69,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   `Store.remembered_browsers_before`.
 
 ### Fixed
+- **What the fuzzing of T-223 found** (`tests/test_fuzz_findings.py` 15–19): `POST <admin>/api/invite` with an
+  address that is no text crashed — now 400. `POST /auth/sessions/revoke` with a `scope` that is no text ended the
+  other sessions and then crashed on the audit line, and any other text ended them as `others` — now only `all` or
+  `others`, else 400 before anything ends. `POST <admin>/api/resources` stored a name or label with a control character
+  and crashed on a name or label that is no text — `set_resource_secret` now refuses both (`ConfigError`, 400), and a
+  secret that is no text (it was turned into text before). A new password that is no text crashed the password rule
+  on `POST /auth/password` — `password_policy_error` names it invalid, 400.
 - **No warning about a tenant's vault key file** (B-30): the configuration check said of every tenant that its vault key
   `…/tenants/<name>.db.key` lay next to the database (with the gate token on). A tenant's key exists only wrapped in the
   hoster database, there is no such file; the warning is now given for `main` (whose key file does exist) only.
