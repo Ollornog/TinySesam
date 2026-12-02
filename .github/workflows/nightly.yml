@@ -41,6 +41,34 @@ jobs:
       - name: System package for SAML (xmlsec)
         run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxmlsec1-dev pkg-config
       - name: Install (all extras)
-        run: pip install -e '.[all]'
+        run: pip install -e '.[all,test]'
       - name: Tests (failure is allowed — prerelease)
         run: python tests/run_all.py
+
+  # T-121: the fuzz suites with a time budget per target (tests/_fuzz.py). The normal suite runs each target for a few
+  # seconds with fixed inputs; here every round starts from a fresh random seed until the budget is spent. Unlike the
+  # prerelease job above this one judges: a red night is a finding — the log names the target, the seed and the
+  # smallest failing input, which becomes a regression test (tests/test_fuzz_findings.py) or a corpus seed.
+  # Budget: 120 s per target, at most 7 targets in one suite → about 15 minutes for the longest leg.
+  fuzz:
+    name: fuzz (${{ matrix.suite }})
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [test_fuzz_tokens.py, test_fuzz_http.py, test_fuzz_text.py]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install (core + the test group with Hypothesis)
+        run: pip install -e '.[test]' httpx
+      - name: Fuzz with a budget per target
+        env:
+          SUITE: ${{ matrix.suite }}
+          TINYSESAM_FUZZ_SECONDS: "120"
+        run: python tests/run_all.py "$SUITE"

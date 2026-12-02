@@ -201,7 +201,7 @@ jobs:
           # Right here that would be the most expensive — this job is supposed to check whether the package builds.
           # Noticed at the very first tag (v0.19.0): 0.18.0 was never tagged, so
           # this job had never run. The same line has always been in scripts/check.sh.
-          pip install -e ".[all]" uvicorn httpx setuptools wheel
+          pip install -e ".[all,test]" uvicorn httpx setuptools wheel
           python tests/run_all.py --no-browser
 
   build:

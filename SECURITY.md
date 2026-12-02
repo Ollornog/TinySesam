@@ -33,6 +33,11 @@ established building blocks (argon2id/scrypt for passwords & PINs, server-side r
 WebAuthn with `sign_count` clone detection, one-time/API tokens and session handles as an HMAC with a pepper kept outside the database file, brute-force lockout +
 rate limit, open-redirect protection via `safe_next`). Even so: review it yourself before production use.
 
+The token parsers, the forward-auth headers, the OAuth endpoints, the account and approval APIs, the redirect checks
+and the escaping of the built-in pages are fuzzed: a few seconds in every test run, two minutes per target every
+night (`tests/_fuzz.py`, `CONTRIBUTING.md` rule 7). A crash found there is fixed with a regression test
+(`tests/test_fuzz_findings.py`); a security-relevant one goes through private reporting like any other.
+
 ## Operating notes (important)
 
 - **Always run behind HTTPS**; `rp_id`/`origin` must match the domain exactly.

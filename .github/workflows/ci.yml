@@ -88,7 +88,7 @@ jobs:
       - name: System package for SAML (xmlsec)
         run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxmlsec1-dev pkg-config
       - name: Install (all extras)
-        run: pip install -e '.[all]' setuptools wheel mypy
+        run: pip install -e '.[all,test]' setuptools wheel mypy
       # xmlsec has no wheel for every Python series (3.15: none). Then it builds against the system's libxml2,
       # but the lxml wheel ships its own — `import xmlsec` fails with "lxml & xmlsec libxml2 library
       # version mismatch". In that case lxml from source against the same libxml2 (as in the image ci-python-web).
@@ -119,8 +119,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
-      - name: Install (core only + httpx for the TestClient tool)
-        run: pip install -e . httpx setuptools wheel
+      # [test]: the fuzz suites' engine (T-121) — a test tool, not an extra of the library.
+      - name: Install (core only + httpx for the TestClient tool + the test group)
+        run: pip install -e '.[test]' httpx setuptools wheel
       - name: Tests (core / scrypt fallback; passkey/OIDC suites are skipped)
         run: python tests/run_all.py
 
@@ -422,7 +423,7 @@ jobs:
       - name: System package for SAML (xmlsec)
         run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxmlsec1-dev pkg-config
       - name: Install (all extras)
-        run: pip install -e '.[all]' uvicorn websockets setuptools wheel mypy
+        run: pip install -e '.[all,test]' uvicorn websockets setuptools wheel mypy
       # Record the before state: since kit 0.20.1 the check, without it, reports a changed
       # tree only as "nicht entscheidbar" (undecidable) (exit 2) — the job would turn red, but would not say
       # that the suite was responsible. With the state, a residue is proven (exit 1).

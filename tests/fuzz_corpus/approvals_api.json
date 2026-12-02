@@ -1,0 +1,51 @@
+[
+ {
+  "type": "example.collection.delete_permanently",
+  "subject": "<anna>",
+  "fields": {
+   "collection": "c_81f2",
+   "name": "Project Alpha"
+  },
+  "return_url": "https://app.example.com/approvals/return",
+  "state": "s1"
+ },
+ {
+  "type": "example.collection.delete_permanently",
+  "subject": "<anna>",
+  "fields": {
+   "collection": "c1",
+   "name": "<zq> \" zqa=1 x=\" </script><zqs>"
+  },
+  "return_url": "https://app.example.com/approvals/return",
+  "state": "s1"
+ },
+ {
+  "type": "example.collection.delete_permanently",
+  "subject": "<anna>",
+  "fields": {
+   "collection": "c1",
+   "name": "x\udfffy"
+  },
+  "return_url": "https://app.example.com/approvals/return",
+  "state": "s1"
+ },
+ {
+  "type": []
+ },
+ {
+  "type": {}
+ },
+ {
+  "\ud800": 1
+ },
+ {
+  "type": "example.collection.delete_permanently",
+  "subject": "<anna>",
+  "fields": {
+   "collection": "c_81f2",
+   "name": "Project Alpha"
+  },
+  "return_url": "https://evil.example\\app.example.com/",
+  "state": "s1"
+ }
+]
