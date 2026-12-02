@@ -114,6 +114,9 @@ already hold one.
 - **No private infrastructure** in code, docs, tests or commits: no real host names, internal addresses or customer
   names — only `example.com` and documentation ranges. Identity (author, contact address, repo URL) is fine. The
   hygiene test enforces it.
+- **Every cryptographic call is in the inventory** (`docs/crypto.md`, T-124): a new hash, HMAC, signature, cipher, KDF,
+  TLS context or JOSE/WebAuthn/SAML call needs its row and entry there — `tests/test_crypto_inventory.py` is red
+  until then (`--missing` prints the rows). Random tokens from `secrets` do not count.
 - Security changes get a test that fails without the fix; vulnerabilities go through private reporting
   (`SECURITY.md`), not public issues.
 

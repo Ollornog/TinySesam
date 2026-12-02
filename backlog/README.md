@@ -10,10 +10,10 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[M-1](M-1-clean-baseline-and-modules-before-shell-and-headless.md)** Clean baseline and modules — before shell and headless continue — 6/6 erledigt
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
 * ☑ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 31/31 erledigt
-* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 14/21 erledigt
+* ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 15/23 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 14/14 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 100/128 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 100/129 erledigt
 
 ## Aufgaben
 
@@ -140,7 +140,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-121](T-121-server-side-fuzzing.md)** Fuzz the server side: gate token, forward headers, OAuth endpoints, JSON APIs, template escaping · M-4
 * ☐ **[T-122](T-122-public-threat-model.md)** A short public threat model · M-4
 * ☐ **[T-123](T-123-independent-review-external-penetration-test-or-human.md)** Independent review: an external penetration test or a human code review · M-4
-* ☐ **[T-124](T-124-crypto-inventory-and-post-quantum-readiness.md)** Crypto inventory and post-quantum readiness (harvest now, decrypt later) · M-4
+* ☑ **[T-124](T-124-crypto-inventory-and-post-quantum-readiness.md)** Crypto inventory and post-quantum readiness (harvest now, decrypt later) · M-4
 * ☑ **[T-125](T-125-attestation-retry-in-the-tag-jobs.md)** Attestation retry in the tag jobs of release.yml (image, SBOM) · M-7
 * ☑ **[T-126](T-126-breaking-release-after-the-baseline-with-an-upgrade-list.md)** Breaking release after the baseline, with one upgrade list · M-1
 * ☑ **[T-127](T-127-compare-the-schema-baseline-with-the-tag-in-ci.md)** CI compares the schema baseline with the tag v0.30.0, not only with the checked-in file · M-1
@@ -231,6 +231,9 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-212](T-212-trusted-browsers-on-the-headless-surface.md)** Trusted browsers on the headless surface · M-4
 * ☑ **[T-213](T-213-building-block-to-trust-a-browser-from-an-own-tot.md)** Building block to trust a browser from an own TOTP page · M-4
 * ☐ **[T-214](T-214-pepper-retirement-counts-trusted-browsers.md)** Pepper retirement counts the trusted browsers · M-4
+* ☐ **[T-220](T-220-oidc-skip-a-provider-jwks-entry-joserfc-cannot-load.md)** OIDC: skip a provider JWKS entry joserfc cannot load instead of failing the whole key set · M-4
+* ☐ **[T-221](T-221-diagnose-reports-whether-outgoing-tls-offers-the-hybrid-group.md)** diagnose: report whether outgoing TLS offers the hybrid post-quantum group · M-4
+* ☐ **[T-222](T-222-hybrid-post-quantum-signatures-for-tinysesam-s-own-tokens.md)** Hybrid post-quantum signatures for TinySesam's own tokens (gate, approval, service keys) · M-7
 
 ## Fehler
 

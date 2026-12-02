@@ -467,6 +467,72 @@
       }
     },
     {
+      "id": "next-alg-ec",
+      "attack": null,
+      "reason": "The next algorithm's key, an ES256 key (kty EC), next to today's: skipped, today's key stays usable.",
+      "input": {
+        "jwks": {
+          "keys": [
+            {
+              "kty": "EC",
+              "crv": "P-256",
+              "x": "rTr8WlFNjLOCGmSXFhjmFU4FNzr9mzmfS5HoQIKWJNw",
+              "y": "xEV7FbmfkMuNxtW1CskpxdIx8LJrENPadmcOGK76TbY",
+              "kid": "66c1283972aa9e80",
+              "alg": "ES256",
+              "use": "sig"
+            },
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": true,
+        "kids": [
+          "a033507ca61ad979"
+        ]
+      }
+    },
+    {
+      "id": "next-alg-akp",
+      "attack": null,
+      "reason": "The next algorithm's key, an ML-DSA-65 key (kty AKP, RFC 9964), next to today's: skipped, today's key stays usable.",
+      "input": {
+        "jwks": {
+          "keys": [
+            {
+              "kty": "AKP",
+              "alg": "ML-DSA-65",
+              "pub": "8vjGOdPboNMJDGe62T6MRbYyydRYpfKBNyeVnRtiSLPndbj6AS0RtrKokszCIv3sbAjIBeVrc2f_Eb9iYVo_4xQd4MWYcnxcC5T6p3mK606y5N6ORkWxLY6WtrsPOZiGaG1IvOY6fN6lKPHx8ucTO4MTwBKCjMHojjYVjmqVQE_FPKD7BI4g6ISh42i4g6sqbdpcy6H7oP4FVr4r0RnVru9kzbwe-cRxA9HBJ0qMdiPS7maHhKtoNT_Hi374RFYF0U6YxhoCP2N6IMfwGywBjJ9yNTxZEBAPZwZcpLwRsnfEslhxfT5ZoT7DvdICYjq9rJQbcbR8Fgb8pD6JK943Jako9eKOAJAOXP_uxJH4RZzvkY9MgmYIUfZkeNWUnsFKvvWiu9Lgu65AA7F12ByzVPB7MgKe5gwbBOBRhvhYQr6raMDQTQ8OjQOBYEMJpAMAX5LvazDJLfyWLSv-NVC-qAJsS5uCeRo2jBgOCt32yZFpg7PWbKDxZxDymGmdymU90_Cjn_xiNHTrgaLVAsJMYZvJwhgIR_2FhJb0jTYvzDAM9dwgB4XCfCI_RcVj6WO8SFHJoDTyLb_qApslPPvvaLjZfRS5Fxm5vF0aigsvfhUaQRnnJs2KOWiGgKd3PmCyO5u5m10FlJXATRh-qimz-khxnwxsxJ1oDWGvNn4fSEif5Y8zXRtbGq_FU9vmLLWyBbSKr3yr7mPyd0W-Pya14XdzFC3zNPQdI5BbH210VXN_34mlKQedI0TuM3o-0XtzfqRVPttPFaqT_cqWJtoOyHs8v_GXm8CzlZt_tQt3jTQZj12iUZC4ngIQT9-eqvRdNkBF0cEyNlJbQx_N9_REp7RoBWcmcpheUpR-useIkRhyfqVYLSu0X0wy-pTnXfGaIPMdD2Juw_pn2zOsd95sB28nZ15XPOZjN8wZapWlG9LjJEb8LIjlbBS3ogGQKRni-77R-EcB_44LHN8UcpmTyk43nM0el_09OgaiNixTAGn2BdCmvI8Rn4BLJyAnKophM6PxeLtjEa9UkLz4g17s_Vbz-bDMj5DJZK54Ft7OqgAFNyEeUZrsttrx93R-h4CKuEHaD7ZPLF94RSPbcjzW95wTGcLsCtE_GPRUksH74503RrgJzMVe3f6QOSW3EJfxbXYZ9LeQM8_dgmQpiOrYG-aILcpE2IGEFjzUgMqyWwYJ3JMxEzOmpN-u9Wzy7RQf4X9O-OYhRvxXXSgJHCVCCCBKQr3icDGodg25WdyO7z0cDV2RBISNJcRFANSurvZ5YUMBnxPhQ0MQQPK5AGjmd0iM6wIgbhrHFot_JkBqlHw5IXotDm-TIStEsWuXMOUr4HA-xJRWfAFs5n66W9Yy0uD8CCXvVwRC-7SpcA6KQQ6BChQEeNL3UkqVx2sumVDQhyj_JQFCpcnqB15r96GIHCsQUxmOPso28rJeyFwMGH34XkO8DcQBwig_xRmFHA4jhu7y89dlbh0CLww4Mk3U2ebsnNhpLD5CcJKRqAB-k-IwNE74-jKY0ihMgFQEZKvDfdnxvym1kFHOmOeqMTAOiL0JzF6rkoZ0VsIhA9OEMtGIY5x32oCjbyjXX2qiBIvJsJtKrsuy3UmcnxwvbYaDVzjHwSJWlY6VjpNuIb_t1vDHtlfVOv1xHWu3nRlEXS7srFKEtq90LmThvWrScxH58C_dEky97bzOET95avOVmPQRlACsMLrHwM3qjRIpSNvQnYidN2-AjgIoEdEdSqQXCgonpuVUKqebqxn2BGpRVUNq_fLDRzaeCkjxpYQRkHcjshE__mPRjJWS9wD9wvoFQ-rBbLFS_ACGBUrXjxbhgBf9o7y7mCr5ciaTLJ9iFQh-HHHzxSHmFcpEMvcG9HDTYKuD8RywXpAwkiHA3S8tSalce0Fdv4PUUKJdwLMtDH4yY55JLGR4N2HDZwyHzl4WEBhUbsYmZltt9DjPV9YI_vr9-i2o7JxTdu0ZTa7SAdRkSlLpd8VU_F2QY12C0bntjrouYwLeEX6c3ApcU3uasq_7MG7rQT41-iXLT9aj-Lq4Z7UTr_uj-RUP7DE6xh1aAMj9jr5IeFgA3sA5QET_VpovWatLcFn8ak-haGhisG5__CputV6-3j9DP3U3p21SO_bx4fGs27_L1TJSh8fBOhsQcFrCVaRzmdB4OFQRexyEof8Z7seN32KWIbz9OYX1XdpNn0lZCv4maLwfTzHuQ3Ifx2mHJ1g13pKlvuyTmTkZFCLz47LTzjtMiVTMyoEY-M-S3hqC_PifQnyZK8F4V7_qQmZBEERyOAnDEeVP06cIm7fHspfw4G_d5klVIhUNc-KqPdcY9nNHG-fnJipxNtWaDrPw3mRZnnI3C_PsINaSrmGtZ_yICcsym_TY5F00WHvXmX3Sh4ihRep2MpI3YWuhBaru-aHBU8gqFBXhuZhbRE165WhqK-0TQQH-q8QM8uVPuTL4vsf9BYmUQM5kuvyEp8pJxr59qKtL_I4H_wiImL-5vXqbgMzMckNkXsparhUSNAQZ4VAsVQXa4tdJLrU479IuUVIr6_BTDE4cXyGouIjfjcw0-TM_MJyVA0jyzxkIDuKdmbBsonUfTvbKOSY",
+              "kid": "586d2adbeeffd215",
+              "use": "sig"
+            },
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": true,
+        "kids": [
+          "a033507ca61ad979"
+        ]
+      }
+    },
+    {
       "id": "duplicate-kid",
       "attack": "jwks-entry",
       "reason": "Two entries with the same kid make that kid unusable.",

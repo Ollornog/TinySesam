@@ -1343,6 +1343,7 @@ off deletes exactly those accounts on the next start. Never enable it on a publi
 - OIDC: `state` + `nonce` in the store (not in the client), ID token verified against **JWKS** + `iss`/`aud`/`exp`.
 - WebAuthn: challenge in the store, bound to an httponly cookie; `sign_count` clone detection.
 - **Always run behind HTTPS in production.** `rp_id`/`origin` must match the domain exactly.
+- Every key, signature, MAC, hash and cipher — algorithm, size, where the key lives, how it rotates, the post-quantum risk, the TLS groups measured (hybrid X25519MLKEM768 at Caddy and from the gateway image) and the plan for post-quantum signatures: [`docs/crypto.md`](https://github.com/Ollornog/TinySesam/blob/main/docs/crypto.md). A test keeps the list complete.
 
 ## Hardening
 
@@ -3618,7 +3619,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**184 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**186 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 
 Implemented and tested: password/TOTP/sessions/roles, remember-me, step-up and per-route MFA,
 factor chains, personal PIN, shared resource secrets, magic links + mailer hook, registration and

@@ -14,6 +14,17 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   a form has the box `name=trust` and signs the challenge before a form `data-ts-trust="prove"` is sent. The built-in
   TOTP page now takes the same path. README recipe "Trust this browser on your own pages", run in the browser by
   `tests/test_trusted_pages_browser.py` (U5) under a strict CSP.
+- **Crypto inventory and post-quantum readiness** (T-124): `docs/crypto.md` lists every key, signature, MAC, hash and
+  cipher of the package and the four gate clients — algorithm, size, where the key lives, how it rotates, the quantum
+  risk (harvest-now-decrypt-later only for the TLS key exchange; signatures "forgery later"; symmetric, HMAC and
+  password hashes not affected) and the deadlines of NIST IR 8547 and BSI TR-02102-1. `tests/test_crypto_inventory.py`
+  is red when a cryptographic call appears without a row there (random tokens and constant-time comparison excepted)
+  and when a shipped proxy template lists TLS groups without X25519MLKEM768. Measured: the quickstart's Caddy 2.11.9 and
+  the gateway image's outgoing connections (Python 3.15.2, OpenSSL 3.5.9) negotiate the hybrid X25519MLKEM768;
+  `tests/test_quickstart.py` checks it in the running stack. `tests/test_crypto_agility.py` pins the algorithm
+  agility of every signed token (allow-lists, `alg`/`kid` in the header, a key set carrying the next algorithm's key);
+  the key-set vectors `next-alg-ec` and `next-alg-akp` (an ML-DSA-65 key, RFC 9964) run in all four clients. The plan
+  for hybrid post-quantum signatures is written down, not built (T-222).
 - **Trusted browser bound to a non-extractable WebCrypto key** (T-208, `mfa_remember_without_webcrypto`, default
   False): granting trust makes an ECDSA P-256 key pair in the browser (`extractable: false`, IndexedDB) and stores the
   public key with the trust row; each trusted sign-in signs a fresh one-time challenge
