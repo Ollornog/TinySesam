@@ -5,6 +5,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Fuzz targets numbered uniquely, and a check that keeps them so** (T-226): the targets of
+  `tests/test_fuzz_admin.py` are 14 to 16 (they shared 12 and 13 with `tests/test_fuzz_text.py`). `tests/test_fuzz_findings.py`
+  now checks the numbers: every target has one number of its own, 1 to N without a gap, every section heading and every
+  `_fuzz.run` of a suite names a target of that suite, both READMEs say N targets, and the findings are numbered 1 to M
+  with one `ok` line each — with eight self-probes.
 - **Factor secrets never come from the identity provider — now a test holds it** (T-225, ADR-7):
   `tests/test_factors_not_from_idp.py` signs in through OIDC (claims in the ID token and the userinfo document), SAML
   (attributes of a really signed assertion) and LDAP (the client's answer, and a directory entry through the real ldap3

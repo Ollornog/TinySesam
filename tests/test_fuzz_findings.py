@@ -304,4 +304,95 @@ assert r.status_code == 200, (r.status_code, r.text[:200])
 ok("19: a new password that is no text: 400 from the account page's route and a finding of password_policy_error, "
    "no 500; a plain one is set")
 
+
+# ══ the numbers: every fuzz target and every finding has a number of its own (T-226) ═══════════════════════════
+import re  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+TESTS = Path(__file__).resolve().parent
+_ENTRY = re.compile(r"^(\d+)\. `(\w+)`", re.M)
+_HEADING = re.compile(r"^# -{5,} (\d+)\.(?:–(\d+)\.)? ", re.M)
+_RUN = re.compile(r'_fuzz\.run\(\s*"(\w+)"')
+_FINDING = re.compile(r"^(\d+)\. ", re.M)
+_LABEL = re.compile(r'^ok\("(\d+)(?:–(\d+))?:', re.M)
+_COUNT = {"README.md": re.compile(r"\(Hypothesis, (\d+) targets"),
+          "i18n/README.de.md": re.compile(r"\(Hypothesis, (\d+) Ziele")}
+
+
+def _docstring(text: str) -> str:
+    return text.split('"""', 2)[1] if text.count('"""') >= 2 else ""
+
+
+def _span(m) -> list:
+    first = int(m.group(1))
+    return list(range(first, int(m.group(2) or first) + 1))
+
+
+def numbering_problems(suites: dict, findings: str, readmes: dict) -> list:
+    """What is wrong with the numbers — [] when each fuzz target (the numbered list in the docstring of every
+    `test_fuzz_*.py`) has one number of its own, 1 to N without a gap, every section heading and every `_fuzz.run` of a
+    suite names a target of that suite, the READMEs say N targets, and the findings here are numbered 1 to M, each
+    with exactly one `ok` line."""
+    problems, owner, names = [], {}, {}
+    for suite, text in sorted(suites.items()):
+        entries = [(int(n), name) for n, name in _ENTRY.findall(_docstring(text))]
+        own = {n for n, _ in entries}
+        for n, name in entries:
+            if n in owner:
+                problems.append(f"target number {n} twice: {owner[n]} and {suite}")
+            owner.setdefault(n, suite)
+            if name in names:
+                problems.append(f"target {name!r} twice: {names[name]} and {suite}")
+            names.setdefault(name, suite)
+        for m in _HEADING.finditer(text):
+            problems += [f"{suite}: the heading {n}. names no target of the suite" for n in _span(m) if n not in own]
+        ran = _RUN.findall(text)
+        if sorted(ran) != sorted(name for _, name in entries):
+            problems.append(f"{suite}: runs {sorted(ran)}, its docstring numbers {sorted(name for _, name in entries)}")
+    if sorted(owner) != list(range(1, len(owner) + 1)):
+        problems.append(f"the target numbers are not 1 to {len(owner)}: {sorted(owner)}")
+    for readme, text in readmes.items():
+        said = _COUNT[readme].search(text)
+        if not said or int(said.group(1)) != len(owner):
+            problems.append(f"{readme} says {said.group(1) if said else 'no'} targets, there are {len(owner)}")
+    numbers = [int(n) for n in _FINDING.findall(_docstring(findings))]
+    if numbers != list(range(1, len(numbers) + 1)):
+        problems.append(f"the findings are not numbered 1 to {len(numbers)} in order: {numbers}")
+    labelled = [n for m in _LABEL.finditer(findings) for n in _span(m)]
+    if sorted(labelled) != list(range(1, len(numbers) + 1)):
+        problems.append(f"the ok lines name the findings {sorted(labelled)}, the docstring 1 to {len(numbers)}")
+    return problems
+
+
+SUITES = {p.name: p.read_text(encoding="utf-8") for p in sorted(TESTS.glob("test_fuzz_*.py"))
+          if p.name != "test_fuzz_findings.py"}
+FINDINGS = (TESTS / "test_fuzz_findings.py").read_text(encoding="utf-8")
+READMES = {name: (TESTS.parent / name).read_text(encoding="utf-8") for name in _COUNT}
+assert len(SUITES) >= 4, sorted(SUITES)
+assert numbering_problems(SUITES, FINDINGS, READMES) == [], numbering_problems(SUITES, FINDINGS, READMES)
+_admin = SUITES["test_fuzz_admin.py"]
+for what, suites, findings, readmes in (
+        ("a target number twice (the state before T-226)",
+         {**SUITES, "test_fuzz_admin.py": _admin.replace("\n14. `hoster_api`", "\n12. `hoster_api`")}, FINDINGS, READMES),
+        ("a target number twice without a gap",
+         {**SUITES, "test_fuzz_admin.py": _admin.replace("\n16. `account_api`", "\n16. `again_api` — a probe.\n16. `account_api`")
+          + '\n_fuzz.run("again_api", None, None)\n'}, FINDINGS, READMES),
+        ("a gap", {**SUITES, "test_fuzz_admin.py": _admin.replace("\n16. `account_api`", "\n17. `account_api`").replace(
+            "# ---------- 16. ", "# ---------- 17. ")},
+         FINDINGS, READMES),
+        ("a heading of another suite's number",
+         {**SUITES, "test_fuzz_admin.py": _admin.replace("# ---------- 16. ", "# ---------- 12. ")}, FINDINGS, READMES),
+        ("a run without its entry", {**SUITES, "test_fuzz_admin.py": _admin + '\n_fuzz.run("unlisted", None, None)\n'},
+         FINDINGS, READMES),
+        ("a README with the old count", SUITES, FINDINGS, {**READMES, "README.md": READMES["README.md"].replace(
+            f"(Hypothesis, {len(_ENTRY.findall(''.join(map(_docstring, SUITES.values()))))} targets",
+            "(Hypothesis, 13 targets")}),
+        ("a finding number twice", SUITES, FINDINGS.replace("\n19. `POST /auth/password`", "\n18. `POST /auth/password`"),
+         READMES),
+        ("a finding without its ok line", SUITES, FINDINGS.replace('ok("19:', 'ok("done:'), READMES)):
+    assert numbering_problems(suites, findings, readmes), f"self-probe {what}: the broken numbering passed"
+ok(f"numbers: {len(_ENTRY.findall(''.join(map(_docstring, SUITES.values()))))} fuzz targets numbered 1 to N without "
+   "a duplicate or a gap, headings and runs match, the READMEs agree, the findings 1 to M each with one ok line; "
+   "self-probes (8) caught")
+
 print("fuzz findings: all regressions green")
