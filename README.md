@@ -29,6 +29,10 @@ Hang one class in front of your app, done: login page, sessions and route guards
 > identity providers (OIDC, SAML, LDAP/AD) as a *client / relying party*. It is **not an identity provider itself** —
 > so **no replacement** for Keycloak/Authentik/PocketID, but the lean auth layer **in front of or inside** your app.
 
+> **Security status: hardened, not independently reviewed.** Every audit so far was the project's own; what TinySesam
+> promises, against whom, and which test holds each promise is in the
+> [threat model](https://github.com/Ollornog/TinySesam/blob/main/docs/threat-model.md).
+
 **Sign-in methods — freely combinable:**
 - 🔑 **Passkey / WebAuthn** (passwordless, phishing-resistant)
 - 🔐 **Password** (argon2, with stdlib-scrypt fallback)

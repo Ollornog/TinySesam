@@ -5,6 +5,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **A public threat model** (T-122): `docs/threat-model.md` names what is protected, the trust boundaries, seven
+  attackers (network, user, compromised application, writer to the database file, malicious identity provider,
+  compromised proxy, tenant against tenant and the hoster), 45 promises each with the test that holds it, what is left
+  to the operator and the application, and the gaps — built only from SECURITY.md, the ADRs and `docs/crypto.md`.
+  `tests/test_security_doc.py` (e) refuses a promise without a test link, a link to a missing test and an unknown ID
+  (self-probes). A summary in SECURITY.md (en/de); the README (en/de) says "hardened, not independently reviewed".
 - **Fuzzing of the remaining admin panel routes and the account page's JSON** (T-223): the target `panel_api`
   (`tests/test_fuzz_admin.py`) now also sends the hardening values, invitations, sign-in links, the permission matrix,
   resource secrets, the setup window, the owner role, deleting an account and service pairing — as the owner, as an
