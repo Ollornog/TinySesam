@@ -262,6 +262,13 @@ def complete_totp(self, token) -> Optional[str]:
     as an alias and is not removed; a rename that breaks existing calls
     would not be worth the gain.
     """
+    return self._complete_step(token, "totp")
+
+
+def _complete_step(self, token, factor: str) -> Optional[str]:
+    """The TOTP step done on the session `token` — by a code (`factor="totp"`, `complete_totp`) or by a trusted browser
+    (`"trusted_browser"`, T-209, only on a half session: it never refreshes a full one). New token or None as
+    `complete_totp` says."""
     s = self.store.get_session(token)
     if not s:
         return None
@@ -272,18 +279,18 @@ def complete_totp(self, token) -> Optional[str]:
         self.store.delete_session_by_handle(s["token_hash"])
         return None
     was_ok = bool(s["mfa_ok"])
-    if was_ok and not self._counts_as_stepup(account, "totp"):
+    if was_ok and (factor != "totp" or not self._counts_as_stepup(account, "totp")):
         # The same rule as in `apply_factor` (F3): a full session is refreshed only by what the step-up accepts
         # — here when `stepup_methods`/`stepup_strict` leave TOTP out.
         return None
     in_setup = self._setup_session(s)
     done = json.loads(s["factors_done"] or "[]")
-    if "totp" not in done:
-        done.append("totp")
+    if factor not in done:
+        done.append(factor)
     ok = self._session_ok(s["user_id"], done, setup=in_setup)
     self.store.set_session_factors(s["token_hash"], done, mfa_ok=ok)
     if ok:
-        self._sign_in_complete(s["user_id"], s["ip"], "totp")
+        self._sign_in_complete(s["user_id"], s["ip"], factor)
     if ok and not was_ok:
         # The first complete sign-in closes the self-setup window (R3-1) — on this path, too.
         # Up to T-34 only `start_session` and `apply_factor` noted it: an account whose chain
@@ -469,6 +476,12 @@ def login_password(self, request: Request, username: str, password: str, *, next
                                         if from_directory else None)
     if cfg.remember_me_enabled and stay:
         self.store.set_session_stay(self.store.session_hash(token))     # F-05: explicitly chosen
+    if cfg.mfa_remember_days > 0 and not _ok:
+        # T-209: the first factor went through this building block as always; a trusted browser may now skip the TOTP
+        # step that is open after it (`_trust_skip` decides: the account, the cookie, the row).
+        skipped = self._trust_skip(request, token, u["id"])
+        if skipped is not None:
+            token, new = skipped, True
     return self._signed_in(request, token, new, u["id"], nxt)
 
 
@@ -548,6 +561,12 @@ def login_pin(self, request: Request, pin: str, username: str = "", *, next: str
                                         request.headers.get("user-agent"), stay)
     if cfg.remember_me_enabled and stay:
         self.store.set_session_stay(self.store.session_hash(token))  # F-05: explicitly chosen
+    if cfg.mfa_remember_days > 0 and not _ok:
+        # T-209: the first factor went through this building block as always; a trusted browser may now skip the TOTP
+        # step that is open after it (`_trust_skip` decides: the account, the cookie, the row).
+        skipped = self._trust_skip(request, token, u["id"])
+        if skipped is not None:
+            token, new = skipped, True
     return self._signed_in(request, token, new, u["id"], nxt)
 
 

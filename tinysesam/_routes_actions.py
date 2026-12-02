@@ -51,7 +51,9 @@ def account_ctx(auth, request: Request, u, view: dict) -> dict:
                        if auth.app_password_hosts() else None),
         username_change=(cfg.self_service_username_change and cfg.login_identifier != "email"
                          and not cfg.ldap_enabled),
-        email_change=(cfg.self_service_email_change and auth.mail_configured()))
+        email_change=(cfg.self_service_email_change and auth.mail_configured()),
+        # Trusted browsers (T-209) — None leaves the section out.
+        trusted=auth._trusted_view(request, u["id"]) if cfg.mfa_remember_days > 0 else None)
 
 
 # ---------- administration actions (T-147): the page and the confirmed POST; rules in `_admin_actions` ----------

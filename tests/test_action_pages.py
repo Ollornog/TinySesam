@@ -323,7 +323,7 @@ raw.close()
 a29 = TinySesam(TinySesamConfig(db_path=old, passkey_enabled=False))
 rows = a29.store.list_sessions(uid28)
 assert len(rows) == 1 and re.fullmatch(r"[0-9a-f]{32}", rows[0]["public_handle"] or ""), [dict(x) for x in rows]
-assert int(a29.store.db.execute("PRAGMA user_version").fetchone()[0]) == 29
+assert int(a29.store.db.execute("PRAGMA user_version").fetchone()[0]) == a29.store.SCHEMA_VERSION >= 29
 a29.start_session(uid28, "password")
 handles = {x["public_handle"] for x in a29.store.list_sessions(uid28)}
 assert len(handles) == 2 and None not in handles, handles

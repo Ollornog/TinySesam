@@ -767,6 +767,14 @@ def check_config(config) -> tuple[list[str], list[str]]:
             "behaves like 'strict', only less conspicuously — either set a period or write "
             "mfa_enrollment='strict' right away."))
 
+    # --- Trusted browser (T-209): it skips the TOTP step — without TOTP there is nothing to skip ---
+    _remember = _integer(config, "mfa_remember_days")
+    if _remember and _remember > 0 and not _an(config, "totp_enabled"):
+        warnings.append(_t(
+            config,
+            "mfa_remember_days={days} without totp_enabled: a trusted browser skips the TOTP step, and there is "
+            "none — the setting has no effect.", days=_remember))
+
     # --- CSRF protection fully off (F-03) ---
     # Individually each value is defensible: `csrf_enabled=False`, because SameSite=Lax already
     # stops cross-site POSTs; `cookie_samesite='none'` for an embedded app, because
@@ -966,6 +974,8 @@ NUMBER_LIMITS = {
     "smtp_timeout": (1, 300),
     "recovery_code_count": (1, 100),
     "mfa_enrollment_grace_days": (0, 365),
+    # T-209: a year is the longest providers offer ("don't ask again on this computer"); 0 = off.
+    "mfa_remember_days": (0, 365),
     "stepup_max_age_sec": (0, 7 * 86400),
     "session_ttl_hours": (1, 24 * 400),
     "session_ttl_transient_hours": (1, 24 * 400),

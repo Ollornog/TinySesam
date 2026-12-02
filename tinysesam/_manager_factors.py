@@ -113,6 +113,7 @@ def set_pin(self, user_id, pin):
     if len(pin) < self.cfg.pin_min_length:
         raise ConfigError(f"PIN too short (min. {self.cfg.pin_min_length})")
     self.store.set_pin_hash(user_id, hash_password(pin))
+    self.store.end_trust(user_id)        # T-209: the PIN may be the first factor a trusted browser follows
     self._security_event("pin_set", user_id)
 
 
@@ -124,6 +125,7 @@ def has_pin(self, user_id) -> bool:
 def disable_pin(self, user_id):
     """Remove an account's PIN (is logged — a second factor does not vanish unnoticed)."""
     self.store.delete_pin(user_id)
+    self.store.end_trust(user_id)        # T-209: as when the PIN changes
     self.audit("pin_disable", self._account_name(user_id), detail=f"user={user_id}")
     self._security_event("pin_disabled", user_id)
 
@@ -919,11 +921,18 @@ def _default_satisfied(self, user_id, done) -> bool:
     return True
 
 
+def _global_done(self, done) -> list:
+    """The factor list as the GLOBAL sign-in reads it: a trusted browser (T-209) stands for the TOTP step in its place.
+    Only here — a route chain, a step-up and `_require_fresh` read the factors as they are."""
+    return ["totp" if f == "trusted_browser" else f for f in done or ()]
+
+
 def _session_ok(self, user_id, done, setup: bool = False) -> bool:
     """Does the factor list satisfy the ACTIVE global policy (chain or classic)?
 
     `setup=True`: the session is in the setup pass after a sign-in link (T-34,
     `_setup_session`) — then the pass's own rule counts as well (`_setup_ok`)."""
+    done = self._global_done(done)
     req, strict = self._global_chain()
     if req is not None:
         ok = self._chain_satisfied(req, strict, done) or (setup and self._setup_ok(user_id, done))
@@ -955,6 +964,7 @@ def _next_login_step(self, user_id, done, setup: bool = False):
 
 
 def _next_login_step_factors(self, user_id, done, setup: bool = False):
+    done = self._global_done(done)
     req, strict = self._global_chain()
     if req is not None:
         if setup:

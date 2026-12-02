@@ -152,19 +152,34 @@ def build_router(auth) -> APIRouter:
             if full or auth.totp_enrollment_user(request):
                 return RedirectResponse(f"{auth.browser_path(request, '/auth/totp/setup')}?next={_q(nxt)}", 303)
             return RedirectResponse(auth.browser_path(request, cfg.login_path), 303)
-        return auth.render_page("totp", request=request, next=nxt, error=error)
+        return auth.render_page("totp", request=request, next=nxt, error=error, trust_days=_trust_days(user, full))
+
+    def _trust_days(user, full) -> int:
+        """T-209: the days the TOTP page offers "trust this browser" for — only at sign-in (a half session), only to an
+        account that may (`_trust_offered`); 0 = no box."""
+        if cfg.mfa_remember_days <= 0 or full or not user:
+            return 0
+        return int(cfg.mfa_remember_days) if auth._trust_offered(auth.store.get_user(user["id"])) else 0
 
     @r.post("/auth/totp")
-    def totp_submit(request: Request, code: str = Form(""), next: str = Form(""), csrf_tok: str = Form("", alias="_csrf")):
+    def totp_submit(request: Request, code: str = Form(""), next: str = Form(""), trust: str = Form(""),
+                    csrf_tok: str = Form("", alias="_csrf")):
         # One source (0.22.0): `login_totp` checks (TOTP or one-time code), throttles, books and
         # attaches the factor; here only the result becomes the page.
+        signing_in = auth.pending_user(request) if cfg.mfa_remember_days > 0 and trust == "1" else None
         erg = auth.login_totp(request, code, next=next, csrf=csrf_tok)
         if erg.reason == "no_session":
             return erg.redirect()                       # to the login page, without cookie
         if not erg:
             return auth.render_page("totp", request=request, status=erg.status, next=erg.next_url,
-                                    error=erg.message)
-        return erg.redirect()
+                                    error=erg.message,
+                                    trust_days=_trust_days(auth.pending_user(request), auth.session_user(request)))
+        resp = erg.redirect()
+        if signing_in is not None:
+            # T-209: the box was ticked at sign-in and the code was right — trust this browser (the account's rule
+            # decides again in `_trust_grant`).
+            auth._trust_grant(request, resp, signing_in["id"])
+        return resp
 
     # ---------- Set up TOTP (signed-in user) ----------
     def _setup_next(request: Request, next_: str) -> str:
@@ -1653,6 +1668,10 @@ def build_router(auth) -> APIRouter:
         from ._routes_area import add_routes as _add_routes_area
         _add_routes_area(r, auth, cfg)
         _add_routes_actions(r, auth, cfg)
+    # Trusted browsers (T-209): revoking from the account page — only with the switch on.
+    if cfg.mfa_remember_days > 0:
+        from ._routes_trust import add_routes as _add_routes_trust
+        _add_routes_trust(r, auth)
 
     # Forward auth and the gate (T-112: its own module, imported only when `cfg.forward_auth_enabled` is on).
     if cfg.forward_auth_enabled:

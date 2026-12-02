@@ -130,6 +130,7 @@ def _check_v2_only(self) -> None:
 
 def delete_totp(self, user_id):
     self._exec("DELETE FROM totp_cred WHERE user_id=?", (user_id,))
+    self.end_trust(user_id)            # T-209: a trusted browser skipped THIS authenticator app
 
 
 def has_confirmed_totp(self, user_id) -> bool:

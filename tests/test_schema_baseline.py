@@ -104,7 +104,9 @@ STEPS = {27: {"table app_permission", "table role_permission", "index idx_role_p
          # 28, T-102: the IdP group import (catalog notes and what each source delivered per account).
          28: {"table idp_role", "table idp_role_membership", "index idx_idp_role_membership_role"},
          # 29, T-105: the session handle (one opaque reference per session) and the trigger that hands it out.
-         29: {"table session_handle", "trigger trg_session_handle"}}
+         29: {"table session_handle", "trigger trg_session_handle"},
+         # 30, T-209: trusted browsers (the digest of the browser's token per account, the expiry, the label).
+         30: {"table trusted_browser", "index idx_trusted_browser_user"}}
 expected = json.loads(FIXTURE.read_text(encoding="utf-8"))
 mine = schema_of(fresh_db(ROOT, tempfile.mkdtemp(dir=work)))
 added = set().union(*STEPS.values())

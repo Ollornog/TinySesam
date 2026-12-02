@@ -27,6 +27,9 @@ FEATURES: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "oauth": ("oauth_enabled", ("oauth", "_store_oauth"), ("/auth/oauth/", "/.well-known/oauth-authorization-server")),
     "approvals": ("approvals_enabled", ("approvals", "_store_approvals"), ("/auth/approvals",)),
     "magic_links": ("magiclink_enabled", ("_manager_links",), ("/auth/magic/",)),
+    # Trusted browsers (T-209): the switch is the number of days (0 = off).
+    "trusted_browser": ("mfa_remember_days", ("_manager_trust", "_store_trust", "_routes_trust"),
+                        ("/auth/trusted-browsers",)),
     # Tenants (T-170): the switch is the table `tenants` (empty = off); `Tenants` builds one TinySesam per tenant.
     # The hoster API (T-172) and the hoster panel (T-173) are served by `Tenants.app` on the hosts of the tenant
     # `hoster`, never by a tenant's router.

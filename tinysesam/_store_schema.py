@@ -547,4 +547,19 @@ CREATE TRIGGER IF NOT EXISTS trg_session_handle AFTER INSERT ON session WHEN NEW
 BEGIN
     INSERT OR IGNORE INTO session_handle(token_hash, handle) VALUES (NEW.token_hash, lower(hex(randomblob(16))));
 END;
+-- Schema 30 (T-209): trusted browsers. One row per browser an account trusts to skip the TOTP step: the peppered
+-- digest of the random token in the browser's cookie (never the token), the expiry, a short label for the account
+-- page (from the user agent, never used to decide), and (T-208) the public key of the browser's non-extractable
+-- signing key — empty for a cookie-only trust. Goes with the account (cascade); every end of trust deletes rows.
+CREATE TABLE IF NOT EXISTS trusted_browser (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    last_used  INTEGER,
+    label      TEXT NOT NULL DEFAULT '',
+    public_key TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_trusted_browser_user ON trusted_browser(user_id);
 """

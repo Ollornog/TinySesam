@@ -549,6 +549,20 @@ class TinySesamConfig:
     #: Only for `mfa_enrollment="grace"`: days since account creation.
     mfa_enrollment_grace_days: int = 7
     login_chain_strict: bool = True       # enforce the order (True) or any order (False)
+    #: "Trust this browser" (T-209): after a correct authenticator code at sign-in the form offers to skip the TOTP
+    #: step in this browser for this many days. The password (or PIN) stays required every time; only the TOTP step
+    #: after it is skipped, through the sign-in building blocks (`login_password`, `login_pin`: their throttle, lock
+    #: and log lines run as before) — never a fresh confirmation (`_require_fresh`, the reauth page, an administration
+    #: action), never a route chain that names TOTP. The browser keeps a random token in an HttpOnly cookie
+    #: (`__Host-tinysesam_trust` over HTTPS), the database only its peppered digest. The trust ends at its expiry, a
+    #: password or PIN change, a reset or removal of the authenticator app, "sign out everywhere", a lock, the deletion
+    #: of the account, or a revocation on the account page (one browser or all) or in the admin panel (all of an
+    #: account). 0 = off (default); at most 365. A tenant switches it on or off with the sign-in method
+    #: `trusted_browser` (T-174). See SECURITY.md "Trusted browser".
+    mfa_remember_days: int = 0
+    #: Does the trust also hold for accounts that administer (the owner, the admin flag, an area administrator role)?
+    #: Default False: those are asked for the TOTP code at every sign-in. One switch for all administration levels.
+    mfa_remember_admins: bool = False
 
     # --- Step-up / per-route MFA (sudo freshness) ---
     # Guards with mfa=True demand a "fresh" factor confirmation. A session is fresh for

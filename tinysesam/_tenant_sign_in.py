@@ -34,7 +34,8 @@ PROVIDERS = {"oidc": OIDC_KEYS, "ldap": LDAP_KEYS}
 #: The secret of each provider: stored encrypted, shown only as `<key>_set`.
 SECRETS = {"oidc": "client_secret", "ldap": "bind_password"}
 
-#: The methods a person signs in with (at least one must be chosen); `totp` and `signup` come on top.
+#: The methods a person signs in with (at least one must be chosen); `totp`, `signup` and `trusted_browser` come on
+#: top.
 FIRST_FACTORS = ("passkey", "password", "oidc", "ldap")
 
 
@@ -57,6 +58,8 @@ def checked(methods, oidc, ldap, allowed: list) -> Optional[dict]:
         raise Refused("invalid", "sign-in: at least one of " + ", ".join(FIRST_FACTORS))
     if "totp" in methods and not ({"password", "ldap"} & set(methods)):
         raise Refused("invalid", "sign-in: totp is the second factor after a password (password or ldap)")
+    if "trusted_browser" in methods and "totp" not in methods:
+        raise Refused("invalid", "sign-in: trusted_browser skips the totp step — it needs totp")
     out: dict = {"methods": methods}
     for kind, given in (("oidc", oidc), ("ldap", ldap)):
         if given is None:
@@ -180,7 +183,9 @@ def overrides(cfg, allowed: list, choice: Optional[dict]) -> dict:
     out: dict[str, Any] = {"passkey_enabled": on("passkey", cfg.passkey_enabled),
            "password_enabled": on("password", cfg.password_enabled),
            "totp_enabled": totp,
-           "allow_signup": on("signup", cfg.allow_signup)}
+           "allow_signup": on("signup", cfg.allow_signup),
+           # T-209: the trusted browser — the instance's days when on, 0 when off (a tenant sets no number).
+           "mfa_remember_days": int(cfg.mfa_remember_days) if on("trusted_browser", cfg.mfa_remember_days > 0) else 0}
     if chosen is not None:
         # Chosen, TOTP is the required second factor after a password (password + TOTP) — the factor chain; without
         # it no chain (the tenant chose its methods, not the instance's chain).
@@ -200,5 +205,6 @@ def overrides(cfg, allowed: list, choice: Optional[dict]) -> dict:
 def effective(cfg) -> list:
     """The methods a configuration offers, in the order of `SIGN_IN_METHODS`."""
     flags = {"passkey": cfg.passkey_enabled, "password": cfg.password_enabled, "totp": cfg.totp_enabled,
-             "oidc": cfg.oidc_enabled, "ldap": cfg.ldap_enabled, "signup": cfg.allow_signup}
+             "oidc": cfg.oidc_enabled, "ldap": cfg.ldap_enabled, "signup": cfg.allow_signup,
+             "trusted_browser": cfg.mfa_remember_days > 0}
     return [m for m in SIGN_IN_METHODS if flags[m]]

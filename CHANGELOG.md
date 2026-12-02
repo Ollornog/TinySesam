@@ -5,6 +5,16 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Trust this browser** (T-209, `mfa_remember_days`, 0 = off by default, at most 365; `mfa_remember_admins`): after
+  a correct authenticator code at sign-in the TOTP page offers to skip the TOTP step in this browser for N days. The
+  cookie `__Host-tinysesam_trust` (HttpOnly, SameSite=Lax) holds a random token, the new table `trusted_browser`
+  (schema 30, additive) its peppered digest, the account, the expiry and a label. The password or PIN still goes through
+  `login_password`/`login_pin`; a skipped step writes the audit line `trusted_browser_used` and the security-log line
+  `INFO second factor skipped … method=trusted_browser` (tier A). A trusted sign-in is not fresh. Not for
+  administrators (owner, admin flag, area administrators) unless `mfa_remember_admins`; per tenant the sign-in method
+  `trusted_browser`. Trust ends at its expiry, a new password or PIN, a reset of the authenticator app, "sign out
+  everywhere", a lock, the account's deletion, and on revocation: the account page lists the trusted browsers
+  (one or all), the panel revokes all of an account (`POST <admin>/api/users/{uid}/trusted-browsers/revoke`).
 - **Administration actions confirmed by passkey or provider** (T-156): an administration action page (T-147) also
   takes a passkey — WebAuthn options from `POST /auth/act/<name>/<ticket>/passkey`, the challenge bound to the page's
   ticket, the person, the action and the account — or a fresh sign-in at the provider the account is linked to: the
@@ -73,6 +83,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   automation.
 
 ### Fixed
+- **Restoring a tenant from a damaged copy** (found with T-209): a damaged schema page can make SQLite's error
+  message bytes that are not UTF-8; Python then raised `UnicodeDecodeError` instead of `sqlite3.DatabaseError`, and
+  `restore_tenant` failed with it instead of refusing `invalid`. Both now refuse the copy as not readable.
 - **The gate key set on every host with tenants** (T-202): `/auth/gate/jwks.json` answered only on a tenant's host, so
   a proxy fetching it from TinySesam's service address (`jwk_url http://tinysesam:8000/…`) got 404 and every gate token
   took the way back. `Tenants.app` now answers it on every host and for any peer, like `/healthz`, with the instance's

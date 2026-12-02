@@ -595,6 +595,7 @@ def set_password(self, user_id, password, *, by_operator: bool = False):
     `by_operator` (the owner gets a mail with `notify_new_access`). Every other call is the
     holder's own password and clears that mark."""
     self.store.set_password_hash(user_id, hash_password(password))
+    self.store.end_trust(user_id)        # T-209: a new password ends every trusted browser
     self.store.set_password_must_change(user_id, bool(by_operator and self.cfg.admin_password_must_change))
     self._security_event("password_changed", user_id, by_operator=bool(by_operator))
 

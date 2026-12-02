@@ -200,11 +200,33 @@ def opens_but_damaged(source, target):
                     return True
             finally:
                 db.close()
-        except sqlite3.Error:
+        except (sqlite3.Error, UnicodeDecodeError):
             continue
     return False
 
 
+def undecodable(target):
+    """A copy whose damaged schema page makes SQLite's error message bytes that are no UTF-8 — Python raises
+    UnicodeDecodeError there, not sqlite3.Error (found when schema 30 moved the pages, T-209)."""
+    import sqlite3
+    page = 4096
+    for victim in range(len(exported) // page - 1, 1, -1):
+        with open(target, "wb") as fh:
+            fh.write(exported[:victim * page + 200] + b"\xff" * 64 + exported[victim * page + 264:])
+        db = sqlite3.connect(f"file:{target}?mode=ro", uri=True)
+        try:
+            db.execute("PRAGMA integrity_check").fetchone()
+        except UnicodeDecodeError:
+            return True
+        except sqlite3.Error:
+            continue        # SQLite refused this copy with a readable message: not the case looked for, try the next
+        finally:
+            db.close()
+    return False
+
+
+assert undecodable(os.path.join(E, "undecodable.db")), "no copy with an undecodable message found (probe)"
+refused("invalid", tenants.restore_tenant, "acme", os.path.join(E, "undecodable.db"), key_file=out["key_file"])
 assert opens_but_damaged(out["file"], os.path.join(E, "broken.db"))
 refused("invalid", tenants.restore_tenant, "acme", os.path.join(E, "broken.db"), key_file=out["key_file"])
 with open(os.path.join(E, "wrong.key"), "w", encoding="ascii") as fh:

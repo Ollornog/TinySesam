@@ -730,7 +730,8 @@ class Tenants:
     def set_tenant_sign_in(self, tenant_id: str, methods: Optional[list], *, oidc: Optional[dict] = None,
                            ldap: Optional[dict] = None, actor: str = "") -> dict:
         """Choose a tenant's sign-in within what the hoster allows (T-174, ADR-20 point 7): `methods` from
-        `passkey`, `password`, `totp` (required after a password), `oidc`, `ldap`, `signup` — each one allowed by the
+        `passkey`, `password`, `totp` (required after a password), `oidc`, `ldap`, `signup`, `trusted_browser` (T-209:
+        the TOTP step skipped in a trusted browser, with `totp`, as long as the instance's `mfa_remember_days`) — each one allowed by the
         hoster (`set_tenant_sign_in_methods`, else `not_allowed`); `None` goes back to the configured sign-in.
         `oidc`: the tenant's own provider (`issuer`, `client_id`, `client_secret`, optional `name`, `scopes`,
         `group_claim`, `group_role_map`, `allowed_groups`, `auto_create`) — groups come from the claim, accounts by

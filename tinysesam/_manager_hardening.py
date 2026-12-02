@@ -478,6 +478,9 @@ def gc(self, attempts_older_than_sec: int = 86400) -> dict:
     # the switch on — without it nothing changes, not even the keys of this result.
     if getattr(self.cfg, "approvals_enabled", False):
         numbers.update(self._approvals().gc())
+    # Trusted browsers (T-209): expired rows — only with the switch on, like the approvals.
+    if int(getattr(self.cfg, "mfa_remember_days", 0) or 0) > 0:
+        numbers["trusted_browsers"] = self.store.gc_trust()
     # Account API (stage B): accounts whose grace period after a deletion by their application has run out.
     numbers["provisioning_deleted"] = self.store.gc_provisioning(_manager._now())
     days = int(self.cfg.audit_retention_days or 0)
