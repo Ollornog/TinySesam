@@ -169,11 +169,9 @@ def _trust_key(self, value) -> str:
     """The browser's public key as stored (base64url SPKI) when `value` is one of ECDSA P-256 — else ""."""
     if not isinstance(value, str) or not 0 < len(value) <= 256:
         return ""
-    import base64
     from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.hazmat.primitives.serialization import load_der_public_key
     try:
-        key = load_der_public_key(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
+        key = self._trust_spki(value)
     except (ValueError, TypeError):
         return ""
     if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, ec.SECP256R1):
@@ -219,14 +217,14 @@ def _trust_proven(self, request: Request, row) -> bool:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
-    from cryptography.hazmat.primitives.serialization import load_der_public_key
     try:
         raw = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
-        key = load_der_public_key(base64.urlsafe_b64decode(row["public_key"] + "=" * (-len(row["public_key"]) % 4)))
+        key = self._trust_spki(row["public_key"])
         if len(raw) != 64 or not isinstance(key, ec.EllipticCurvePublicKey):
             return False
-        der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
-        key.verify(der, SIGNED_PREFIX + challenge.encode("ascii"), ec.ECDSA(hashes.SHA256()))
+        # WebCrypto signs as r ‖ s (32 bytes each); `cryptography` verifies the ASN.1 form.
+        asn1 = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+        key.verify(asn1, SIGNED_PREFIX + challenge.encode("ascii"), ec.ECDSA(hashes.SHA256()))
     except (InvalidSignature, ValueError, TypeError, UnicodeEncodeError):
         return False
     return True
@@ -293,6 +291,14 @@ def _trust_section(self, ctx: dict) -> str:
     return (f"<div class=sec><h2 id=trusted>{e(t('acc.trusted'))}</h2>"
             f"<p class='msg evhint'>{e(t('acc.trusted_hint', days=int(self.cfg.mfa_remember_days)))}</p>"
             f"<ul id=tblist>{lines}</ul>{every}</div>")
+
+
+def _trust_spki(self, value: str):
+    """A public key from base64url SubjectPublicKeyInfo (as WebCrypto exports `spki`), read as PEM."""
+    import base64
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+    raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    return load_pem_public_key(b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(raw) + b"-----END PUBLIC KEY-----\n")
 
 
 def _trust_label(self, user_agent) -> str:

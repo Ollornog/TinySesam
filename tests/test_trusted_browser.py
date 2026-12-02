@@ -345,8 +345,9 @@ def b64u(data: bytes) -> str:
 
 
 def spki(key) -> str:
-    return b64u(key.public_key().public_bytes(serialization.Encoding.DER,
-                                              serialization.PublicFormat.SubjectPublicKeyInfo))
+    """The public key as WebCrypto exports `spki`, base64url (from the PEM text)."""
+    pem = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return b64u(base64.b64decode(b"".join(pem.splitlines()[1:-1])))
 
 
 def p1363(key, message: bytes) -> str:

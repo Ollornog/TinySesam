@@ -405,6 +405,7 @@ _PART_METHODS = {
     "trust": (
         "_administers", "_trust_challenge", "_trust_cookie", "_trust_grant", "_trust_key", "_trust_label",
         "_trust_offered", "_trust_proof_cookie", "_trust_proven", "_trust_revoke", "_trust_script", "_trust_section",
+        "_trust_spki",
         "_trust_skip", "_trusted_row", "_trusted_view",
     ),
     "selfservice": (
