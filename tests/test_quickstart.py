@@ -246,6 +246,11 @@ def accept(mode, auth_host, app_host, app_port):
         assert json.loads(groups) == {"default": "X25519MLKEM768", "X25519": "x25519"}, (mode, groups)
         ok(f"{mode}: TLS 1.3 from the gateway image to Caddy negotiates X25519MLKEM768; an X25519-only client still "
            "connects (docs/crypto.md, Transport)")
+        # T-221: diagnose reads the same from the image's own ClientHello, without the network.
+        offer = stack.compose("exec", "-T", "tinysesam", "python", "-c",
+                              "from tinysesam._diagnose import _tls_offer; print(_tls_offer())").stdout.strip()
+        assert offer.splitlines()[-1].endswith("X25519MLKEM768: offered with a key share"), (mode, offer)
+        ok(f"{mode}: diagnose in the gateway image reports the hybrid group as offered (T-221)")
         session = stack.compose("exec", "-T", "tinysesam", "python", "-c", SESSION_SCRIPT).stdout.strip().splitlines()[-1]
         assert re.match(r"^(__Host-|__Secure-)?tinysesam_session=\S+$", session), session
         # With a client credential along (A-3, attack round 2026-11-21): the session signs in, and neither

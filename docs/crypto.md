@@ -126,7 +126,9 @@ What follows from it:
   Firefox 132+, Safari 26+).
 - The gateway image's outgoing connections are hybrid **because** its base (Debian 13) brings OpenSSL 3.5. In library
   mode TinySesam uses whatever OpenSSL the platform's Python links: with OpenSSL below 3.5 the connections to the
-  provider, the mail server and LDAP are classical only.
+  provider, the mail server and LDAP are classical only. `tinysesam diagnose` (and `python -m tinysesam.gateway diagnose`) says
+  which, in the line "Outgoing TLS": the OpenSSL version and whether the default context offers X25519MLKEM768, read
+  from its own ClientHello in memory — no network, nothing written (T-221).
 - The nginx and Traefik templates (`deploy/forward-auth/nginx*.conf`, `traefik.yml`) set no groups; what they offer
   depends on the OpenSSL of the nginx build and on Traefik's Go and defaults — **not measured** here. The clients'
   JWKS fetch uses the runtime's TLS (Go ≥ 1.24: hybrid by default; Node, rustls, PHP's curl: not measured).
@@ -227,6 +229,8 @@ names the row of the tables above.
 | C2 | `clients/rust/src/keys.rs` | — | `use sha2` |
 | C2 | `clients/rust/src/token.rs` | — | `use ed25519_dalek` |
 | D4 | `tinysesam/_admin_actions.py` | `challenge` | `hashlib.sha256` |
+| X2 | `tinysesam/_diagnose.py` | `_tls_offer` | `ssl.MemoryBIO` |
+| X2 | `tinysesam/_diagnose.py` | `_tls_offer` | `ssl.create_default_context` |
 | P2 | `tinysesam/_manager_factors.py` | `_password_repeated` | `hashlib.pbkdf2_hmac` |
 | S6 | `tinysesam/_manager_factors.py` | `_webauthn_user_handle` | `hmac.new` |
 | D5 | `tinysesam/_manager_ldap.py` | `_check_ldap` | `hashlib.sha256` |

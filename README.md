@@ -1314,7 +1314,9 @@ python -m tinysesam diagnose --config yourapp.settings:config --log /var/log/tin
 docker exec <container> python -m tinysesam.gateway diagnose                                          # gateway image
 ```
 
-- **What it holds:** version, Python, operating system family, mode, installed extras; the *shape* of the
+- **What it holds:** version, Python, operating system family, mode, installed extras, the OpenSSL of outgoing TLS
+  and whether it offers the hybrid post-quantum group X25519MLKEM768 (read from its own ClientHello in memory, T-221,
+  [`docs/crypto.md`](https://github.com/Ollornog/TinySesam/blob/main/docs/crypto.md)); the *shape* of the
   configuration (which fields differ from the default — switches and numbers as they are, everything else as a
   placeholder like `<url-1>` or `<host-2>`, secrets only as `<set>`); the built-in checks (`config_check` errors and
   warnings, proxy headers and uvicorn's `--no-proxy-headers`, the clock, the database schema, whether the vault key

@@ -7,7 +7,8 @@ writes nothing and does not construct `TinySesam` (that would create keys and se
 
 What the report holds:
 
-* version, Python, operating system family, mode, installed extras;
+* version, Python, operating system family, mode, installed extras; the OpenSSL of outgoing TLS and whether its
+  default context offers the hybrid post-quantum group X25519MLKEM768 (read from its ClientHello in memory, T-221);
 * the **shape** of the configuration: which fields differ from the default. Switches and numbers are shown, a choice
   from a fixed set only when it is one of the known values, everything else as a placeholder (`<url-1>`,
   `<host-2>`) or as `<set>` / `<3 entries>`. Secrets are only ever `<set>`;
@@ -611,6 +612,70 @@ def _redactor(cfg: Any) -> Redactor:
     return red
 
 
+#: The hybrid post-quantum TLS group (RFC 10024): X25519 plus ML-KEM-768.
+X25519MLKEM768 = 0x11EC
+
+
+def _client_hello_groups(hello: bytes) -> tuple[list[int], list[int]]:
+    """(supported groups, groups with a key share) of a TLS ClientHello record — empty lists when it is none."""
+    groups: list[int] = []
+    shares: list[int] = []
+    # record header (5) + handshake header (4): type 22 = handshake, 1 = client_hello
+    if len(hello) < 9 or hello[0] != 22 or hello[5] != 1:
+        return groups, shares
+    body = hello[9:]
+    at = 2 + 32                                                    # legacy_version, random
+    at += 1 + body[at] if at < len(body) else 0                    # session id
+    at += 2 + int.from_bytes(body[at:at + 2], "big")               # cipher suites
+    at += 1 + body[at] if at < len(body) else 0                    # compression methods
+    end = min(len(body), at + 2 + int.from_bytes(body[at:at + 2], "big"))
+    at += 2
+    while at + 4 <= end:
+        kind, size = int.from_bytes(body[at:at + 2], "big"), int.from_bytes(body[at + 2:at + 4], "big")
+        data = body[at + 4:at + 4 + size]
+        if kind == 0x000A:                                         # supported_groups
+            groups = [int.from_bytes(data[i:i + 2], "big") for i in range(2, 2 + int.from_bytes(data[:2], "big"), 2)]
+        elif kind == 0x0033:                                       # key_share (client)
+            i = 2
+            while i + 4 <= len(data):
+                shares.append(int.from_bytes(data[i:i + 2], "big"))
+                i += 4 + int.from_bytes(data[i + 2:i + 4], "big")
+        at += 4 + size
+    return groups, shares
+
+
+def _tls_offer() -> str:
+    """What this Python's default TLS context offers outgoing (provider, mail, LDAP, JWKS): the OpenSSL version and
+    whether the hybrid post-quantum group X25519MLKEM768 is offered (T-221, docs/crypto.md "Transport").
+
+    Measured, not guessed from a version number, and without the network: the default context writes its ClientHello
+    into a memory buffer (`ssl.MemoryBIO`) — nothing is sent, nothing is written — and its supported groups and key
+    shares are read from it."""
+    import ssl
+    try:
+        ctx = ssl.create_default_context()
+        sink = ssl.MemoryBIO()
+        conn = ctx.wrap_bio(ssl.MemoryBIO(), sink, server_hostname="diagnose.invalid")
+        try:
+            conn.do_handshake()
+        except ssl.SSLWantReadError:
+            pass                                                   # the ClientHello is out, the answer never comes
+        groups, shares = _client_hello_groups(sink.read())
+    except Exception as e:      # an odd ssl build must not end the report
+        return f"- Outgoing TLS: {ssl.OPENSSL_VERSION}; groups not readable ({type(e).__name__})"
+    return _tls_offer_line(ssl.OPENSSL_VERSION, groups, shares)
+
+
+def _tls_offer_line(openssl: str, groups: list[int], shares: list[int]) -> str:
+    if not groups:
+        return f"- Outgoing TLS: {openssl}; groups not readable"
+    if X25519MLKEM768 in groups:
+        how = "offered" + (" with a key share" if X25519MLKEM768 in shares else ", without a key share")
+    else:
+        how = "not offered (needs OpenSSL 3.5 or later) — connections to the provider, mail and LDAP are classical only"
+    return f"- Outgoing TLS: {openssl}; hybrid post-quantum key exchange X25519MLKEM768: {how}"
+
+
 def _environment(mode: str) -> list[str]:
     from importlib.metadata import PackageNotFoundError, version
     from . import current_version
@@ -636,6 +701,7 @@ def _environment(mode: str) -> list[str]:
         f"- Extras installed: {', '.join(extras) or 'none'}" + (f" (not installed: {', '.join(missing)})"
                                                                if missing else ""),
         "- Packages: " + (", ".join(f"{n} {present[n]}" for n in PACKAGES if present.get(n)) or "none found"),
+        _tls_offer(),
     ]
     return lines
 

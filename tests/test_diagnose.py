@@ -413,6 +413,44 @@ ok("B-23: keys list, keys retire and diagnose say the approval key comes at the 
 
 # --- 8. help -------------------------------------------------------------------------------------------------------------
 
+# T-221: the report says whether outgoing TLS offers the hybrid post-quantum group — read from the default context's own
+# ClientHello in memory (no network: the socket guard above already ran the whole report).
+import ssl  # noqa: E402
+import struct  # noqa: E402
+
+
+def _hello(groups, shares):
+    """A minimal TLS 1.3 ClientHello record with the given supported groups and key shares."""
+    def ext(kind, data):
+        return struct.pack(">HH", kind, len(data)) + data
+    grp = struct.pack(">H", 2 * len(groups)) + b"".join(struct.pack(">H", g) for g in groups)
+    entries = b"".join(struct.pack(">HH", g, 4) + b"\x00" * 4 for g in shares)
+    exts = ext(0x0000, b"\x00") + ext(0x000A, grp) + ext(0x0033, struct.pack(">H", len(entries)) + entries)
+    body = (b"\x03\x03" + b"\x11" * 32 + b"\x20" + b"\x22" * 32 + struct.pack(">H", 2) + b"\x13\x01"
+            + b"\x01\x00" + struct.pack(">H", len(exts)) + exts)
+    hs = b"\x01" + len(body).to_bytes(3, "big") + body
+    return b"\x16\x03\x01" + struct.pack(">H", len(hs)) + hs
+
+
+assert D._client_hello_groups(_hello([0x11EC, 0x1D, 0x17], [0x11EC, 0x1D])) == ([0x11EC, 0x1D, 0x17], [0x11EC, 0x1D])
+assert D._client_hello_groups(_hello([0x1D, 0x17], [0x1D])) == ([0x1D, 0x17], [0x1D])
+assert D._client_hello_groups(b"\x15\x03\x03\x00\x02\x02\x28") == ([], []), "an alert is no ClientHello"
+assert D._client_hello_groups(b"") == ([], [])
+_off = D._tls_offer_line("OpenSSL 3.5.9", [0x11EC, 0x1D], [0x11EC, 0x1D])
+assert _off.endswith("X25519MLKEM768: offered with a key share"), _off
+assert D._tls_offer_line("OpenSSL 3.5.9", [0x1D, 0x11EC], [0x1D]).endswith("offered, without a key share")
+_no = D._tls_offer_line("OpenSSL 3.0.16", [0x1D, 0x17], [0x1D])
+assert "not offered (needs OpenSSL 3.5 or later)" in _no and "OpenSSL 3.0.16" in _no, _no
+assert D._tls_offer_line("OpenSSL 3.0.16", [], []).endswith("groups not readable")
+# This Python, for real: the parser reads its own ClientHello (X25519 is offered by every OpenSSL here), the line is in
+# the report, and an OpenSSL older than 3.5 never claims the hybrid group.
+_live = D._tls_offer()
+assert _live.startswith("- Outgoing TLS: " + ssl.OPENSSL_VERSION + "; hybrid post-quantum key exchange"), _live
+if ssl.OPENSSL_VERSION_INFO < (3, 5):
+    assert ": not offered" in _live, _live
+assert _live in D.render(D.build_report(tcfg, mode="library", source="test", db_path=tcfg.db_path)), "not in the report"
+ok(f"outgoing TLS: the ClientHello is read in memory — {_live[2:]}")
+
 code, out = run(main, ["--help"])
 assert code == 0 and "diagnose" in out, out
 code, out = run(gateway.main, ["--help"])
