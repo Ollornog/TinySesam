@@ -37,6 +37,19 @@ def where(result: dict) -> tuple[str, int]:
     return loc.get("artifactLocation", {}).get("uri", "?"), int(loc.get("region", {}).get("startLine", 0) or 0)
 
 
+def related(result: dict) -> list[str]:
+    """`path:line text` of each related location of a result: for a taint finding the source of the flow, which the
+    message names only as "this value" (T-210)."""
+    lines = []
+    for loc in result.get("relatedLocations") or []:
+        phys = loc.get("physicalLocation", {})
+        path = phys.get("artifactLocation", {}).get("uri", "?")
+        start = int(phys.get("region", {}).get("startLine", 0) or 0)
+        text = " ".join((loc.get("message", {}).get("text", "") or "").split())
+        lines.append(f"{path}:{start} {text}".rstrip())
+    return lines
+
+
 def rule_of(result: dict) -> str:
     return result.get("ruleId") or result.get("rule", {}).get("id", "?")
 
@@ -127,6 +140,8 @@ def main(argv: list[str] | None = None) -> int:
         path, line = where(r)
         text = " ".join(r.get("message", {}).get("text", "").split())
         print(f"  NEW {rule_of(r)}  {path}:{line}  {text}")
+        for rel in related(r):
+            print(f"      related: {rel}")
         print(f"::error file={path},line={line},title=CodeQL {rule_of(r)}::{text}")
     if fresh:
         print("Fix the finding in code (or, for a real false positive, see .github/codeql/accepted.md).")

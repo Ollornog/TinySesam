@@ -97,6 +97,21 @@ finally:
 assert code == 2, "without anything to compare with the script must be red, not green"
 print("  ✓ script: exit 1 with annotation on a new finding, 0 on known ones, 2 without a base")
 
+# A taint finding names its source only as a related location (T-210): printed under the finding, not in the annotation.
+TAINT = finding("py/clear-text-logging-sensitive-data", "tinysesam/x.py", 50, "dddd:1", "This expression logs sensitive data")
+TAINT["relatedLocations"] = [
+    {"id": 1, "physicalLocation": {"artifactLocation": {"uri": "tinysesam/oauth.py"}, "region": {"startLine": 12}},
+     "message": {"text": "Sensitive data  returned by\n an access to oauth_client"}},
+    {"id": 2, "physicalLocation": {"artifactLocation": {"uri": "tinysesam/y.py"}}}]
+assert cs.related(TAINT) == ["tinysesam/oauth.py:12 Sensitive data returned by an access to oauth_client",
+                             "tinysesam/y.py:0"], cs.related(TAINT)
+assert cs.related(KNOWN) == [], "a finding without related locations lists none"
+code, out = run([TAINT], [])
+assert code == 1, code
+assert "      related: tinysesam/oauth.py:12 Sensitive data returned by an access to oauth_client" in out, out
+assert out.index("NEW py/clear-text") < out.index("related: tinysesam/oauth.py") < out.index("::error"), out
+print("  ✓ script: the related locations (the source of a taint flow) are printed under the finding")
+
 # ── (b) which analyses of main ───────────────────────────────────────────────────────────────────────────────────────
 ANALYSES = [
     {"id": 5, "category": "/language:python", "commit_sha": "c3", "created_at": "2026-11-28T03:00:00Z"},

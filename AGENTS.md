@@ -131,6 +131,11 @@ already hold one.
   `.github/abhaengigkeiten.json`.
 - A change only to Markdown in the root, `docs/` or `backlog/` takes the text fast path of `scripts/check.sh`: only
   the hygiene test runs (it still executes the Python blocks of this file and checks the names in it).
+- CodeQL's heuristics take what a function returns for a secret when its name contains `auth` (so `oauth_*`), `pass…`,
+  `secret` or `trusted`: logging that value is `py/clear-text-logging-sensitive-data`, though it is a flag or a count
+  (S2/S3: `oauth_*`, `trusted_*`, three times). Name a function whose result is logged for what it returns
+  (for example a count of consents), or log something else. The sprint lane prints the finding's related locations (the source of the
+  flow) under it.
 - CodeQL findings are fixed in code. A real false positive may be dismissed via the API (reason plus comment) and
   must be recorded in `.github/codeql/accepted.md`; never switch a rule off globally (`query-filters`).
 - Config fields are read at request time; `TinySesamConfig.validate()` re-checks one changed after construction.
