@@ -94,6 +94,16 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             return True
         return "text/html" in (h.get("accept") or "").lower()
 
+    def _parsable(url: str) -> bool:
+        """Can every later step read host and port of the target? `urlsplit` raises on `X-Forwarded-Host: [` or a
+        port that is no number — until T-121 (fuzzing) that was a 500 with a traceback for any request."""
+        try:
+            parts = urlsplit(url)
+            parts.port                      # noqa: B018 — evaluated for its ValueError
+        except ValueError:
+            return False
+        return True
+
     def _forward(request: Request):
         orig = auth._forwarded_url(request)
         if auth._forwarded_conflict(request):
@@ -108,9 +118,18 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
                     "proxy set or remove both (see deploy/forward-auth)", security.for_log(ip))
                 auth.audit("forward_denied", None, ip,
                            f"reason=forwarded_conflict url={security.url_for_log(orig)}")
-            return Response(status_code=401, headers={"X-TinySesam-Location": _sign_in_url(orig, request),
-                                                      "X-TinySesam-Reason": "forwarded-conflict",
-                                                      "WWW-Authenticate": 'FormBased realm="TinySesam"'})
+            head = {"X-TinySesam-Reason": "forwarded-conflict", "WWW-Authenticate": 'FormBased realm="TinySesam"'}
+            if _parsable(orig):       # a target nobody can read has no sign-in page (T-121: was a 500)
+                head["X-TinySesam-Location"] = _sign_in_url(orig, request)
+            return Response(status_code=401, headers=head)
+        if not _parsable(orig):
+            # No target to sign in for and nothing to look up: refused before any credential is read. Fail closed —
+            # a proxy that passes this answer on shows the browser a 400, never the application.
+            ip = auth.client_ip(request)
+            if auth._once_per(("forward400", ip), 300):
+                security.seclog.warning("forward auth refused from %s: the forwarded target is not a URL (%s)",
+                                        security.for_log(ip), security.url_for_log(orig))
+            return Response(status_code=400, headers={"X-TinySesam-Reason": "forwarded-malformed"})
         u = auth.current_user(request)   # session OR API key
         # OAuth access token (T-36): only here, at the resource — never at TinySesam's own routes. The
         # account, the grant and the audience are checked on every request.

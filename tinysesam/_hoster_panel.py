@@ -33,6 +33,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from . import dialog as _dialog
+from . import security as _security
 from . import topbar as _topbar
 from ._hoster_api import STATUS, HosterApiError
 from ._hoster_store import Refused
@@ -87,7 +88,7 @@ def build(tenants, auth) -> FastAPI:
 
     async def body_of(request: Request) -> dict:
         try:
-            body = await request.json()
+            body = _security.json_body(await request.body())
         except Exception:
             raise HTTPException(400, auth.t("hoster.err")) from None
         if not isinstance(body, dict):

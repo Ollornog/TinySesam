@@ -996,7 +996,7 @@ def add_routes(auth, r) -> None:
             if ctype != "application/json":
                 raise OAuthError("invalid_client_metadata", "the body must be application/json")
             try:
-                meta = json.loads((await _read_body(request)).decode("utf-8"))
+                meta = security.json_body(await _read_body(request))
             except (UnicodeDecodeError, ValueError):
                 raise OAuthError("invalid_client_metadata", "the body is no JSON") from None
             out = srv.register(meta, ip)
@@ -1166,7 +1166,7 @@ def add_routes(auth, r) -> None:
                 if ctype != "application/json":
                     raise OAuthError("invalid_request", "the body must be application/json")
                 try:
-                    body = json.loads((await _read_body(request)).decode("utf-8"))
+                    body = security.json_body(await _read_body(request))
                 except (UnicodeDecodeError, ValueError):
                     raise OAuthError("invalid_request", "the body is no JSON") from None
                 out = services.pair(body, ip)
@@ -1248,7 +1248,7 @@ def add_routes(auth, r) -> None:
                 if ctype != "application/json":
                     raise OAuthError("invalid_request", "the body must be application/json")
                 try:
-                    body = json.loads((await _read_body(request)).decode("utf-8"))
+                    body = security.json_body(await _read_body(request))
                 except (UnicodeDecodeError, ValueError):
                     raise OAuthError("invalid_request", "the body is no JSON") from None
                 out = srv.redeem_consent_pairing(body, ip)

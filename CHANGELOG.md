@@ -110,6 +110,19 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   automation.
 
 ### Fixed
+- **Seven findings of the server fuzzing** (T-121, regressions in `tests/test_fuzz_findings.py`): a lone surrogate from
+  a JSON escape (`"\ud800"`) in a stored value — the open client registration's `client_name`, a field of a
+  confirmation request, an account's display name — ended as a 500 after every check (SQLite cannot encode it); every
+  JSON request body now goes through `security.json_body`, which refuses it like invalid JSON (400). `/auth/forward`
+  with a target that is no URL (`X-Forwarded-Host: [`, a port that is no number) answered 500 with a traceback for any
+  request; now `400` with `X-TinySesam-Reason: forwarded-malformed` (tier A) and one security-log line per address and
+  five minutes, before any credential is read (with two disagreeing proxy headers it stays `forwarded-conflict`, without a
+  sign-in address). `POST /auth/api/approvals` by an application with a `type` that is no
+  string (`[]`) answered 500, now 4xx. An unknown member is quoted at most 40 characters in all three places.
+  `approval_return_url_ok` no longer allows a backslash in a registered return address (a browser reads it as `/`).
+  `gate.check` answers None instead of raising `OverflowError` for `exp: 1e400`, and `security.url_for_log` no longer
+  raises on a URL `urlsplit` cannot read. `approval_token.verify` says what it raises: a `GateError` (`HeaderError` for
+  the header) — the example already caught that.
 - **Restoring a tenant from a damaged copy** (found with T-209): a damaged schema page can make SQLite's error
   message bytes that are not UTF-8; Python then raised `UnicodeDecodeError` instead of `sqlite3.DatabaseError`, and
   `restore_tenant` failed with it instead of refusing `invalid`. Both now refuse the copy as not readable.

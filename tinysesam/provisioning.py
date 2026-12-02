@@ -596,7 +596,7 @@ class Provisioning:
         body: dict = {}
         if raw.strip():
             try:
-                body = self._fields(json.loads(raw), LINK_FIELDS)
+                body = self._fields(security.json_body(raw), LINK_FIELDS)
             except ValueError:
                 raise ProvisioningError("invalid", 400, "a JSON object") from None
         target = self._link_next(app, body.get("next"))
@@ -699,7 +699,7 @@ def register_routes(r, auth) -> None:
 
     async def body_of(request: Request):
         try:
-            return await request.json()
+            return security.json_body(await request.body())
         except Exception:
             raise ProvisioningError("invalid", 400, "a JSON object")
 

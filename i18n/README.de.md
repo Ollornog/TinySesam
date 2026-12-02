@@ -1940,7 +1940,9 @@ Freigabe, die ablaufen könnte.
 **Für welche Anwendung eine Anfrage ist, sagt allein der Proxy.** `/auth/forward` liest das Ziel aus
 `X-Forwarded-Host`/`-Proto`/`-Uri` (Caddy, Traefik) und aus `X-Original-URL` nur, wenn kein `X-Forwarded-Host` da ist
 (nginx). Eine Anfrage, die beide mit verschiedenen Zielen trägt, bekommt die Anmeldeseite (`X-TinySesam-Reason:
-forwarded-conflict`): Eins der beiden kam vom Browser. An diesem Ziel hängt jede Entscheidung je Anwendung — Freigabe
+forwarded-conflict`): Eins der beiden kam vom Browser. Ein Ziel, das gar keine URL ist (`X-Forwarded-Host: [`, ein
+Port, der keine Zahl ist), bekommt eine 400 (`X-TinySesam-Reason: forwarded-malformed`), bevor irgendein Nachweis
+gelesen wird; widersprechen sich beide Header, bleibt es der Konflikt, nur ohne Anmeldeadresse. An diesem Ziel hängt jede Entscheidung je Anwendung — Freigabe
 je Client, App-Passwörter, OAuth-Audience, „nur hier abmelden“ —, also die Proxy-Vorlagen in `deploy/` so übernehmen,
 wie sie sind: Sie streichen `X-Original-URL` (Caddy), setzen alle vier Header (nginx) oder vertrauen den
 Weiterleitungs-Headern des Browsers weder noch kopieren sie sie (Traefik).
@@ -3716,7 +3718,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**186 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**187 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`).
 
 Gebaut und getestet: Passwort/TOTP/Sitzungen/Rollen, Remember-me, Step-up und per-Route-MFA,

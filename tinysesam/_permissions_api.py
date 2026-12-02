@@ -25,6 +25,8 @@ from typing import Optional
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from . import security
+
 #: Reads of `GET /auth/api/users/{id}/permissions` per application and minute.
 READS_PER_MINUTE = 300
 _ID = re.compile(r"^[0-9]{1,18}$")
@@ -82,7 +84,7 @@ def register_routes(r, auth) -> None:
         try:
             app = caller(auth, request, app_id, "permissions:register")
             try:
-                body = await request.json()
+                body = security.json_body(await request.body())
             except Exception:
                 raise PermissionApiError("invalid", 400, "a JSON list of permissions or {\"permissions\": [...]}")
             manifest = body.get("permissions") if isinstance(body, dict) else body

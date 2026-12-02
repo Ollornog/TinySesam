@@ -1206,7 +1206,7 @@ async def json_body(self, request: Request) -> dict:
     """Read the JSON body robustly: invalid/empty body → 400 instead of 500. Enforces CSRF
     (header X-CSRF-Token) for cookie-based clients; API-key requests are exempt."""
     try:
-        data = await request.json()
+        data = security.json_body(await request.body())
     except Exception:
         raise HTTPException(400, self.t("api.json_invalid"))
     if not isinstance(data, dict):

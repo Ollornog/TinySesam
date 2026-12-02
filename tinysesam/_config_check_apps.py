@@ -850,9 +850,12 @@ def approval_type_findings(app_id: str, name, spec) -> list:
 
 def approval_return_url_ok(url) -> bool:
     """A registered return address of the browser entry: absolute `https` (plain `http` only to a loopback host), no
-    user info, no query, no fragment, no whitespace or control character, at most 2000 characters. Compared exactly."""
+    user info, no query, no fragment, no whitespace or control character, no backslash, at most 2000 characters. Compared
+    exactly. The backslash (T-121, fuzzing): a browser reads it as `/`, so `https://evil.example\\app.example.com/`
+    is the host `evil.example` to it and `evil.example\\app.example.com` to `urlsplit`."""
     from urllib.parse import urlsplit
-    if not isinstance(url, str) or not url or len(url) > APPROVAL_URL_MAX or any(ord(z) <= 32 or ord(z) >= 127 for z in url):
+    if (not isinstance(url, str) or not url or len(url) > APPROVAL_URL_MAX or "\\" in url
+            or any(ord(z) <= 32 or ord(z) >= 127 for z in url)):
         return False
     try:
         p = urlsplit(url)
