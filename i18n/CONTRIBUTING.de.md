@@ -26,6 +26,13 @@ durchschaubar hält, ist meistens die bessere.
 6. **Das Datenbankschema beginnt bei einer Grundlinie** (Schema 26, der Stand von 0.30.0). Eine Schemaänderung bringt
    genau einen Migrationsschritt vom Stand davor und einen Test, der eine Datenbank dieses Stands öffnet — keine Kette
    von älteren Versionen, keine Fixtures alter Dateien (`AGENTS.md`, Pitfalls).
+7. **Ein Parser oder Endpunkt, der fremde Eingaben liest, bekommt ein Fuzz-Ziel** (`tests/test_fuzz_*.py`, Gerüst
+   `tests/_fuzz.py`, Hypothesis aus dem Extra `test`): eine Eigenschaft, die für jede Eingabe gelten muss, eine
+   Selbstprobe mit gepflanztem Fehler, die der kurze Lauf fangen muss, Saat in `tests/fuzz_corpus/`. Die normale Suite
+   fährt jedes Ziel Sekunden lang mit festen Eingaben; der Job `fuzz` in `nightly.yml` gibt ihm zwei Minuten mit
+   frischen Seeds (lokal `TINYSESAM_FUZZ_SECONDS=120 python tests/run_all.py test_fuzz_http.py`;
+   `TINYSESAM_FUZZ_TARGETS=<name>` für ein Ziel). Ein Fund wird eine Regression in `tests/test_fuzz_findings.py` mit
+   ihrer Mutation, oder eine Saat.
 
 ## Ablauf
 
@@ -46,7 +53,7 @@ Spezifikation `spec/` oder den Workflow eines Clients ändert, fährt die Jobs d
 ```bash
 git switch -c meine-aenderung
 python -m venv .venv && . .venv/bin/activate
-pip install -e ".[all]"
+pip install -e ".[all,test]"           # [test]: Hypothesis für die Fuzz-Suiten
 git config core.hooksPath .githooks    # einmal pro Klon; fährt die Suite vor jedem Push
 # ... bearbeiten, dann:
 ./scripts/check.sh

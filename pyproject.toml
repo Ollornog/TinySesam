@@ -84,6 +84,9 @@ client = ["requests>=2.33"]
 # The end-to-end tool tools/oauth-e2e: what it imports beyond [all] (T-137; named after the tool, not `e2e` — the
 # unused-dependency check would read that as a dev group and still note the import in tools/).
 oauth-e2e = ["websockets>=15", "uvicorn>=0.30"]
+# The fuzz suites (T-121, tests/test_fuzz_*.py): the engine Hypothesis — a test group, not part of `all` (the kit's
+# checks read an extra named `test` as one). Without it those suites skip; every CI job installs it.
+test = ["hypothesis>=6.140"]
 all = ["argon2-cffi>=23", "qrcode>=7", "httpx>=0.27", "joserfc>=1.7.6", "webauthn>=2.0",
        "ldap3>=2.9", "redis>=5", "python3-saml>=1.15", "uvicorn>=0.30"]
 

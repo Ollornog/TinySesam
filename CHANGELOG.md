@@ -10,6 +10,16 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   the context's own ClientHello in a memory buffer — no network, nothing written. The gateway image says "offered"
   (OpenSSL 3.5, checked in `tests/test_quickstart.py`); a library install on OpenSSL below 3.5 says "not offered":
   its connections to the provider, the mail server and LDAP are classical only (docs/crypto.md, Transport).
+- **Server fuzzing** (T-121): 13 fuzz targets with Hypothesis in `tests/test_fuzz_tokens.py` (gate token server and
+  client side, confirmation token, `Remote-*` headers), `tests/test_fuzz_http.py` (`/auth/forward` headers, client
+  registration, authorization, token endpoint, pairing code, account API, approval API with its page) and
+  `tests/test_fuzz_text.py` (redirect targets, escaping of 16 built-in pages); harness `tests/_fuzz.py`, seeds in
+  `tests/fuzz_corpus/` and the vectors of `spec/vectors/`. Each target states a property for every input and carries a
+  self-probe with an error planted in the product. A few seconds with fixed inputs in every suite run, 120 s per
+  target with fresh seeds in the new `fuzz` job of `nightly.yml`. New extra `test` (`hypothesis>=6.140`, a test group,
+  not part of `all`); every CI job and `scripts/check.sh` install it. Hypothesis rather than Atheris: wheels for every
+  Python of the matrix, no clang in the image, structured inputs that shrink (decision in `backlog/T-121`). The seven
+  findings are under Fixed.
 - **Trust this browser on your own pages** (T-213, PO 2026-12-02): `login_totp(…, trust=…)` (tier A, an added
   keyword, default `False`) grants the trusted browser of T-209/T-208 from an application's own TOTP page — the
   browser's public key (form field `trust_key`) or `True` for a browser without WebCrypto (only with

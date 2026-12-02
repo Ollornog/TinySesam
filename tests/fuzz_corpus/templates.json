@@ -1,0 +1,46 @@
+[
+ [
+  "error",
+  {
+   "message": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>"
+  },
+  ""
+ ],
+ [
+  "login",
+  {
+   "next": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>",
+   "error": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>",
+   "warn": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>"
+  },
+  ""
+ ],
+ [
+  "oauth_consent",
+  {
+   "txn": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>",
+   "client_name": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>",
+   "client_id": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>",
+   "redirect_host": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>",
+   "resource": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>",
+   "resource_name": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>"
+  },
+  "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>"
+ ],
+ [
+  "oauth_return",
+  {
+   "url": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>",
+   "client_name": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>"
+  },
+  ""
+ ],
+ [
+  "gate_logged_out",
+  {
+   "app_name": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>",
+   "again_url": "<zq> \" zqa=1 x=\" ' zqb=1 x=' </script><zqs> --><zqc>"
+  },
+  ""
+ ]
+]

@@ -29,6 +29,12 @@ the better change.
 6. **The database schema starts from a baseline** (schema 26, the state of 0.30.0). A schema change brings exactly
    one migration step from the state before and a test that opens a database of that state — no chain from older
    versions, no fixtures of old files (`AGENTS.md`, pitfalls).
+7. **A parser or an endpoint that reads foreign input gets a fuzz target** (`tests/test_fuzz_*.py`, harness
+   `tests/_fuzz.py`, Hypothesis from the extra `test`): a property that must hold for every input, a self-probe with a
+   planted error that the short run must catch, seeds in `tests/fuzz_corpus/`. The normal suite runs each target for
+   seconds with fixed inputs; the `fuzz` job of `nightly.yml` gives it two minutes with fresh seeds
+   (`TINYSESAM_FUZZ_SECONDS=120 python tests/run_all.py test_fuzz_http.py` locally; `TINYSESAM_FUZZ_TARGETS=<name>`
+   for one target). A finding becomes a regression in `tests/test_fuzz_findings.py` with its mutation, or a seed.
 
 ## Workflow
 
@@ -50,7 +56,7 @@ JavaScript, without uploading: the job `sprint` of `codeql.yml` compares its fin
 ```bash
 git switch -c my-change
 python -m venv .venv && . .venv/bin/activate
-pip install -e ".[all]"
+pip install -e ".[all,test]"           # [test]: Hypothesis for the fuzz suites
 git config core.hooksPath .githooks    # once per clone; runs the suite before every push
 # ... edit, then:
 ./scripts/check.sh

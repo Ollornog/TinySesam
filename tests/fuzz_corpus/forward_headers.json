@@ -1,0 +1,110 @@
+[
+ [
+  false,
+  {
+   "X-Forwarded-Host": "app.example.com",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc"
+  },
+  ""
+ ],
+ [
+  true,
+  {
+   "X-Forwarded-Host": "app.example.com",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc"
+  },
+  ""
+ ],
+ [
+  true,
+  {
+   "X-Forwarded-Host": "app.example.com",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc"
+  },
+  "?roles=staff"
+ ],
+ [
+  true,
+  {
+   "X-Forwarded-Host": "app.example.com",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc"
+  },
+  "?roles=admin"
+ ],
+ [
+  true,
+  {
+   "X-Forwarded-Host": "app.example.com",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc",
+   "Remote-User": "admin",
+   "Remote-Groups": "admin"
+  },
+  ""
+ ],
+ [
+  false,
+  {
+   "X-Forwarded-Host": "app.example.com",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc",
+   "Remote-User": "admin"
+  },
+  ""
+ ],
+ [
+  false,
+  {
+   "X-Forwarded-Host": "app.example.com",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc",
+   "X-Original-URL": "https://evil.example/"
+  },
+  ""
+ ],
+ [
+  false,
+  {
+   "X-Original-URL": "https://app.example.com/doc"
+  },
+  ""
+ ],
+ [
+  false,
+  {
+   "X-Forwarded-Host": "[",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc"
+  },
+  ""
+ ],
+ [
+  false,
+  {
+   "X-Forwarded-Host": "app.example.com:x",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc"
+  },
+  ""
+ ],
+ [
+  false,
+  {
+   "X-Original-URL": "https://[/x"
+  },
+  ""
+ ],
+ [
+  true,
+  {
+   "X-Forwarded-Host": "evil.example",
+   "X-Forwarded-Proto": "https",
+   "X-Forwarded-Uri": "/doc"
+  },
+  ""
+ ]
+]
