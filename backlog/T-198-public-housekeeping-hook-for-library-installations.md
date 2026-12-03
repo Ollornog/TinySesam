@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Public housekeeping hook for library installations with tenants
-status: offen
+status: erledigt
 id: T-198
 milestone: M-7
 points: 1

@@ -101,6 +101,11 @@
       "sig": "(tenant_id: 'str', destination: 'str', *, actor: 'str' = '') -> 'dict'",
       "tier": "B"
     },
+    "gc": {
+      "server": "library: the server runs it itself, at start and every hour (gateway housekeeping of all tenants)",
+      "sig": "() -> 'dict'",
+      "tier": "B"
+    },
     "get_tenant": {
       "server": "GET /auth/hoster/api/tenants/{tenant_id}",
       "sig": "(tenant_id: 'str') -> 'Optional[dict]'",
