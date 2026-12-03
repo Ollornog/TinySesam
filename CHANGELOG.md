@@ -25,6 +25,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **Ex4 follows `links.next` in the browser** (T-235): `tests/test_headless_browser.py` gives the administrator more
+  accounts than one page of the administration data holds (100) and checks that Ex4's settings page shows the account
+  of the second page and asked for it (`?after=`).
 - **Every browser suite switches accounts through `Page.switch_account`** (T-233): the escaping, hybrid, headless,
   hoster-panel, shell (parts A and B), trusted-pages and CSP form-action suites leave the page before they change
   cookies (`tests/_cdp.py`, T-145); the hoster panel's own `answer()` and the hybrid suite's `leave()` are gone. A

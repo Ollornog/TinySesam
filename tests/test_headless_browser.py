@@ -551,6 +551,10 @@ async def admin_action(p: Page, name: str, *, roles: tuple = (), check=None) -> 
 
 async def part_admin(p: Page) -> None:
     ada = int(auth.create_user("ada", password=PW))
+    # More accounts than one page of the administration data holds (100, T-167): the last by name is on the second.
+    for n in range(100):
+        auth.create_user(f"page-{n:03d}")
+    last_page = int(auth.create_user("zz-second-page"))
     auth.store.set_admin(ada, True)
     auth.store.set_totp(LOU, "JBSWY3DPEHPK3PXP", confirmed=True)
     now = int(time.time())
@@ -577,6 +581,16 @@ async def part_admin(p: Page) -> None:
     await on_settings(p)
     assert await p.js(f"!!document.getElementById('admin-{LOU}')"), "no administration row for lou"
     assert await p.js(f"!!document.getElementById('admin-{ada}')"), "the administrator's list lacks an account"
+    # T-235: the administration data pages at 100 accounts (T-167); the last account by name is on the second page, so
+    # the section shows it only when the page follows `links.next`.
+    # (Mutation: `page < 1` instead of `page < 50` in ex4/app.js, the loop stops after the first page → red.)
+    assert await p.js(f"!!document.getElementById('admin-{last_page}')"), (
+        "the administration section lacks the account of the second page — links.next was not followed",
+        await p.js("document.querySelectorAll('[id^=admin-]').length"),
+    )
+    assert any(t.startswith("/.tinysesam/admin/accounts.json?") and "after=" in t for _, t in proxy.auth_seen), (
+        "the second page was never asked for"
+    )
     assert await p.js("document.querySelectorAll('input[type=password],form').length") == 0, "a form in the app"
     user = lambda: auth.store.get_user(LOU)  # noqa: E731
     await admin_action(
