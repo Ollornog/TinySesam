@@ -25,6 +25,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **The hygiene test mirrors CodeQL `py/import-and-import-from`** (T-234): `tests/test_repo.py` flags a module imported
+  both as `import M` and `from M import …` in one file (any nesting, relative imports resolved), for the modules CodeQL
+  resolves — this repository's and the standard library. PR #569 was red only in the CodeQL sprint lane for it; now
+  the pre-push hook shows it. Self-probe: the case of #569 is caught, a third-party package is not.
 - **A German README for every example deployment** (T-169): `deploy/ex1`, `deploy/ex3` and `deploy/ex4` have a
   `README.de.md` beside the English one (the English stays the reference; both link to each other).
   `tests/test_repo.py` requires one for every `deploy/ex*/README.md`, with the same heading structure — with a
