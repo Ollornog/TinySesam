@@ -175,7 +175,7 @@ final class Account
      * wrong type reads as missing, an unsafe href as null, unknown members are dropped. Escape every string. An
      * address in `actions` is a convenience, not a right: the action page checks the person's rights again.
      *
-     * @return array{app: ?string, links: array{panel: ?string}, accounts: list<array<string, mixed>>}
+     * @return array{app: ?string, links: array{panel: ?string, next: ?string}, accounts: list<array<string, mixed>>}
      */
     public static function parseAdminAccounts(string $body): array
     {
@@ -205,7 +205,8 @@ final class Account
 
         $links = self::group($data, 'links');
 
-        return ['app' => self::text($data, 'app'), 'links' => ['panel' => self::href($links, 'panel')],
+        return ['app' => self::text($data, 'app'),
+            'links' => ['panel' => self::href($links, 'panel'), 'next' => self::href($links, 'next')],
             'accounts' => $accounts];
     }
 

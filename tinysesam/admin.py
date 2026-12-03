@@ -62,14 +62,15 @@ class PanelActions:
             raise HTTPException(403, self.auth.t("api.delegate_action"))
         return out
 
-    def target(self, me, scopes, uid: int, action: str):
+    def target(self, me, scopes, uid: int, action: str, row=None):
         """The account a route acts on. An administrator: the owner model as before. A delegate: the action must be
         theirs (403), and the account in the scope of a delegate role that may do it — otherwise 404, the same answer
-        as for an account that does not exist (no oracle)."""
+        as for an account that does not exist (no oracle). `row`: the account row of `uid` already read (the
+        administration data reads every row in one query, T-167)."""
         if scopes is None:
-            return self.owner_protection(me, uid)
+            return self.owner_protection(me, uid, row)
         mine = self.allowed(scopes, action)
-        destination = self.auth.store.get_user(uid)
+        destination = row if row is not None else self.auth.store.get_user(uid)
         if not self.visible(destination, me, mine):
             raise HTTPException(404, self.auth.t("api.not_found"))
         return destination
@@ -89,11 +90,11 @@ class PanelActions:
             raise self.refused_roles(mine)
         return wanted
 
-    def owner_protection(self, me, uid: int):
+    def owner_protection(self, me, uid: int, row=None):
         """Only an owner may change an owner account (owner model). Otherwise an admin would set a
         new password for the owner and become owner themselves — the protection against deletion
-        would then be a door with an open window next to it."""
-        destination = self.auth.store.get_user(uid)
+        would then be a door with an open window next to it. `row`: the account row of `uid` already read."""
+        destination = row if row is not None else self.auth.store.get_user(uid)
         if destination and destination["is_owner"] and not (me and me.get("is_owner")):
             raise HTTPException(403, self.auth.t("api.owner_only"))
         return destination

@@ -1804,7 +1804,9 @@ Anwendung verwaltet — ein Administrator oder ein Delegierter, dessen Rolle die
 Host der Anwendung (`account.json` nennt sie in `admin.accounts` genau für diese Personen; Bibliothek:
 `auth.admin_overview(user, app_host)`): jedes Konto, das die Person verwalten darf, mit Id, Namen, Herkunft, Rollen,
 Sperrstand, TOTP, den Berechtigungen der Anwendung und je Verwaltungsaktion der Adresse ihrer Seite oder `null`, wo sie
-gerade nicht angeboten wird. Nur auf dem Host einer Anwendung, nur mit eingeschaltetem Panel, nur für eine volle
+gerade nicht angeboten wird. Sie kommen in Seiten von höchstens 100 Konten (`?limit=` bis 500, `?after=<Benutzername>`),
+`links.next` nennt die nächste Seite, `null` auf der letzten; eine Antwort fragt die Datenbank gleich wenige Male, wie
+viele Konten es auch gibt. Nur auf dem Host einer Anwendung, nur mit eingeschaltetem Panel, nur für eine volle
 Browser-Sitzung, 60 Abrufe pro Minute; das Lesen verlangt keine frische Bestätigung (jede Aktionsseite verlangt ihre
 eigene). Härtung, Konfiguration, Admin-Recht und Rollenkatalog gehören nie dazu — sie bleiben instanzweit im Panel, das
 ein Link bleibt.
@@ -3730,7 +3732,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**196 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**197 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht

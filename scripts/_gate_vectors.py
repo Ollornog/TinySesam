@@ -1427,13 +1427,14 @@ ADMIN_ACTIONS = ("admin_totp_reset", "admin_lock", "admin_unlock", "admin_roles"
                  "admin_program_revoke", "admin_session_end", "admin_signin_link")
 #: The members of an account in the administration data.
 ADMIN_ACCOUNT = ("id", "username", "display_name", "source", "roles", "disabled", "totp", "permissions", "actions")
-EMPTY_ADMIN = {"app": None, "links": {"panel": None}, "accounts": []}
+EMPTY_ADMIN = {"app": None, "links": {"panel": None, "next": None}, "accounts": []}
 
 
 def admin_account_vectors() -> list:
     """`input.answer` (the body of a `200` answer of `GET /.tinysesam/admin/accounts.json`) → `expected.admin`, the
     normalized form. The valid answers come from TinySesam's own `admin_overview` for an administrator and for a
-    delegate of the application's area, under the fixed clock."""
+    delegate of the application's area, under the fixed clock — and two pages of one account each (`links.next`,
+    T-167)."""
     import copy
     import shutil
     from tinysesam import TinySesam, TinySesamConfig
@@ -1464,10 +1465,14 @@ def admin_account_vectors() -> list:
                 auth.grant_permission("docs-reader", "docs.read", app="docs", by="vectors")
                 admin = auth.admin_overview({**auth.get_user(ada), "_via": "session"}, host, base=ISSUER)
                 lead = auth.admin_overview({**auth.get_user(dora), "_via": "session"}, host, base=ISSUER)
+                me = {**auth.get_user(ada), "_via": "session"}
+                first = auth.admin_overview(me, host, base=ISSUER, limit=1)
+                last = auth.admin_overview(me, host, base=ISSUER, limit=1, after="lou")
     finally:
         shutil.rmtree(d, ignore_errors=True)
     # The server's answer has exactly the members this file knows: a new member needs a decision here (and in §8b).
-    assert admin and lead and sorted(admin) == ["accounts", "app", "links"] and sorted(admin["links"]) == ["panel"]
+    assert admin and lead and sorted(admin) == ["accounts", "app", "links"] and sorted(admin["links"]) == ["next", "panel"]
+    assert admin["links"]["next"] is None and first["links"]["next"] and last["links"]["next"] is None, (first, last)
     for acc in admin["accounts"] + lead["accounts"]:
         assert sorted(acc) == sorted(ADMIN_ACCOUNT) and sorted(acc["actions"]) == sorted(ADMIN_ACTIONS), acc
     assert [a["username"] for a in lead["accounts"]] == ["lou"], lead["accounts"]
@@ -1476,24 +1481,30 @@ def admin_account_vectors() -> list:
         "addresses of the administration action pages offered now (`null` elsewhere).", admin, copy.deepcopy(admin))
     add("delegate", "A delegate of the application's area: only the accounts of its scope, only the actions it may "
         "take.", lead, copy.deepcopy(lead))
+    add("first-page", "The first page of a paged answer (`?limit=1`): `links.next` names the next page on the "
+        "application's host.", first, copy.deepcopy(first))
+    add("last-page", "The last page (`?limit=1&after=lou`): `links.next` is `null`.", last, copy.deepcopy(last))
     lou_entry = next(a for a in admin["accounts"] if a["username"] == "lou")
     evil = copy.deepcopy(admin)
     evil["links"]["panel"] = "javascript:alert(1)"
+    evil["links"]["next"] = "//evil.example.com/.tinysesam/admin/accounts.json?limit=1&after=lou"
     bad = ("javascript:alert(1)", "//evil.example.com/auth/act/admin_lock", "/\\evil.example.com",
            "https://auth.example.com/auth/act/x y", "/auth/act/x\x07", "data:text/html,<script>", 5, ["/auth/act/x"])
     for acc in evil["accounts"]:
         acc["actions"] = {name: bad[i % len(bad)] for i, name in enumerate(ADMIN_ACTIONS)}
     want = copy.deepcopy(admin)
     want["links"]["panel"] = None
+    want["links"]["next"] = None
     for acc in want["accounts"]:
         acc["actions"] = dict.fromkeys(ADMIN_ACTIONS)
-    add("unsafe-hrefs", "Every `href` that fails the rule of §8 — the panel's and each action's — becomes `null`.",
+    add("unsafe-hrefs", "Every `href` that fails the rule of §8 — the panel's, the next page's and each action's — "
+        "becomes `null`.",
         evil, want, attack="account-href")
     wrong = {"app": 5, "links": "/auth/admin", "accounts": [
         "lou", None, {"id": 7, "username": None, "display_name": ["Lou"], "source": "local", "roles": "docs-reader",
                       "disabled": "no", "totp": 1, "permissions": [1, "docs.read", None], "actions": ["x"]},
         copy.deepcopy(lou_entry)]}
-    want = {"app": None, "links": {"panel": None}, "accounts": [
+    want = {"app": None, "links": {"panel": None, "next": None}, "accounts": [
         {"id": None, "username": None, "display_name": None, "source": None, "roles": [], "disabled": None,
          "totp": None, "permissions": ["docs.read"], "actions": dict.fromkeys(ADMIN_ACTIONS)},
         copy.deepcopy(lou_entry)]}
@@ -1515,14 +1526,14 @@ def admin_account_vectors() -> list:
     want_entry.update(source=["local", "ldap"], roles=["docs-reader", "docs-lead"])
     add("list-entries", "An entry of `source`, `roles` or `permissions` that is no string is dropped.",
         {"app": "docs", "links": {"panel": None}, "accounts": [mixed]},
-        {"app": "docs", "links": {"panel": None}, "accounts": [want_entry]}, attack="account-types")
+        {"app": "docs", "links": {"panel": None, "next": None}, "accounts": [want_entry]}, attack="account-types")
     flat = copy.deepcopy(lou_entry)
     flat.update(roles={"docs-reader": True}, permissions="docs.read")
     want_entry = copy.deepcopy(lou_entry)
     want_entry.update(roles=[], permissions=[])
     add("roles-permissions-not-list", "`roles` and `permissions` that are no list read as empty lists.",
         {"app": "docs", "links": {"panel": None}, "accounts": [flat]},
-        {"app": "docs", "links": {"panel": None}, "accounts": [want_entry]}, attack="account-types")
+        {"app": "docs", "links": {"panel": None, "next": None}, "accounts": [want_entry]}, attack="account-types")
     for vid, reason, answer in (
             ("not-object", "An answer that is no object: nothing to show.", [lou_entry]),
             ("accounts-not-list", "`accounts` that is no list reads as none.",

@@ -102,6 +102,16 @@ def effective_permissions(self, roles, app: str) -> list:
         "ORDER BY name", (app, *roles))]
 
 
+def role_permissions(self, app: str) -> dict:
+    """Role → the set of permissions of `app` it holds: assigned, active, not orphaned — `effective_permissions` for
+    every role at once (the administration data, T-167)."""
+    out: dict = {}
+    for r in self._all("SELECT role, name FROM role_permission JOIN app_permission USING (app, name) "
+                       "WHERE app = ? AND active = 1 AND orphaned_at IS NULL", (app,)):
+        out.setdefault(r["role"], set()).add(r["name"])
+    return out
+
+
 def current_permissions(self, app: str) -> list:
     """Every current (not orphaned) permission name of `app` — what `admin_implies_permissions` gives an administrator."""
     return [r["name"] for r in self._all("SELECT name FROM app_permission WHERE app = ? AND orphaned_at IS NULL "

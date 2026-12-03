@@ -420,7 +420,7 @@ _PART_METHODS = {
         "_check_v2_only", "add_recovery_codes", "add_webauthn", "confirm_totp", "consume_recovery_code",
         "consume_totp_step", "count_recovery_codes", "delete_pin", "delete_recovery_codes", "delete_totp",
         "delete_webauthn", "extract_secrets", "get_password_hash", "get_pin_hash", "get_totp",
-        "get_webauthn_by_credid", "has_confirmed_totp", "has_pin", "list_webauthn", "old_format_count",
+        "get_webauthn_by_credid", "confirmed_totp_users", "has_confirmed_totp", "has_pin", "list_webauthn", "old_format_count",
         "recovery_codes_before", "set_password_hash", "set_pin_hash", "set_totp", "update_webauthn_signcount",
     ),
     "trust": (
@@ -462,7 +462,7 @@ _PART_METHODS = {
     "permissions": (
         "active_permission_count", "app_permission_rows", "current_permissions", "delete_orphaned_permission",
         "effective_permissions", "get_app_permission", "grant_role_permission", "has_role_permissions",
-        "permission_apps", "revoke_role_permission", "suspend_assignments_of_removed_roles", "sync_permissions",
+        "permission_apps", "revoke_role_permission", "role_permissions", "suspend_assignments_of_removed_roles", "sync_permissions",
     ),
     "roles": (
         "_catalog_hook", "_role_usage_locked", "add_catalog_roles", "catalog_roles",

@@ -62,7 +62,8 @@ def add_routes(r, auth, cfg):
         if refused is not None:
             return refused
         base = (security.normalize_base(str(cfg.base_url or "").strip()) or "").rstrip("/") or auth._prefix(request)
-        data = auth.admin_overview(viewer, app_host, base=base)
+        q = request.query_params
+        data = auth.admin_overview(viewer, app_host, base=base, limit=q.get("limit"), after=(q.get("after") or "")[:200])
         if data is None:
             return JSONResponse({"error": "forbidden"}, 403, headers=_DATA_HEADERS)
         return JSONResponse(data, headers=_DATA_HEADERS)

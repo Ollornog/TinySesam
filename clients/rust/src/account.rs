@@ -518,7 +518,7 @@ pub fn normalize(data: &Value) -> Account {
 pub struct AdminAccounts {
     /// The application id.
     pub app: Option<String>,
-    /// The panel.
+    /// The panel and the next page.
     pub links: AdminLinks,
     /// Every account the person may administer (always a list).
     pub accounts: Vec<AdminAccount>,
@@ -529,6 +529,8 @@ pub struct AdminAccounts {
 pub struct AdminLinks {
     /// The panel; `None` without its pages.
     pub panel: Option<String>,
+    /// The next page of the accounts (same-origin on the application's host); `None` on the last page.
+    pub next: Option<String>,
 }
 
 /// One account the person may administer.
@@ -595,6 +597,7 @@ pub fn normalize_admin(data: &Value) -> AdminAccounts {
         app: text(data, "app"),
         links: AdminLinks {
             panel: safe_href(group(data, "links").get("panel")),
+            next: safe_href(group(data, "links").get("next")),
         },
         accounts: objects(data.get("accounts"))
             .map(|a| {

@@ -1590,7 +1590,8 @@ def _strings(value: Any) -> list[str]:
 def parse_admin_accounts(data: Any) -> dict[str, Any]:
     """Normalize the answer of `/.tinysesam/admin/accounts.json` (spec §8b) — the administration data an application's
     page reads in the browser for a person who administers accounts inside its area (`admin.accounts` of
-    `parse_account` names it). `{"app", "links": {"panel"}, "accounts": [...]}`: anything that is no object reads as
+    `parse_account` names it). `{"app", "links": {"panel", "next"}, "accounts": [...]}` (`next`: the next page of the
+    accounts, same-origin, None on the last; T-167): anything that is no object reads as
     nothing to show (`app` None, `accounts` `[]`); every account has `id`, `username`, `display_name` (text or None),
     `source` (texts or None), `roles` and `permissions` (texts, `[]` for no list), `disabled` and `totp` (bool or None)
     and `actions` — the eight administration actions of §8c, each an href that passes the rule of §8 or None. Unknown
@@ -1599,7 +1600,7 @@ def parse_admin_accounts(data: Any) -> dict[str, Any]:
     data = _group(data)
     links = _group(data.get("links"))
     accounts = data.get("accounts") if isinstance(data.get("accounts"), list) else []
-    return {"app": _text(data.get("app")), "links": {"panel": _href(links.get("panel"))},
+    return {"app": _text(data.get("app")), "links": {"panel": _href(links.get("panel")), "next": _href(links.get("next"))},
             "accounts": [{"id": _text(a.get("id")), "username": _text(a.get("username")),
                           "display_name": _text(a.get("display_name")), "source": _texts(a.get("source")),
                           "roles": _strings(a.get("roles")), "disabled": _flag(a.get("disabled")),
