@@ -11,7 +11,6 @@ import asyncio
 import json
 import shutil
 import socket
-import subprocess
 import os
 import sys
 import tempfile
@@ -22,7 +21,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pathlib  # noqa: E402
-from voraussetzung import braucht, braucht_modul, find_chrome, prewarm_chrome  # noqa: E402
+from voraussetzung import braucht, braucht_modul, find_chrome  # noqa: E402
 
 # Three prerequisites, all three declared by THIS suite — not a guessing game for the runner.
 # It used to piece this together from stderr and could not tell „the test is missing something" from
@@ -30,8 +29,10 @@ from voraussetzung import braucht, braucht_modul, find_chrome, prewarm_chrome  #
 braucht_modul("websockets")
 braucht_modul("uvicorn")
 
-import websockets            # noqa: E402
 import uvicorn               # noqa: E402
+
+import _cdp                  # noqa: E402
+from _cdp import Chrome     # noqa: E402
 
 # `CHROME` (set by CI to setup-chrome's Chrome) wins over the name lookup, see `find_chrome` (B-13).
 CHROME = find_chrome()
@@ -53,7 +54,7 @@ def _server_socket():
     so we never give this one up again — that way the window does not exist.
 
     Chrome solves the same problem its own way: `--remote-debugging-pplace=0` and the actual
-    number from `DevToolsActivePort` (see `_cdp_port`).
+    number from `DevToolsActivePort` (see `tests/_cdp.py`).
     """
     s = socket.socket()
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -89,6 +90,7 @@ else:
 # carry. Real CSRF, strict CSP, its own cookie prefix: both servers live on 127.0.0.1, and cookies
 # do not tell ports apart — without the prefix this app's sign-in would replace the showcase's.
 from fastapi import FastAPI as _FastAPI          # noqa: E402
+from fastapi import Request as _Request          # noqa: E402
 from tinysesam import TinySesam as _TinySesam, TinySesamConfig as _TinySesamConfig   # noqa: E402
 
 _t33_sock = _server_socket()
@@ -114,6 +116,26 @@ _t33_app.include_router(t33.router())
 def _t33_home():
     from fastapi.responses import HTMLResponse
     return HTMLResponse("<!doctype html><link rel=icon href=\"data:,\"><title>t33</title><p>home</p>")
+
+
+# T-145: the probe of every account switch (`account_switch_probe`) — a slow request a page still has in flight, and
+# the one the page sends after it, which records whose session cookie it carried.
+_switch_probe: dict = {"slow": 0, "after": []}
+
+
+@_t33_app.get("/probe/slow", include_in_schema=False)
+def _t33_probe_slow():
+    from fastapi.responses import Response
+    _switch_probe["slow"] += 1
+    time.sleep(1.0)
+    return Response(status_code=204)
+
+
+@_t33_app.get("/probe/after", include_in_schema=False)
+def _t33_probe_after(request: _Request):
+    from fastapi.responses import Response
+    _switch_probe["after"].append(request.cookies.get(t33.session_cookie_name, ""))
+    return Response(status_code=204)
 
 
 _t33_server = uvicorn.Server(uvicorn.Config(_t33_app, log_level="critical"))
@@ -211,173 +233,27 @@ for _ in range(100):
 else:
     raise RuntimeError("T-36 app does not start")
 
-_profile = tempfile.mkdtemp()
-
-# B-13: read Chrome's files once BEFORE the timed start. On a fresh CI runner they are cold on the image disk, and Chrome
-# faulted them in page by page (state D, `folio_wait_bit_common`) while the 30 s ran. The limit below stays.
-_warm_binary, _warm_files, _warm_bytes, _warm_s = prewarm_chrome(CHROME)
+# The shared DevTools helper (T-145): `Chrome` reads Chrome's files once BEFORE the timed start (B-13: on a fresh CI
+# runner they are cold on the image disk), takes the port Chrome chooses itself (`DevToolsActivePort`, no race), keeps
+# Chrome's output in a file and names, when Chrome does not answer, where it stands (`Chrome.state`).
+# --enable-logging=stderr: Chrome's own INFO lines go into the log as well — once (2026-11-20) Chrome hung at startup in
+# CI and its log was empty, so nothing said how far it had come.
+_chrome = Chrome(CHROME, ("--enable-logging=stderr",))
+_warm_binary, _warm_files, _warm_bytes, _warm_s = _chrome.warm
 print(f"  info Chrome {CHROME} -> {_warm_binary}: {_warm_files} files, {_warm_bytes / 1e6:.0f} MB read before the start "
       f"in {_warm_s:.1f} s (B-13)", flush=True)
 
-# Do NOT send Chrome's output to DEVNULL: if it dies at startup, the error message used to
-# be gone and the test only reported "Chrome does not respond" — without a reason.
-# Into a file (not PIPE): a full pipe buffer would block Chrome.
-_chrome_log = tempfile.NamedTemporaryFile(prefix="chrome-", suffix=".log", delete=False)
-_chrome_started = time.monotonic()
-_chrome = subprocess.Popen(
-    # --disable-dev-shm-usage: CI containers have a tiny /dev/shm, otherwise the renderer dies.
-    # --enable-logging=stderr: Chrome's own INFO lines go into the log as well — once (2026-11-20)
-    # Chrome hung at startup in CI and its log was empty, so nothing said how far it had come.
-    [CHROME, "--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage",
-     "--enable-logging=stderr", "--window-size=1280,900", f"--user-data-dir={_profile}",
-     "--remote-debugging-port=0", "about:blank"],
-    stdout=_chrome_log, stderr=subprocess.STDOUT)
 
-# On a cold CI runner the first Chrome start regularly takes longer than
-# the earlier 10 s — hence the more generous cap. The test only waits while
-# Chrome is actually starting: if the process is dead, it aborts immediately.
-CHROME_START_TIMEOUT = float(os.environ.get("CHROME_START_TIMEOUT", "30"))
+class Page(_cdp.Page):
+    """The shared tab (`tests/_cdp.py`) plus what the showcase sections of this suite use: `visit` a showcase path with
+    a pause for its preview frames, `click` with a pause, and key presses with Shift and a typed Enter.
 
+    `/gibtsnicht` and `/boom` answer 404 and 500 on purpose and do not count as broken requests."""
 
-def _chrome_output():
-    try:
-        _chrome_log.flush()
-        with open(_chrome_log.name, encoding="utf-8", errors="replace") as fh:
-            return fh.read().strip()[-2000:]
-    except OSError:
-        return "(no output)"
+    def __init__(self, ws, ignore: tuple = ()):
+        super().__init__(ws, ignore=("/gibtsnicht", "/boom", *ignore))
 
-
-def _chrome_state():
-    """Where a Chrome that does not answer is standing — for the error message, not for the check.
-
-    2026-11-20 in CI: “Chrome wrote no DevTools port (after 30s)”, the process alive, its log empty.
-    Measured locally, Chrome writes the port after 0.2 s, under full CPU load (16 busy loops, four
-    Chromes at once) after at most 1.3 s — 30 s is not a slow start, Chrome was stuck. Where, the
-    message did not say. Now it names: time since the start, load and free memory of the machine, the
-    content of the profile (how far the start got) and, for every Chrome process, its state and the
-    kernel function it waits in (`wchan`), for the main process per thread."""
-    lines = [f"since start: {time.monotonic() - _chrome_started:.1f}s"]
-    try:
-        lines.append("load: " + " ".join(f"{x:.2f}" for x in os.getloadavg()))
-        with open("/proc/meminfo", encoding="utf-8") as fh:
-            lines += [z.strip() for z in fh if z.startswith(("MemAvailable", "MemTotal"))]
-    except OSError:
-        lines.append("load/memory: not readable (no /proc)")
-    try:
-        lines.append("profile: " + (", ".join(sorted(os.listdir(_profile))) or "(empty)"))
-    except OSError as e:
-        lines.append(f"profile: {e}")
-
-    def read(path):
-        try:
-            with open(path, encoding="utf-8", errors="replace") as fh:
-                return fh.read().strip()
-        except OSError:
-            return "?"
-
-    def parent(pid):
-        stat = read(f"/proc/{pid}/stat")
-        return stat.rsplit(")", 1)[-1].split()[1] if ")" in stat else ""
-
-    family, pids = {str(_chrome.pid)}, []
-    try:
-        pids = sorted((z for z in os.listdir("/proc") if z.isdigit()), key=int)
-    except OSError:
-        lines.append("processes: /proc not readable — only the Chrome process itself")
-    for _ in range(4):                   # children, grandchildren … (zygote → renderer)
-        family |= {z for z in pids if parent(z) in family}
-    for pid in sorted(family, key=int):
-        stat = read(f"/proc/{pid}/stat")
-        state = stat.rsplit(")", 1)[-1].split()[0] if ")" in stat else "?"
-        lines.append(f"pid {pid} {read(f'/proc/{pid}/comm')} state={state} wchan={read(f'/proc/{pid}/wchan')}")
-    try:
-        tasks = sorted(os.listdir(f"/proc/{_chrome.pid}/task"), key=int)
-    except OSError:
-        tasks = []
-    for tid in tasks[:40]:
-        base = f"/proc/{_chrome.pid}/task/{tid}"
-        lines.append(f"  thread {tid} {read(base + '/comm')} wchan={read(base + '/wchan')}")
-    return "\n".join(lines)
-
-
-def _cdp_port():
-    """Chrome picks the port itself and writes it into the profile.
-
-    A port reserved in advance is a race: between closing the probe socket
-    and starting Chrome another process can claim it. On a CI runner with
-    parallel jobs that is no thought experiment.
-    """
-    port_file = os.path.join(_profile, "DevToolsActivePort")
-    deadline = time.time() + CHROME_START_TIMEOUT
-    while time.time() < deadline:
-        if _chrome.poll() is not None:
-            raise RuntimeError(
-                f"Chrome died at startup (exit {_chrome.returncode}).\n"
-                f"--- Chrome output ---\n{_chrome_output()}")
-        try:
-            with open(port_file, encoding="utf-8", errors="replace") as fh:
-                first = fh.readline().strip()
-            if first.isdigit():
-                return int(first)
-        except OSError:
-            pass  # Port file not there yet — Chrome is still starting
-        time.sleep(0.1)
-    raise RuntimeError(
-        f"Chrome wrote no DevTools port (after {CHROME_START_TIMEOUT:.0f}s).\n"
-        f"--- Chrome state ---\n{_chrome_state()}\n"
-        f"--- Chrome output ---\n{_chrome_output()}")
-
-
-def _ws_url():
-    port = _cdp_port()
-    deadline = time.time() + CHROME_START_TIMEOUT
-    while time.time() < deadline:
-        if _chrome.poll() is not None:
-            raise RuntimeError(
-                f"Chrome died at startup (exit {_chrome.returncode}).\n"
-                f"--- Chrome output ---\n{_chrome_output()}")
-        try:
-            tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json"))
-            return [t for t in tabs if t["type"] == "page"][0]["webSocketDebuggerUrl"]
-        except Exception:
-            time.sleep(0.1)
-    raise RuntimeError(
-        f"Chrome does not respond (after {CHROME_START_TIMEOUT:.0f}s on port {port}).\n"
-        f"--- Chrome state ---\n{_chrome_state()}\n"
-        f"--- Chrome output ---\n{_chrome_output()}")
-
-
-class Page:
-    """A very small CDP client: navigate, evaluate JS, record console and network."""
-
-    def __init__(self, ws):
-        self.ws, self._id = ws, 0
-        self.console, self.failed = [], []
-
-    async def cmd(self, method, **params):
-        self._id += 1
-        await self.ws.send(json.dumps({"id": self._id, "method": method, "params": params}))
-        while True:
-            m = json.loads(await self.ws.recv())
-            if m.get("method") == "Runtime.consoleAPICalled" and m["params"]["type"] == "error":
-                self.console.append(m["params"])
-            if m.get("method") == "Runtime.exceptionThrown":
-                self.console.append(m["params"])
-            if m.get("method") == "Network.responseReceived":
-                r = m["params"]["response"]
-                if r["status"] >= 400 and "/gibtsnicht" not in r["url"] and "/boom" not in r["url"]:
-                    self.failed.append((r["status"], r["url"]))
-            if m.get("id") == self._id:
-                return m.get("result", {})
-
-    async def js(self, expr):
-        r = await self.cmd("Runtime.evaluate", expression=expr, returnByValue=True)
-        if "exceptionDetails" in r:
-            raise AssertionError(f"JS error: {r['exceptionDetails'].get('text')} — {expr[:60]}")
-        return r.get("result", {}).get("value")
-
-    async def go(self, path, wait=1.4):
+    async def visit(self, path, wait=1.4):
         await self.cmd("Page.navigate", url=BASE + path)
         await asyncio.sleep(wait)
         # Not just a fixed pause: on a cold runner the first page after Chrome's start was not
@@ -391,24 +267,6 @@ class Page:
         await self.js(f"document.querySelector({selector!r}).click()")
         await asyncio.sleep(1.2)
 
-    async def until(self, expr, why, tries=80):
-        """Wait for a condition in the page (every 0.25 s, at most `tries` times) — instead of a fixed pause.
-
-        A JS error while waiting is tolerated (a navigation in flight takes the context away briefly), but the
-        last one goes into the message: a condition that throws on every poll never becomes true, and without
-        the error the message only said what was awaited, not why it never came (2026-11-21, `answer()`)."""
-        error = ""
-        for _ in range(tries):
-            try:
-                if await self.js(expr):
-                    return
-                error = ""
-            except AssertionError as e:
-                error = str(e)
-            await asyncio.sleep(0.25)
-        raise AssertionError(f"{why} (at {await self.js('location.href')!r})"
-                             + (f" — the condition threw: {error}" if error else ""))
-
     async def key(self, name, shift=False):
         """A real key press (trusted event) — Escape, Enter or Tab."""
         code = {"Escape": 27, "Enter": 13, "Tab": 9}[name]
@@ -418,30 +276,16 @@ class Page:
         await self.cmd("Input.dispatchKeyEvent", type="keyUp", key=name, code=name,
                        windowsVirtualKeyCode=code, nativeVirtualKeyCode=code, modifiers=8 if shift else 0)
 
-    async def answer(self, ok=True, value=None):
-        """Answer the page's own dialog (T-35): wait for it, fill in `value`, click OK or Cancel, wait until it is gone."""
-        await self.until("!!document.querySelector('dialog.tsdlg[open]')", "no dialog opened")
-        if value is not None:
-            await self.js(f"document.querySelector('dialog.tsdlg[open] input').value={json.dumps(value)};true")
-        button = ".tsdlg-ok" if ok else ".tsdlg-cancel"
-        # Wait for THIS dialog to leave the document, not for “no dialog at all”: a page that opens the
-        # next one right after the answer (confirm → secret with the new recovery codes) did so before
-        # the first poll whenever the request was quick, and the wait ran out although everything
-        # worked — red in CI job `repeat` 2026-11-20 (“the dialog did not close”).
-        # And a new document counts as “closed”: when the answer makes the page navigate (a 403 that sends it to
-        # the reauth page), the next document has no `__tsAnswered`. The old condition threw there on every poll
-        # and ran out — whenever the navigation was quicker than the first poll, which under load it was (CI job
-        # `repeat` 2026-11-21; locally 4 of 40 runs under load: “the dialog did not close (at …/auth/reauth…)”).
-        await self.js(f"{{const d=document.querySelector('dialog.tsdlg[open]');window.__tsAnswered=d;"
-                      f"d.querySelector('{button}').click()}}true")
-        await self.until("!(window.__tsAnswered && window.__tsAnswered.isConnected)", "the dialog did not close")
-
-
 
 #: T-110: "svg" when the QR image under `sel` is an SVG data address that the browser decoded and drew at its size.
 QR_DRAWN = ("(q=>!q?'missing':!q.complete?'loading':q.naturalWidth<21?'not drawn ('+q.naturalWidth+')':"
             "q.getBoundingClientRect().width<100?'too small':q.src.indexOf('data:image/svg+xml;base64,')===0?'svg':"
             "'other: '+q.src.slice(0,30))(document.querySelector('{sel}'))")
+
+async def on_origin(p, base):
+    """Load a page of `base` after `Page.switch_account` left for about:blank — localStorage needs the origin."""
+    await p.go(base + "/auth/login", "location.origin!=='null'")
+
 
 async def until_py(cond, why, tries=80):
     """Wait for a condition on the server side (a store value) — the browser answers asynchronously."""
@@ -456,23 +300,14 @@ PAGES = ["/", "/demo", "/demo/flows", "/legal", "/auth/login", "/auth/register",
 
 
 async def run():
-    async with websockets.connect(_ws_url(), max_size=30_000_000) as ws:
-        p = Page(ws)
-        await p.cmd("Page.enable")
-        await p.cmd("Runtime.enable")
-        await p.cmd("Network.enable")
-
-        # CSP violations do NOT go through the JS console (Runtime); they must be caught in the
-        # document. The listener is installed fresh on EVERY new document
-        # (window.__csp starts empty) → after loading it is the proof whether
-        # the strict nonce CSP of the built-in pages blocked a <script>/<style>.
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))})"))
+    # CSP violations do NOT go through the JS console (Runtime); they must be caught in the document. The shared tab
+    # installs the listener fresh on EVERY new document (window.__csp starts empty) → after loading it is the proof
+    # whether the strict nonce CSP of the built-in pages blocked a <script>/<style>.
+    async with _chrome.tab(page=Page) as p:
 
         # ---------- 1) Every page loads, without console errors and without broken requests ----------
         for path in PAGES:
-            await p.go(path)
+            await p.visit(path)
             assert await p.js("document.querySelectorAll('header.shell').length") == 1, path
             assert await p.js("document.querySelectorAll('nav.row').length") == 2, path
             assert await p.js("document.querySelectorAll('footer').length") == 1, path
@@ -484,14 +319,14 @@ async def run():
         # No violation = the browser accepted every <script>/<style> via nonce; a
         # wrong/missing nonce would have blocked them and produced an entry here.
         for path in ("/auth/login", "/auth/register"):
-            await p.go(path)
+            await p.visit(path)
             viol = await p.js("JSON.stringify(window.__csp===undefined?['(no Listener)']:window.__csp)")
             assert viol == "[]", f"CSP violation on {path}: {viol}"
         print("  auth pages under strict CSP: no violation (nonce accepted)")
 
         # ---------- 2) Header, content and footer are equally wide ----------
         for path in ("/demo", "/legal", "/demo/flows"):
-            await p.go(path)
+            await p.visit(path)
             w = json.loads(await p.js("""JSON.stringify({
                 nav:Math.round(document.querySelector('nav.row').getBoundingClientRect().width),
                 main:Math.round(document.querySelector('main').getBoundingClientRect().width),
@@ -500,7 +335,7 @@ async def run():
         print("  widths: nav = content = footer, on every page")
 
         # ---------- 3) Icons as large as intended (not squeezed by the nav padding) ----------
-        await p.go("/demo")
+        await p.visit("/demo")
         box = json.loads(await p.js("""JSON.stringify((function(){
             const a=document.querySelector('.ilink'), s=a.querySelector('svg');
             const rs=s.getBoundingClientRect(), ra=a.getBoundingClientRect();
@@ -513,10 +348,10 @@ async def run():
 
         # ---------- 4) One language system: `?lang=` on every page ----------
         for path in ("/", "/demo", "/demo/flows", "/legal"):
-            await p.cmd("Network.clearBrowserCookies")
-            await p.go(path + "?lang=en")
+            await p.switch_account()
+            await p.visit(path + "?lang=en")
             en = await p.js("document.title")
-            await p.go(path + "?lang=de")
+            await p.visit(path + "?lang=de")
             de = await p.js("document.title")
             assert en != de, (path, en)
             assert await p.js("document.documentElement.lang") == "de", path
@@ -530,8 +365,8 @@ async def run():
             const d=f&&f.contentDocument; if(!d||!d.body) return '';
             return d.documentElement.lang + '|' + d.body.innerText;})()"""
         for lang, want, nope in (("en", "Hardening", "Härtung"), ("de", "Härtung", "Hardening")):
-            await p.cmd("Network.clearBrowserCookies")
-            await p.go(f"/demo?lang={lang}", wait=2.4)
+            await p.switch_account()
+            await p.visit(f"/demo?lang={lang}", wait=2.4)
             got = await p.js(panel)
             assert got, f"admin preview not readable ({lang})"
             head, text = got.split("|", 1)
@@ -540,9 +375,9 @@ async def run():
         print("  admin panel follows `?lang=` like any other page (tabs, cards, `<html lang>`)")
 
         # ---------- 5) Light/dark down to the preview iframes ----------
-        await p.go("/demo")
+        await p.visit("/demo")
         await p.js("localStorage.setItem('ts-theme','dark')")
-        await p.go("/demo", wait=3.0)
+        await p.visit("/demo", wait=3.0)
         assert await p.js("document.documentElement.dataset.theme") == "dark"
         frames = json.loads(await p.js("""JSON.stringify([...document.querySelectorAll('.frame iframe')]
             .map(f=>{try{const d=f.contentDocument;
@@ -563,7 +398,7 @@ async def run():
             .match(/\\d+/g).map(Number); return (m[0]*.299+m[1]*.587+m[2]*.114)/255;})('.cw')"""
         for theme, light in (("light", True), ("dark", False)):
             await p.js(f"localStorage.setItem('ts-theme','{theme}')")
-            await p.go("/", wait=1.6)
+            await p.visit("/", wait=1.6)
             assert await p.js("document.querySelectorAll('.cw .copy').length") == 2, theme
             brightness = await p.js(lum)
             assert (brightness > 0.85 if light else brightness < 0.2), \
@@ -593,7 +428,7 @@ async def run():
         print("  code blocks: light in the light theme, dark in the dark one; copy button delivers plain text")
 
         # ---------- 6) The previews are locked and carry no demo notice ----------
-        await p.go("/demo/preview/login")
+        await p.visit("/demo/preview/login")
         assert await p.js("getComputedStyle(document.documentElement).pointerEvents") == "none"
         assert await p.js("!document.querySelector('.demobar')"), "the notice belongs on the real page"
         print("  previews: read-only, without demo notice")
@@ -602,8 +437,8 @@ async def run():
         # From here on exactly one 400 is expected (the empty form) — everything else remains an error.
         p.failed.clear()
         await p.js("localStorage.removeItem('ts-theme')")
-        await p.cmd("Network.clearBrowserCookies")
-        await p.go("/auth/login")
+        await p.switch_account()
+        await p.visit("/auth/login")
         assert await p.js("!document.querySelector('form').checkValidity()"), "required is missing"
         await p.js("document.querySelectorAll('form [required]').forEach(e=>e.removeAttribute('required'));"
                    "document.querySelector('form').submit()")
@@ -620,7 +455,7 @@ async def run():
         autofill = await p.cmd("Page.addScriptToEvaluateOnNewDocument", source="""
             (function(){var n=0,iv=setInterval(function(){var f=document.querySelector('[name=password]');
               if(f){f.value='wrongOldPasswort';clearInterval(iv);} if(++n>40)clearInterval(iv);},5);})();""")
-        await p.go("/auth/login", wait=2.0)
+        await p.visit("/auth/login", wait=2.0)
         assert await p.js("document.querySelector('[name=password]').value") == "", "autofill not discarded"
         await p.click(".demofill[data-u=demoadmin]")
         assert await p.js("document.querySelector('[name=username]').value") == "demoadmin"
@@ -632,7 +467,7 @@ async def run():
                       "not signed in after the demo sign-in")
         who = (await p.js("(document.querySelector('.dd.r summary')||{textContent:''}).textContent")).strip()
         assert who == "demoadmin", f"not signed in: {who!r}"
-        await p.go("/app")
+        await p.visit("/app")
         assert "demoadmin" in await p.js("document.querySelector('h1').textContent")
         print("  login: autofill discarded, button fills, signed in, /app reachable")
         # The fake autofill runs on EVERY new document of this page until removed. Left in place, it reached the reauth
@@ -643,7 +478,7 @@ async def run():
         # ---------- 8b) Admin panel under strict CSP: the buttons work anyway ----------
         # R8-1: The panel only got the CSP once its inline handlers were gone. Whether the
         # delegated `data-on` buttons really work, only a browser with a real policy shows.
-        await p.go("/auth/admin", wait=1.5)
+        await p.visit("/auth/admin", wait=1.5)
         assert await p.js("document.querySelectorAll('table.ulist tbody tr').length") > 1, "user list empty"
         # 7f: the list is slim — no button bar per account; everything lives on the account's own page.
         assert await p.js("document.querySelectorAll('table.ulist tbody button').length") == 0, "buttons in the list"
@@ -710,7 +545,7 @@ async def run():
         showcase.auth.store.confirm_totp(demoadmin_id)
         try:
             showcase.auth.cfg.stepup_max_age_sec = 1        # artificially age the freshness
-            await p.go("/auth/account", wait=1.6)
+            await p.visit("/auth/account", wait=1.6)
             assert await p.js("!!document.querySelector('[data-act=deltotp]')"), \
                 "no 2FA button on the account page — then the test measures nothing"
             await asyncio.sleep(1.5)                        # … now the confirmation is too old
@@ -735,7 +570,7 @@ async def run():
         # freshness it is not lost but comes back as a prompt after the reauth.
         response = "new Response(JSON.stringify({ok:true,other_sessions:1}),{status:200})"
         other, _ = showcase.auth.start_session(demoadmin_id, "password")
-        await p.go("/auth/account", wait=1.6)
+        await p.visit("/auth/account", wait=1.6)
         await p.js(f"offer({response}).then(()=>{{window.__offer_done=true}});1")
         await p.answer()
         await p.until("window.__offer_done===true", "offer() did not return")
@@ -756,7 +591,7 @@ async def run():
             assert showcase.auth.store.get_session(other) is not None, "ended without freshness"
         finally:
             showcase.auth.cfg.stepup_max_age_sec = before_fresh   # ≙ reauth passed
-        await p.go("/auth/account?revoke_others=1", wait=0.2)
+        await p.visit("/auth/account?revoke_others=1", wait=0.2)
         await p.answer()                                    # asked once more after the reauth
         await until_py(lambda: showcase.auth.store.get_session(other) is None,
                        "not asked/ended after the reauth — the consent is lost")
@@ -775,6 +610,10 @@ async def run():
         await t33_alternatives(p)
         await h2_stepup_qr(p)
         await h4_activity(p)
+        # From here on the sections open tabs of their own and change the cookies of the whole browser: this tab
+        # leaves its page first, so it sends nothing with the next section's account (T-145).
+        await p.leave()
+        await account_switch_probe(p)
         await own_dialogs(p)
         await c22_adapter(p)
         await top_bar(p)
@@ -930,7 +769,7 @@ async def h2_stepup_qr(p):
 
     uid = t33.create_user("hanna", password="hanna-pw-12345")
     token, _ = t33.start_session(uid, "password")
-    await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+    await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33), clear=False)
 
     def age():
         old = int(time.time()) - 100000
@@ -996,7 +835,7 @@ async def h2_stepup_qr(p):
     print("  T-44: approval page after the reauth keeps the code, warns, wants the number — the right one approves")
 
     # 3) The new device's page with its number (guest).
-    await p.cmd("Network.deleteCookies", name=t33.session_cookie_name, url=T33)
+    await p.switch_account(clear=False, delete=(dict(name=t33.session_cookie_name, url=T33),))
     await go("/auth/login")
     await p.click("form.qrstart button")
     await p.until("!!document.getElementById('qrmatch')", "no number on the new device")
@@ -1032,8 +871,8 @@ async def h4_activity(p):
     for i in range(3):          # three DIFFERENT wrong passwords — a repeated one counts once
         assert sign_in(f"wrong-{i}-password").status_code == 401
     assert sign_in("henrik-pw-12345").status_code == 303
-    await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=c.cookies.get(t33.session_cookie_name),
-                url=T33)
+    await p.switch_account(dict(name=t33.session_cookie_name, value=c.cookies.get(t33.session_cookie_name), url=T33),
+                           clear=False)
     await p.cmd("Page.navigate", url=T33 + "/auth/account")
     await p.until("document.readyState==='complete' && !!document.getElementById('eventlist')", "no account page")
     lines = await p.js("document.getElementById('eventlist').innerText")
@@ -1047,7 +886,7 @@ async def h4_activity(p):
     viol = await p.js("JSON.stringify(window.__csp===undefined?['(no Listener)']:window.__csp)")
     assert viol == "[]", f"CSP violation: {viol}"
     assert not p.console, f"console errors: {p.console[:2]}"
-    await p.cmd("Network.deleteCookies", name=t33.session_cookie_name, url=T33)
+    await p.switch_account(clear=False, delete=(dict(name=t33.session_cookie_name, url=T33),))
     print("  T-63: sign-in after three failed attempts → 'login_after_failures' under Recent activity")
 
 
@@ -1061,7 +900,7 @@ async def account_setup(p, go):
 
     async def as_user(uid):
         token, _ = t33.start_session(uid, "magic")
-        await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+        await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33), clear=False)
 
     # 1) Voluntary setup from the account page: codes shown once, „written down“ leads back (B-8, B-9a).
     nora = t33.create_user("nora", password="nora-pw-123456")
@@ -1240,7 +1079,7 @@ async def link_setup_without_codes(p, go, until, me):
         await p.cmd("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
         backgrounds: set = set()
         for theme in ("light", "dark"):
-            await p.cmd("Network.clearBrowserCookies")        # tess of the pass before is still signed in
+            await p.switch_account()        # tess of the pass before is still signed in
             uid = t34.create_user(f"uma-{theme}", email=f"uma-{theme}@example.com")
             url = t34.create_signin_link(uid, next="/")["url"]
             await p.cmd("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": theme}])
@@ -1329,7 +1168,7 @@ async def oauth_consent(p):
     cid = json.load(urllib.request.urlopen(req))["client_id"]
     uid = t36.create_user("paula", password="paula-pw-1234")
     tok, _ = t36.start_session(uid, "password")
-    await p.cmd("Network.setCookie", name=t36.session_cookie_name, value=tok, url=T36 + "/")
+    await p.switch_account(dict(name=t36.session_cookie_name, value=tok, url=T36 + "/"), clear=False)
     verifier = _s.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     q = urlencode({"response_type": "code", "client_id": cid, "redirect_uri": T36_CB, "code_challenge": challenge,
@@ -1416,7 +1255,7 @@ async def oauth_pairing(p):
 
     uid = t36.create_user("pia", password="pia-pw-1234567")
     tok, _ = t36.start_session(uid, "password")
-    await p.cmd("Network.setCookie", name=t36.session_cookie_name, value=tok, url=T36 + "/")
+    await p.switch_account(dict(name=t36.session_cookie_name, value=tok, url=T36 + "/"), clear=False)
     await p.cmd("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
     try:
         await p.cmd("Page.navigate", url=f"{T36}/auth/account")
@@ -1468,7 +1307,7 @@ async def oauth_pairing(p):
                                      headers={"Content-Type": "application/json"},
                                      data=json.dumps({"code": code2}).encode())
         assert json.load(urllib.request.urlopen(req))["armed"] is True
-        await p.cmd("Network.clearBrowserCookies")
+        await p.switch_account()
         _t36_cb_seen.clear()
         await p.cmd("Page.navigate", url=authorize_url(cid)[0])
         await p.until("document.readyState==='complete' && !!document.querySelector('input[name=password]')",
@@ -1487,7 +1326,7 @@ async def oauth_pairing(p):
 
         # The next sign-in asks again — on the page for laypeople.
         tok, _ = t36.start_session(uid, "password")
-        await p.cmd("Network.setCookie", name=t36.session_cookie_name, value=tok, url=T36 + "/")
+        await p.switch_account(dict(name=t36.session_cookie_name, value=tok, url=T36 + "/"), clear=False)
         backgrounds: set = set()
         for theme in ("light", "dark"):
             await p.cmd("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": theme}])
@@ -1553,7 +1392,7 @@ async def app_passwords_page(p):
 
     uid = t36.create_user("ida", password="ida-pw-123456")
     tok, _ = t36.start_session(uid, "password")
-    await p.cmd("Network.setCookie", name=t36.session_cookie_name, value=tok, url=T36 + "/")
+    await p.switch_account(dict(name=t36.session_cookie_name, value=tok, url=T36 + "/"), clear=False)
     secrets_seen = []
     for width in (390, 1280):
         await p.cmd("Emulation.setDeviceMetricsOverride", width=width, height=900, deviceScaleFactor=1,
@@ -1612,7 +1451,7 @@ async def services_page(p):
     failed_before = len(p.failed)
     uid = t36.create_user("sven", password="sven-pw-123456")
     tok, _ = t36.start_session(uid, "password")
-    await p.cmd("Network.setCookie", name=t36.session_cookie_name, value=tok, url=T36 + "/")
+    await p.switch_account(dict(name=t36.session_cookie_name, value=tok, url=T36 + "/"), clear=False)
     await p.cmd("Page.navigate", url=f"{T36}/auth/account")
     await p.until("document.readyState==='complete' && !!document.getElementById('svsec')", "no services section")
     assert await p.js("document.querySelectorAll('input[name=sv_res]:checked').length") == 1, "one resource ticked"
@@ -1645,6 +1484,39 @@ async def services_page(p):
     print("  services: pairing code in the dialog (once, with the command) → the client pairs → list → revoke")
 
 
+async def account_switch_probe(_first):
+    """T-145: an account switch leaves the page first. A page that still has a request in flight sends the next one
+    after it — a panel reloading its list after a save; changing the cookies under it sent that one with the next
+    account's cookie, or with none (S6 #425, a 401 on a correct request). Here the page's first request is slow on
+    purpose and the second records whose cookie it carried: after `switch_account` none may carry the next account's.
+    A mutation that drops the leaving from `Page.switch_account` turns this red."""
+    async with _chrome.tab(page=Page) as p:
+        boss = t33.store.get_user_by_name("boss")["id"]
+        carol = t33.store.get_user_by_name("carol")["id"]
+        old, _ = t33.start_session(boss, "password")
+        new, _ = t33.start_session(carol, "password")
+        await p.switch_account(dict(name=t33.session_cookie_name, value=old, url=T33))
+        await p.go(T33 + "/")
+        _switch_probe["slow"], _switch_probe["after"] = 0, []
+        await p.js("fetch('/probe/slow').then(()=>fetch('/probe/after'));true")
+        await until_py(lambda: _switch_probe["slow"] == 1, "the slow request did not arrive")
+        await p.switch_account(dict(name=t33.session_cookie_name, value=new, url=T33))
+        # The old page is gone — or, without the leaving, it lives on and sends its second request after the slow one:
+        # wait for whichever comes first.
+        for _ in range(40):
+            if _switch_probe["after"] or await p.js("location.href") == "about:blank":
+                break
+            await asyncio.sleep(0.25)
+        assert new not in _switch_probe["after"], \
+            "a request of the previous page went out with the next account's cookie — the switch did not leave the page"
+        await p.go(T33 + "/")
+        who = await p.js("fetch('/auth/me',{headers:{Accept:'application/json'}}).then(r=>r.json()).then(j=>j.username)")
+        assert who == "carol", f"the switch did not change the account: {who!r}"
+        assert not p.console, f"console errors: {p.console[:2]}"
+        assert not p.failed, f"broken requests: {p.failed[:3]}"
+    print("  account switch: the previous page is left first — its pending request sends nothing with the next account")
+
+
 async def own_dialogs(_first):
     """In a tab of its own — see `_own_dialogs`.
 
@@ -1652,17 +1524,7 @@ async def own_dialogs(_first):
     showcase login of section 8 — every later page of that tab, on either server, saw no keydown at all, while
     `Runtime.evaluate` kept working. Not tracked down further (a fresh tab of the same browser receives them, a
     standalone login form does not reproduce it); the dialog checks need real key presses, so they get a fresh tab."""
-    port = _cdp_port()
-    tab = json.load(urllib.request.urlopen(urllib.request.Request(
-        f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")))
-    async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=30_000_000) as ws:
-        p = Page(ws)
-        await p.cmd("Page.enable")
-        await p.cmd("Runtime.enable")
-        await p.cmd("Network.enable")
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))})"))
+    async with _chrome.tab(page=Page) as p:
         await _own_dialogs(p)
 
 
@@ -1691,7 +1553,7 @@ async def _own_dialogs(p):
 
     async def as_user(uid):
         token, _ = t33.start_session(uid, "password")
-        await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+        await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33), clear=False)
 
     async def shot(name):
         if not shots:
@@ -1941,16 +1803,7 @@ async def delegate_panel(_first):
     delegate view — one tab, only the accounts in scope, no admin/service box, no buttons beyond theirs, the role
     checkboxes of their list — and the buttons work (roles, lock, create). The configuration is switched on for this
     section only and put back afterwards."""
-    port = _cdp_port()
-    tab = json.load(urllib.request.urlopen(urllib.request.Request(
-        f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")))
-    async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=30_000_000) as ws:
-        p = Page(ws)
-        for domain in ("Page", "Runtime", "Network"):
-            await p.cmd(f"{domain}.enable")
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))})"))
+    async with _chrome.tab(page=Page) as p:
         before = (t33.cfg.available_roles, t33.cfg.admin_delegates, t33.cfg.role_levels)
         t33.cfg.available_roles = ["A", "B", "teamlead"] + LADDER_ROLES
         t33.cfg.role_levels = [LADDER]
@@ -1969,8 +1822,7 @@ async def _delegate_panel(p):
     member = t33.create_user("mem74", password="mem74-pw-12345", roles=["A", "coll:x-r"])
     t33.create_user("out74", password="out74-pw-12345", roles=["teamlead", "A"])
     token, _ = t33.start_session(lead, "password")
-    await p.cmd("Network.clearBrowserCookies")
-    await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+    await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33))
     await p.cmd("Page.navigate", url=T33 + "/auth/admin")
     await p.until(f"!!document.querySelector('table.ulist a[href=\"#user/{member}\"]')", "delegate view not built")
     assert await p.js("document.querySelectorAll('#tabs .tab').length") == 1, "a delegate sees more than one tab"
@@ -2038,16 +1890,7 @@ async def accounts_panel(_first):
     roles until a level is chosen, roles outside the configuration survive a save (the old editor dropped them), a
     level stores its full set, "—" is drawn neutral, a level without its roles is struck through with the reason —,
     the new-account form with levels, and phone width plus dark mode without sideways scrolling."""
-    port = _cdp_port()
-    tab = json.load(urllib.request.urlopen(urllib.request.Request(
-        f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")))
-    async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=30_000_000) as ws:
-        p = Page(ws)
-        for domain in ("Page", "Runtime", "Network"):
-            await p.cmd(f"{domain}.enable")
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))})"))
+    async with _chrome.tab(page=Page) as p:
         before = (t33.cfg.available_roles, t33.cfg.role_levels)
         # Enough roles for the filter field (more than 12 choices).
         t33.cfg.available_roles = ["editor", "app:wiki", "app:mail"] + [f"app:a{i}" for i in range(8)] + LADDER_ROLES
@@ -2066,8 +1909,7 @@ async def _accounts_panel(p):
     acc = t33.create_user("lv77", password="lv77-pw-123456", roles=["coll:x", "coll:y-r", "legacy-77", "app:wiki"])
     roles = lambda: sorted(t33.user_roles(t33.store.get_user(acc)))  # noqa: E731
     token, _ = t33.start_session(boss, "password")
-    await p.cmd("Network.clearBrowserCookies")
-    await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+    await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33))
     await p.cmd("Page.navigate", url=T33 + "/auth/admin")
     await p.until(f"!!document.querySelector('table.ulist a[href=\"#user/{acc}\"]')", "list not built")
     assert await p.js("document.querySelectorAll('table.ulist tbody button').length") == 0, "buttons in the list"
@@ -2159,16 +2001,7 @@ async def role_catalog_page(_first):
     answered in the own dialog, a role in use cannot be deleted and says why, the account count leads to the list
     filtered by exactly that role, a role level entry added and deleted as a whole, a role deleted after the dialog —
     and 390 px light and dark without sideways scrolling. `TINYSESAM_SCREENSHOTS=<dir>` keeps screenshots."""
-    port = _cdp_port()
-    tab = json.load(urllib.request.urlopen(urllib.request.Request(
-        f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")))
-    async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=30_000_000) as ws:
-        p = Page(ws)
-        for domain in ("Page", "Runtime", "Network"):
-            await p.cmd(f"{domain}.enable")
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))})"))
+    async with _chrome.tab(page=Page) as p:
         before = (t33.cfg.available_roles, t33.cfg.role_levels)
         t33.cfg.available_roles = ["editor"] + LADDER_ROLES
         t33.cfg.role_levels = [LADDER]
@@ -2203,8 +2036,7 @@ async def _role_catalog_page(p):
     t33.set_roles(holder, ["editor", "rc-used"])
     other = t33.create_user("rc91", password="rc91-pw-123456", roles=["rc-used-more"])
     token, _ = t33.start_session(boss, "password")
-    await p.cmd("Network.clearBrowserCookies")
-    await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+    await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33))
     await p.cmd("Page.navigate", url=T33 + "/auth/admin")
     await p.until("!!document.querySelector('table.ulist')", "list not built")
     await p.js(act("nav", "#roles") + ".click();true")
@@ -2288,9 +2120,6 @@ async def idp_import_panel(_first):
     its display name; the import card lists a skipped group with its reason and a sign-in without the claim; the
     permission matrix marks the imported role's column, and a tick there gives the person the permission — 390 px light
     and dark without sideways scrolling. `TINYSESAM_SCREENSHOTS=<dir>` keeps screenshots."""
-    port = _cdp_port()
-    tab = json.load(urllib.request.urlopen(urllib.request.Request(
-        f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")))
     carol = t33.store.get_user_by_name("carol")["id"]
     before = (t33.cfg.available_roles, t33.cfg.apps, t33.cfg.oidc_group_import, t33.cfg.idp_group_labels)
     t33.cfg.available_roles = ["editor"]
@@ -2301,13 +2130,7 @@ async def idp_import_panel(_first):
     t33.store.set_roles(carol, ["editor"])          # T-135: one role by hand beside the imported one
     t33._import_idp_groups(carol, "oidc", ["team-docs", "editor"])
     t33.store.note_idp_groups("saml", missing=True)
-    async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=30_000_000) as ws:
-        p = Page(ws)
-        for domain in ("Page", "Runtime", "Network"):
-            await p.cmd(f"{domain}.enable")
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))})"))
+    async with _chrome.tab(page=Page) as p:
         try:
             await _idp_import_panel(p, carol)
         finally:
@@ -2334,8 +2157,7 @@ async def _idp_import_panel(p, carol):
 
     boss = t33.store.get_user_by_name("boss")["id"]
     token, _ = t33.start_session(boss, "password")
-    await p.cmd("Network.clearBrowserCookies")
-    await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+    await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33))
     await p.cmd("Page.navigate", url=T33 + "/auth/admin#roles")
     await p.until("!!document.getElementById('nr') && !!document.querySelector('.importcard')", "roles page not built")
     line = await p.js("[...document.querySelectorAll('.rolecard .line')].map(l=>l.innerText)"
@@ -2421,16 +2243,7 @@ async def provisioning_panel(_first):
     application (also "(not configured)") and the end of a pending deletion; "Cancel deletion", "Take over for …" and
     "Release" work; light and dark at 375 and 390 px without sideways scrolling. `TINYSESAM_SCREENSHOTS=<dir>` keeps
     screenshots."""
-    port = _cdp_port()
-    tab = json.load(urllib.request.urlopen(urllib.request.Request(
-        f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")))
-    async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=30_000_000) as ws:
-        p = Page(ws)
-        for domain in ("Page", "Runtime", "Network"):
-            await p.cmd(f"{domain}.enable")
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))})"))
+    async with _chrome.tab(page=Page) as p:
         before = (t33.cfg.available_roles, t33.cfg.apps)
         t33.cfg.available_roles = list(t33.cfg.available_roles) + ["example-member", "example-editor"]
         t33.cfg.apps = {"example": {"account": "svc-example", "name": {"en": "Example", "de": "Beispiel"},
@@ -2457,8 +2270,7 @@ async def _provisioning_panel(p):
     cand = t33.create_user("app-cand", roles=["example-editor"])
     bare = t33.create_user("app-bare", roles=[])
     token, _ = t33.start_session(boss, "password")
-    await p.cmd("Network.clearBrowserCookies")
-    await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+    await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33))
 
     async def shot(name):
         if not shots:
@@ -2541,21 +2353,12 @@ async def top_bar(_first):
     `own_dialogs`): the account menu opens and closes by click, outside click and Escape (focus back on the button),
     the admin entry only for admins, Light/Dark/System switch the class `dark` before the first paint and survive a
     reload, sign-out works, and at phone width the links sit in the menu without sideways scrolling."""
-    port = _cdp_port()
-    tab = json.load(urllib.request.urlopen(urllib.request.Request(
-        f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")))
-    async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=30_000_000) as ws:
-        p = Page(ws)
-        for domain in ("Page", "Runtime", "Network"):
-            await p.cmd(f"{domain}.enable")
-        # CSP listener, and the state of <html> at the moment <body> is parsed — before the first paint. Is the class
-        # already right there, nothing flashes.
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))});"
-            "new MutationObserver(function(m,o){if(document.body){window.__darkAtBody="
-            "document.documentElement.classList.contains('dark');o.disconnect()}})"
-            ".observe(document,{childList:true,subtree:true})"))
+    # The state of <html> at the moment <body> is parsed — before the first paint. Is the class already right there,
+    # nothing flashes.
+    dark_at_body = ("new MutationObserver(function(m,o){if(document.body){window.__darkAtBody="
+                    "document.documentElement.classList.contains('dark');o.disconnect()}})"
+                    ".observe(document,{childList:true,subtree:true})")
+    async with _chrome.tab(dark_at_body, page=Page) as p:
         await _top_bar(p)
 
 
@@ -2568,9 +2371,8 @@ async def _top_bar(p):
         await p.until("window.__old===undefined && document.readyState==='complete'", f"page {path} did not load")
 
     async def as_user(name):
-        await p.cmd("Network.clearBrowserCookies")
         token, _ = t33.start_session(t33.store.get_user_by_name(name)["id"], "password")
-        await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+        await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33))
 
     async def is_open():
         return await p.js("document.querySelector('.tsbar-btn').getAttribute('aria-expanded')==='true'"
@@ -2584,7 +2386,7 @@ async def _top_bar(p):
     await p.cmd("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": "light"}])
 
     # 1) Sign-in page: logo and name, no menu.
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await go("/auth/login")
     assert await p.js("document.querySelectorAll('header.tsbar').length") == 1, "no top bar on the sign-in page"
     assert await p.js("!document.querySelector('.tsbar-btn') && !document.querySelector('.tsbar-links')"), \
@@ -2701,16 +2503,7 @@ async def approvals_page(_first):
     the match code and the ⚠ for a permanent action, stays on screen at 375 px in light and dark without sideways
     scrolling, and confirms with the password of THIS approval (a POST with CSRF) — no CSP violation, no console
     error. The page is never framed: `frame-ancestors 'none'`."""
-    port = _cdp_port()
-    tab = json.load(urllib.request.urlopen(urllib.request.Request(
-        f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")))
-    async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=30_000_000) as ws:
-        p = Page(ws)
-        for domain in ("Page", "Runtime", "Network"):
-            await p.cmd(f"{domain}.enable")
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))})"))
+    async with _chrome.tab(page=Page) as p:
         try:
             await _approvals_page(p)
             await _reset_access_page(p)
@@ -2731,8 +2524,7 @@ async def _approvals_page(p):
     approval = json.load(created)
     assert created.status == 201 and approval["state"] == "pending", approval
     token, _ = t33.start_session(boss, "password")
-    await p.cmd("Network.clearBrowserCookies")
-    await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+    await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33))
     # 1) The account menu: number and word, the number on the menu button too.
     await p.cmd("Page.navigate", url=T33 + "/auth/account")
     await p.until("!!document.querySelector('.tsbar-btn')", "account page without the top bar")
@@ -2806,8 +2598,8 @@ async def _reset_access_page(p):
         approval = json.load(created)
         assert created.status == 201 and approval["state"] == "pending", approval
         token, _ = t33.start_session(lead, "password")
-        await p.cmd("Network.clearBrowserCookies")
-        await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+        await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33))
+        await on_origin(p, T33)
         await p.cmd("Emulation.setDeviceMetricsOverride", width=375, height=812, deviceScaleFactor=1, mobile=True)
         for theme in ("light", "dark"):
             await p.js(f"localStorage.setItem('themeMode','{theme}');true")
@@ -2877,8 +2669,8 @@ async def _app_action_page(p):
         approval = json.load(created)
         assert created.status == 201, approval
         token, _ = t33.start_session(owner, "password")
-        await p.cmd("Network.clearBrowserCookies")
-        await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+        await p.switch_account(dict(name=t33.session_cookie_name, value=token, url=T33))
+        await on_origin(p, T33)
         await p.cmd("Emulation.setDeviceMetricsOverride", width=375, height=812, deviceScaleFactor=1, mobile=True)
         for theme in ("light", "dark"):
             await p.js(f"localStorage.setItem('themeMode','{theme}');true")
@@ -2934,20 +2726,11 @@ async def app_frame(_first):
     desktop, light and dark — "‹ Example" back to home, "via <gate_brand>" on the desktop only, the application's links
     in the bar (desktop) or in the menu (phone), "Security" and "Approvals" in words, tap targets ≥ 44 px, no sideways
     scrolling, no CSP violation, no console error. `TINYSESAM_SCREENSHOTS=<dir>` keeps a screenshot of every state."""
-    port = _cdp_port()
-    tab = json.load(urllib.request.urlopen(urllib.request.Request(
-        f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")))
     saved = (t33.cfg.forward_apps, t33.cfg.gate_brand)
     t33.cfg.forward_apps = {"team.example.com": {"name": "Example Team Space", "home": "/",
                                                  "links": [("Spaces", "/spaces"), ("Members", "/members")]}}
     t33.cfg.gate_brand = "Example Gate"
-    async with websockets.connect(tab["webSocketDebuggerUrl"], max_size=30_000_000) as ws:
-        p = Page(ws)
-        for domain in ("Page", "Runtime", "Network"):
-            await p.cmd(f"{domain}.enable")
-        await p.cmd("Page.addScriptToEvaluateOnNewDocument", source=(
-            "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-            "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))})"))
+    async with _chrome.tab(page=Page) as p:
         try:
             await _app_frame(p)
         finally:
@@ -2969,10 +2752,12 @@ async def _app_frame(p):
     await p.cmd("Page.navigate", url=T33 + "/auth/login")          # localStorage needs the origin, not about:blank
     await p.until("document.readyState==='complete' && location.origin!=='null'", "no first page")
     for name, path in pages.items():
-        await p.cmd("Network.clearBrowserCookies")
+        cookies = []
         if name != "login":
             token, _ = t33.start_session(boss, "password")
-            await p.cmd("Network.setCookie", name=t33.session_cookie_name, value=token, url=T33)
+            cookies.append(dict(name=t33.session_cookie_name, value=token, url=T33))
+        await p.switch_account(*cookies)
+        await on_origin(p, T33)
         for width in (375, 1280):
             await p.cmd("Emulation.setDeviceMetricsOverride", width=width, height=812 if width < 500 else 900,
                         deviceScaleFactor=1, mobile=width < 500)
@@ -3033,19 +2818,12 @@ try:
     asyncio.run(run())
     print("OK test_browser")
 finally:
-    _chrome.terminate()
+    _chrome.close()
     _server.should_exit = True
     _t33_server.should_exit = True
     _t34_server.should_exit = True
     _t36_server.should_exit = True
     _t36_cb.shutdown()
-    shutil.rmtree(_profile, ignore_errors=True)
-    # Also clean up the Chrome log file — the test must leave nothing behind.
-    try:
-        _chrome_log.close()
-        os.unlink(_chrome_log.name)
-    except OSError:
-        pass  # Log already gone — nothing to clean up
     for suffix in ("", "-wal", "-shm"):
         try:
             os.unlink(_db + suffix)

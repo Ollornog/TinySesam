@@ -144,6 +144,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   `Store.remembered_browsers_before`.
 
 ### Fixed
+- **Browser tests: an account switch leaves the page first** (T-145): `tests/test_browser.py` changed the cookies under
+  a page that could still send a request (a panel reloading after a save, an account page reloading after an action) —
+  the race that S6 #425 found in `tests/test_shell_browser.py`. Every switch now goes through
+  `Page.switch_account` of the shared helper `tests/_cdp.py`: leave for `about:blank`, wait for the new document, then
+  clear and set the cookies; every section's own tab leaves its page before it closes, and the first tab leaves before
+  the sections with their own tabs begin. `tests/test_browser.py` runs on `tests/_cdp.py` now (`Chrome` with the
+  start diagnosis `Chrome.state`, `Chrome.tab`, `Page.answer`); a new section `account_switch_probe` keeps a slow
+  request in flight across a switch and is red when the leaving is dropped.
 - **What the fuzzing of T-223 found** (`tests/test_fuzz_findings.py` 15–19): `POST <admin>/api/invite` with an
   address that is no text crashed — now 400. `POST /auth/sessions/revoke` with a `scope` that is no text ended the
   other sessions and then crashed on the audit line, and any other text ended them as `others` — now only `all` or

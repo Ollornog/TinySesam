@@ -2,7 +2,7 @@
 id: T-145
 type: Task
 title: "Panel browser tests: account-switch race and the shared CDP helper"
-status: offen
+status: erledigt
 points: 3
 milestone: M-7
 tags: [tests, browser]
