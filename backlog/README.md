@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/15 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 109/132 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 110/132 erledigt
 
 ## Aufgaben
 
@@ -161,7 +161,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-142](T-142-permissions-of-an-application-in-account-json-without-its-host.md)** Permissions of an application in account.json without its host · M-2
 * ☑ **[T-143](T-143-frame-normalised-in-the-five-clients.md)** The topbar frame part normalised in the five clients · M-2
 * ☑ **[T-144](T-144-side-layout-without-the-layout-attribute-jumps.md)** Side layout without the layout attribute: the page jumps when the data arrive · M-2
-* ☐ **[T-145](T-145-panel-browser-tests-account-switch-race-and-cdp-helper.md)** Panel browser tests: account-switch race and the shared CDP helper · M-7
+* ☑ **[T-145](T-145-panel-browser-tests-account-switch-race-and-cdp-helper.md)** Panel browser tests: account-switch race and the shared CDP helper · M-7
 * ☑ **[T-146](T-146-triage-the-open-scorecard-alerts.md)** Triage the open Scorecard alerts · M-3
 * ☑ **[T-147](T-147-administration-actions-on-action-pages-area-admin.md)** Administration actions on action pages: area admin, class each · M-2
 * ☑ **[T-148](T-148-the-five-clients-normalise-actions-and-the-session.md)** The five clients normalise actions and the session handle · M-2

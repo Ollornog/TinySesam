@@ -532,15 +532,13 @@ async def part_c(p: Page) -> None:
     await p.cmd("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
 
     async def matrix(uid: int, age: bool) -> None:
-        # Leave the previous account's page first: a request it still sends would go out with the next account's
-        # cookies — or with none, between clearing and setting them (a 401 that was the test's own doing).
-        await p.go("about:blank")
-        await p.cmd("Network.clearBrowserCookies")
         token, _ = mx_auth.start_session(uid, "password")
         if age:                                     # signed in long ago: no fresh confirmation any more
             old = int(time.time()) - 100000
             mx_auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE user_id=?", (old, old, uid))
-        await p.cmd("Network.setCookie", name=mx_auth.session_cookie_name, value=token, url=MX)
+        # Leaves the previous account's page first: a request it still sends would go out with the next account's
+        # cookies — or with none, between clearing and setting them (a 401 that was the test's own doing, S6 #425).
+        await p.switch_account(dict(name=mx_auth.session_cookie_name, value=token, url=MX))
         await p.go(MX + "/auth/account")           # a new document each time (a same-URL hash change reloads nothing)
         await p.go(MX + "/auth/admin")
         await p.js("location.hash='#perms';true")

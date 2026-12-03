@@ -54,7 +54,10 @@ python tests/run_all.py test_core.py     # one suite while you work
   (hygiene, format/lint, tests of the changed files); `PREPUSH_VOLL=1 git push` runs the full gate. A test that fails on
   the second run is broken. Every suite runs in its own throwaway directory and must not write into the tree.
 - `tests/test_browser.py` drives headless Chrome against the showcase (console errors, CSP, dialogs, light/dark).
-  Without Chrome it skips — a skip is not a green; run it before a UI change goes out.
+  Without Chrome it skips — a skip is not a green; run it before a UI change goes out. Every browser suite drives
+  Chrome through `tests/_cdp.py`; change the signed-in account only with its `switch_account` (it leaves the page
+  first — a request the old page still sends would carry the next account's cookie, T-145), and wait for events in
+  the page (`until`), not for the clock.
 - `tests/test_repo.py` is the hygiene test: versions agree, no secrets, no private infrastructure, generated files
   current, every Python block of the READMEs, this file and the skill runs, every dotted name in the docs exists, no
   call with a side effect inside an `assert` (CodeQL's `py/side-effect-in-assert`, mirrored to catch it before the push).
