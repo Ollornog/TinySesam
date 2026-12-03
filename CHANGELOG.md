@@ -5,6 +5,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- **The nginx template passes the browser's `Host` to the application** (T-200): `deploy/forward-auth/nginx.conf` sets
+  `proxy_set_header Host $host;` in the application's location by default (it was a commented line), as Caddy and
+  Traefik do — a gate client with a tenant mapping (T-176) refused every request without it. An application that
+  answers only to an internal name sets that name there instead. `tests/test_proxies.py` checks the `Host` the
+  application receives and runs `deploy/forward-auth/acceptance.sh` against the real nginx with the template.
 - **Four bugbear rules enforced** (T-232): `ruff check` now runs with B904, B905, B023 and B007 (out of `ignore` in
   `pyproject.toml`). Every `raise` inside an `except` names its cause (`from e`, 41 places, 36 in the library);
   `zip()` takes `strict=True` where both sides must be equally long (the role ladders and their entries, the passkey

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: nginx template sets Host for applications with a tenant map
-status: offen
+status: erledigt
 id: T-200
 milestone: M-7
 points: 1

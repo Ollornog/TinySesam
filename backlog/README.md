@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/16 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 123/137 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 124/137 erledigt
 
 ## Aufgaben
 
@@ -216,7 +216,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-197](T-197-ruff-in-ci-and-the-format-pass.md)** ruff in the CI and the format pass · M-7
 * ☑ **[T-198](T-198-public-housekeeping-hook-for-library-installations.md)** Public housekeeping hook for library installations with tenants · M-7
 * ☐ **[T-199](T-199-token-mode-with-an-issuer-per-host-in-the-gate-cli.md)** Token mode with an issuer per host in the gate clients · M-7
-* ☐ **[T-200](T-200-nginx-template-sets-host-for-applications-with-a-t.md)** nginx template sets Host for applications with a tenant map · M-7
+* ☑ **[T-200](T-200-nginx-template-sets-host-for-applications-with-a-t.md)** nginx template sets Host for applications with a tenant map · M-7
 * ☑ **[T-201](T-201-split-manager-py-before-it-grows-again.md)** Split manager.py before it grows again · M-4
 * ☑ **[T-202](T-202-gate-keys-served-on-every-tenant-host.md)** Gate keys served on every tenant host · M-4
 * ☑ **[T-203](T-203-tenant-without-alias-hosts-while-oauth-is-on.md)** Tenant without alias hosts while OAuth is on · M-4
