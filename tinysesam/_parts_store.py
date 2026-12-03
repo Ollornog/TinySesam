@@ -1,13 +1,13 @@
 """The index of `Store`'s parts (T-112, T-237): part -> method names.
 
-Its own module so that `store.py` holds the core only; `store.py` re-exports it as `store._PART_METHODS` and
+Its own module so that `store.py` holds the core only; `store.py` imports it as `store._PART_METHODS` and
 builds the reverse lookup `store._PARTS` from it.
 """
 
 #: Where each method of `Store` that is not in `store.py` lives: part -> method names (T-112). A part is the module
 #: `tinysesam/_store_<part>.py`, imported on the first use of one of its methods — an installation that never touches
 #: OAuth never loads its queries. `tests/test_store_parts.py` pins that this index and the parts agree.
-_PART_METHODS = {
+PART_METHODS = {
     "apikeys": (
         "add_api_key",
         "api_key_before_pepper",

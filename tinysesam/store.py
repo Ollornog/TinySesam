@@ -25,7 +25,7 @@ from typing import Any, Optional
 
 
 from ._store_schema import SCHEMA  # noqa: E402  (re-exported: `store.SCHEMA`)
-from ._parts_store import _PART_METHODS  # noqa: E402  (the index of the parts; re-exported: `store._PART_METHODS`)
+from ._parts_store import PART_METHODS as _PART_METHODS  # noqa: E402  (the index of the parts)
 
 
 #: Characters where IDNA 2003 (stdlib codec) and IDNA 2008 differ: the stdlib codec

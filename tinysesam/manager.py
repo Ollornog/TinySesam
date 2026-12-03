@@ -22,7 +22,7 @@ from typing import Any, Callable, Literal, NoReturn, Optional, cast
 from fastapi import Request, HTTPException
 
 from . import _features
-from ._parts_manager import _PART_METHODS  # the index of the building blocks; re-exported: `manager._PART_METHODS`
+from ._parts_manager import PART_METHODS as _PART_METHODS  # the index of the building blocks
 from .errors import ConfigError
 from .config import TinySesamConfig
 from .store import Store, key_kind_of, name_invalid, role_invalid, norm_identifier, now as _now, wall_now as _wall_now

@@ -89,7 +89,7 @@ Danach den Dienst neu starten; `pip freeze | grep -i tinysesam` nennt den instal
 Der Kern ist in Bausteine geteilt, einen je Funktion (T-112); eine abgeschaltete Funktion lädt nichts von ihrem Code.
 
 - `tinysesam/manager.py`: die Klasse `TinySesam` — Konstruktor, Klassenattribute; der Index ihrer Bausteine
-  `_PART_METHODS` liegt in `_parts_manager.py` (re-exportiert, T-237). Ihre
+  `_PART_METHODS` liegt in `_parts_manager.py` (als `PART_METHODS`, T-237). Ihre
   Methoden liegen in `tinysesam/_manager_<teil>.py` (Konten, API-Keys, Faktoren, Anmeldung, Konto, Forward-Auth, LDAP,
   SAML, QR, …) und laden beim ersten Gebrauch; `_manager_startup.py` hält das Ende des Konstruktors (Clients der
   Anmeldeverfahren, Startprüfungen des Bestands), damit `manager.py` unter seiner Grenze Luft behält.

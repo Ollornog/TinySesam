@@ -100,7 +100,7 @@ Restart the service afterwards; `pip freeze | grep -i tinysesam` names the commi
 The core is split into building blocks, one per feature (T-112); a feature that is switched off loads none of its code.
 
 - `tinysesam/manager.py`: the `TinySesam` class — constructor, class attributes; the index of its building blocks
-  `_PART_METHODS` lives in `_parts_manager.py` (re-exported, T-237). Its methods
+  `_PART_METHODS` lives in `_parts_manager.py` (as `PART_METHODS`, T-237). Its methods
   live in `tinysesam/_manager_<part>.py` (users, API keys, factors, sign-in, account, forward auth, LDAP, SAML, QR, …)
   and load on first use; `_manager_startup.py` holds the constructor's tail (clients of the sign-in methods, start
   checks of existing data), so `manager.py` keeps room below its limit.

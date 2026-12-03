@@ -7,7 +7,7 @@ Its own module so that `manager.py` holds the class core only; `manager.py` re-e
 #: Where each method of `TinySesam` that is not in `manager.py` lives: building block -> method names (T-112). A building
 #: block is the module `tinysesam/_manager_<part>.py`, imported on the first use of one of its methods — a feature that
 #: is switched off never calls them and never loads its code. `tests/test_store_parts.py` pins index and modules.
-_PART_METHODS = {
+PART_METHODS = {
     "account": (
         "_allowlist_address",
         "_change_request_notice",
