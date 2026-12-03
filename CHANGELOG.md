@@ -30,6 +30,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **Export and restore of a tenant through the hoster API** (T-190): `POST /auth/hoster/api/tenants/{id}/export` and
+  `PUT …/restore` move one tenant as a package sealed with the instance key — AES-256-GCM in blocks of 1 MiB under a
+  fresh data key wrapped with the instance key, every block bound to format version, tenant, key ID, position and end
+  marker; no key in clear. A restore reads at most `tenants.hoster_api_restore_max_mib` (default 256 MiB, counted on
+  the stream, 413 beyond), checks like `restore_tenant` and keeps the tenant's state on any failure. A budget of their
+  own, `tenants.hoster_api_transfer_per_key_hour` (default 10); the reserved tenants keep the command line; events
+  `tenant.exported`/`tenant.restored` with the caller. `tinysesam diagnose` names both limits. A refusal of the restore
+  check names "the package", never a server path.
 - **Tenant administrators choose their sign-in in their own admin panel** (T-187): the tab "Sign-in"
   (`GET`/`POST <admin>/api/sign_in`, a building block loaded only on a tenant) shows the methods the hoster allows, the
   tenant's choice and what its sign-in pages offer, and sets the methods through `set_tenant_sign_in` — administrators

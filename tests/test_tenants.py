@@ -372,6 +372,18 @@ assert any(
         tenants={"hoster_db": "/x/h.db", "hoster_api_per_address_minute": 10, "hoster_api_per_key_minute": 11}
     )
 )
+# The transfer limits of the hoster API (T-190): whole numbers in their ranges.
+assert (
+    findings(tenants={"hoster_db": "/x/h.db", "hoster_api_transfer_per_key_hour": 5, "hoster_api_restore_max_mib": 64})
+    == []
+)
+for _key, _top in (("hoster_api_transfer_per_key_hour", 1000), ("hoster_api_restore_max_mib", 65536)):
+    for _bad in (0, -1, True, "10", 2.5, _top + 1):
+        assert any(f"tenants.{_key}" in z for z in findings(tenants={"hoster_db": "/x/h.db", _key: _bad})), (_key, _bad)
+assert any(
+    "eine ganze Zahl von 1 bis" in z
+    for z in findings(tenants={"hoster_db": "/x/h.db", "hoster_api_restore_max_mib": 0}, lang="de")
+)
 assert any(
     "Anfragen je Minute" in z
     for z in findings(tenants={"hoster_db": "/x/h.db", "hoster_api_per_key_minute": 0}, lang="de")

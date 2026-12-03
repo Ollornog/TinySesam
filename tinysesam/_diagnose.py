@@ -992,6 +992,16 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
 TENANTS_LISTED = 200
 
 
+def _transfer_limits(cfg: Any) -> str:
+    """The hoster API's limits for export and restore (T-190) as the report names them — configured or default."""
+    from ._hoster_transfer import PER_KEY_HOUR, RESTORE_MAX_MIB
+
+    table = getattr(cfg, "tenants", None) or {}
+    hour = table.get("hoster_api_transfer_per_key_hour", PER_KEY_HOUR)
+    most = table.get("hoster_api_restore_max_mib", RESTORE_MAX_MIB)
+    return f"transfers {hour} per key and hour up to {most} MiB, "
+
+
 def _tenants(cfg: Any, red: Redactor) -> list[str]:
     """The tenants of an instance (T-179): the hoster database, and per tenant its state, the schema of its file, where
     its key comes from and whether it opens, and its update blockers — read-only, without building a tenant. Tenant
@@ -1027,7 +1037,9 @@ def _tenants(cfg: Any, red: Redactor) -> list[str]:
         f"- Tenants: on, hoster database schema {schema} (this version: {HOSTER_SCHEMA_VERSION})"
         + ("" if own else " — NOT a hoster database (application_id)")
         + f", open_max {open_max}, "
-        f"{len(rows)} tenant(s): " + ", ".join(f"{n} {s}" for s, n in states.items())
+        + _transfer_limits(cfg)
+        + f"{len(rows)} tenant(s): "
+        + ", ".join(f"{n} {s}" for s, n in states.items())
     )
     try:
         instance = instance_vault(cfg.db_path, getattr(cfg, "secrets_key_file", ""))

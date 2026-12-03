@@ -70,6 +70,7 @@ Random tokens (sessions, API keys, links, codes, `jti`s, nonces) come from the o
 
 | Entry | What | Algorithm and size | Key | Quantum risk |
 |---|---|---|---|---|
+| **V2** | a tenant's export over the hoster API (T-190): its database and its key file as one package | AES-256-GCM in blocks of 1 MiB (STREAM): a fresh 32-byte data key per package, nonce = 7-byte random prefix ‖ block index (4 bytes) ‖ end marker; AAD = `tinysesam/tenant-transfer` ‖ format version ‖ tenant ID ‖ kid of K1 ‖ block index ‖ end marker; the data key wrapped with V1 under K1 (context bound to the tenant ID) | a data key per package, wrapped with K1 | none |
 | **V1** | reversible secrets at rest: TOTP secrets, OIDC refresh and ID tokens, OAuth successor pairs, K2–K4 in `key_material`, K5, tenant sign-in secrets | AES-256-GCM, 96-bit random nonce, AAD = `tinysesam/vault/v2` ‖ kid ‖ context (table, column, row); format `v2:<kid>:<b64url>` | K1 (K5 inside a tenant) | none |
 | **S1** | gate token (ADR-9): proxy and gate clients verify it | JWS Compact, `alg` `EdDSA` (Ed25519), header `typ` `tinysesam-gate+jwt` and `kid`; 30–3600 s | K2 | forgery later |
 | **S2** | approval confirmation (T-89) | JWS Compact, `EdDSA`, `typ` `tinysesam-approval+jwt`, `kid`; `ts_payload_sha256` = SHA-256 over the RFC 8785 form of the action | K3 | forgery later |
@@ -248,6 +249,10 @@ names the row of the tables above.
 | V1 | `tinysesam/_store_keys.py` | `_open` | `.decrypt` |
 | V1 | `tinysesam/_store_keys.py` | `_seal` | `.encrypt` |
 | D1 | `tinysesam/_store_sessions.py` | `session_hash` | `hashlib.sha256` |
+| V2 | `tinysesam/_hoster_transfer.py` | `Opener._header` | `.decrypt` |
+| V2 | `tinysesam/_hoster_transfer.py` | `Opener._open` | `.decrypt` |
+| V2 | `tinysesam/_hoster_transfer.py` | `_aead` | `hazmat.ciphers.aead.AESGCM` |
+| V2 | `tinysesam/_hoster_transfer.py` | `seal` | `.encrypt` |
 | V1 | `tinysesam/_tenant_base.py` | `unwrap` | `.decrypt` |
 | V1 | `tinysesam/_tenant_base.py` | `wrap` | `.encrypt` |
 | V1 | `tinysesam/_tenant_sign_in.py` | `read` | `.decrypt` |

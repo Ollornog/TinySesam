@@ -394,6 +394,7 @@ from tinysesam._hoster_store import HOSTER_SCHEMA_VERSION as _HS  # noqa: E402
 
 assert f"- Tenants: on, hoster database schema {_HS} (this version: {_HS})" in report, report
 assert "3 tenant(s): 2 active, 1 locked, 0 archived" in report, report
+assert "transfers 10 per key and hour up to 256 MiB, " in report, report  # T-190, the defaults
 assert "  - tenant 1: active, schema" in report and "  - tenant 2: locked, schema" in report, report
 assert "  - main: active" in report and "key: the instance key" in report, report
 assert report.count("wrapped, opens with the instance key") == 2 and "0 with a broken key or file" in report, report

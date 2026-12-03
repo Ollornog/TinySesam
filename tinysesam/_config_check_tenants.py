@@ -17,7 +17,11 @@ TENANT_KEYS = (
     "hoster_host",
     "hoster_api_per_address_minute",
     "hoster_api_per_key_minute",
+    "hoster_api_transfer_per_key_hour",
+    "hoster_api_restore_max_mib",
 )
+#: The ranges of the hoster API's transfer limits (T-190): exports and restores per key and hour, the largest package.
+TRANSFER_LIMITS = {"hoster_api_transfer_per_key_hour": 1000, "hoster_api_restore_max_mib": 65536}
 #: Largest budget of the hoster API per minute (T-207) — beyond it the limiter protects nothing.
 BUDGET_LIMIT = 100000
 #: Largest `open_max`: every open tenant holds a database connection and its in-memory state.
@@ -57,7 +61,8 @@ def tenant_findings(config) -> list:
             _t(
                 config,
                 "tenants: a table with hoster_db (and optionally directory, open_max, hoster_host, "
-                "hoster_api_per_address_minute, hoster_api_per_key_minute) — or empty",
+                "hoster_api_per_address_minute, hoster_api_per_key_minute, hoster_api_transfer_per_key_hour, "
+                "hoster_api_restore_max_mib) — or empty",
             )
         ]
     error = []
@@ -108,6 +113,12 @@ def tenant_findings(config) -> list:
             )
         else:
             budgets[key] = value
+    for key, limit in TRANSFER_LIMITS.items():
+        value = tenants.get(key)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= limit):
+            error.append(
+                _t(config, "tenants.{key}={v!r}: a whole number from 1 to {limit}", key=key, v=value, limit=limit)
+            )
     if len(budgets) == 2 and budgets["hoster_api_per_key_minute"] > budgets["hoster_api_per_address_minute"]:
         error.append(
             _t(

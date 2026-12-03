@@ -1202,6 +1202,8 @@ cookie or a key of any other tenant is no caller, and on a tenant's host the hos
 | `GET /auth/hoster/api/tenants/{id}/sign_in` | `get_tenant_sign_in` | — | the tenant's sign-in |
 | `PUT /auth/hoster/api/tenants/{id}/sign_in` | `set_tenant_sign_in` | `{"methods", "oidc"?, "ldap"?}` | the tenant's sign-in |
 | `POST /auth/hoster/api/tenants/{id}/key/rotate` | `rotate_tenant_key` | — | `{"kid", "reencrypted", "retired", "kept"}` |
+| `POST /auth/hoster/api/tenants/{id}/export` | `export_tenant` | — | the sealed package (`application/octet-stream`, T-190) |
+| `PUT /auth/hoster/api/tenants/{id}/restore` | `restore_tenant` | the package as the body | `{"accounts", "schema"}` |
 | `DELETE /auth/hoster/api/tenants/{id}?confirm={id}` | `delete_tenant` | the ID typed again | `{"deleted": id}` |
 | `GET /auth/hoster/api/events?after=&limit=` | `tenant_events` | last event ID seen, 1–1000 | `{"events": [event, …]}` |
 
@@ -1219,6 +1221,29 @@ allow) 409, `too_many` 429. The key rotation (T-206) is `rotate_tenant_key` in o
 for it; the answer names the new key ID and the retired ones, never a key. `main` keeps the instance key and its command
 line way (`reserved`), and the tenant `hoster` is in use by the call itself (`in_use`): rotate its key on the command
 line (`keys rotate|reencrypt|retire --tenant hoster`).
+
+**Export and restore over the hoster API (T-190).** `export_tenant` writes a tenant's database and its own key as a
+key file on the host, protected by the file's permissions; over HTTP the two travel as one **sealed package**: encrypted
+with AES-256-GCM in blocks of 1 MiB under a fresh data key, the data key wrapped with the instance key (like the tenant
+keys in the hoster database, bound to the tenant's ID). Every block is bound to the format version, the tenant, the key
+ID of the instance key, its position and the end marker, so a changed byte, a block cut off, moved or taken from another
+package, a package of another tenant or of another instance key does not open (`400 invalid`, "the package does not
+open"), and an unknown format version is refused before anything is unpacked. No key ever leaves in clear — the
+package is useful only to an instance with the same instance key (back the instance key up separately, as always).
+`PUT …/restore` reads the body as it arrives, at most `hoster_api_restore_max_mib` (default 256 MiB, counted on the
+stream, not taken from `Content-Length`; beyond it `413 too_large`), opens it into a private folder beside the tenant
+databases and hands the files to `restore_tenant`: readable, whole, a schema this version knows, every stored secret
+opens with the key, the key file is this tenant's (`409 key_mismatch`, `other_tenant`), then the replacement. On any
+failure the tenant keeps its state; a request using the tenant gives `409 in_use`. Both share a budget of their own,
+`hoster_api_transfer_per_key_hour` (default 10 per key and hour, `429` with `Retry-After: 3600`), after the budgets
+below. `main` and `hoster` keep the command line (`409 reserved`). The events `tenant.exported` and `tenant.restored`
+name the caller; no key, hash or package byte reaches a log.
+
+```toml
+[tenants]
+hoster_api_transfer_per_key_hour = 20   # default 10, exports and restores together
+hoster_api_restore_max_mib = 1024       # default 256
+```
 
 **A limiter of its own (T-186).** The hoster API counts every request per calling address (IPv6 per /64) before the key
 is checked — 300 per minute, so guessed keys meet it — and per key after it — 120 per minute. Beyond either it answers
