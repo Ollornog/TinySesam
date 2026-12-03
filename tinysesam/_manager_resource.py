@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import secrets
@@ -72,8 +73,13 @@ def _unlock_resource(self, request: Request, response, name):
         self.store.move_resource_unlocks(old, token)
     ttl = self.cfg.resource_unlock_ttl_hours * 3600
     self.store.add_resource_unlock(token, name, _manager._now() + ttl)
-    kw = dict(httponly=True, secure=self.cfg.cookie_secure, samesite=_samesite(self.cfg.cookie_samesite),
-              path=self.cfg.cookie_path, max_age=ttl)
+    kw = dict(
+        httponly=True,
+        secure=self.cfg.cookie_secure,
+        samesite=_samesite(self.cfg.cookie_samesite),
+        path=self.cfg.cookie_path,
+        max_age=ttl,
+    )
     if self.cfg.cookie_domain:
         kw["domain"] = self.cfg.cookie_domain
     response.set_cookie(self.resource_cookie_name, token, **kw)
@@ -82,12 +88,17 @@ def _unlock_resource(self, request: Request, response, name):
 def require_resource(self, name: str):
     """FastAPI dependency factory: realm accessible only after entering the resource secret.
     Independent of the user login. `Depends(auth.require_resource('photos'))`."""
+
     def dep(request: Request):
         if not self.resource_unlocked(request, name):
             if "text/html" in request.headers.get("accept", ""):
                 from urllib.parse import quote
+
                 nxt = quote(request.url.path, safe="/")
-                raise HTTPException(307, headers={"Location": f"{self.browser_path(request, '/auth/resource/' + name)}?next={nxt}"})
+                raise HTTPException(
+                    307, headers={"Location": f"{self.browser_path(request, '/auth/resource/' + name)}?next={nxt}"}
+                )
             raise HTTPException(401, self.t("api.resource_locked"))
         return True
+
     return dep

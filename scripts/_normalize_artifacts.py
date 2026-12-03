@@ -18,6 +18,7 @@ here as well.
 The content of every file stays byte for byte as setuptools wrote it — in the wheel `RECORD`
 therefore still matches. stdlib-only, so the release job does not have to install anything for it.
 """
+
 from __future__ import annotations
 
 import gzip
@@ -68,7 +69,7 @@ def normalize_wheel(path: str) -> None:
         for old_info, data in entries:
             info = zipfile.ZipInfo(old_info.filename, date_time=old_info.date_time)
             info.compress_type = old_info.compress_type
-            info.create_system = 3                      # Unix — otherwise the permissions do not apply
+            info.create_system = 3  # Unix — otherwise the permissions do not apply
             is_dir = old_info.filename.endswith("/")
             mode = 0o755 if is_dir else _permissions(old_info.external_attr >> 16)
             info.external_attr = ((0o040000 if is_dir else 0o100000) | mode) << 16

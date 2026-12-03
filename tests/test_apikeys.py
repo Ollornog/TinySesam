@@ -1,4 +1,5 @@
 """API keys + service/daemon accounts: access by key, role scope, revocation (blocking), expiry."""
+
 import os
 import tempfile
 from fastapi import FastAPI, Depends
@@ -6,7 +7,11 @@ from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, passkey_enabled=False, oidc_enabled=False, cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False, lang="de", db_path=db, passkey_enabled=False, oidc_enabled=False, cookie_secure=False
+    )
+)
 auth.ensure_admin("admin", "pw")
 
 app = FastAPI()
@@ -55,7 +60,7 @@ assert any(k["revoked"] for k in auth.list_api_keys(svc))
 print("  ✓ Revocation takes effect immediately (key blocked, not deleted)")
 
 # Expiry
-exp = auth.create_api_key(svc, name="temp", expires_days=-1)   # already expired
+exp = auth.create_api_key(svc, name="temp", expires_days=-1)  # already expired
 assert c.get("/who", headers={"X-API-Key": exp["key"]}).status_code == 401
 print("  ✓ expired key → 401")
 
@@ -63,7 +68,7 @@ print("  ✓ expired key → 401")
 # Up to 0.18.x a key was a full write API in the name of its owner — for an admin that means:
 # create users, set is_admin, reset passwords, change thresholds. Without a second factor,
 # without a CSRF layer. A leaked CI key was the instance.
-from tinysesam.errors import ConfigError                                   # noqa: E402
+from tinysesam.errors import ConfigError  # noqa: E402
 
 app2 = FastAPI()
 app2.include_router(auth.router())
@@ -102,10 +107,10 @@ print("  ✓ Human key: worthless alone, fully effective with a session")
 # And it only counts for ITS account, not for any session.
 auth.create_user("zweitkonto", password="pw2")
 c4 = TestClient(app2)
-c4.post("/auth/login", data={"username": "zweitkonto", "password": "pw2", "next": "/"},
-        follow_redirects=False)
-assert c4.get("/wer", headers={"X-API-Key": _human["key"]}).json()["user"] == "zweitkonto", \
+c4.post("/auth/login", data={"username": "zweitkonto", "password": "pw2", "next": "/"}, follow_redirects=False)
+assert c4.get("/wer", headers={"X-API-Key": _human["key"]}).json()["user"] == "zweitkonto", (
     "a foreign session must not activate the key — otherwise ANY sign-in would suffice"
+)
 print("  ✓ …and only together with the session of ITS account")
 
 # Expiry: the default applies, unlimited needs explicit permission.
@@ -117,9 +122,14 @@ try:
     raise AssertionError("an unlimited key got through without permission")
 except ConfigError:
     pass
-_free = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                  passkey_enabled=False, cookie_secure=False,
-                                  apikey_allow_unlimited=True))
+_free = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        cookie_secure=False,
+        apikey_allow_unlimited=True,
+    )
+)
 _uid_free = _free.create_service("geraet")
 assert _free.create_api_key(_uid_free, name="duration", expires_days=0)["expires_at"] is None
 print("  ✓ Expiry: 90 days as default, unlimited only with apikey_allow_unlimited")

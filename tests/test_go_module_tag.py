@@ -5,6 +5,7 @@ against real git: a bare "remote" and a clone, with release tags, module tags on
 lightweight tags, a foreign tagger, a wrong module path and a pre-release. No network: the proxy probe runs against a
 closed local port and must only warn.
 """
+
 import os
 import pathlib
 import subprocess
@@ -16,15 +17,23 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import _go_module_tag as gmt  # noqa: E402
 
 work = pathlib.Path(tempfile.mkdtemp(prefix="gomodtag-"))
-ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "LC_ALL": "C",
-       "GIT_AUTHOR_NAME": "Probe", "GIT_AUTHOR_EMAIL": "probe@example.com",
-       "GIT_COMMITTER_NAME": "Probe", "GIT_COMMITTER_EMAIL": "probe@example.com"}
+ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "LC_ALL": "C",
+    "GIT_AUTHOR_NAME": "Probe",
+    "GIT_AUTHOR_EMAIL": "probe@example.com",
+    "GIT_COMMITTER_NAME": "Probe",
+    "GIT_COMMITTER_EMAIL": "probe@example.com",
+}
 os.environ.update({k: ENV[k] for k in ENV if k.startswith(("GIT_", "LC_"))})
 
 
 def git(repo, *args, env=None):
-    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True,
-                          env=env or ENV).stdout.strip()
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env or ENV
+    ).stdout.strip()
 
 
 def tagger_env(name, email):
@@ -104,7 +113,11 @@ print("  present on another commit: refused, not moved")
 push_tag("clients/go/v1.0.0", first, annotated=False)
 refused(gmt.verify, str(clone), "origin", "v1.0.0", first, contains="lightweight")
 drop_tag("clients/go/v1.0.0")
-push_tag("clients/go/v1.0.0", first, env=tagger_env("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"))
+push_tag(
+    "clients/go/v1.0.0",
+    first,
+    env=tagger_env("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"),
+)
 refused(gmt.verify, str(clone), "origin", "v1.0.0", first, contains="tagger")
 drop_tag("clients/go/v1.0.0")
 refused(gmt.verify, str(clone), "origin", "v1.0.0", first, contains="does not exist")
@@ -136,8 +149,24 @@ print("  main: decision in GITHUB_OUTPUT, refusal = exit 1")
 # 8. The proxy probe: case encoding of the protocol, and an unreachable proxy only warns.
 assert gmt.proxy_escape(gmt.MODULE_PATH) == "github.com/!ollornog/!tiny!sesam/clients/go"
 assert gmt.proxy_probe("v1.1.0", base="http://127.0.0.1:9", attempts=2, pause=0) is False
-assert gmt.main(["verify", "--repo", str(clone), "--tag", "v1.1.0", "--commit", second,
-                 "--proxy", "http://127.0.0.1:9", "--proxy-pause", "0"]) == 0, "an unreachable proxy turned verify red"
+assert (
+    gmt.main(
+        [
+            "verify",
+            "--repo",
+            str(clone),
+            "--tag",
+            "v1.1.0",
+            "--commit",
+            second,
+            "--proxy",
+            "http://127.0.0.1:9",
+            "--proxy-pause",
+            "0",
+        ]
+    )
+    == 0
+), "an unreachable proxy turned verify red"
 print("  proxy probe: !-escaping; unreachable proxy warns, verify stays green")
 
 # 9. This repository's own go.mod names the module the tag prefix belongs to.

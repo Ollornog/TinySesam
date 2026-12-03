@@ -6,6 +6,7 @@ request on the application's host first to `/auth/forward`, then — with the `R
 without the browser's cookies (spec §2.1, duty 4) — to the application; a 401 with `X-TinySesam-Location` (a page view
 without a session) becomes the redirect to that sign-in address. One request per connection.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +18,7 @@ import time
 
 try:
     import uvicorn
-except ImportError:      # the extra `gateway`; every suite that serves checks it first (`braucht_modul`)
+except ImportError:  # the extra `gateway`; every suite that serves checks it first (`braucht_modul`)
     uvicorn = None
 
 SHOTS = os.environ.get("TINYSESAM_SCREENSHOTS", "")
@@ -61,8 +62,9 @@ async def shot(p, name: str) -> None:
 
 
 async def view(p, width: int, height: int, theme: str) -> None:
-    await p.cmd("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1,
-                mobile=width < 500)
+    await p.cmd(
+        "Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=width < 500
+    )
     await p.js(f"localStorage.setItem('themeMode','{theme}');true")
 
 
@@ -75,8 +77,10 @@ async def sign_in_with_provider(p, name: str, done: str) -> None:
     await p.until(f"window.__old===undefined&&!!document.getElementById('idp-{name}')", "no provider page")
     await p.js(f"window.__old=true;document.getElementById('idp-{name}').click();true")
     try:
-        await p.until(f"window.__old===undefined&&document.readyState==='complete'&&{done}",
-                      f"the provider's round for {name} did not end where expected")
+        await p.until(
+            f"window.__old===undefined&&document.readyState==='complete'&&{done}",
+            f"the provider's round for {name} did not end where expected",
+        )
     except AssertionError as e:
         text = await p.js("document.body?document.body.innerText.slice(0,300):''")
         raise AssertionError(f"{e} — the page says: {text!r}") from None
@@ -117,8 +121,12 @@ class ForwardProxy:
     async def _upstream(port: int, method: str, target: str, headers: list, body: bytes) -> bytes:
         r, w = await asyncio.open_connection("127.0.0.1", port)
         head = "".join(f"{k}: {v}\r\n" for k, v in headers)
-        w.write(f"{method} {target} HTTP/1.1\r\n{head}Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
-                .encode("latin-1") + body)
+        w.write(
+            f"{method} {target} HTTP/1.1\r\n{head}Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode(
+                "latin-1"
+            )
+            + body
+        )
         await w.drain()
         data = await r.read()
         w.close()
@@ -127,7 +135,9 @@ class ForwardProxy:
     @staticmethod
     def _status_and_headers(raw: bytes) -> tuple[int, list]:
         lines = raw.split(b"\r\n\r\n", 1)[0].decode("latin-1").split("\r\n")
-        return int(lines[0].split(" ", 2)[1]), [tuple(x.strip() for x in z.split(":", 1)) for z in lines[1:] if ":" in z]
+        return int(lines[0].split(" ", 2)[1]), [
+            tuple(x.strip() for x in z.split(":", 1)) for z in lines[1:] if ":" in z
+        ]
 
     async def _handle(self, reader, writer):
         try:
@@ -138,28 +148,47 @@ class ForwardProxy:
             body = await reader.readexactly(int(low.get("content-length") or 0))
             host = low.get("host", "")
             name = host.split(":")[0]
-            own = [(k, v) for k, v in pairs
-                   if k.lower() not in HOP and not k.lower().startswith(("remote-", "x-forwarded-"))]
+            own = [
+                (k, v)
+                for k, v in pairs
+                if k.lower() not in HOP and not k.lower().startswith(("remote-", "x-forwarded-"))
+            ]
             fwd = [("X-Forwarded-Host", host), ("X-Forwarded-Proto", "http"), ("X-Forwarded-For", "127.0.0.1")]
             if name == self.auth_name or (name in self.app_names and target.startswith("/.tinysesam/")):
                 out = await self._upstream(self.ts_port, method, target, own + fwd + [("Host", host)], body)
             elif name in self.app_names:
-                check = await self._upstream(self.ts_port, "GET", "/auth/forward", [
-                    ("Cookie", low.get("cookie", "")), ("Accept", low.get("accept", "")), ("X-Forwarded-Uri", target),
-                    ("X-Forwarded-Method", method), *fwd, ("Host", f"{self.auth_name}:{self.port}")], b"")
+                check = await self._upstream(
+                    self.ts_port,
+                    "GET",
+                    "/auth/forward",
+                    [
+                        ("Cookie", low.get("cookie", "")),
+                        ("Accept", low.get("accept", "")),
+                        ("X-Forwarded-Uri", target),
+                        ("X-Forwarded-Method", method),
+                        *fwd,
+                        ("Host", f"{self.auth_name}:{self.port}"),
+                    ],
+                    b"",
+                )
                 status, answer = self._status_and_headers(check)
                 to = next((v for k, v in answer if k.lower() == "x-tinysesam-location"), "")
                 if status == 401 and to:
                     # What the Caddy template does with a page view: the sign-in address of the answer as a redirect.
-                    out = (f"HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\n"
-                           "Connection: close\r\n\r\n").encode("latin-1")
+                    out = (
+                        f"HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    ).encode("latin-1")
                 elif not 200 <= status < 300:
                     out = check
                 else:
                     passed = [(k, v) for k, v in answer if k.lower().startswith("remote-")]
-                    out = await self._upstream(self.app_port, method, target,
-                                               [(k, v) for k, v in own if k.lower() != "cookie"] + passed
-                                               + [("Host", host)], body)
+                    out = await self._upstream(
+                        self.app_port,
+                        method,
+                        target,
+                        [(k, v) for k, v in own if k.lower() != "cookie"] + passed + [("Host", host)],
+                        body,
+                    )
             else:
                 out = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             writer.write(out)

@@ -3,6 +3,7 @@
 Every protection rule has its own check here, each with the mutation that turns it red (in the comment next to it).
 The end-to-end run with a real WebDAV client behind a real Caddy is `tests/test_app_passwords_e2e.py`.
 """
+
 import base64
 import io
 import json
@@ -60,13 +61,24 @@ JAIL = _jail()
 
 
 def build(**over):
-    cfg = dict(csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-               passkey_enabled=False, oidc_enabled=False, cookie_secure=False, base_url="https://auth.example.com",
-               forward_auth_enabled=True, trusted_redirect_hosts=[DAV, GIT, WEB], trusted_proxies=["127.0.0.1/32"],
-               stepup_max_age_sec=900,
-               forward_apps={DAV: {"name": "Files", "app_passwords": True},
-                             GIT: {"name": "Git", "app_passwords": True},
-                             WEB: {"name": "Web"}})
+    cfg = dict(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url="https://auth.example.com",
+        forward_auth_enabled=True,
+        trusted_redirect_hosts=[DAV, GIT, WEB],
+        trusted_proxies=["127.0.0.1/32"],
+        stepup_max_age_sec=900,
+        forward_apps={
+            DAV: {"name": "Files", "app_passwords": True},
+            GIT: {"name": "Git", "app_passwords": True},
+            WEB: {"name": "Web"},
+        },
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -79,8 +91,9 @@ def session_client(auth, app, uid, *, age=0):
     c = TestClient(app, client=("198.51.100.20", 1))
     tok = auth.store.create_session(uid, 86400, True, "password", factors=["password"])
     then = int(time.time()) - age
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+    )
     c.cookies.set(auth.session_cookie_name, tok)
     return c
 
@@ -90,8 +103,7 @@ def basic(user, pw):
 
 
 def proxy(host, auth_header=None, browser=False, uri="/remote.php/dav/"):
-    h = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": host, "X-Forwarded-Uri": uri,
-         "X-Forwarded-For": IP}
+    h = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": host, "X-Forwarded-Uri": uri, "X-Forwarded-For": IP}
     if auth_header:
         h["Authorization"] = auth_header
     if browser:
@@ -138,8 +150,9 @@ ok("creation without a fresh confirmation → 403 + reauth, nothing created")
 # (Mutation: drop `auth._require_fresh(...)` in app_passwords_create → 200, red.)
 
 key = auth.create_api_key(alice, name="ci")["key"]
-r = TestClient(app).post("/auth/app-passwords", json={"name": "Phone", "hosts": [DAV]},
-                         headers={"Authorization": f"Bearer {key}"})
+r = TestClient(app).post(
+    "/auth/app-passwords", json={"name": "Phone", "hosts": [DAV]}, headers={"Authorization": f"Bearer {key}"}
+)
 assert r.status_code in (401, 403), r.status_code
 ok("an API key cannot create an app password")
 
@@ -167,11 +180,14 @@ assert "app_password_created" in auth._ACCESS_MAIL_EVENTS
 assert [a for a in auth.store.recent_audit(50) if a["event"] == "app_password_create"]
 ok("holder notified: event app_password_created (mail via notify_new_access), audit app_password_create")
 
-for body, why in (({"name": "", "hosts": [DAV]}, "no name"), ({"name": "x", "hosts": [WEB]}, "app without switch"),
-                  ({"name": "x", "hosts": []}, "no app"), ({"name": "x", "hosts": [DAV], "expires_days": 0},
-                                                            "no expiry without permission"),
-                  ({"name": "x", "hosts": [DAV], "expires_days": 4000}, "too long"),
-                  ({"name": "x"}, "two apps take app passwords — the holder chooses")):
+for body, why in (
+    ({"name": "", "hosts": [DAV]}, "no name"),
+    ({"name": "x", "hosts": [WEB]}, "app without switch"),
+    ({"name": "x", "hosts": []}, "no app"),
+    ({"name": "x", "hosts": [DAV], "expires_days": 0}, "no expiry without permission"),
+    ({"name": "x", "hosts": [DAV], "expires_days": 4000}, "too long"),
+    ({"name": "x"}, "two apps take app passwords — the holder chooses"),
+):
     r = c.post("/auth/app-passwords", json=body)
     assert r.status_code == 400, (why, r.status_code, r.text)
 ok("refused at creation: no name, app without switch, no app, no expiry, > 10 years, no choice among several")
@@ -286,8 +302,9 @@ assert any("reason=lockout_app_password" in z and JAIL.search(z) for z in m.line
 assert not auth2._is_locked("alice", IP), "the browser sign-in of the account stays open"
 assert auth2.store.failure_series("alice") == 0, "no streak (B2-6) from app-password guesses"
 ALICE_PW = "Alice-Password-2026"
-login = TestClient(app2, client=(IP, 1)).post("/auth/login", data={"username": "alice", "password": ALICE_PW},
-                                              follow_redirects=False)
+login = TestClient(app2, client=(IP, 1)).post(
+    "/auth/login", data={"username": "alice", "password": ALICE_PW}, follow_redirects=False
+)
 assert login.status_code == 303, login.status_code
 r = g2.get("/auth/forward", headers={**proxy(DAV, basic("alice", pw2)), "X-Forwarded-For": "198.51.100.99"})
 assert r.status_code == 200, "another address is not in the pair bucket"
@@ -305,23 +322,28 @@ auth3.on_security_event = lambda ev, acc, det: ev3.append((ev, det))
 
 
 def valid(pw, host=DAV):
-    return TestClient(app3, client=("127.0.0.1", 1)).get(
-        "/auth/forward", headers=proxy(host, basic("alice", pw))).status_code == 200
+    return (
+        TestClient(app3, client=("127.0.0.1", 1))
+        .get("/auth/forward", headers=proxy(host, basic("alice", pw)))
+        .status_code
+        == 200
+    )
 
 
 p1 = auth3.create_app_password(a3, "one", hosts=[DAV])["secret"]
-r = session_client(auth3, app3, a3).post("/auth/password", json={"current": "Alice-Password-2026",
-                                                                  "new": "Alice-Password-2027"})
+r = session_client(auth3, app3, a3).post(
+    "/auth/password", json={"current": "Alice-Password-2026", "new": "Alice-Password-2027"}
+)
 assert r.status_code == 200 and r.json()["app_passwords_active"] == 1, r.text
 assert valid(p1), "the own password change keeps them (and names how many)"
 r = session_client(auth3, app3, a3).post("/auth/sessions/revoke", json={"scope": "others"})
 assert r.json()["app_passwords_active"] == 1 and valid(p1)
-ok("own password change and \"end other sessions\": app passwords stay, the answer names the count")
+ok('own password change and "end other sessions": app passwords stay, the answer names the count')
 
 r = session_client(auth3, app3, a3).post("/auth/sessions/revoke", json={"scope": "all"})
 assert r.status_code == 200 and not valid(p1)
 assert ("app_passwords_revoked", {"count": 1, "reason": "sessions_revoked"}) in ev3, ev3
-ok("\"sign out everywhere\" revokes them (event app_passwords_revoked)")
+ok('"sign out everywhere" revokes them (event app_passwords_revoked)')
 
 p2 = auth3.create_app_password(a3, "two", hosts=[DAV])["secret"]
 panel = session_client(auth3, app3, admin)
@@ -371,16 +393,24 @@ p5 = auth5.create_app_password(u5, "Phone", hosts=[DAV])
 old_kid = auth5._pepper_keyring.active.kid
 auth5.store.key_ring_rotate(K.PEPPER, K.new_material(K.PEPPER))
 
+
 def keys_cli(*args):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = {k: v for k, v in os.environ.items() if not k.startswith("TINYSESAM_")}
-    return subprocess.run([sys.executable, "-m", "tinysesam", "keys", *args, "--db", auth5.cfg.db_path],
-                          capture_output=True, text=True, env=env, timeout=120, cwd=root)
+    return subprocess.run(
+        [sys.executable, "-m", "tinysesam", "keys", *args, "--db", auth5.cfg.db_path],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+        cwd=root,
+    )
 
 
 # Make the previous pepper old enough that nothing else (OAuth) holds it — only the app password does.
-auth5.store._exec("UPDATE key_material SET since=? WHERE purpose=? AND since IS NOT NULL",
-                  (int(time.time()) - 86400, K.PEPPER))
+auth5.store._exec(
+    "UPDATE key_material SET since=? WHERE purpose=? AND since IS NOT NULL", (int(time.time()) - 86400, K.PEPPER)
+)
 out = keys_cli("retire", "--purpose", K.PEPPER)
 assert out.returncode == 1 and "app password" in out.stderr, (out.returncode, out.stdout, out.stderr)
 auth5b = TinySesam(TinySesamConfig(**{**auth5.cfg.__dict__}))
@@ -395,26 +425,39 @@ assert row["kid"] == auth5b._pepper_keyring.active.kid
 assert auth5b.store.app_passwords_with_kid(old_kid, int(time.time())) == 0
 out = keys_cli("retire", "--purpose", K.PEPPER)
 assert out.returncode == 0 and old_kid in out.stdout, (out.returncode, out.stdout, out.stderr)
-ok("pepper rotation: an app password stays valid, moves to the active pepper on its next use; `keys retire` "
-   "refuses until then")
+ok(
+    "pepper rotation: an app password stays valid, moves to the active pepper on its next use; `keys retire` "
+    "refuses until then"
+)
 # (Mutation: drop the app-password refusal in `keys retire` → exit 0 before the use, red.)
 
 # ---------- the gateway preset ----------
-_gw = dict(issuer="https://id.example.com", client_id="c", client_secret="s", base_url="https://auth.example.com",
-           trusted_redirect_hosts=[DAV])
+_gw = dict(
+    issuer="https://id.example.com",
+    client_id="c",
+    client_secret="s",
+    base_url="https://auth.example.com",
+    trusted_redirect_hosts=[DAV],
+)
 assert TinySesamConfig.oidc_gateway(**_gw).account_enabled is False
 assert TinySesamConfig.oidc_gateway(**_gw, forward_apps={DAV: {"app_passwords": True}}).account_enabled is True
-assert TinySesamConfig.oidc_gateway(**_gw, forward_apps={DAV: {"app_passwords": True}},
-                                    account_enabled=False).account_enabled is False
+assert (
+    TinySesamConfig.oidc_gateway(
+        **_gw, forward_apps={DAV: {"app_passwords": True}}, account_enabled=False
+    ).account_enabled
+    is False
+)
 ok("gateway preset: an application with app passwords switches the account page on (unless set explicitly)")
 # (Mutation: drop the `base["account_enabled"] = True` line → red.)
 
 # ---------- configuration ----------
-errors, _ = config_check.check_config(TinySesamConfig(forward_auth_enabled=True,
-                                                     forward_apps={DAV: {"app_passwords": "yes"}}))
+errors, _ = config_check.check_config(
+    TinySesamConfig(forward_auth_enabled=True, forward_apps={DAV: {"app_passwords": "yes"}})
+)
 assert any("app_passwords" in x for x in errors), errors
-errors, _ = config_check.check_config(TinySesamConfig(forward_auth_enabled=True, app_password_default_days=0,
-                                                     forward_apps={DAV: {"app_passwords": True}}))
+errors, _ = config_check.check_config(
+    TinySesamConfig(forward_auth_enabled=True, app_password_default_days=0, forward_apps={DAV: {"app_passwords": True}})
+)
 assert any("app_password_default_days" in x for x in errors), errors
 ok("config: forward_apps[host]['app_passwords'] must be True or False")
 

@@ -10,6 +10,7 @@ What it proves:
 - a wrong instance key stops the start;
 - deleting a tenant removes its wrapped key with its file.
 """
+
 from __future__ import annotations
 
 import base64
@@ -44,9 +45,13 @@ def kid(text: str) -> str:
 
 
 def config(folder):
-    return TinySesamConfig(db_path=os.path.join(folder, "main.db"), base_url="https://auth.example.com",
-                           passkey_enabled=False, lang="en",
-                           tenants={"hoster_db": os.path.join(folder, "hoster.db")})
+    return TinySesamConfig(
+        db_path=os.path.join(folder, "main.db"),
+        base_url="https://auth.example.com",
+        passkey_enabled=False,
+        lang="en",
+        tenants={"hoster_db": os.path.join(folder, "hoster.db")},
+    )
 
 
 def rows(folder):
@@ -98,15 +103,19 @@ assert len({acme_kid, beta_kid, kid(K1)}) == 3
 assert kids_in(os.path.join(D, "tenants", "acme.db")) == {acme_kid}
 assert [r[0] for r in rows(D)] == ["acme", "beta"]
 assert all(V.kid_of(r[2]) == kid(K1) for r in rows(D))
-assert not any(f.endswith(".key") for f in os.listdir(os.path.join(D, "tenants"))), os.listdir(os.path.join(D, "tenants"))
+assert not any(f.endswith(".key") for f in os.listdir(os.path.join(D, "tenants"))), os.listdir(
+    os.path.join(D, "tenants")
+)
 assert kids_in(os.path.join(D, "main.db")) == {kid(K1)}
-ok("every tenant besides main has its own vault key, kept only wrapped by the instance key (no key file beside the "
-   "tenant's database); main keeps the instance key and its secrets as they were")
+ok(
+    "every tenant besides main has its own vault key, kept only wrapped by the instance key (no key file beside the "
+    "tenant's database); main keeps the instance key and its secrets as they were"
+)
 
 wrapped_acme = rows(D)[0][2]
 try:
     tenants._unwrap("beta", 0, wrapped_acme)
-except Exception as e:      # InvalidTag: the AAD binds the wrapped key to its tenant
+except Exception as e:  # InvalidTag: the AAD binds the wrapped key to its tenant
     assert type(e).__name__ == "InvalidTag", type(e)
 else:
     raise AssertionError("the wrapped key of acme opened as the key of beta")
@@ -139,18 +148,20 @@ tenants = Tenants(config(D))
 assert all(V.kid_of(r[2]) == kid(K2) for r in rows(D)), rows(D)
 with tenants.open("acme") as a:
     assert a.store.get_totp(bob)["secret"] == secret_acme and a.store.vault.active_kid == acme_kid
-    a.store.reencrypt()                      # nothing to do: the tenant's own key did not change
+    a.store.reencrypt()  # nothing to do: the tenant's own key did not change
 with tenants.open("main") as m:
-    m.store.reencrypt()                      # main follows the single-tenant way: re-encrypt with the new key
+    m.store.reencrypt()  # main follows the single-tenant way: re-encrypt with the new key
 tenants.close()
 assert kids_in(os.path.join(D, "tenants", "acme.db")) == acme_file_kids == {acme_kid}
-os.environ.pop(ENV + "_PREVIOUS")            # the previous instance key goes
+os.environ.pop(ENV + "_PREVIOUS")  # the previous instance key goes
 tenants = Tenants(config(D))
 with tenants.open("acme") as a, tenants.open("main") as m:
     assert a.store.get_totp(bob)["secret"] == secret_acme and m.store.get_totp(alice)["secret"] == secret_main
 tenants.close()
-ok("rotating the instance key rewraps the tenant keys at the next start, no tenant file changes; after main's "
-   "re-encryption the previous instance key can go")
+ok(
+    "rotating the instance key rewraps the tenant keys at the next start, no tenant file changes; after main's "
+    "re-encryption the previous instance key can go"
+)
 
 # ---------------------------------------------------------------- a wrong instance key stops the start
 os.environ[ENV] = key_text()
@@ -180,8 +191,9 @@ else:
 assert not os.path.exists(os.path.join(D, "tenants", "beta.db.key")) and [r[0] for r in rows(D)] == ["acme"]
 tenants.close()
 db = sqlite3.connect(os.path.join(D, "hoster.db"))
-db.executemany("INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)",
-               [r for r in saved_rows if r[0] == "beta"])
+db.executemany(
+    "INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)", [r for r in saved_rows if r[0] == "beta"]
+)
 db.commit()
 db.close()
 ok("a tenant whose wrapped key is missing is refused, not given a new key (nor a key file beside its database)")
@@ -197,6 +209,7 @@ with open(os.path.join(D, "hoster.db"), "rb") as fh:
     assert wrapped_acme.encode() not in fh.read()
 tenants.close()
 ok("deleting a tenant removes its wrapped key with its file (overwritten in the hoster database, secure_delete)")
+
 
 # ---------------------------------------------------------------- no warning about a key file that does not exist (B-30)
 class _Grab(logging.Handler):
@@ -235,7 +248,7 @@ def _open_with_gate_tokens(env_key):
 
 lines, files = _open_with_gate_tokens(False)
 assert not any(f.endswith(".key") for f in files), files
-assert len(lines) == 1 and "main.db.key" in lines[0], lines     # main: the key file exists, the warning stays
+assert len(lines) == 1 and "main.db.key" in lines[0], lines  # main: the key file exists, the warning stays
 assert not any("acme.db.key" in m for m in lines), lines
 ok("the vault key warning names main's key file once and says nothing of a tenant's key file — there is none (B-30)")
 lines, _files = _open_with_gate_tokens(True)

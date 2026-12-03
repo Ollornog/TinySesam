@@ -4,6 +4,7 @@ Background: with a preset without a mailer (local_accounts) "forgot password" an
 magic link are off, and the first-admin paths only work while no admin exists. Anyone who
 lost their admin password therefore had no documented way back.
 """
+
 import io
 import os
 import sys
@@ -68,10 +69,20 @@ def standing():
     key = auth.create_api_key(uid, name="job")["key"]
     now, cid, code = int(time.time()), "cli-test-" + os.urandom(4).hex(), "c" + os.urandom(8).hex()
     auth.store.oauth_add_client(cid, "tool", ["http://localhost:1/cb"], now, None)
-    auth.store.oauth_add_code(code, cid, uid, "http://localhost:1/cb", "x" * 43, "https://app.example.com/mcp",
-                              "mcp", now, now + 60)
-    gid = auth.store.oauth_create_grant(code, cid, uid, "https://app.example.com/mcp", "mcp", now, None, None,
-                                        [("t" + os.urandom(8).hex(), "access", "mcp", now + 3600)])
+    auth.store.oauth_add_code(
+        code, cid, uid, "http://localhost:1/cb", "x" * 43, "https://app.example.com/mcp", "mcp", now, now + 60
+    )
+    gid = auth.store.oauth_create_grant(
+        code,
+        cid,
+        uid,
+        "https://app.example.com/mcp",
+        "mcp",
+        now,
+        None,
+        None,
+        [("t" + os.urandom(8).hex(), "access", "mcp", now + 3600)],
+    )
     return key, gid
 
 
@@ -83,8 +94,11 @@ code, out = cli("passwd", "--db", db, "--stdin", "admin", stdin="and-still-one-l
 assert code == 0 and "1 api_keys revoked" in out and "1 oauth_devices revoked" in out, out
 assert auth.verify_api_key(key)[0] is None, "an API key survived the offline reset"
 assert auth.store.oauth_grant(gid)["revoked_at"] is not None, "a connected OAuth device survived the offline reset"
-assert any("api_keys_revoked=1" in (a["detail"] or "") and "oauth_devices_revoked=1" in (a["detail"] or "")
-           for a in auth.store.recent_audit(50) if a["event"] == "password_reset_cli")
+assert any(
+    "api_keys_revoked=1" in (a["detail"] or "") and "oauth_devices_revoked=1" in (a["detail"] or "")
+    for a in auth.store.recent_audit(50)
+    if a["event"] == "password_reset_cli"
+)
 ok("passwd revokes API keys and connected OAuth devices (A-1), the audit line names the counts")
 
 assert any(a["event"] == "password_reset_cli" for a in auth.store.recent_audit(50))
@@ -96,7 +110,7 @@ ok("unknown account -> error message, exit 1")
 
 code, from_ = cli("passwd", "--db", db + ".missing", "--stdin", "admin", stdin="whatever-whatever-whatever\n")
 assert code == 1 and "No database at" in from_
-assert not os.path.exists(db + ".missing")     # otherwise sqlite silently creates an empty file
+assert not os.path.exists(db + ".missing")  # otherwise sqlite silently creates an empty file
 ok("wrong DB path -> clear message, no empty database as a side effect")
 
 code, from_ = cli("passwd", "--db", db, "--stdin", "admin", stdin="short\n")
@@ -106,7 +120,7 @@ ok("password_min_length applies here too")
 
 # Without configuration the CLI does not know whether a chain enforces a second factor — it takes
 # the stricter length (B2-4): 15 characters, as long as nobody lowers it in the panel.
-code, from_ = cli("passwd", "--db", db, "--stdin", "admin", stdin="Fourteen-Zeich\n")   # 14 characters
+code, from_ = cli("passwd", "--db", db, "--stdin", "admin", stdin="Fourteen-Zeich\n")  # 14 characters
 assert code == 1 and "too short (min. 15)" in from_, from_
 ok("passwd takes the single-factor length (15) because it does not know the chain")
 # (Mutation probe: read only `password_min_length` in `_passwd` -> red.)
@@ -116,8 +130,11 @@ ok("passwd takes the single-factor length (15) because it does not know the chai
 auth.store.set_setting("password_min_length_single_factor", "8")
 
 # Same rule as on the web (B2-5/B2-13): blocklist, username, maximum length.
-for _weak, _text in (("Password2026!", "too easy to guess"), ("admin-admin", "too easy to guess"),
-                        ("y" * 257, "too long")):
+for _weak, _text in (
+    ("Password2026!", "too easy to guess"),
+    ("admin-admin", "too easy to guess"),
+    ("y" * 257, "too long"),
+):
     code, from_ = cli("passwd", "--db", db, "--stdin", "admin", stdin=_weak + "\n")
     assert code == 1 and _text in from_, (_weak[:20], from_)
 assert auth._check_password("admin", "and-still-one-longest")
@@ -127,17 +144,20 @@ ok("passwd: blocklist, account word and maximum length apply offline too")
 # own list could be set via the CLI. Now via the same values as in the config.
 _items = os.path.join(tempfile.mkdtemp(), "block.txt")
 with open(_items, "wb") as _f:
-    _f.write(b"# Comment\ncompanysecret\ncaf\xe9weather99\n")   # second line is Latin-1
-for _args, _pw in ((("--blocklist-file", _items), "Companysecret2026!"),
-                   (("--blocklist-file", _items), "Caféweather99"),
-                   (("--rp-name", "Exampleportal"), "Exampleportal1!")):
+    _f.write(b"# Comment\ncompanysecret\ncaf\xe9weather99\n")  # second line is Latin-1
+for _args, _pw in (
+    (("--blocklist-file", _items), "Companysecret2026!"),
+    (("--blocklist-file", _items), "Caféweather99"),
+    (("--rp-name", "Exampleportal"), "Exampleportal1!"),
+):
     code, from_ = cli("passwd", "--db", db, "--stdin", *_args, "admin", stdin=_pw + "\n")
     assert code == 1 and "too easy to guess" in from_, (_args, _pw, from_)
 _from_the_list = "Companysecret2026!"
 code, from_ = cli("passwd", "--db", db, "--stdin", "admin", stdin=_from_the_list + "\n")
-assert code == 0, from_    # control: without the switch the CLI does not know the list
-code, from_ = cli("passwd", "--db", db, "--stdin", "--blocklist-file", _items + ".missing", "admin",
-                stdin="still-a-other\n")
+assert code == 0, from_  # control: without the switch the CLI does not know the list
+code, from_ = cli(
+    "passwd", "--db", db, "--stdin", "--blocklist-file", _items + ".missing", "admin", stdin="still-a-other\n"
+)
 assert code == 1 and "cannot be read" in from_, from_
 assert auth._check_password("admin", _from_the_list)
 ok("passwd reads --blocklist-file (also Latin-1 lines) and --rp-name like the config")
@@ -150,14 +170,14 @@ from tinysesam import security as _security
 
 for _old_value in ("4", "0"):
     auth.store.set_setting("password_min_length", _old_value)
-    code, from_ = cli("passwd", "--db", db, "--stdin", "admin", stdin="k9T#q7\n")   # 6 characters
+    code, from_ = cli("passwd", "--db", db, "--stdin", "admin", stdin="k9T#q7\n")  # 6 characters
     assert code == 1 and "too short (min. 8)" in from_, (_old_value, code, from_)
     assert auth._sec("password_min_length") == 8 == _security.read_hardening(auth.store, "password_min_length")
     assert auth._check_password("admin", _from_the_list)
-auth.store.set_setting("password_min_length", "12")                 # valid value: applies as on the web
-code, from_ = cli("passwd", "--db", db, "--stdin", "admin", stdin="Elf-Chars\n")   # 11 characters
+auth.store.set_setting("password_min_length", "12")  # valid value: applies as on the web
+code, from_ = cli("passwd", "--db", db, "--stdin", "admin", stdin="Elf-Chars\n")  # 11 characters
 assert code == 1 and "too short (min. 12)" in from_, (code, from_)
-auth.store._exec("DELETE FROM setting WHERE key='password_min_length'")   # back to the default
+auth.store._exec("DELETE FROM setting WHERE key='password_min_length'")  # back to the default
 auth.store._exec("DELETE FROM setting WHERE key='password_min_length_single_factor'")
 ok("passwd reads the minimum length like the web (legacy value beyond the limit counts as the limit)")
 # (Mutation probe: in `_passwd` put back `int(store.get_setting("password_min_length") or …)` instead of
@@ -203,9 +223,15 @@ _SETTING_METHODS = ("get_setting", "all_settings")
 # then it names file and line, and the wording is changed.
 _SQL_SETTING = _re.compile(
     r"(?i)(?<![\w$])(?:from|join|update|into)(?:\s|/\*(?:[^*]|\*(?!/))*\*/)*"
-    r"(?:(?:\"[^\"]*\"|`[^`]*`|\[[^\]]*\]|\w+)\s*\.\s*)?[\"'`\[]?setting(?![\w$])", _re.S)
-_SQL_START = _re.compile(r"(?is)^(?:\s|--[^\n]*\n|/\*(?:[^*]|\*(?!/))*\*/)*(?:select|with|update|insert|replace|delete|explain)\b")
-_SQL_TABLE_UNCLOSED = _re.compile(r"(?i)(?<![\w$])(?:from|join|update|into)(?:\s|/\*(?:[^*]|\*(?!/))*\*/)+[\"'`\[]?\s*(?:\{|%)", _re.S)
+    r"(?:(?:\"[^\"]*\"|`[^`]*`|\[[^\]]*\]|\w+)\s*\.\s*)?[\"'`\[]?setting(?![\w$])",
+    _re.S,
+)
+_SQL_START = _re.compile(
+    r"(?is)^(?:\s|--[^\n]*\n|/\*(?:[^*]|\*(?!/))*\*/)*(?:select|with|update|insert|replace|delete|explain)\b"
+)
+_SQL_TABLE_UNCLOSED = _re.compile(
+    r"(?i)(?<![\w$])(?:from|join|update|into)(?:\s|/\*(?:[^*]|\*(?!/))*\*/)+[\"'`\[]?\s*(?:\{|%)", _re.S
+)
 
 
 def _sql_text(k):
@@ -240,12 +266,12 @@ def _setting_read_paths(sources):
                 if isinstance(k, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
                     return k.name
             return "<module>"
+
         for k in _ast.walk(tree):
             text = _sql_text(k)
             if text is not None:
                 p = parents.get(k)
-                whole = not (isinstance(p, _ast.JoinedStr) or _sql_text(p) is not None
-                            and isinstance(p, _ast.BinOp))
+                whole = not (isinstance(p, _ast.JoinedStr) or _sql_text(p) is not None and isinstance(p, _ast.BinOp))
                 # store.py and its parts (`_store_<part>.py`, T-112) are the store
                 if not (name == "store.py" or name.startswith("_store_")) and whole and not isinstance(p, _ast.Expr):
                     if _SQL_SETTING.search(text):
@@ -274,8 +300,7 @@ def _setting_read_paths(sources):
                 else:
                     violations.append(f"{name}:{k.lineno} all_settings() in {place[1]}")
                 continue
-            key_name = call.args[0] if call.args else next(
-                (w.value for w in call.keywords if w.arg == "key"), None)
+            key_name = call.args[0] if call.args else next((w.value for w in call.keywords if w.arg == "key"), None)
             if isinstance(key_name, _ast.Constant) and isinstance(key_name.value, str):
                 if key_name.value in _security.SECURITY_DEFAULTS:
                     violations.append(f"{name}:{k.lineno} hardening threshold {key_name.value!r} read raw")
@@ -287,51 +312,56 @@ def _setting_read_paths(sources):
 
 
 # Self-test of the guard: every spelling of a raw read path gets noticed.
-for _spelling in ('n = int(store.get_setting("password_min_length") or 8)',
-                      'n = int(store.get_setting(key="password_min_length") or 8)',
-                      'k = "max_login_attempts"\nn = int(store.get_setting(k) or 5)',
-                      'n = int(store.all_settings().get("max_login_attempts", 5))',
-                      'n = db.execute("SELECT value FROM setting WHERE key=?", (k,))',
-                      # Final finding konfig-2: got through as long as the guard saw one spelling.
-                      'n = db.execute("select value from setting where key=?", (k,))',
-                      'n = db.execute("SELECT value FROM main.setting WHERE key=?", (k,))',
-                      'n = db.execute(\'SELECT value FROM "setting" WHERE key=?\', (k,))',
-                      't = "setting"\nn = db.execute(f"SELECT value FROM {t} WHERE key=?", (k,))',
-                      'n = getattr(store, "get_setting")("password_min_length")',
-                      'read = store.get_setting\nn = read("password_min_length")',
-                      # The same classes in further spellings:
-                      'n = db.execute("SELECT value FROM [setting] WHERE key=?", (k,))',
-                      'n = db.execute("SELECT value FROM/**/Setting WHERE key=?", (k,))',
-                      'n = db.execute("SELECT value FROM %s WHERE key=?" % t, (k,))',
-                      'n = db.execute("SELECT value FROM {} WHERE key=?".format(t), (k,))',
-                      'n = db.execute("SELECT value FROM " + t + " WHERE key=?", (k,))',
-                      'n = functools.partial(store.get_setting, "password_min_length")()',
-                      'n = operator.methodcaller("get_setting", "password_min_length")(store)',
-                      'all = getattr(store, "all_settings")()',
-                      'def f(get_setting):\n    return get_setting("password_min_length")',
-                      'n = Store.get_setting(store, "password_min_length")',
-                      'n = db.execute("SELECT value FROM sett" + "ing WHERE key=?", (k,))',
-                      'n = db.execute("SELECT value " + "FROM " + t + " WHERE key=?", (k,))',
-                      'n = db.execute(\'SELECT value FROM "main"."setting"\')',
-                      'n = db.execute("UPDATE setting SET value=value WHERE key=? RETURNING value", (k,))'):
+for _spelling in (
+    'n = int(store.get_setting("password_min_length") or 8)',
+    'n = int(store.get_setting(key="password_min_length") or 8)',
+    'k = "max_login_attempts"\nn = int(store.get_setting(k) or 5)',
+    'n = int(store.all_settings().get("max_login_attempts", 5))',
+    'n = db.execute("SELECT value FROM setting WHERE key=?", (k,))',
+    # Final finding konfig-2: got through as long as the guard saw one spelling.
+    'n = db.execute("select value from setting where key=?", (k,))',
+    'n = db.execute("SELECT value FROM main.setting WHERE key=?", (k,))',
+    "n = db.execute('SELECT value FROM \"setting\" WHERE key=?', (k,))",
+    't = "setting"\nn = db.execute(f"SELECT value FROM {t} WHERE key=?", (k,))',
+    'n = getattr(store, "get_setting")("password_min_length")',
+    'read = store.get_setting\nn = read("password_min_length")',
+    # The same classes in further spellings:
+    'n = db.execute("SELECT value FROM [setting] WHERE key=?", (k,))',
+    'n = db.execute("SELECT value FROM/**/Setting WHERE key=?", (k,))',
+    'n = db.execute("SELECT value FROM %s WHERE key=?" % t, (k,))',
+    'n = db.execute("SELECT value FROM {} WHERE key=?".format(t), (k,))',
+    'n = db.execute("SELECT value FROM " + t + " WHERE key=?", (k,))',
+    'n = functools.partial(store.get_setting, "password_min_length")()',
+    'n = operator.methodcaller("get_setting", "password_min_length")(store)',
+    'all = getattr(store, "all_settings")()',
+    'def f(get_setting):\n    return get_setting("password_min_length")',
+    'n = Store.get_setting(store, "password_min_length")',
+    'n = db.execute("SELECT value FROM sett" + "ing WHERE key=?", (k,))',
+    'n = db.execute("SELECT value " + "FROM " + t + " WHERE key=?", (k,))',
+    'n = db.execute(\'SELECT value FROM "main"."setting"\')',
+    'n = db.execute("UPDATE setting SET value=value WHERE key=? RETURNING value", (k,))',
+):
     assert _setting_read_paths([("foreign.py", _spelling)])[0], f"guard overlooks: {_spelling}"
 # Control: a literal key without hardening threshold, the mail header `From`, prose about
 # "settings"/"setting" and a docstring stay without a finding — otherwise the self-test would only check that
 # everything trips.
-for _harmless in ('x = store.get_setting("demo_users")', 'msg["From"] = sender',
-                 'notice = "The settings from the panel apply immediately."',
-                 'notice = "Select whether this setting applies."',
-                 'notice = f"Login from {ip}"',
-                 'def f():\n    """Never reads SELECT value FROM setting — only a docstring."""'):
+for _harmless in (
+    'x = store.get_setting("demo_users")',
+    'msg["From"] = sender',
+    'notice = "The settings from the panel apply immediately."',
+    'notice = "Select whether this setting applies."',
+    'notice = f"Login from {ip}"',
+    'def f():\n    """Never reads SELECT value FROM setting — only a docstring."""',
+):
     assert not _setting_read_paths([("foreign.py", _harmless)])[0], f"false alarm: {_harmless}"
 
 _package = sorted((_pl.Path(__file__).resolve().parent.parent / "tinysesam").rglob("*.py"))
-assert len(_package) >= 10 and any(d.name == "security.py" for d in _package), \
+assert len(_package) >= 10 and any(d.name == "security.py" for d in _package), (
     f"guard does not find the package: {len(_package)} file(s)"
+)
 _violations, _seen = _setting_read_paths([(d.name, d.read_text(encoding="utf-8")) for d in _package])
 assert not _violations, f"settings read past the shared read path: {_violations}"
-assert _seen == _SETTING_FREE_KEY_NAME | _SETTING_ALL, \
-    f"exception list outdated or guard blind: seen {_seen}"
+assert _seen == _SETTING_FREE_KEY_NAME | _SETTING_ALL, f"exception list outdated or guard blind: seen {_seen}"
 ok("every read access to the settings goes through literal keys or security.read_hardening")
 # (Mutation probes: in the guard read only `call.args[0]`, skip keywords -> the
 # self-test turns red; remove the branch for non-literal keys -> red; in `_passwd` again
@@ -407,10 +437,10 @@ ok("gc cleans up and names the count per area (for cron/timer), never-confirmed 
 # (T-13 attack, audit x configuration): 10**20 aborted with OverflowError AFTER sessions and
 # tokens were already deleted; seconds instead of days (2592000) let the period silently run into the void.
 auth.store.audit_log("stays", "x", None)
-for _days in (str(10 ** 20), "2592000", "-1"):
+for _days in (str(10**20), "2592000", "-1"):
     try:
         code, from_ = cli("gc", "--db", db, "--audit-days", _days)
-    except Exception as e:   # noqa: BLE001 — a traceback is the finding here
+    except Exception as e:  # noqa: BLE001 — a traceback is the finding here
         code, from_ = f"{type(e).__name__}", str(e)
     assert code == 2 and "--audit-days" in from_, (_days, code, from_[-200:])
 assert any(z["event"] == "stays" for z in auth.store.recent_audit(20))
@@ -424,7 +454,7 @@ ok("gc --audit-days holds the same limit as audit_retention_days (no crash, noth
 # 0 stays allowed: the documented way to clear all failed attempts (see `unlock`).
 _gc_uid = auth.create_user("gc-probe", password="Gc-Probe#lang-12345")
 auth.store.create_session(_gc_uid, 3600, True, "password")
-auth.store._exec("UPDATE session SET expires_at=1 WHERE user_id=?", (_gc_uid,))   # expired
+auth.store._exec("UPDATE session SET expires_at=1 WHERE user_id=?", (_gc_uid,))  # expired
 
 
 def _expired_sessions():
@@ -434,21 +464,21 @@ def _expired_sessions():
 for _ in range(auth._sec("max_login_attempts") + 1):
     auth._record_login("gc-probe", "198.51.100.7", False, "password")
 assert auth._is_locked("gc-probe", "198.51.100.7")
-for _sec in (str(10 ** 20), str(-10 ** 20), "-1"):
+for _sec in (str(10**20), str(-(10**20)), "-1"):
     try:
         code, from_ = cli("gc", "--db", db, "--attempts-older-than", _sec)
-    except Exception as e:   # noqa: BLE001 — a traceback is the finding here
+    except Exception as e:  # noqa: BLE001 — a traceback is the finding here
         code, from_ = f"{type(e).__name__}", str(e)
     assert code == 2 and "--attempts-older-than" in from_, (_sec, code, from_[-200:])
 assert _expired_sessions() == 1, "gc deleted although the argument was rejected"
 assert auth._is_locked("gc-probe", "198.51.100.7"), "a rejected gc run lifted the lock"
-for _sec in (10 ** 20, -10 ** 20, -1, True, float("inf"), "much"):
+for _sec in (10**20, -(10**20), -1, True, float("inf"), "much"):
     try:
         auth.gc(attempts_older_than_sec=_sec)
         _gc_hit = "assumed"
     except ValueError:
         _gc_hit = None
-    except Exception as e:   # noqa: BLE001 — any other crash is the finding here
+    except Exception as e:  # noqa: BLE001 — any other crash is the finding here
         _gc_hit = f"{type(e).__name__}: {e}"
     assert _gc_hit is None, (_sec, _gc_hit)
 assert _expired_sessions() == 1 and auth._is_locked("gc-probe", "198.51.100.7")

@@ -8,6 +8,7 @@ nobody ever used. The attack tests: an identity whose provider vouches for the v
 use; a link started by a foreign page, in another browser, from a stale session, with an old provider sign-in, or for an
 identity of another account binds nothing.
 """
+
 from __future__ import annotations
 
 import io
@@ -44,18 +45,34 @@ class _Claims(dict):
 def oidc_app(**cfg):
     """OIDC without network: discovery prefilled, the token exchange returns `state["claims"]` (auth_time = now unless
     the claims say otherwise)."""
-    values = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False, oidc_enabled=True,
-                  oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret", base_url="http://testserver",
-                  csrf_enabled=True, stepup_max_age_sec=900, lang="en")
+    values = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        oidc_enabled=True,
+        oidc_issuer=IDP,
+        oidc_client_id="probe",
+        oidc_client_secret="secret",
+        base_url="http://testserver",
+        csrf_enabled=True,
+        stepup_max_age_sec=900,
+        lang="en",
+    )
     values.update(cfg)
     auth = TinySesam(TinySesamConfig(**values))
     app = FastAPI()
     app.include_router(auth.router())
-    auth.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
-                       "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+    auth.oidc._meta = {
+        "issuer": IDP,
+        "authorization_endpoint": IDP + "/authorize",
+        "token_endpoint": IDP + "/token",
+        "userinfo_endpoint": IDP + "/userinfo",
+        "jwks_uri": IDP + "/jwks",
+    }
     state = {"claims": {}}
     auth.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-        _Claims({"auth_time": int(time.time()), **state["claims"], "nonce": nonce}), {"access_token": "at"})
+        _Claims({"auth_time": int(time.time()), **state["claims"], "nonce": nonce}),
+        {"access_token": "at"},
+    )
     auth.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo({}, expected_sub)
     return auth, app, state
 
@@ -86,8 +103,9 @@ def oidc_sign_in(app):
 def make_stale(auth, c):
     tok = c.cookies.get(auth.session_cookie_name)
     then = int(time.time()) - STALE
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+    )
 
 
 def audited(auth, event):
@@ -118,8 +136,12 @@ r = c.post("/auth/oidc/link", data={"_csrf": csrf(c)}, follow_redirects=False)
 assert r.status_code == 303, r.status_code
 q = parse_qs(urlparse(r.headers["location"]).query)
 assert q.get("prompt") == ["login"] and q.get("max_age") == ["0"], q
-state["claims"] = {"sub": "lena-idp", "email": "lena@example.com", "email_verified": True,
-                   "auth_time": int(time.time()) - 3600}
+state["claims"] = {
+    "sub": "lena-idp",
+    "email": "lena@example.com",
+    "email_verified": True,
+    "auth_time": int(time.time()) - 3600,
+}
 assert callback(c, r.headers["location"]).status_code == 401
 assert auth.store.get_oidc_user(IDP, "lena-idp") is None and audited(auth, "oidc_link_refused")
 ok("the provider is asked for an active sign-in (prompt=login, max_age=0); an old auth_time binds nothing")
@@ -175,32 +197,41 @@ assert auth2.store.get_oidc_user(IDP, "evil-1") != victim, "an address bound an 
 ok("attack: an identity whose provider vouches for a local account's address takes no account (switch off)")
 
 auth3, app3, state3 = oidc_app(csrf_enabled=False, oidc_bind_precreated=True)
-used = int(auth3.create_user("used", password=PW, email="used@example.com"))          # has a password
-pre = int(auth3.create_user("pre", email="pre@example.com"))                          # created, never used
-boss = int(auth3.create_user("boss", email="boss@example.com", is_admin=True))        # an administrator
-for sub, mail, verified, who in (("e1", "used@example.com", True, used), ("e2", "boss@example.com", True, boss),
-                                 ("e3", "pre@example.com", None, pre)):
+used = int(auth3.create_user("used", password=PW, email="used@example.com"))  # has a password
+pre = int(auth3.create_user("pre", email="pre@example.com"))  # created, never used
+boss = int(auth3.create_user("boss", email="boss@example.com", is_admin=True))  # an administrator
+for sub, mail, verified, who in (
+    ("e1", "used@example.com", True, used),
+    ("e2", "boss@example.com", True, boss),
+    ("e3", "pre@example.com", None, pre),
+):
     claims = {"sub": sub, "email": mail}
     if verified is not None:
         claims["email_verified"] = verified
     state3["claims"] = claims
     oidc_sign_in(app3)
     assert auth3.store.get_oidc_user(IDP, sub) != who, (sub, mail)
-ok("attack (switch on): no binding to an account with a password, to an administrator, or without an explicit "
-   "email_verified")
+ok(
+    "attack (switch on): no binding to an account with a password, to an administrator, or without an explicit "
+    "email_verified"
+)
 state3["claims"] = {"sub": "pre-1", "email": "pre@example.com", "email_verified": True}
 _, r = oidc_sign_in(app3)
-assert r.status_code == 303 and auth3.store.get_oidc_user(IDP, "pre-1") == pre and audited(auth3, "oidc_bound_precreated")
+assert (
+    r.status_code == 303 and auth3.store.get_oidc_user(IDP, "pre-1") == pre and audited(auth3, "oidc_bound_precreated")
+)
 ok("opt-in: a pre-created, never used account is bound by the explicitly verified address")
 auth3.store.mark_first_login(pre, int(time.time()))
 state3["claims"] = {"sub": "pre-2", "email": "pre@example.com", "email_verified": True}
 oidc_sign_in(app3)
 assert auth3.store.get_oidc_user(IDP, "pre-2") != pre, "a used account was bound to a second identity by address"
-linky = int(auth3.create_user("linky", email="linky@example.com"))   # signed in once by a link: no factor, no identity
+linky = int(auth3.create_user("linky", email="linky@example.com"))  # signed in once by a link: no factor, no identity
 auth3.store.mark_first_login(linky, int(time.time()))
 state3["claims"] = {"sub": "linky-1", "email": "linky@example.com", "email_verified": True}
 oidc_sign_in(app3)
-assert auth3.store.get_oidc_user(IDP, "linky-1") != linky, "an account in use (signed in by a link) was taken by address"
+assert auth3.store.get_oidc_user(IDP, "linky-1") != linky, (
+    "an account in use (signed in by a link) was taken by address"
+)
 ok("once used (or bound), the address binds no further identity — also an account used only through sign-in links")
 
 # ======================= the operator pre-registers the sub =======================

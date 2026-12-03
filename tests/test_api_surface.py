@@ -43,6 +43,7 @@ they stay as they are.
 tiers A and B is named in the hand-written docs (READMEs, CONFIGURATION.md, SECURITY.md, docs/) —
 not only in the generated API.md. An undocumented name is documented or becomes internal (`_name`).
 """
+
 import ast
 import dataclasses
 import inspect
@@ -58,8 +59,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib
 from tinysesam import ConfigError, LoginResult, PasswordChangeResult, TinySesam, TinySesamConfig, security
 
-import _contract as CT           # static measurement: routes, header/cookie atoms, loggers, log lines, payloads
-import _contract_probe as PR     # observed measurement: forward/gate responses, the hook, `auth.cfg`
+import _contract as CT  # static measurement: routes, header/cookie atoms, loggers, log lines, payloads
+import _contract_probe as PR  # observed measurement: forward/gate responses, the hook, `auth.cfg`
 
 _package = importlib.import_module("tinysesam")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -70,27 +71,32 @@ STORAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "api_surface.
 #: from M-5 ("two minor versions without a break"); the counter starts at 0.22.0.
 TIERS = {
     "A": "public, stable from 1.0 — a break resets the 1.0 clock (M-5)",
-    "B": "for advanced users — remove or rebuild only after a DeprecationWarning "
-         "over two minor versions",
+    "B": "for advanced users — remove or rebuild only after a DeprecationWarning over two minor versions",
 }
 
 #: Under which key an entry in `api_surface.json` carries its MEASURED value.
 #: Everything else on the entry (`tier`, later alias details) is a decision and is carried over by
 #: `--update`, not re-measured. The exports have no measured value — only the name.
-MEASURED_VALUE = {"TinySesam": "sig", "TinySesam.properties": "sig",
-            "TinySesamConfig.methods": "sig", "TinySesam.constants": "value",
-            "TinySesamConfig.fields": "field", "exports": None, "LoginResult": "sig",
-            "PasswordChangeResult": "sig",
-            "gate_client": "sig",                   # tinysesam.gate_client (T-86): names, methods, class constants
-            "Tenants": "sig",                       # tinysesam.Tenants (T-170): its public methods
-            # The operator and proxy contract (PO decision 2026-10-29, `tests/_contract.py`):
-            "TinySesam.attributes": "value",         # `auth.cfg`, `auth.on_security_event`
-            "TinySesam.event_payload": "keys",      # event -> keys of the `details` dict (list)
-            "http.routes": "keys",                  # "METHOD /path" -> query/form parameters (list)
-            "http.forward": "response",             # scenario -> status, contract headers, cookies
-            "http.contract": None,                  # atoms: headers, reasons, request inputs, cookie names
-            "log.loggers": None,                    # atoms: logger names
-            "log.lines": None}                      # atoms: log-file format, line shapes, literal values
+MEASURED_VALUE = {
+    "TinySesam": "sig",
+    "TinySesam.properties": "sig",
+    "TinySesamConfig.methods": "sig",
+    "TinySesam.constants": "value",
+    "TinySesamConfig.fields": "field",
+    "exports": None,
+    "LoginResult": "sig",
+    "PasswordChangeResult": "sig",
+    "gate_client": "sig",  # tinysesam.gate_client (T-86): names, methods, class constants
+    "Tenants": "sig",  # tinysesam.Tenants (T-170): its public methods
+    # The operator and proxy contract (PO decision 2026-10-29, `tests/_contract.py`):
+    "TinySesam.attributes": "value",  # `auth.cfg`, `auth.on_security_event`
+    "TinySesam.event_payload": "keys",  # event -> keys of the `details` dict (list)
+    "http.routes": "keys",  # "METHOD /path" -> query/form parameters (list)
+    "http.forward": "response",  # scenario -> status, contract headers, cookies
+    "http.contract": None,  # atoms: headers, reasons, request inputs, cookie names
+    "log.loggers": None,  # atoms: logger names
+    "log.lines": None,
+}  # atoms: log-file format, line shapes, literal values
 
 #: The result types of the building blocks for custom pages (0.22.0, tier A), each with its own area in
 #: the baseline: `LoginResult` (`login_*`, `confirm_*`), `PasswordChangeResult` (`change_password`).
@@ -116,8 +122,7 @@ def parameter_with_brands(parameter) -> list:
         if p.kind is p.KEYWORD_ONLY and not star and first_kw:
             parts.append("*")
         parts.append(str(p))
-        if p.kind is p.POSITIONAL_ONLY and (i + 1 == len(parameter)
-                                            or parameter[i + 1].kind is not p.POSITIONAL_ONLY):
+        if p.kind is p.POSITIONAL_ONLY and (i + 1 == len(parameter) or parameter[i + 1].kind is not p.POSITIONAL_ONLY):
             parts.append("/")
     return parts
 
@@ -136,16 +141,15 @@ def signature(fn) -> str:
     parts = parameter_with_brands([p for name, p in s.parameters.items() if name != "self"])
     # The return type belongs to it. Without it `-> dict` could silently change to `-> str`:
     # every call breaks, and the guard would stay silent — it only covered the inputs.
-    back = "" if s.return_annotation is inspect.Signature.empty else \
-        f" -> {inspect.formatannotation(s.return_annotation)}"
+    back = (
+        "" if s.return_annotation is inspect.Signature.empty else f" -> {inspect.formatannotation(s.return_annotation)}"
+    )
     return "(" + ", ".join(parts) + ")" + back
 
 
 def surface() -> dict:
     """What an embedder uses: the class, the configuration, the exports."""
-    manager = {name: signature(fn)
-               for name, fn in inspect.getmembers(TinySesam, callable)
-               if not name.startswith("_")}
+    manager = {name: signature(fn) for name, fn in inspect.getmembers(TinySesam, callable) if not name.startswith("_")}
     # With DEFAULT VALUE. Without it `session_ttl_hours` could silently change from 168 to 1 —
     # a behaviour break for everyone who never touched the field, and exactly the kind that
     # nobody looks for in the CHANGELOG. Until 0.18.0 the guard only covered name and type.
@@ -153,19 +157,18 @@ def surface() -> dict:
     for f in TinySesamConfig.__dataclass_fields__.values():
         if f.default is not dataclasses.MISSING:
             default = repr(f.default)
-        elif f.default_factory is not dataclasses.MISSING:   # type: ignore[misc]
+        elif f.default_factory is not dataclasses.MISSING:  # type: ignore[misc]
             try:
-                default = repr(f.default_factory())          # type: ignore[misc]
+                default = repr(f.default_factory())  # type: ignore[misc]
             except Exception:
                 default = "<factory>"
         else:
             default = "<required>"
         fields[f.name] = f"{f.type} = {default}"
-    presets = {name: signature(fn)
-               for name, fn in inspect.getmembers(TinySesamConfig, callable)
-               if not name.startswith("_")}
-    exports = sorted(getattr(_package, "__all__", None)
-                     or [n for n in dir(_package) if not n.startswith("_")])
+    presets = {
+        name: signature(fn) for name, fn in inspect.getmembers(TinySesamConfig, callable) if not name.startswith("_")
+    }
+    exports = sorted(getattr(_package, "__all__", None) or [n for n in dir(_package) if not n.startswith("_")])
     # Public class attributes belong to it. `inspect.getmembers(…, callable)` only captures
     # callables — `FORWARD_HEADERS_DEFAULT` could silently change that way, although the docs
     # list it as a commitment ("the Authelia-style set Remote-User/-Name/-Email/-Groups"). A
@@ -180,19 +183,24 @@ def surface() -> dict:
     # `resource_cookie_name` are the documented replacement API for fixed cookie names. What is
     # captured is the return type of the getter; a setter appends "(writable)". Read statically:
     # a property is the property object even then.
-    properties = {name: signature(value.fget) + (" (schreibbar)" if value.fset else "")
-                     for name, value in inspect.getmembers_static(
-                         TinySesam, lambda w: isinstance(w, property))
-                     if not name.startswith("_")}
+    properties = {
+        name: signature(value.fget) + (" (schreibbar)" if value.fset else "")
+        for name, value in inspect.getmembers_static(TinySesam, lambda w: isinstance(w, property))
+        if not name.startswith("_")
+    }
     sources = CT.read_sources()
-    return {"TinySesam": manager, "TinySesam.constants": constants,
-            "TinySesam.properties": properties,
-            "TinySesamConfig.fields": fields,
-            "TinySesamConfig.methods": presets, "exports": exports,
-            **{name: result_type_surface(type_name) for name, type_name in RESULT_TYPES.items()},
-            "gate_client": gate_client_surface(),
-            "Tenants": tenants_surface(),
-            **contract_surface(sources)}
+    return {
+        "TinySesam": manager,
+        "TinySesam.constants": constants,
+        "TinySesam.properties": properties,
+        "TinySesamConfig.fields": fields,
+        "TinySesamConfig.methods": presets,
+        "exports": exports,
+        **{name: result_type_surface(type_name) for name, type_name in RESULT_TYPES.items()},
+        "gate_client": gate_client_surface(),
+        "Tenants": tenants_surface(),
+        **contract_surface(sources),
+    }
 
 
 def gate_client_surface() -> dict:
@@ -200,6 +208,7 @@ def gate_client_surface() -> dict:
     and classes with their signature, constants with their value) and, per class, the public methods, properties and
     class constants it defines itself (`GateClient.identify`, `MalformedToken.kind`)."""
     from tinysesam import gate_client as module
+
     out = {}
     for name in module.__all__:
         obj = getattr(module, name)
@@ -224,6 +233,7 @@ def gate_client_surface() -> dict:
 def tenants_surface() -> dict:
     """`tinysesam.Tenants` (T-170): the public methods with their signature — the class itself is an export."""
     from tinysesam import Tenants
+
     return {name: signature(fn) for name, fn in inspect.getmembers(Tenants, callable) if not name.startswith("_")}
 
 
@@ -234,8 +244,10 @@ def contract_surface(sources: dict) -> dict:
     `tests/_contract_probe.py` (probe instances). Related to — and not repeating — `check_values`: that one checks
     the LANGUAGE of the payload keys, this one pins WHICH keys there are."""
     return {
-        "TinySesam.attributes": {"cfg": PR.cfg_attribute(),
-                                 "on_security_event": f"{CT.hook_annotation(sources)}; {PR.hook_contract()}"},
+        "TinySesam.attributes": {
+            "cfg": PR.cfg_attribute(),
+            "on_security_event": f"{CT.hook_annotation(sources)}; {PR.hook_contract()}",
+        },
         "TinySesam.event_payload": CT.event_payload(sources),
         "http.routes": CT.routes_static(sources),
         "http.forward": PR.forward_scenarios(),
@@ -258,8 +270,13 @@ def result_type_surface(type_name=LoginResult) -> dict:
     for f in dataclasses.fields(type_name):
         default = "<required>" if f.default is dataclasses.MISSING else repr(f.default)
         result[f.name] = f"{f.type} = {default}"
-    result.update({name: signature(fn) for name, fn in inspect.getmembers(type_name, inspect.isfunction)
-                     if not name.startswith("_")})
+    result.update(
+        {
+            name: signature(fn)
+            for name, fn in inspect.getmembers(type_name, inspect.isfunction)
+            if not name.startswith("_")
+        }
+    )
     result["REASONS"] = repr(type_name.REASONS)
     return result
 
@@ -277,8 +294,7 @@ class WithoutBrands(str):
 def without_brands(sig: str) -> str:
     """`(a, *, b=1) -> 'x'` → `(a, b=1) -> 'x'` — the form in which measurements were taken before 0.22.0."""
     rest = _bracket_and_rest(sig)[1]
-    return ("(" + ", ".join(t for t in parts(sig) if t not in ("*", "/")) + ")"
-            + (" " + rest if rest else ""))
+    return "(" + ", ".join(t for t in parts(sig) if t not in ("*", "/")) + ")" + (" " + rest if rest else "")
 
 
 def measurement(file: dict) -> dict:
@@ -298,9 +314,10 @@ def measurement(file: dict) -> dict:
         if key_name is None:
             result[area] = sorted(entries)
             continue
-        result[area] = {name: (e[key_name] if isinstance(e, dict)
-                                    else WithoutBrands(e) if key_name == "sig" else e)
-                             for name, e in entries.items()}
+        result[area] = {
+            name: (e[key_name] if isinstance(e, dict) else WithoutBrands(e) if key_name == "sig" else e)
+            for name, e in entries.items()
+        }
     return result
 
 
@@ -314,14 +331,13 @@ def with_tiers(now: dict, earlier: dict) -> dict:
     storage = {}
     for area, measured in now.items():
         old = earlier.get(area, {})
-        if isinstance(old, list):                     # form before 0.22.0: no decisions
+        if isinstance(old, list):  # form before 0.22.0: no decisions
             old = {}
         key_name = MEASURED_VALUE[area]
         new = {}
-        for name in (measured if key_name is None else sorted(measured)):
+        for name in measured if key_name is None else sorted(measured):
             before = old.get(name)
-            entry = ({k: v for k, v in before.items() if k != key_name}
-                       if isinstance(before, dict) else {})
+            entry = {k: v for k, v in before.items() if k != key_name} if isinstance(before, dict) else {}
             if key_name is not None:
                 entry[key_name] = measured[name]
             new[name] = entry
@@ -331,9 +347,11 @@ def with_tiers(now: dict, earlier: dict) -> dict:
 
 def tiers_from(file: dict) -> dict:
     """{area: {name: tier}} — only entries that carry one."""
-    return {area: {name: e["tier"] for name, e in entries.items()
-                      if isinstance(e, dict) and "tier" in e}
-            for area, entries in file.items() if isinstance(entries, dict)}
+    return {
+        area: {name: e["tier"] for name, e in entries.items() if isinstance(e, dict) and "tier" in e}
+        for area, entries in file.items()
+        if isinstance(entries, dict)
+    }
 
 
 def without_tier(file: dict) -> list:
@@ -350,8 +368,7 @@ def without_tier(file: dict) -> list:
             if tier is None:
                 missing.append(f"{area}.{name}: no tier")
             elif tier not in TIERS:
-                missing.append(f"{area}.{name}: unknown tier {tier!r} "
-                             f"(allowed: {', '.join(TIERS)})")
+                missing.append(f"{area}.{name}: unknown tier {tier!r} (allowed: {', '.join(TIERS)})")
     return missing
 
 
@@ -366,7 +383,7 @@ def _bracket_and_rest(sig: str) -> tuple:
         elif c in ")]}":
             depth -= 1
             if depth == 0:
-                return s[1:i], s[i + 1:].strip()
+                return s[1:i], s[i + 1 :].strip()
     return s[1:-1], ""
 
 
@@ -398,10 +415,10 @@ def only_extended(old: str, new: str) -> bool:
     """
     a, n = parts(old), parts(new)
     if _bracket_and_rest(old)[1] != _bracket_and_rest(new)[1]:
-        return False                                  # different return type
-    if len(n) < len(a) or n[:len(a)] != a:
+        return False  # different return type
+    if len(n) < len(a) or n[: len(a)] != a:
         return False
-    return all("=" in p or p.startswith("*") for p in n[len(a):])
+    return all("=" in p or p.startswith("*") for p in n[len(a) :])
 
 
 def _forward_parts(response: str) -> "tuple | None":
@@ -413,7 +430,7 @@ def _forward_parts(response: str) -> "tuple | None":
     names, others = set(), set()
     for part in rest:
         if part.startswith("headers: "):
-            names |= {h.strip() for h in part[len("headers: "):].split(",") if h.strip()}
+            names |= {h.strip() for h in part[len("headers: ") :].split(",") if h.strip()}
         else:
             others.add(part)
     return status, names, others
@@ -451,14 +468,13 @@ def assess(old: dict, new: dict, tiers: "dict | None" = None):
             extensions += [f"{area}: '{x}' is new" for x in to_it]
             continue
         for name in sorted(set(a) - set(n)):
-            breaks.append(f"{brand(area, name)}{area}.{name} is gone "
-                           "(removed or renamed)")
+            breaks.append(f"{brand(area, name)}{area}.{name} is gone (removed or renamed)")
         for name in sorted(set(n) - set(a)):
             extensions.append(f"{area}.{name} is new")
         for name in sorted(set(a) & set(n)):
             now = n[name]
             if isinstance(a[name], WithoutBrands) and isinstance(now, str):
-                now = without_brands(now)        # old baseline: measured without `*`/`/`
+                now = without_brands(now)  # old baseline: measured without `*`/`/`
             if a[name] == now:
                 continue
             if isinstance(a[name], list) and isinstance(now, list):
@@ -470,13 +486,13 @@ def assess(old: dict, new: dict, tiers: "dict | None" = None):
                 if to_it:
                     extensions.append(f"{area}.{name}: gained {', '.join(to_it)}")
                 continue
-            line = (f"{area}.{name}:\n        before {a[name]}\n        now    {n[name]}")
+            line = f"{area}.{name}:\n        before {a[name]}\n        now    {n[name]}"
             if isinstance(a[name], str) and a[name].startswith("(") and only_extended(a[name], now):
-                extensions.append(line + "\n        (only appended, with default value — "
-                                            "existing calls keep working)")
+                extensions.append(line + "\n        (only appended, with default value — existing calls keep working)")
             elif area == "http.forward" and only_added_headers(a[name], now):
-                extensions.append(line + "\n        (only response headers added — a proxy that reads the "
-                                            "old ones keeps working)")
+                extensions.append(
+                    line + "\n        (only response headers added — a proxy that reads the old ones keeps working)"
+                )
             else:
                 breaks.append(brand(area, name) + line)
     return breaks, extensions
@@ -501,8 +517,7 @@ def self_check(now: dict) -> None:
     assert not missing, f"Properties missing from the frozen surface: {missing}"
     # Counter-check on the comparison itself: A renamed property is a BREAK, not an extension.
     renamed = json.loads(json.dumps(now))
-    renamed["TinySesam.properties"]["csrf_cookie"] = \
-        renamed["TinySesam.properties"].pop("csrf_cookie_name")
+    renamed["TinySesam.properties"]["csrf_cookie"] = renamed["TinySesam.properties"].pop("csrf_cookie_name")
     breaks, _ = assess(now, renamed)
     assert any("csrf_cookie_name is gone" in b for b in breaks), breaks
     ok(f"Properties frozen ({len(own)}), renaming one would count as a break")
@@ -522,13 +537,17 @@ def self_check_forward_headers() -> None:
     for label, (after, should_break) in cases.items():
         breaks, extensions = assess({"http.forward": {"s": before}}, {"http.forward": {"s": after}})
         assert bool(breaks) is should_break and bool(extensions) is not should_break, (label, breaks, extensions)
-    breaks, _ = assess({"http.forward": {"s": "401 | X-TinySesam-Reason: role"}},
-                       {"http.forward": {"s": "401 | X-TinySesam-Reason: denied"}})
+    breaks, _ = assess(
+        {"http.forward": {"s": "401 | X-TinySesam-Reason: role"}},
+        {"http.forward": {"s": "401 | X-TinySesam-Reason: denied"}},
+    )
     assert breaks, "a changed value of a header counted as an extension"
     breaks, _ = assess({"x": {"s": before}}, {"x": {"s": "200 | headers: Remote-Auth, Remote-Tenant, Remote-User"}})
     assert breaks, "the header rule reaches beyond http.forward"
-    ok("Forward answers: an added response header is an extension; a removed, renamed or changed header or another "
-       "status is a break (T-181)")
+    ok(
+        "Forward answers: an added response header is an extension; a removed, renamed or changed header or another "
+        "status is a break (T-181)"
+    )
 
 
 def self_check_signature(now: dict) -> None:
@@ -538,10 +557,11 @@ def self_check_signature(now: dict) -> None:
     every method with keyword-only parameters appearing as a break, and without a
     real difference disappearing in it. Also runs before `--update`.
     """
-    def probe(self, a, /, b, *, c=1, d: "int" = 2) -> bool:   # noqa: ARG001
+
+    def probe(self, a, /, b, *, c=1, d: "int" = 2) -> bool:  # noqa: ARG001
         return True
 
-    def with_args(self, a, *rest, c=1, **kw):                   # noqa: ARG001
+    def with_args(self, a, *rest, c=1, **kw):  # noqa: ARG001
         return None
 
     assert signature(probe) == "(a, /, b, *, c=1, d: 'int' = 2) -> bool", signature(probe)
@@ -552,8 +572,8 @@ def self_check_signature(now: dict) -> None:
     # `API.md` shows the same signature (own copy in scripts/_api_docs.py, where the
     # marks were missing just the same).
     import importlib.util
-    spec = importlib.util.spec_from_file_location("_api_doku_probe",
-                                                  os.path.join(ROOT, "scripts", "_api_docs.py"))
+
+    spec = importlib.util.spec_from_file_location("_api_doku_probe", os.path.join(ROOT, "scripts", "_api_docs.py"))
     docs = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(docs)
     for fn in (probe, with_args, TinySesam.login_password, TinySesamConfig.oidc_gateway):
@@ -566,15 +586,17 @@ def self_check_signature(now: dict) -> None:
     assert only_extended("(a, b=1)", "(a, b=1, *, c=2)"), "kw-only with a default at the end is harmless"
     assert not only_extended("(a, *, b=1)", "(a, *, b=1, c)"), "kw-only WITHOUT a default breaks"
     # Old baseline (form before 0.22.0): read in without marks and compared without marks.
-    old = measurement({"TinySesam": {"m": "(request, username, next='') -> 'x'",
-                                 "n": "(request, next='')"}, "exports": ["TinySesam"]})
+    old = measurement(
+        {"TinySesam": {"m": "(request, username, next='') -> 'x'", "n": "(request, next='')"}, "exports": ["TinySesam"]}
+    )
     assert isinstance(old["TinySesam"]["m"], WithoutBrands)
-    new = {"TinySesam": {"m": "(request, username, *, next='') -> 'x'",
-                         "n": "(request, *, weiter='')"}, "exports": ["TinySesam"]}
+    new = {
+        "TinySesam": {"m": "(request, username, *, next='') -> 'x'", "n": "(request, *, weiter='')"},
+        "exports": ["TinySesam"],
+    }
     breaks, expected = assess(old, new)
     assert len(breaks) == 1 and breaks[0].startswith("TinySesam.n:") and not expected, (breaks, expected)
-    ok("Signatures with `*` and `/`: an inserted `*` is a break, a baseline from before 0.22.0 "
-       "compares without marks")
+    ok("Signatures with `*` and `/`: an inserted `*` is a break, a baseline from before 0.22.0 compares without marks")
 
 
 def self_check_tiers(now: dict) -> None:
@@ -585,7 +607,8 @@ def self_check_tiers(now: dict) -> None:
     """
     assert set(MEASURED_VALUE) == set(now), (
         f"Areas without a measured-value key: {sorted(set(now) - set(MEASURED_VALUE))} — "
-        "add to MEASURED_VALUE, otherwise the baseline does not know what was measured and what was decided")
+        "add to MEASURED_VALUE, otherwise the baseline does not know what was measured and what was decided"
+    )
     total = sum(len(v) for v in now.values())
     # 1. Freshly measured, NO entry carries a tier — every single one is reported.
     raw = with_tiers(now, {})
@@ -607,15 +630,18 @@ def self_check_tiers(now: dict) -> None:
     earlier = json.loads(json.dumps(full))
     method = sorted(earlier["TinySesam"])[0]
     earlier["TinySesam"][method].update(tier="B", sig="(stale)", replacement="new_name")
-    del earlier["TinySesam"][sorted(earlier["TinySesam"])[1]]      # "new" since the old baseline
+    del earlier["TinySesam"][sorted(earlier["TinySesam"])[1]]  # "new" since the old baseline
     del earlier["exports"][sorted(earlier["exports"])[0]]
     earlier["TinySesam"]["gone_for_long"] = {"sig": "()", "tier": "A"}
     new = with_tiers(now, earlier)
-    assert new["TinySesam"][method] == {"sig": now["TinySesam"][method], "tier": "B",
-                                         "replacement": "new_name"}, new["TinySesam"][method]
+    assert new["TinySesam"][method] == {"sig": now["TinySesam"][method], "tier": "B", "replacement": "new_name"}, new[
+        "TinySesam"
+    ][method]
     assert "gone_for_long" not in new["TinySesam"]
-    assert without_tier(new) == [f"TinySesam.{sorted(now['TinySesam'])[1]}: no tier",
-                               f"exports.{sorted(now['exports'])[0]}: no tier"], without_tier(new)
+    assert without_tier(new) == [
+        f"TinySesam.{sorted(now['TinySesam'])[1]}: no tier",
+        f"exports.{sorted(now['exports'])[0]}: no tier",
+    ], without_tier(new)
     # 4. The baseline leads back to the measurement losslessly — otherwise `assess` would compare apples.
     assert measurement(new) == now
     # 5. A break names the tier of the name.
@@ -630,10 +656,13 @@ def self_check_tiers(now: dict) -> None:
     gap = json.loads(json.dumps(full))
     del gap["TinySesam.properties"]["csrf_cookie_name"]["tier"]
     red, missing, b, e = compare(gap, now)
-    assert red and missing == ["TinySesam.properties.csrf_cookie_name: no tier"] \
-        and not b and not e, (red, missing, b, e)
-    ok(f"Tier requirement works ({total} names): missing and unknown tier reported, "
-       "`--update` assigns none")
+    assert red and missing == ["TinySesam.properties.csrf_cookie_name: no tier"] and not b and not e, (
+        red,
+        missing,
+        b,
+        e,
+    )
+    ok(f"Tier requirement works ({total} names): missing and unknown tier reported, `--update` assigns none")
 
 
 def compare(earlier_file: dict, now: dict) -> tuple:
@@ -667,7 +696,8 @@ def compare(earlier_file: dict, now: dict) -> tuple:
 #: German words, as a WHOLE word of a name (split at `_`, `.` and CamelCase). Chosen with
 #: care: none of them is also an English word that occurs in an API — `die`, `old`,
 #: `has`, `was`, `man`, `also` are therefore missing, `series` only counts whole (otherwise `series` would be flagged).
-GERMAN = frozenset("""
+GERMAN = frozenset(
+    """
     abgeschaltet abmelden alle als andere anderen anmelden anmeldung antwort anwendung anzahl art arten
     aufheben auftrag ausfuehren basis bei benutzer besitzer bestaetigt betreiber bindung bis darf der
     durch eigene einrichten ereignis ereignisse ergebnis erlaubt erstfaktor falsch fehler fehlgriff
@@ -681,21 +711,49 @@ GERMAN = frozenset("""
     zweck
     abgewiesen anders ausgefuehrt automat dienstkonto gebunden konflikt lokal mehrdeutig mensch
     schon treffer verbleibend ja nein
-""".split())
+""".split()
+)
 #: German word stems that are also conspicuous INSIDE a word: A constant like
 #: `SECURITY_EVENTS` is ONE word after splitting. Only stems of five or more letters that are in
 #: no English word (`binding` ≠ `binding`, `session`, `kennung` …).
-STEM = ("anmeld", "aufheb", "ausfuehr", "benutzer", "besitzer", "bestaetig", "betreiber",
-         "abgemeld", "bindung", "einricht", "ereignis", "ergebnis", "erstfaktor", "fehlgriff", "fehlserie",
-         "foederi", "gesperrt", "gewaehlt", "gueltig", "kennung", "loesch", "nachricht", "passwort",
-         "pruef", "schluessel", "sicherheit", "sitzung", "ueberlauf", "verworfen", "verzeichnis",
-         "zuordnung")
+STEM = (
+    "anmeld",
+    "aufheb",
+    "ausfuehr",
+    "benutzer",
+    "besitzer",
+    "bestaetig",
+    "betreiber",
+    "abgemeld",
+    "bindung",
+    "einricht",
+    "ereignis",
+    "ergebnis",
+    "erstfaktor",
+    "fehlgriff",
+    "fehlserie",
+    "foederi",
+    "gesperrt",
+    "gewaehlt",
+    "gueltig",
+    "kennung",
+    "loesch",
+    "nachricht",
+    "passwort",
+    "pruef",
+    "schluessel",
+    "sicherheit",
+    "sitzung",
+    "ueberlauf",
+    "verworfen",
+    "verzeichnis",
+    "zuordnung",
+)
 
 
 def words(name: str) -> set:
     """`LoginResult` → {login, result}, `SECURITY_EVENTS` → {security, events}."""
-    return {w for w in re.split(r"[_.]", re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name)).lower())
-            if w}
+    return {w for w in re.split(r"[_.]", re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name)).lower()) if w}
 
 
 def german_in(name: str) -> set:
@@ -717,8 +775,7 @@ def _parameter(fn) -> list:
         return []
 
 
-def surface_names(file: dict, klass=TinySesam, config=TinySesamConfig,
-                      package=_package) -> list:
+def surface_names(file: dict, klass=TinySesam, config=TinySesamConfig, package=_package) -> list:
     """[(where, name)] — every name of tiers A and B, plus parameters, fields, attributes.
 
     The names come from the baseline (the normal run keeps it equal to the measurement), the
@@ -726,9 +783,9 @@ def surface_names(file: dict, klass=TinySesam, config=TinySesamConfig,
     entry to be seen."""
     names = []
     from tinysesam import gate_client as gate_client_module
-    objects = {"TinySesam": klass, "TinySesamConfig.methods": config, **RESULT_TYPES,
-               "gate_client": gate_client_module}
-    own = {klass.__name__, config.__name__, *RESULT_TYPES}   # have their own areas
+
+    objects = {"TinySesam": klass, "TinySesamConfig.methods": config, **RESULT_TYPES, "gate_client": gate_client_module}
+    own = {klass.__name__, config.__name__, *RESULT_TYPES}  # have their own areas
     for area in sorted(file):
         entries = file[area]
         if not isinstance(entries, dict):
@@ -749,8 +806,9 @@ def surface_names(file: dict, klass=TinySesam, config=TinySesamConfig,
                 if inspect.isfunction(obj):
                     names += [(f"{name}()", p) for p in _parameter(obj)]
                 elif inspect.isclass(obj) and name not in own:
-                    attribute = {a for a in list(vars(obj)) + list(inspect.get_annotations(obj))
-                                 if not a.startswith("_")}
+                    attribute = {
+                        a for a in list(vars(obj)) + list(inspect.get_annotations(obj)) if not a.startswith("_")
+                    }
                     names += [(name, a) for a in sorted(attribute)]
                     if "__init__" in vars(obj):
                         names += [(f"{name}()", p) for p in _parameter(vars(obj)["__init__"])]
@@ -759,34 +817,45 @@ def surface_names(file: dict, klass=TinySesam, config=TinySesamConfig,
 
 def name_findings(names: list) -> list:
     """Every name with a German word, as a readable line. Empty = everything English."""
-    return [f"{where}: {name!r} ({', '.join(sorted(german_in(name)))})"
-            for where, name in names if german_in(name)]
+    return [f"{where}: {name!r} ({', '.join(sorted(german_in(name)))})" for where, name in names if german_in(name)]
 
 
 #: What the measurement must see at minimum — otherwise it silently measures less than it promises
 #: (an empty intersection looks like a clean surface).
-NAMES_REQUIRED = (("TinySesam", "change_username"), ("TinySesam.change_username()", "by_operator"),
-                 ("TinySesam.constants", "SECURITY_EVENTS"),
-                 ("TinySesamConfig.fields", "federation_name_binding_days"),
-                 ("TinySesamConfig.methods", "validate"), ("TinySesam.properties", "csrf_cookie_name"),
-                 ("ConfigError", "owner_id"), ("MissingExtra()", "message"),
-                 ("LoginResult", "next_factor"), ("PasswordChangeResult", "api_keys_active"),
-                 ("exports", "current_version"))
+NAMES_REQUIRED = (
+    ("TinySesam", "change_username"),
+    ("TinySesam.change_username()", "by_operator"),
+    ("TinySesam.constants", "SECURITY_EVENTS"),
+    ("TinySesamConfig.fields", "federation_name_binding_days"),
+    ("TinySesamConfig.methods", "validate"),
+    ("TinySesam.properties", "csrf_cookie_name"),
+    ("ConfigError", "owner_id"),
+    ("MissingExtra()", "message"),
+    ("LoginResult", "next_factor"),
+    ("PasswordChangeResult", "api_keys_active"),
+    ("exports", "current_version"),
+)
 
 
-def check_names(file: dict, klass=TinySesam, package=_package, required=NAMES_REQUIRED,
-                 at_least=(500, 200, 150)) -> tuple:
+def check_names(
+    file: dict, klass=TinySesam, package=_package, required=NAMES_REQUIRED, at_least=(500, 200, 150)
+) -> tuple:
     """(findings, count) — the whole name check of the normal run, with minimum count. The same
     function checks the self-probe; a check that existed only there would run into the void in the run."""
     names = surface_names(file, klass=klass, package=package)
-    missing = [f"{where}: {name!r} is not measured — measurement broken?"
-             for where, name in required if (where, name) not in names]
+    missing = [
+        f"{where}: {name!r} is not measured — measurement broken?"
+        for where, name in required
+        if (where, name) not in names
+    ]
     parameter = sum(1 for where, _ in names if where.endswith("()"))
     fields = sum(1 for where, _ in names if where == "TinySesamConfig.fields")
     # As of 0.22.0: 596 entries, of which 278 parameters and 159 fields — with headroom downwards.
     if len(names) < at_least[0] or parameter < at_least[1] or fields < at_least[2]:
-        missing.append(f"too little measured: {len(names)} names, {parameter} parameters, {fields} "
-                     f"fields (expected at least {'/'.join(map(str, at_least))})")
+        missing.append(
+            f"too little measured: {len(names)} names, {parameter} parameters, {fields} "
+            f"fields (expected at least {'/'.join(map(str, at_least))})"
+        )
     return missing + name_findings(names), len(names)
 
 
@@ -794,41 +863,163 @@ def self_check_names() -> None:
     """Does the name check find what it should find — and only that? On a probe, not on the
     real surface: That one is hopefully clean right now, and a list that never found anything
     proves nothing."""
-    for german in ("foederation_nachbinden", "loese_fremde_bindung", "SICHERHEITSEREIGNISSE",
-                    "andere_sitzungen", "api_key_art", "kennung_vergeben", "nach_der_antwort",
-                    "nur_foederiert", "passwort_mangel", "pin_als_erstfaktor", "pruefen",
-                    "sperre_aufheben", "FOEDERIERTE_QUELLEN", "MFA_ENROLLMENT_ARTEN",
-                    "NACHBINDUNG_GRUENDE", "SEITEN", "durch_betreiber", "zuordnung", "ausfuehren",
-                    "quelle", "neu", "kandidat", "email_bestaetigt", "jetzt", "basis", "auftrag",
-                    "bei_ueberlauf", "methoden", "name_selbst_gewaehlt", "feld", "besitzer_id",
-                    "nachricht", "pfad", "darf_mfa_einrichten", "SperreMinuten", "größe",
-                    # keys and values up to 0.21.x (`check_values`, PO decision 2026-09-27):
-                    "ausgefuehrt", "gebunden", "konflikt", "mehrdeutig", "nicht_im_verzeichnis",
-                    "ohne_kennung", "abgewiesen", "lokal", "verzeichnis", "gebunden_an", "treffer",
-                    "grund", "kein_konto", "dienstkonto", "gesperrt", "schon_gebunden",
-                    "anders_gebunden", "adresse_als_name", "kennung_ungueltig", "name_aus_quelle",
-                    "frist", "fehlserien", "verworfene_rollen", "verbleibend", "anzahl",
-                    "recovery_codes_geloescht", "automat", "mensch", "praefix", "zweck", "vergeben",
-                    "sperre", "admin_passwort", "passwort_reset", "sitzungen_beendet", "_key_art",
-                    # only findable via a stem — composed, not a word of the list:
-                    "KENNUNGSRAUM", "passwortregel", "sitzungsdauer", "Verzeichnisname"):
+    for german in (
+        "foederation_nachbinden",
+        "loese_fremde_bindung",
+        "SICHERHEITSEREIGNISSE",
+        "andere_sitzungen",
+        "api_key_art",
+        "kennung_vergeben",
+        "nach_der_antwort",
+        "nur_foederiert",
+        "passwort_mangel",
+        "pin_als_erstfaktor",
+        "pruefen",
+        "sperre_aufheben",
+        "FOEDERIERTE_QUELLEN",
+        "MFA_ENROLLMENT_ARTEN",
+        "NACHBINDUNG_GRUENDE",
+        "SEITEN",
+        "durch_betreiber",
+        "zuordnung",
+        "ausfuehren",
+        "quelle",
+        "neu",
+        "kandidat",
+        "email_bestaetigt",
+        "jetzt",
+        "basis",
+        "auftrag",
+        "bei_ueberlauf",
+        "methoden",
+        "name_selbst_gewaehlt",
+        "feld",
+        "besitzer_id",
+        "nachricht",
+        "pfad",
+        "darf_mfa_einrichten",
+        "SperreMinuten",
+        "größe",
+        # keys and values up to 0.21.x (`check_values`, PO decision 2026-09-27):
+        "ausgefuehrt",
+        "gebunden",
+        "konflikt",
+        "mehrdeutig",
+        "nicht_im_verzeichnis",
+        "ohne_kennung",
+        "abgewiesen",
+        "lokal",
+        "verzeichnis",
+        "gebunden_an",
+        "treffer",
+        "grund",
+        "kein_konto",
+        "dienstkonto",
+        "gesperrt",
+        "schon_gebunden",
+        "anders_gebunden",
+        "adresse_als_name",
+        "kennung_ungueltig",
+        "name_aus_quelle",
+        "frist",
+        "fehlserien",
+        "verworfene_rollen",
+        "verbleibend",
+        "anzahl",
+        "recovery_codes_geloescht",
+        "automat",
+        "mensch",
+        "praefix",
+        "zweck",
+        "vergeben",
+        "sperre",
+        "admin_passwort",
+        "passwort_reset",
+        "sitzungen_beendet",
+        "_key_art",
+        # only findable via a stem — composed, not a word of the list:
+        "KENNUNGSRAUM",
+        "passwortregel",
+        "sitzungsdauer",
+        "Verzeichnisname",
+    ):
         assert german_in(german), f"{german!r} is not noticed by the name check"
-    for english in ("federation_bind_existing", "federation_unbind", "SECURITY_EVENTS",
-                     "count_other_sessions", "locked_series", "series", "start", "partial",
-                     "binding", "TinySesam", "base", "base_url", "new_username", "mapping", "apply",
-                     "source", "now", "methods", "message", "owner_id", "field", "path",
-                     "browser_path", "after_response", "on_overflow", "artifact", "nachos",
-                     "prefix", "background", "validate", "PAGES",
-                     # the keys and values since 0.22.0 — and English words close to the list:
-                     "applied", "bound", "conflict", "ambiguous", "not_in_directory",
-                     "no_identifier", "refused", "local_password", "local", "directory",
-                     "bound_to", "matches", "reason", "no_account", "service_account", "disabled",
-                     "already_bound", "bound_elsewhere", "address_as_name", "invalid_identifier",
-                     "self_chosen_name", "name_from_other_source", "binding_window_expired",
-                     "failure_series", "dropped_roles", "remaining", "count",
-                     "recovery_codes_deleted", "automation", "automatic", "human", "purpose",
-                     "taken", "account_disabled", "admin_password_reset", "password_reset",
-                     "sessions_revoked", "_key_kind", "old", "new", "alternative", "schema"):
+    for english in (
+        "federation_bind_existing",
+        "federation_unbind",
+        "SECURITY_EVENTS",
+        "count_other_sessions",
+        "locked_series",
+        "series",
+        "start",
+        "partial",
+        "binding",
+        "TinySesam",
+        "base",
+        "base_url",
+        "new_username",
+        "mapping",
+        "apply",
+        "source",
+        "now",
+        "methods",
+        "message",
+        "owner_id",
+        "field",
+        "path",
+        "browser_path",
+        "after_response",
+        "on_overflow",
+        "artifact",
+        "nachos",
+        "prefix",
+        "background",
+        "validate",
+        "PAGES",
+        # the keys and values since 0.22.0 — and English words close to the list:
+        "applied",
+        "bound",
+        "conflict",
+        "ambiguous",
+        "not_in_directory",
+        "no_identifier",
+        "refused",
+        "local_password",
+        "local",
+        "directory",
+        "bound_to",
+        "matches",
+        "reason",
+        "no_account",
+        "service_account",
+        "disabled",
+        "already_bound",
+        "bound_elsewhere",
+        "address_as_name",
+        "invalid_identifier",
+        "self_chosen_name",
+        "name_from_other_source",
+        "binding_window_expired",
+        "failure_series",
+        "dropped_roles",
+        "remaining",
+        "count",
+        "recovery_codes_deleted",
+        "automation",
+        "automatic",
+        "human",
+        "purpose",
+        "taken",
+        "account_disabled",
+        "admin_password_reset",
+        "password_reset",
+        "sessions_revoked",
+        "_key_kind",
+        "old",
+        "new",
+        "alternative",
+        "schema",
+    ):
         assert not german_in(english), f"{english!r}: false alarm ({german_in(english)})"
 
     # The probe is built from SOURCE TEXT: its German names are the test data, and the repository guard
@@ -855,31 +1046,49 @@ class ProbeError(Exception):
     probe_package = type(sys)("probe_package")
     exec(probe_source, probe_package.__dict__)
     Probe = probe_package.Probe
-    storage = {"TinySesam": {"gut": {"tier": "A"}, "schlecht": {"tier": "B"}},
-               "TinySesam.constants": {"GUT": {"tier": "A"}, "SICHERHEITSEREIGNISSE": {"tier": "C"}},
-               "TinySesamConfig.fields": {"sperre_minuten": {"tier": "A"}, "ok_feld": {"tier": "C"}},
-               "exports": {"ProbeError": {"tier": "A"}}}
+    storage = {
+        "TinySesam": {"gut": {"tier": "A"}, "schlecht": {"tier": "B"}},
+        "TinySesam.constants": {"GUT": {"tier": "A"}, "SICHERHEITSEREIGNISSE": {"tier": "C"}},
+        "TinySesamConfig.fields": {"sperre_minuten": {"tier": "A"}, "ok_feld": {"tier": "C"}},
+        "exports": {"ProbeError": {"tier": "A"}},
+    }
     names = surface_names(storage, klass=Probe, package=probe_package)
     assert ("TinySesam.gut()", "by_operator") in names and ("ProbeError", "field") in names, names
     # Only tiers A and B count (an entry without one of them is reported by `without_tier`, not here).
     assert not any(n in ("SICHERHEITSEREIGNISSE", "ok_feld") for _, n in names), names
     # Through the same function as the normal run: the four German names, nothing else.
-    findings, number = check_names(storage, klass=Probe, package=probe_package, required=(),
-                                 at_least=(len(names), 0, 0))
+    findings, number = check_names(
+        storage, klass=Probe, package=probe_package, required=(), at_least=(len(names), 0, 0)
+    )
     assert [b.split(": ")[1].split(" ")[0] for b in findings] == [
-        "'durch_betreiber'", "'sperre_minuten'", "'besitzer_id'", "'nachricht'"], findings
+        "'durch_betreiber'",
+        "'sperre_minuten'",
+        "'besitzer_id'",
+        "'nachricht'",
+    ], findings
     # … and the minimum count triggers when a kind is missing or too little is measured.
-    findings, _ = check_names(storage, klass=Probe, package=probe_package,
-                              required=(("ProbeError()", "message"),), at_least=(number + 1, 0, 0))
-    assert len(findings) == 6 and "'message' is not measured" in findings[0] \
-        and "too little measured" in findings[1], findings
+    findings, _ = check_names(
+        storage,
+        klass=Probe,
+        package=probe_package,
+        required=(("ProbeError()", "message"),),
+        at_least=(number + 1, 0, 0),
+    )
+    assert len(findings) == 6 and "'message' is not measured" in findings[0] and "too little measured" in findings[1], (
+        findings
+    )
     # Wired up: The normal run calls exactly this function — a check that would only
     # exist here would stay silent in the run.
-    called = {k.func.id for k in ast.walk(ast.parse(inspect.getsource(main)))
-               if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)}
+    called = {
+        k.func.id
+        for k in ast.walk(ast.parse(inspect.getsource(main)))
+        if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)
+    }
     assert "check_names" in called, "main() does not call check_names"
-    ok("Name check triggers: German names, parameters, fields, attributes, constructor, "
-       f"umlaut — {len(STEM)} stems, {len(GERMAN)} words, no false alarm on English ones")
+    ok(
+        "Name check triggers: German names, parameters, fields, attributes, constructor, "
+        f"umlaut — {len(STEM)} stems, {len(GERMAN)} words, no false alarm on English ones"
+    )
 
 
 # ---------- Keys and values of tiers A and B: English (0.22.0) ----------
@@ -905,20 +1114,25 @@ class ProbeError(Exception):
 #: The keys and values up to 0.21.x — also those that passed as English as a word (`old` is an
 #: English word and is therefore not in `GERMAN`). If one reappears, it is a
 #: regression, not a new name.
-OLD_VALUES = frozenset("""
+OLD_VALUES = frozenset(
+    """
     quelle ausgefuehrt gebunden konflikt mehrdeutig nicht_im_verzeichnis ohne_kennung abgewiesen
     lokal verzeichnis kennung grund gebunden_an treffer kein_konto dienstkonto gesperrt
     schon_gebunden anders_gebunden adresse_als_name kennung_ungueltig name_selbst_gewaehlt
     name_aus_quelle frist fehlserien verworfene_rollen alt neu anzahl verbleibend
     recovery_codes_geloescht automat mensch praefix zweck vergeben sperre admin_passwort
     passwort_reset sitzungen_beendet _key_art
-""".split())
+""".split()
+)
 
 
 def value_findings(pairs: list) -> list:
     """Every key or value with a German word or from `OLD_VALUES`, as a readable line."""
-    return [f"{where}: {value!r} ({', '.join(sorted(german_in(value)) or ['Name bis 0.21.x'])})"
-            for where, value in pairs if german_in(value) or value in OLD_VALUES]
+    return [
+        f"{where}: {value!r} ({', '.join(sorted(german_in(value)) or ['Name bis 0.21.x'])})"
+        for where, value in pairs
+        if german_in(value) or value in OLD_VALUES
+    ]
 
 
 def _key_name(where: str, obj) -> list:
@@ -947,16 +1161,22 @@ def values_of_probe(klass=TinySesam) -> list:
     with tempfile.TemporaryDirectory() as dirname:
         post: list = []
         events: list = []
-        a = klass(TinySesamConfig(
-            db_path=os.path.join(dirname, "probe.db"), cookie_secure=False, csrf_enabled=False,
-            passkey_enabled=False, pin_enabled=True, magiclink_enabled=True,
-            base_url="https://app.example.com"))
+        a = klass(
+            TinySesamConfig(
+                db_path=os.path.join(dirname, "probe.db"),
+                cookie_secure=False,
+                csrf_enabled=False,
+                passkey_enabled=False,
+                pin_enabled=True,
+                magiclink_enabled=True,
+                base_url="https://app.example.com",
+            )
+        )
         a.set_mailer(lambda to, subject, text, html=None: post.append(text))
         a.on_security_event = lambda e, account, details: events.append((e, account, details))
 
         def link(path):
-            return next(m.group(1) for t in reversed(post)
-                        for m in [_re.search(rf"{path}([A-Za-z0-9_\-]+)", t)] if m)
+            return next(m.group(1) for t in reversed(post) for m in [_re.search(rf"{path}([A-Za-z0-9_\-]+)", t)] if m)
 
         uid = a.create_user("probe", password="Probe-Pw-1234", email="probe@example.com")
         pairs += [("get_user()", k) for k in a.get_user(uid)]
@@ -980,25 +1200,25 @@ def values_of_probe(klass=TinySesam) -> list:
         pairs += [("api_key_kind()", a.api_key_kind(km["key"])), ("api_key_kind()", a.api_key_kind(k["key"]))]
         account, _ = a.verify_api_key(k["key"])
         pairs += _key_name("verify_api_key()[0]", account)
-        pairs += [("api_key.kind (Datenbank)", z["kind"])
-                  for z in a.store._all("SELECT kind FROM api_key")]
+        pairs += [("api_key.kind (Datenbank)", z["kind"]) for z in a.store._all("SELECT kind FROM api_key")]
         pairs += [("TinySesam._KEY_KINDS", w) for w in a._KEY_KINDS]
         a.revoke_api_key(k["id"])
         a.change_username(uid, "probe2")
         a.request_email_change(uid, "neu@example.com", "https://app.example.com")()
         tok = link("/auth/email/")
         pairs += _key_name("peek_magic(email_change)", a.peek_magic(tok))
-        pairs += [("magic_token.payload (Datenbank)", k2) for z in
-                  a.store._all("SELECT payload FROM magic_token WHERE purpose='email_change'")
-                  for k2 in json.loads(z["payload"] or "{}")]
+        pairs += [
+            ("magic_token.payload (Datenbank)", k2)
+            for z in a.store._all("SELECT payload FROM magic_token WHERE purpose='email_change'")
+            for k2 in json.loads(z["payload"] or "{}")
+        ]
         pairs += [("confirm_email_change()", a.confirm_email_change(tok))]
         a.request_email_change(uid, "frei@example.com", "https://app.example.com")()
         tok = link("/auth/email/")
         a.create_user("dritte", email="frei@example.com")
         pairs += [("confirm_email_change()", a.confirm_email_change(tok))]
         inv = a.create_invite("gast@example.com", "https://app.example.com", roles=["leser"])
-        pairs += _key_name("create_invite()", inv) + _key_name("peek_magic(invite)",
-                                                                   a.peek_magic(inv["token"]))
+        pairs += _key_name("create_invite()", inv) + _key_name("peek_magic(invite)", a.peek_magic(inv["token"]))
         pairs += _key_name("own_events()", a.own_events(uid))
         pairs += _key_name("all_security()", a.all_security())
 
@@ -1009,7 +1229,9 @@ def values_of_probe(klass=TinySesam) -> list:
             def fn(auth, ctx):
                 contexts[name] = sorted(ctx)
                 return "<p>probe</p>"
+
             return fn
+
         for page_html in ("login", "magic_confirm"):
             a.set_template(page_html, record(page_html))
         app = FastAPI()
@@ -1047,12 +1269,14 @@ def values_of_probe(klass=TinySesam) -> list:
 
         # Events: the reason of the collective revocation is a value.
         a.set_disabled(uid, True)
-        a.store.set_disabled(a.find_user("dritte")["id"], True)     # lock of an open confirmation
+        a.store.set_disabled(a.find_user("dritte")["id"], True)  # lock of an open confirmation
         boss_c = TestClient(app)
-        boss_c.post("/auth/login", data={"username": "chef", "password": "Chef-Pw-12345"},
-                    follow_redirects=False)
-        pairs += [("GET <admin>/api/users[].disabled_by", k2["disabled_by"])
-                  for k2 in boss_c.get("/probe-admin/api/users").json() if k2["disabled_by"]]
+        boss_c.post("/auth/login", data={"username": "chef", "password": "Chef-Pw-12345"}, follow_redirects=False)
+        pairs += [
+            ("GET <admin>/api/users[].disabled_by", k2["disabled_by"])
+            for k2 in boss_c.get("/probe-admin/api/users").json()
+            if k2["disabled_by"]
+        ]
         for e, account_e, details in events:
             pairs += [(f"on_security_event({e!r}) konto", s) for s in account_e]
             pairs += _key_name(f"on_security_event({e!r}) details", details)
@@ -1063,21 +1287,29 @@ def values_of_probe(klass=TinySesam) -> list:
         # Existing-binding: all parts of the report, entries and reasons.
         class Directory:
             def entry_search(self, name):
-                return {"anna": [{"id": "u-anna", "name": "Anna", "email": "anna@example.com"}],
-                        "dora": [{"id": "u-d1"}, {"id": "u-d2"}],
-                        "emil": [{"id": "u-fritz"}]}.get(name, [])
+                return {
+                    "anna": [{"id": "u-anna", "name": "Anna", "email": "anna@example.com"}],
+                    "dora": [{"id": "u-d1"}, {"id": "u-d2"}],
+                    "emil": [{"id": "u-fritz"}],
+                }.get(name, [])
+
         a.ldap = Directory()
         for n in ("anna", "dora", "bert", "emil", "fritz"):
             a.create_user(n)
         a.store.link_federated("ldap", "u-fritz", a.find_user("fritz")["id"], 0)
         a.create_service("dienst")
-        for report in (a.federation_bind_existing("ldap"),
-                        a.federation_bind_existing("saml", mapping={"niemand": "x", "anna": "",
-                                                                    "dienst": "d", "probe2": "p"})):
+        for report in (
+            a.federation_bind_existing("ldap"),
+            a.federation_bind_existing("saml", mapping={"niemand": "x", "anna": "", "dienst": "d", "probe2": "p"}),
+        ):
             pairs += _key_name("federation_bind_existing()", report)
-            pairs += [("federation_bind_existing()[].reason", e["reason"])
-                      for part in report.values() if isinstance(part, list)
-                      for e in part if "reason" in e]
+            pairs += [
+                ("federation_bind_existing()[].reason", e["reason"])
+                for part in report.values()
+                if isinstance(part, list)
+                for e in part
+                if "reason" in e
+            ]
         pairs += [("NAME_BINDING_REFUSALS", g) for g in a.NAME_BINDING_REFUSALS]
         pairs += _key_name("gc()", a.gc())
     return pairs
@@ -1091,7 +1323,7 @@ def values_of_constants(file: dict) -> list:
         if not isinstance(e, dict) or e.get("tier") not in ("A", "B"):
             continue
         value = inspect.getattr_static(TinySesam, name, None)
-        for w in (value if isinstance(value, (tuple, list, dict, frozenset, set)) else [value]):
+        for w in value if isinstance(value, (tuple, list, dict, frozenset, set)) else [value]:
             if isinstance(w, str) and " " not in w:
                 pairs.append((f"TinySesam.{name}", w))
     for type_name in RESULT_TYPES.values():
@@ -1136,19 +1368,30 @@ def values_in_code(sources: dict) -> list:
                 if name == "_security_event":
                     pairs += [(f"{file}: on_security_event-Nutzlast", w.arg) for w in k.keywords if w.arg]
                 elif name == "render_page":
-                    pairs += [(f"{file}: render_page-Kontext", w.arg) for w in k.keywords
-                              if w.arg and w.arg not in ("request", "status")]
-                elif name in ("get", "setdefault") and isinstance(k.func, ast.Attribute) \
-                        and getattr(k.func.value, "id", "") == "ctx" and k.args and const(k.args[0]):
+                    pairs += [
+                        (f"{file}: render_page-Kontext", w.arg)
+                        for w in k.keywords
+                        if w.arg and w.arg not in ("request", "status")
+                    ]
+                elif (
+                    name in ("get", "setdefault")
+                    and isinstance(k.func, ast.Attribute)
+                    and getattr(k.func.value, "id", "") == "ctx"
+                    and k.args
+                    and const(k.args[0])
+                ):
                     pairs.append((f"{file}: ctx", const(k.args[0])))
                 elif name == "JSONResponse" and file in ROUTES_MODULE and k.args:
                     pairs += [(f"{file}: JSON-Antwort", s) for s in dict_key_name(k.args[0])]
-            elif isinstance(k, ast.Subscript) and getattr(k.value, "id", "") == "ctx" \
-                    and const(k.slice):
+            elif isinstance(k, ast.Subscript) and getattr(k.value, "id", "") == "ctx" and const(k.slice):
                 pairs.append((f"{file}: ctx", const(k.slice)))
             elif isinstance(k, ast.FunctionDef) and k.name.endswith("_ctx"):
-                pairs += [(f"{file}: {k.name}", s) for r in ast.walk(k) if isinstance(r, ast.Return)
-                          and r.value is not None for s in dict_key_name(r.value)]
+                pairs += [
+                    (f"{file}: {k.name}", s)
+                    for r in ast.walk(k)
+                    if isinstance(r, ast.Return) and r.value is not None
+                    for s in dict_key_name(r.value)
+                ]
             elif isinstance(k, ast.Return) and k.value is not None and file in ROUTES_MODULE:
                 pairs += [(f"{file}: JSON-Antwort", s) for s in dict_key_name(k.value)]
     return pairs
@@ -1165,48 +1408,75 @@ def _sources(root: str = ROOT) -> dict:
 
 
 #: What the value check must see at minimum — one entry per path that occurs only there.
-VALUES_REQUIRED = (("gc()", "failure_series"), ("create_api_key()", "dropped_roles"),
-                 ("create_api_key(kind=).kind", "human"), ("list_api_keys()[].kind", "automation"),
-                 ("api_key.kind (Datenbank)", "human"), ("magic_token.payload (Datenbank)", "old"),
-                 ("peek_magic(email_change).payload", "old"), ("confirm_email_change()", "taken"),
-                 ("federation_bind_existing()", "local_password"),
-                 ("federation_bind_existing().conflict[]", "bound_to"),
-                 ("federation_bind_existing().ambiguous[]", "matches"),
-                 ("federation_bind_existing()[].reason", "no_account"),
-                 ("on_security_event('api_keys_revoked').reason", "account_disabled"),
-                 ("on_security_event('username_changed') details", "old"),
-                 ("set_template('magic_confirm') ctx", "purpose"),
-                 ("set_template('login') ctx", "prefix"),
-                 ("webauthn_.py: on_security_event-Nutzlast", "name"),
-                 ("_manager_hardening.py: ctx", "prefix"), ("router.py: render_page-Kontext", "purpose"),
-                 ("admin.py: JSON-Antwort", "disabled_by"), ("TinySesam.SECURITY_EVENTS", "api_keys_revoked"),
-                 ("POST /auth/apikeys", "dropped_roles"), ("GET /auth/apikeys[].kind", "automation"),
-                 ("GET <admin>/api/users[].disabled_by", "operator"),
-                 ("GET <admin>/api/users[].disabled_by", "confirmation"), ("ConfigError.field", "email"))
+VALUES_REQUIRED = (
+    ("gc()", "failure_series"),
+    ("create_api_key()", "dropped_roles"),
+    ("create_api_key(kind=).kind", "human"),
+    ("list_api_keys()[].kind", "automation"),
+    ("api_key.kind (Datenbank)", "human"),
+    ("magic_token.payload (Datenbank)", "old"),
+    ("peek_magic(email_change).payload", "old"),
+    ("confirm_email_change()", "taken"),
+    ("federation_bind_existing()", "local_password"),
+    ("federation_bind_existing().conflict[]", "bound_to"),
+    ("federation_bind_existing().ambiguous[]", "matches"),
+    ("federation_bind_existing()[].reason", "no_account"),
+    ("on_security_event('api_keys_revoked').reason", "account_disabled"),
+    ("on_security_event('username_changed') details", "old"),
+    ("set_template('magic_confirm') ctx", "purpose"),
+    ("set_template('login') ctx", "prefix"),
+    ("webauthn_.py: on_security_event-Nutzlast", "name"),
+    ("_manager_hardening.py: ctx", "prefix"),
+    ("router.py: render_page-Kontext", "purpose"),
+    ("admin.py: JSON-Antwort", "disabled_by"),
+    ("TinySesam.SECURITY_EVENTS", "api_keys_revoked"),
+    ("POST /auth/apikeys", "dropped_roles"),
+    ("GET /auth/apikeys[].kind", "automation"),
+    ("GET <admin>/api/users[].disabled_by", "operator"),
+    ("GET <admin>/api/users[].disabled_by", "confirmation"),
+    ("ConfigError.field", "email"),
+)
 
 
-def check_values(file: dict, klass=TinySesam, sources: "dict | None" = None,
-                 required=VALUES_REQUIRED, at_least: int = 600) -> tuple:
+def check_values(
+    file: dict, klass=TinySesam, sources: "dict | None" = None, required=VALUES_REQUIRED, at_least: int = 600
+) -> tuple:
     """(findings, count) — the whole value check of the normal run, with minimum count (as of 0.22.0:
     790 entries, with headroom downwards). The same function checks the self-probe."""
-    pairs = (values_of_probe(klass) + values_of_constants(file)
-             + values_in_code(_sources() if sources is None else sources))
+    pairs = (
+        values_of_probe(klass) + values_of_constants(file) + values_in_code(_sources() if sources is None else sources)
+    )
     seen = set(pairs)
-    missing = [f"{where}: {value!r} is not measured — probe or measurement broken?"
-             for where, value in required if (where, value) not in seen]
+    missing = [
+        f"{where}: {value!r} is not measured — probe or measurement broken?"
+        for where, value in required
+        if (where, value) not in seen
+    ]
     if len(pairs) < at_least:
-        missing.append(f"too little measured: {len(pairs)} keys and values (expected at least "
-                     f"{at_least})")
+        missing.append(f"too little measured: {len(pairs)} keys and values (expected at least {at_least})")
     return missing + value_findings(sorted(seen)), len(pairs)
 
 
 def self_check_values() -> None:
     """Does the value check find an old key — in the probe and in the source?"""
     assert all(value_findings([("x", w)]) for w in OLD_VALUES), "OLD_VALUES measures nothing"
-    assert not value_findings([("x", w)
-                             for w in ("old", "new", "count", "reason", "human", "automation",
-                                       "prefix", "purpose", "taken", "failure_series")]), \
-        "False alarm on the English values"
+    assert not value_findings(
+        [
+            ("x", w)
+            for w in (
+                "old",
+                "new",
+                "count",
+                "reason",
+                "human",
+                "automation",
+                "prefix",
+                "purpose",
+                "taken",
+                "failure_series",
+            )
+        ]
+    ), "False alarm on the English values"
 
     class Fallback(TinySesam):
         def gc(self, attempts_older_than_sec: int = 86400) -> dict:
@@ -1214,23 +1484,28 @@ def self_check_values() -> None:
 
     probe = [w for where, w in values_of_probe(Fallback) if where == "gc()"]
     assert "fehlserien" in probe and value_findings([("gc()", "fehlserien")]), probe
-    source = {"router.py": 'def f(auth, request):\n'
-                           '    auth._security_event("x", 1, anzahl=2)\n'
-                           '    return auth.render_page("p", request=request, zweck="login")\n'
-                           'def g():\n    return {"ok": True, "gebunden": []}\n'
-                           'def _reg_ctx(nxt):\n    return dict(next=nxt, kennung="")\n',
-              "templates.py": 'def _p(auth, ctx):\n    return ctx.get("praefix") + ctx["alt"]\n'}
+    source = {
+        "router.py": "def f(auth, request):\n"
+        '    auth._security_event("x", 1, anzahl=2)\n'
+        '    return auth.render_page("p", request=request, zweck="login")\n'
+        'def g():\n    return {"ok": True, "gebunden": []}\n'
+        'def _reg_ctx(nxt):\n    return dict(next=nxt, kennung="")\n',
+        "templates.py": 'def _p(auth, ctx):\n    return ctx.get("praefix") + ctx["alt"]\n',
+    }
     hits = sorted({w for _, w in values_in_code(source) if value_findings([("", w)])})
     assert hits == ["alt", "anzahl", "gebunden", "kennung", "praefix", "zweck"], hits
-    findings, _ = check_values({}, sources={}, required=(("gc()", "does-not-exist"),),
-                              at_least=10 ** 6)
-    assert "'does-not-exist' is not measured" in findings[0] and "too little measured" in findings[1], \
-        findings[:2]
-    called = {k.func.id for k in ast.walk(ast.parse(inspect.getsource(main)))
-               if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)}
+    findings, _ = check_values({}, sources={}, required=(("gc()", "does-not-exist"),), at_least=10**6)
+    assert "'does-not-exist' is not measured" in findings[0] and "too little measured" in findings[1], findings[:2]
+    called = {
+        k.func.id
+        for k in ast.walk(ast.parse(inspect.getsource(main)))
+        if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)
+    }
     assert "check_values" in called, "main() does not call check_values"
-    ok("Value check triggers: an old key in the probe (gc), in an event, in the context "
-       "of a page, in a JSON response, in a ctx helper; minimum count and wiring")
+    ok(
+        "Value check triggers: an old key in the probe (gc), in an event, in the context "
+        "of a page, in a JSON response, in a ctx helper; minimum count and wiring"
+    )
 
 
 # ---------- The operator and proxy contract (PO decision 2026-10-29) ----------
@@ -1242,8 +1517,15 @@ def self_check_values() -> None:
 # sees, and the measurement must not shrink without anyone noticing.
 
 #: The areas of the contract measurement.
-CONTRACT_AREAS = ("TinySesam.attributes", "TinySesam.event_payload", "http.routes", "http.forward",
-                    "http.contract", "log.loggers", "log.lines")
+CONTRACT_AREAS = (
+    "TinySesam.attributes",
+    "TinySesam.event_payload",
+    "http.routes",
+    "http.forward",
+    "http.contract",
+    "log.loggers",
+    "log.lines",
+)
 #: Entries of these areas are tier A in whole (the decision names them as a block).
 CONTRACT_AREAS_A = ("TinySesam.attributes", "TinySesam.event_payload", "http.forward", "log.loggers", "log.lines")
 #: In `http.contract` everything is tier A except these — hints to the account page's script, not to proxies.
@@ -1252,8 +1534,13 @@ CONTRACT_CONTRACT_NOT_A = ("header:X-TinySesam-Factor", "header:X-TinySesam-Reau
 #: no proxy has to set or pass them on specially. They sit in tier B, and the guard refuses A for them. Tier A in
 #: `request-header:*` is what a proxy sets or passes on: `Host`, `Authorization`, `X-Api-Key`, `X-Forwarded-*`,
 #: `X-Original-Uri|Url`, `X-TinySesam-Roles` (the `Cookie` header and its names are described in OPERATIONS.md).
-CONTRACT_BROWSER_HEADER = ("request-header:Accept", "request-header:Referer", "request-header:Sec-Fetch-Mode",
-                          "request-header:Sec-Fetch-Site", "request-header:X-Csrf-Token")
+CONTRACT_BROWSER_HEADER = (
+    "request-header:Accept",
+    "request-header:Referer",
+    "request-header:Sec-Fetch-Mode",
+    "request-header:Sec-Fetch-Site",
+    "request-header:X-Csrf-Token",
+)
 #: The paths of the forward/gate contract, tier A at least; every other route may be B (path and method).
 GATE_PATHS = ("/auth/forward", "/auth/verify")
 GATE_PREFIXES = ("/.tinysesam/", "/auth/gate/")
@@ -1264,25 +1551,47 @@ IDP_PATHS = ("<oidc_callback_path>", "/auth/saml/acs", "/auth/saml/metadata", "/
 
 #: What the contract measurement must see at minimum — otherwise it silently measures less than it promises.
 CONTRACT_REQUIRED = (
-    ("http.routes", "GET /auth/forward"), ("http.routes", "GET /auth/verify"),
-    ("http.routes", "GET /.tinysesam/start"), ("http.routes", "GET /.tinysesam/callback"),
-    ("http.routes", "POST /.tinysesam/logout"), ("http.routes", "GET /auth/gate/authorize"),
-    ("http.routes", "POST /auth/login"), ("http.routes", "GET <admin>/api/users"),
-    ("http.forward", "forward: role missing (?roles=)"), ("http.forward", "gateway callback: valid code"),
-    ("http.contract", "header:X-TinySesam-Reason"), ("http.contract", "header:X-TinySesam-Location"),
-    ("http.contract", "header:X-TinySesam-Gate-Cookie"), ("http.contract", "header:X-TinySesam-Gate-Token"),
+    ("http.routes", "GET /auth/forward"),
+    ("http.routes", "GET /auth/verify"),
+    ("http.routes", "GET /.tinysesam/start"),
+    ("http.routes", "GET /.tinysesam/callback"),
+    ("http.routes", "POST /.tinysesam/logout"),
+    ("http.routes", "GET /auth/gate/authorize"),
+    ("http.routes", "POST /auth/login"),
+    ("http.routes", "GET <admin>/api/users"),
+    ("http.forward", "forward: role missing (?roles=)"),
+    ("http.forward", "gateway callback: valid code"),
+    ("http.contract", "header:X-TinySesam-Reason"),
+    ("http.contract", "header:X-TinySesam-Location"),
+    ("http.contract", "header:X-TinySesam-Gate-Cookie"),
+    ("http.contract", "header:X-TinySesam-Gate-Token"),
     ("http.contract", "reason:role"),
-    ("http.contract", "reason:app-signed-out"), ("http.contract", "request-header:X-Forwarded-Uri"),
-    ("http.contract", "request-header:X-Forwarded-Host"), ("http.contract", "request-param:roles"),
+    ("http.contract", "reason:app-signed-out"),
+    ("http.contract", "request-header:X-Forwarded-Uri"),
+    ("http.contract", "request-header:X-Forwarded-Host"),
+    ("http.contract", "request-param:roles"),
     ("http.contract", "cookie:__Host-tinysesam_link"),
-    ("log.loggers", "tinysesam.security"), ("log.loggers", "tinysesam"),
-    ("log.lines", "event:failed login"), ("log.lines", "event:failed verification"),
-    ("log.lines", "event:deferred login"), ("log.lines", "line:WARNING failed login | user ip method reason"),
-    ("log.lines", "format:%(asctime)s %(levelname)s %(message)s"), ("log.lines", "value:unban=yes"),
-    ("TinySesam.attributes", "cfg"), ("TinySesam.attributes", "on_security_event"),
-    ("TinySesam.event_payload", "username_changed"), ("TinySesam.event_payload", "api_keys_revoked"))
-CONTRACT_AT_LEAST = {"http.routes": 80, "http.forward": 20, "http.contract": 20, "log.lines": 20,
-                      "TinySesam.event_payload": 14, "log.loggers": 3}
+    ("log.loggers", "tinysesam.security"),
+    ("log.loggers", "tinysesam"),
+    ("log.lines", "event:failed login"),
+    ("log.lines", "event:failed verification"),
+    ("log.lines", "event:deferred login"),
+    ("log.lines", "line:WARNING failed login | user ip method reason"),
+    ("log.lines", "format:%(asctime)s %(levelname)s %(message)s"),
+    ("log.lines", "value:unban=yes"),
+    ("TinySesam.attributes", "cfg"),
+    ("TinySesam.attributes", "on_security_event"),
+    ("TinySesam.event_payload", "username_changed"),
+    ("TinySesam.event_payload", "api_keys_revoked"),
+)
+CONTRACT_AT_LEAST = {
+    "http.routes": 80,
+    "http.forward": 20,
+    "http.contract": 20,
+    "log.lines": 20,
+    "TinySesam.event_payload": 14,
+    "log.loggers": 3,
+}
 
 
 def contract_lower_limit(area: str, name: str) -> "str | None":
@@ -1297,8 +1606,9 @@ def contract_lower_limit(area: str, name: str) -> "str | None":
     return None
 
 
-def contract_findings(file: dict, now: dict, live_routes: "dict | None" = None,
-                    required=CONTRACT_REQUIRED, at_least=CONTRACT_AT_LEAST) -> list:
+def contract_findings(
+    file: dict, now: dict, live_routes: "dict | None" = None, required=CONTRACT_REQUIRED, at_least=CONTRACT_AT_LEAST
+) -> list:
     """The whole contract check of the normal run — the same function checks the self-probe."""
     findings = []
     for area in CONTRACT_AREAS:
@@ -1310,33 +1620,44 @@ def contract_findings(file: dict, now: dict, live_routes: "dict | None" = None,
     for name in CONTRACT_BROWSER_HEADER:
         e = (file.get("http.contract") or {}).get(name)
         if isinstance(e, dict) and e.get("tier") == "A":
-            findings.append(f"http.contract.{name}: tier A, but a header the browser sends is no operator contract "
-                           "(decision of 2026-10-29, last breaking pass): tier B")
+            findings.append(
+                f"http.contract.{name}: tier A, but a header the browser sends is no operator contract "
+                "(decision of 2026-10-29, last breaking pass): tier B"
+            )
     for area, name in required:
         measured = now.get(area, {})
         if name not in measured:
             findings.append(f"{area}: {name!r} is not measured — measurement broken or the contract changed?")
     for area, number in at_least.items():
         if len(now.get(area, {})) < number:
-            findings.append(f"{area}: only {len(now.get(area, {}))} entries measured (expected at "
-                           f"least {number}) — measurement broken?")
+            findings.append(
+                f"{area}: only {len(now.get(area, {}))} entries measured (expected at "
+                f"least {number}) — measurement broken?"
+            )
     # Cross-checks against things the surface already pins by itself.
     if set(now["TinySesam.event_payload"]) != set(TinySesam.SECURITY_EVENTS):
-        findings.append("TinySesam.event_payload: events with a payload "
-                       f"{sorted(set(now['TinySesam.event_payload']) ^ set(TinySesam.SECURITY_EVENTS))} "
-                       "differ from TinySesam.SECURITY_EVENTS")
+        findings.append(
+            "TinySesam.event_payload: events with a payload "
+            f"{sorted(set(now['TinySesam.event_payload']) ^ set(TinySesam.SECURITY_EVENTS))} "
+            "differ from TinySesam.SECURITY_EVENTS"
+        )
     if security.seclog.name not in now["log.loggers"]:
-        findings.append(f"log.loggers: the security logger is called {security.seclog.name!r}, "
-                       "which the source scan does not list")
+        findings.append(
+            f"log.loggers: the security logger is called {security.seclog.name!r}, which the source scan does not list"
+        )
     signed_in = now["http.forward"].get("forward: signed in", "")
     for h in TinySesam.FORWARD_HEADERS_DEFAULT.values():
         if CT.canonical_header(h) not in signed_in:
-            findings.append(f"http.forward: 'forward: signed in' does not carry {h} although "
-                           "TinySesam.FORWARD_HEADERS_DEFAULT names it")
+            findings.append(
+                f"http.forward: 'forward: signed in' does not carry {h} although "
+                "TinySesam.FORWARD_HEADERS_DEFAULT names it"
+            )
     for w in sorted(CT.filter_words()):
         if f"event:{w}" not in now["log.lines"]:
-            findings.append(f"log.lines: the shipped fail2ban filters name the event word {w!r}, "
-                           "but no log call produces it any more")
+            findings.append(
+                f"log.lines: the shipped fail2ban filters name the event word {w!r}, "
+                "but no log call produces it any more"
+            )
     if live_routes is not None:
         findings += [f"http.routes: {z}" for z in CT.routes_differences(now["http.routes"], live_routes)]
     return findings
@@ -1366,20 +1687,37 @@ def self_check_contract(now: dict) -> None:
         assert any(away in z and z.startswith("[A]") for z in b), (area, away, b)
 
     routes = CT.routes_static
-    check("http.routes", routes, bent("_routes_forward.py", '@r.get("/auth/forward")', '@r.get("/auth/forwards")'),
-           "GET /auth/forward", "GET /auth/forwards")
-    check("http.routes", routes, bent("_routes_forward.py", '@r.post("/.tinysesam/logout")', '@r.get("/.tinysesam/logout2")'),
-           "POST /.tinysesam/logout", "GET /.tinysesam/logout2")
+    check(
+        "http.routes",
+        routes,
+        bent("_routes_forward.py", '@r.get("/auth/forward")', '@r.get("/auth/forwards")'),
+        "GET /auth/forward",
+        "GET /auth/forwards",
+    )
+    check(
+        "http.routes",
+        routes,
+        bent("_routes_forward.py", '@r.post("/.tinysesam/logout")', '@r.get("/.tinysesam/logout2")'),
+        "POST /.tinysesam/logout",
+        "GET /.tinysesam/logout2",
+    )
     # a dropped parameter is a break (list value), a gained one an extension
     before = routes(sources)["GET /.tinysesam/start"]
-    copy = bent("_routes_forward.py", "def gate_link_start(request: Request, rd: str = \"/\", signed_out: str = \"\"):",
-                     "def gate_link_start(request: Request, rd: str = \"/\"):")
-    b, e = assess({"http.routes": {"GET /.tinysesam/start": before}},
-                     {"http.routes": {"GET /.tinysesam/start": routes(copy)["GET /.tinysesam/start"]}},
-                     {"http.routes": {"GET /.tinysesam/start": "A"}})
+    copy = bent(
+        "_routes_forward.py",
+        'def gate_link_start(request: Request, rd: str = "/", signed_out: str = ""):',
+        'def gate_link_start(request: Request, rd: str = "/"):',
+    )
+    b, e = assess(
+        {"http.routes": {"GET /.tinysesam/start": before}},
+        {"http.routes": {"GET /.tinysesam/start": routes(copy)["GET /.tinysesam/start"]}},
+        {"http.routes": {"GET /.tinysesam/start": "A"}},
+    )
     assert b and b[0].startswith("[A]") and "query:signed_out" in b[0] and not e, (b, e)
-    b, e = assess({"http.routes": {"GET /.tinysesam/start": routes(copy)["GET /.tinysesam/start"]}},
-                     {"http.routes": {"GET /.tinysesam/start": before}})
+    b, e = assess(
+        {"http.routes": {"GET /.tinysesam/start": routes(copy)["GET /.tinysesam/start"]}},
+        {"http.routes": {"GET /.tinysesam/start": before}},
+    )
     assert not b and e and "query:signed_out" in e[0], (b, e)
     # a route the scan cannot see is refused, not ignored
     for foreign in ("app.add_api_route('/x', f)", "app.mount('/x', sub)"):
@@ -1390,25 +1728,63 @@ def self_check_contract(now: dict) -> None:
         else:
             raise AssertionError(f"{foreign}: the route scan accepted a registration it cannot see")
     atoms = CT.contract_atoms
-    check("http.contract", atoms, bent("_routes_forward.py", 'headers={"X-TinySesam-Reason": "role"}',
-                                            'headers={"X-TinySesam-Reason": "denied"}'),
-           "reason:role", "reason:denied")
-    check("http.contract", atoms, bent("_routes_forward.py", '"X-TinySesam-Reason": "app-signed-out"',
-                                            '"X-TinySesam-Reason": "app-out"'), "reason:app-signed-out")
-    check("http.contract", atoms, bent("manager.py", '_GATE_LINK_COOKIE = "__Host-tinysesam_link"',
-                                            '_GATE_LINK_COOKIE = "__Host-tinysesam_conn"'),
-           "cookie:__Host-tinysesam_link", "cookie:__Host-tinysesam_conn")
-    check("http.contract", atoms, bent("_manager_forward.py", 'h.get("x-forwarded-uri")', 'h.get("x-fwd-uri")', -1),
-           "request-header:X-Forwarded-Uri", "request-header:X-Fwd-Uri")
-    check("http.contract", atoms, bent("_routes_forward.py", 'getlist("roles")', 'getlist("role")'),
-           "request-param:roles", "request-param:role")
-    check("http.contract", atoms, bent("_routes_forward.py", 'head["X-TinySesam-Gate-Cookie"]', 'head["X-Gate-Cookie"]'),
-           "header:X-TinySesam-Gate-Cookie")
-    check("http.contract", atoms, bent("_routes_forward.py", 'head["X-TinySesam-Gate-Token"]', 'head["X-Gate-Token"]'),
-           "header:X-TinySesam-Gate-Token")
-    check("log.loggers", CT.loggers_static,
-           bent("security.py", 'getLogger("tinysesam.security")', 'getLogger("tinysesam.sec")'),
-           "tinysesam.security", "tinysesam.sec")
+    check(
+        "http.contract",
+        atoms,
+        bent(
+            "_routes_forward.py", 'headers={"X-TinySesam-Reason": "role"}', 'headers={"X-TinySesam-Reason": "denied"}'
+        ),
+        "reason:role",
+        "reason:denied",
+    )
+    check(
+        "http.contract",
+        atoms,
+        bent("_routes_forward.py", '"X-TinySesam-Reason": "app-signed-out"', '"X-TinySesam-Reason": "app-out"'),
+        "reason:app-signed-out",
+    )
+    check(
+        "http.contract",
+        atoms,
+        bent(
+            "manager.py", '_GATE_LINK_COOKIE = "__Host-tinysesam_link"', '_GATE_LINK_COOKIE = "__Host-tinysesam_conn"'
+        ),
+        "cookie:__Host-tinysesam_link",
+        "cookie:__Host-tinysesam_conn",
+    )
+    check(
+        "http.contract",
+        atoms,
+        bent("_manager_forward.py", 'h.get("x-forwarded-uri")', 'h.get("x-fwd-uri")', -1),
+        "request-header:X-Forwarded-Uri",
+        "request-header:X-Fwd-Uri",
+    )
+    check(
+        "http.contract",
+        atoms,
+        bent("_routes_forward.py", 'getlist("roles")', 'getlist("role")'),
+        "request-param:roles",
+        "request-param:role",
+    )
+    check(
+        "http.contract",
+        atoms,
+        bent("_routes_forward.py", 'head["X-TinySesam-Gate-Cookie"]', 'head["X-Gate-Cookie"]'),
+        "header:X-TinySesam-Gate-Cookie",
+    )
+    check(
+        "http.contract",
+        atoms,
+        bent("_routes_forward.py", 'head["X-TinySesam-Gate-Token"]', 'head["X-Gate-Token"]'),
+        "header:X-TinySesam-Gate-Token",
+    )
+    check(
+        "log.loggers",
+        CT.loggers_static,
+        bent("security.py", 'getLogger("tinysesam.security")', 'getLogger("tinysesam.sec")'),
+        "tinysesam.security",
+        "tinysesam.sec",
+    )
     # uvicorn's logger (B-5) is foreign, not a promised name; any other foreign name is refused, not ignored.
     assert "uvicorn.error" not in CT.loggers_static(sources), "a foreign logger counted as a promised name"
     for name in ("tinysesm.security", "uvicorn.access"):
@@ -1418,42 +1794,89 @@ def self_check_contract(now: dict) -> None:
             pass
         else:
             raise AssertionError(f"{name}: the logger scan let a name outside tinysesam* through")
-    log = lambda q: CT.log_atoms(q, security.NOT_LOGIN_METHODS)           # noqa: E731
+    log = lambda q: CT.log_atoms(q, security.NOT_LOGIN_METHODS)  # noqa: E731
     # A shape produced by ONE call site: bending that site makes it disappear. (A shape several sites produce,
     # such as `failed login | user ip method reason`, survives bending one of them on purpose: merging or
     # moving call sites is no break of what a filter reads.)
     generic = 'security.seclog.warning("%s user=%s ip=%s method=%s", security.log_event(method),'
-    check("log.lines", log, bent("_manager_hardening.py", generic, generic.replace('ip=%s', 'client=%s')),
-           "line:WARNING failed login | user ip method", "line:WARNING failed login | user client method")
-    check("log.lines", log, bent("_manager_hardening.py", generic, generic.replace(".warning(", ".error(")),
-           "line:WARNING failed login | user ip method", "line:ERROR failed login | user ip method")
-    check("log.lines", log, bent("_manager_hardening.py", "ip=%s method=blocked reason=%s", "ip=%s method=refused reason=%s"),
-           "value:method=blocked", "value:method=refused")
-    check("log.lines", log, bent("_manager_factors.py", '"%s user=%s ip=%s method=%s unban=%s"',
-                                      '"%s user=%s ip=%s method=%s lift=%s"'),
-           "line:INFO login ok | user ip method unban")
-    check("log.lines", log, bent("security.py", 'logging.Formatter("%(asctime)s %(levelname)s %(message)s")',
-                                      'logging.Formatter("%(levelname)s %(message)s")'),
-           "format:%(asctime)s %(levelname)s %(message)s", "format:%(levelname)s %(message)s")
+    check(
+        "log.lines",
+        log,
+        bent("_manager_hardening.py", generic, generic.replace("ip=%s", "client=%s")),
+        "line:WARNING failed login | user ip method",
+        "line:WARNING failed login | user client method",
+    )
+    check(
+        "log.lines",
+        log,
+        bent("_manager_hardening.py", generic, generic.replace(".warning(", ".error(")),
+        "line:WARNING failed login | user ip method",
+        "line:ERROR failed login | user ip method",
+    )
+    check(
+        "log.lines",
+        log,
+        bent("_manager_hardening.py", "ip=%s method=blocked reason=%s", "ip=%s method=refused reason=%s"),
+        "value:method=blocked",
+        "value:method=refused",
+    )
+    check(
+        "log.lines",
+        log,
+        bent("_manager_factors.py", '"%s user=%s ip=%s method=%s unban=%s"', '"%s user=%s ip=%s method=%s lift=%s"'),
+        "line:INFO login ok | user ip method unban",
+    )
+    check(
+        "log.lines",
+        log,
+        bent(
+            "security.py",
+            'logging.Formatter("%(asctime)s %(levelname)s %(message)s")',
+            'logging.Formatter("%(levelname)s %(message)s")',
+        ),
+        "format:%(asctime)s %(levelname)s %(message)s",
+        "format:%(levelname)s %(message)s",
+    )
     # An event word the shipped filters name that no call produces any more is a finding of its own.
-    check("log.lines", log, bent("_manager_factors.py", '"deferred %s user=%s ip=%s reason=pending"',
-                                      '"postponed %s user=%s ip=%s reason=pending"'), "event:deferred login")
+    check(
+        "log.lines",
+        log,
+        bent(
+            "_manager_factors.py",
+            '"deferred %s user=%s ip=%s reason=pending"',
+            '"postponed %s user=%s ip=%s reason=pending"',
+        ),
+        "event:deferred login",
+    )
     without_word = json.loads(json.dumps(now))
     without_word["log.lines"].remove("event:deferred login")
-    assert any("'deferred login'" in z for z in contract_findings(tiers_full(now), without_word)), \
+    assert any("'deferred login'" in z for z in contract_findings(tiers_full(now), without_word)), (
         "a vanished event word that a shipped filter names went unnoticed"
+    )
     # the payload of the hook: a renamed key is gone, a new key is only an extension
     prior = CT.event_payload(sources)
-    after = CT.event_payload(bent("_manager_account.py", '_security_event("username_changed", user_id, old=old, new=name)',
-                                     '_security_event("username_changed", user_id, was=old, new=name)'))
+    after = CT.event_payload(
+        bent(
+            "_manager_account.py",
+            '_security_event("username_changed", user_id, old=old, new=name)',
+            '_security_event("username_changed", user_id, was=old, new=name)',
+        )
+    )
     assert prior["username_changed"] == ["new", "old"] and after["username_changed"] == ["new", "was"], after
-    b, e = assess({"TinySesam.event_payload": {"username_changed": prior["username_changed"]}},
-                     {"TinySesam.event_payload": {"username_changed": after["username_changed"]}},
-                     {"TinySesam.event_payload": {"username_changed": "A"}})
+    b, e = assess(
+        {"TinySesam.event_payload": {"username_changed": prior["username_changed"]}},
+        {"TinySesam.event_payload": {"username_changed": after["username_changed"]}},
+        {"TinySesam.event_payload": {"username_changed": "A"}},
+    )
     assert b and b[0].startswith("[A]") and "old" in b[0] and e and "was" in e[0], (b, e)
     try:
-        CT.event_payload(bent("_manager_account.py", '_security_event("username_changed", user_id, old=old, new=name)',
-                                  '_security_event(event_name, user_id, old=old, new=name)'))
+        CT.event_payload(
+            bent(
+                "_manager_account.py",
+                '_security_event("username_changed", user_id, old=old, new=name)',
+                "_security_event(event_name, user_id, old=old, new=name)",
+            )
+        )
     except CT.MeasurementError:
         pass
     else:
@@ -1461,12 +1884,19 @@ def self_check_contract(now: dict) -> None:
     # the tier floor: A decided, B entered -> reported; a promotion B -> A is free; C never
     file = json.loads(json.dumps(tiers_full(now)))
     assert contract_findings(file, now) == [], contract_findings(file, now)
-    for area, name in (("http.routes", "GET /auth/forward"), ("http.routes", "GET /.tinysesam/start"),
-                          ("http.routes", "GET /auth/gate/logout"), ("http.forward", "forward: not signed in"),
-                          ("log.loggers", "tinysesam.security"), ("log.lines", "event:failed login"),
-                          ("TinySesam.attributes", "cfg"), ("TinySesam.attributes", "on_security_event"),
-                          ("TinySesam.event_payload", "pin_set"), ("http.contract", "reason:role"),
-                          ("http.contract", "request-header:X-Forwarded-Uri")):
+    for area, name in (
+        ("http.routes", "GET /auth/forward"),
+        ("http.routes", "GET /.tinysesam/start"),
+        ("http.routes", "GET /auth/gate/logout"),
+        ("http.forward", "forward: not signed in"),
+        ("log.loggers", "tinysesam.security"),
+        ("log.lines", "event:failed login"),
+        ("TinySesam.attributes", "cfg"),
+        ("TinySesam.attributes", "on_security_event"),
+        ("TinySesam.event_payload", "pin_set"),
+        ("http.contract", "reason:role"),
+        ("http.contract", "request-header:X-Forwarded-Uri"),
+    ):
         lowered = json.loads(json.dumps(file))
         lowered[area][name]["tier"] = "B"
         assert any(f"{area}.{name}: tier B" in z for z in contract_findings(lowered, now)), (area, name)
@@ -1483,13 +1913,15 @@ def self_check_contract(now: dict) -> None:
         assert raised["http.contract"][name]["tier"] == "B", name
         raised["http.contract"][name]["tier"] = "A"
         assert any(f"http.contract.{name}: tier A" in z for z in contract_findings(raised, now)), name
-    assert all(file["http.contract"][n]["tier"] == "A" for n in now["http.contract"]
-               if n.startswith("request-header:") and n not in CONTRACT_BROWSER_HEADER), \
-        "a header a proxy sets or passes on must be tier A"
+    assert all(
+        file["http.contract"][n]["tier"] == "A"
+        for n in now["http.contract"]
+        if n.startswith("request-header:") and n not in CONTRACT_BROWSER_HEADER
+    ), "a header a proxy sets or passes on must be tier A"
     free = json.loads(json.dumps(file))
-    free["http.routes"]["GET /auth/login"]["tier"] = "B"             # an HTML page: B is the decision
+    free["http.routes"]["GET /auth/login"]["tier"] = "B"  # an HTML page: B is the decision
     free["http.contract"]["header:X-TinySesam-Reauth"]["tier"] = "B"
-    free["http.routes"]["POST /auth/pin"]["tier"] = "A"              # a promotion needs no excuse
+    free["http.routes"]["POST /auth/pin"]["tier"] = "A"  # a promotion needs no excuse
     assert contract_findings(free, now) == [], contract_findings(free, now)
     # the measurement may not shrink silently
     small = json.loads(json.dumps(now))
@@ -1503,12 +1935,17 @@ def self_check_contract(now: dict) -> None:
     assert any("live route 'GET /invented'" in z for z in CT.routes_differences(now["http.routes"], live))
     live = {"GET /.tinysesam/start": ["query:rd"]}
     assert any("query:signed_out" in z for z in CT.routes_differences(now["http.routes"], live))
-    called = {k.func.id for k in ast.walk(ast.parse(inspect.getsource(main)))
-               if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)}
+    called = {
+        k.func.id
+        for k in ast.walk(ast.parse(inspect.getsource(main)))
+        if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)
+    }
     assert "contract_findings" in called, "main() does not call contract_findings"
-    ok("Contract measurement triggers: a renamed route or parameter, a changed header/reason/cookie/input, a "
-       "renamed logger, a changed log shape or file format, a renamed payload key; unseen routes refused; "
-       "the tier floor holds; the measurement cannot shrink silently")
+    ok(
+        "Contract measurement triggers: a renamed route or parameter, a changed header/reason/cookie/input, a "
+        "renamed logger, a changed log shape or file format, a renamed payload key; unseen routes refused; "
+        "the tier floor holds; the measurement cannot shrink silently"
+    )
 
 
 # ---------- What operators and proxies read: English too (PO decision 2026-10-29, "last breaking pass") ----------
@@ -1522,11 +1959,13 @@ def self_check_contract(now: dict) -> None:
 # log text in the mail queue → red; a German option → red.)
 
 #: German words that stand in running log text. As a whole word, lower case; none of them is an English word.
-LOG_GERMAN = frozenset("""
+LOG_GERMAN = frozenset(
+    """
     hinweis warteschlange versand gescheitert betroffene betroffenen passendes erst einmal vergeben abgelehnt
     antwort verworfen auftrag abgewiesen ohne voll nicht wurde wird werden ist sind nur kein keine fuer wegen
     und oder mit von nach bei zur zum aus auf einer eines einem
-""".split())
+""".split()
+)
 
 
 def german_in_text(text: str) -> set:
@@ -1551,15 +1990,23 @@ def log_texts(sources: dict) -> list:
     pairs = []
     for file, text in sorted(sources.items()):
         for k in ast.walk(ast.parse(text)):
-            if not (isinstance(k, ast.Call) and isinstance(k.func, ast.Attribute)
-                    and k.func.attr in ("debug", "info", "warning", "error", "critical", "exception") and k.args):
+            if not (
+                isinstance(k, ast.Call)
+                and isinstance(k.func, ast.Attribute)
+                and k.func.attr in ("debug", "info", "warning", "error", "critical", "exception")
+                and k.args
+            ):
                 continue
             a = k.args[0]
             if isinstance(a, ast.Constant) and isinstance(a.value, str):
                 pairs.append((f"{file}:{k.lineno}", a.value))
             elif isinstance(a, ast.JoinedStr):
-                pairs.append((f"{file}:{k.lineno}", " ".join(
-                    v.value for v in a.values if isinstance(v, ast.Constant) and isinstance(v.value, str))))
+                pairs.append(
+                    (
+                        f"{file}:{k.lineno}",
+                        " ".join(v.value for v in a.values if isinstance(v, ast.Constant) and isinstance(v.value, str)),
+                    )
+                )
     return pairs
 
 
@@ -1568,8 +2015,11 @@ def cli_options(source: str) -> list:
     names = []
     for k in ast.walk(ast.parse(source)):
         if isinstance(k, ast.Call) and isinstance(k.func, ast.Attribute) and k.func.attr == "add_argument":
-            names += [a.value for a in k.args if isinstance(a, ast.Constant) and isinstance(a.value, str)
-                      and a.value.startswith("-")]
+            names += [
+                a.value
+                for a in k.args
+                if isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value.startswith("-")
+            ]
     return names
 
 
@@ -1591,18 +2041,19 @@ def contract_names(file: dict, sources: dict, root: str = ROOT, messages=None) -
     """[(where, name)] — every name the contract measurement carries that a person could read as German.
     The baseline (`file`) supplies the routes, headers, cookies, loggers and log atoms; the sources the rest."""
     from tinysesam import messages as _msg
+
     pairs = []
     for route, e in (file.get("http.routes") or {}).items():
         if e.get("tier") not in ("A", "B"):
             continue
         pairs += [(f"{route} parameter", p.split(":", 1)[1]) for p in e.get("keys", [])]
         pairs += [(f"{route} path segment", s) for s in re.split(r"[/{}<>]", route.split(" ", 1)[1]) if s]
-    for atom in (file.get("http.contract") or {}):
+    for atom in file.get("http.contract") or {}:
         kind, _, rest = atom.partition(":")
         pairs.append((f"http.contract {kind}", rest.removeprefix("__Host-")))
-    for atom in (file.get("log.loggers") or {}):
+    for atom in file.get("log.loggers") or {}:
         pairs.append(("log.loggers", atom))
-    for atom in (file.get("log.lines") or {}):
+    for atom in file.get("log.lines") or {}:
         kind, _, rest = atom.partition(":")
         if kind == "format":
             continue
@@ -1635,69 +2086,122 @@ def _word_by_word(name: str) -> str:
 
 
 def contract_names_findings(pairs: list) -> list:
-    return [f"{where}: {name!r} ({', '.join(sorted(german_in(_word_by_word(name))))})"
-            for where, name in pairs if german_in(_word_by_word(name))]
+    return [
+        f"{where}: {name!r} ({', '.join(sorted(german_in(_word_by_word(name))))})"
+        for where, name in pairs
+        if german_in(_word_by_word(name))
+    ]
 
 
 #: What the measurement must see at minimum — otherwise it silently measures less than it promises.
-CONTRACT_NAMES_REQUIRED = (("GET /.tinysesam/start parameter", "signed_out"), ("GET /auth/login parameter", "signed_out"),
-                         ("http.contract reason", "app-signed-out"), ("http.contract cookie", "tinysesam_link"),
-                         ("log.loggers", "tinysesam.security"), ("log.lines event", "failed login"),
-                         ("log.lines keys", "unban"), ("log.lines value", "reason=account_locked"),
-                         ("messages id", "login.logged_out"), ("messages placeholder", "reason"),
-                         ("command line option", "db"), ("deploy/forward-auth/Caddyfile.gate", "TS_GATE_ISSUER"))
+CONTRACT_NAMES_REQUIRED = (
+    ("GET /.tinysesam/start parameter", "signed_out"),
+    ("GET /auth/login parameter", "signed_out"),
+    ("http.contract reason", "app-signed-out"),
+    ("http.contract cookie", "tinysesam_link"),
+    ("log.loggers", "tinysesam.security"),
+    ("log.lines event", "failed login"),
+    ("log.lines keys", "unban"),
+    ("log.lines value", "reason=account_locked"),
+    ("messages id", "login.logged_out"),
+    ("messages placeholder", "reason"),
+    ("command line option", "db"),
+    ("deploy/forward-auth/Caddyfile.gate", "TS_GATE_ISSUER"),
+)
 
 
-def check_contract_names(file: dict, sources: "dict | None" = None, required=CONTRACT_NAMES_REQUIRED,
-                         at_least: int = 300, root: str = ROOT) -> tuple:
+def check_contract_names(
+    file: dict, sources: "dict | None" = None, required=CONTRACT_NAMES_REQUIRED, at_least: int = 300, root: str = ROOT
+) -> tuple:
     """(findings, count) — names of the contract in English, free text of the log lines included."""
     sources = _sources(root) if sources is None else sources
     pairs = contract_names(file, sources, root)
     seen = set(pairs)
-    missing = [f"{where}: {name!r} is not measured — measurement broken?" for where, name in required
-             if (where, name) not in seen]
+    missing = [
+        f"{where}: {name!r} is not measured — measurement broken?"
+        for where, name in required
+        if (where, name) not in seen
+    ]
     if len(pairs) < at_least:
         missing.append(f"too little measured: {len(pairs)} names (expected at least {at_least})")
     texts = log_texts(sources)
     if len(texts) < 90:
         missing.append(f"too little measured: {len(texts)} log texts (expected at least 90)")
     findings = contract_names_findings(sorted(seen))
-    findings += [f"log text {where}: {t[:70]!r} ({', '.join(sorted(german_in_text(t)))})"
-                for where, t in texts if german_in_text(t)]
+    findings += [
+        f"log text {where}: {t[:70]!r} ({', '.join(sorted(german_in_text(t)))})"
+        for where, t in texts
+        if german_in_text(t)
+    ]
     return missing + findings, len(pairs) + len(texts)
 
 
 def self_check_contract_names() -> None:
     """Does the check find a German route parameter, header, event word, key, message id, environment variable,
     option and log text — and nothing in the English ones?"""
-    base = {"http.routes": {"GET /x": {"keys": ["query:abgemeldet"], "tier": "B"}},
-             "http.contract": {"cookie:__Host-tinysesam_verbindung": {"tier": "A"},
-                               "header:X-TinySesam-Grund": {"tier": "A"}},
-             "log.loggers": {"tinysesam.sicherheit": {"tier": "A"}},
-             "log.lines": {"line:WARNING anmeldung gescheitert | konto ip": {"tier": "A"},
-                           "value:reason=konto_gesperrt": {"tier": "A"}}}
-    found = " ".join(contract_names_findings(contract_names(base, {}, messages={
-        "en": {"err.locked_serie": "x {grund}"}})))
+    base = {
+        "http.routes": {"GET /x": {"keys": ["query:abgemeldet"], "tier": "B"}},
+        "http.contract": {
+            "cookie:__Host-tinysesam_verbindung": {"tier": "A"},
+            "header:X-TinySesam-Grund": {"tier": "A"},
+        },
+        "log.loggers": {"tinysesam.sicherheit": {"tier": "A"}},
+        "log.lines": {
+            "line:WARNING anmeldung gescheitert | konto ip": {"tier": "A"},
+            "value:reason=konto_gesperrt": {"tier": "A"},
+        },
+    }
+    found = " ".join(
+        contract_names_findings(contract_names(base, {}, messages={"en": {"err.locked_serie": "x {grund}"}}))
+    )
     for word in ("abgemeldet", "verbindung", "grund", "sicherheit", "gescheitert", "konto", "serie"):
         assert word in found, (word, found)
-    assert not contract_names_findings([("x", w) for w in (
-        "signed_out", "tinysesam_link", "reason", "failed login", "account_locked", "locked_series", "yes", "db",
-        "TS_SHARE_PREFIX", "app-signed-out")]), "false alarm on the English names"
-    assert cli_options('ap.add_argument("--ja")\nap.add_argument("db")\nap.add_argument("-n", "--yes")') \
-        == ["--ja", "-n", "--yes"]
-    assert any("Warteschlange" in t or "warteschlange" in german_in_text(t) for t in
-               ["Mail-Warteschlange voll (%d) — Versand verworfen"]) and \
-        german_in_text("Mail-Warteschlange voll (%d) — Versand verworfen") == {"warteschlange", "voll", "versand", "verworfen"}
+    assert not contract_names_findings(
+        [
+            ("x", w)
+            for w in (
+                "signed_out",
+                "tinysesam_link",
+                "reason",
+                "failed login",
+                "account_locked",
+                "locked_series",
+                "yes",
+                "db",
+                "TS_SHARE_PREFIX",
+                "app-signed-out",
+            )
+        ]
+    ), "false alarm on the English names"
+    assert cli_options('ap.add_argument("--ja")\nap.add_argument("db")\nap.add_argument("-n", "--yes")') == [
+        "--ja",
+        "-n",
+        "--yes",
+    ]
+    assert any(
+        "Warteschlange" in t or "warteschlange" in german_in_text(t)
+        for t in ["Mail-Warteschlange voll (%d) — Versand verworfen"]
+    ) and german_in_text("Mail-Warteschlange voll (%d) — Versand verworfen") == {
+        "warteschlange",
+        "voll",
+        "versand",
+        "verworfen",
+    }
     assert not german_in_text("Sign-in for user=%s locked: %d failed attempts in a row. Lift: %s.")
     hits = log_texts({"m.py": 'log.warning("Hinweis voll")\nlog.error(f"Auftrag {x} gescheitert")\nlog.info(x)\n'})
     assert [" ".join(t.split()) for _, t in hits] == ["Hinweis voll", "Auftrag gescheitert"], hits
-    findings, _ = check_contract_names({}, sources={}, required=(("log.loggers", "none"),), at_least=10 ** 6)
+    findings, _ = check_contract_names({}, sources={}, required=(("log.loggers", "none"),), at_least=10**6)
     assert "'none' is not measured" in findings[0] and "too little measured" in findings[1], findings[:2]
-    called = {k.func.id for k in ast.walk(ast.parse(inspect.getsource(main)))
-               if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)}
+    called = {
+        k.func.id
+        for k in ast.walk(ast.parse(inspect.getsource(main)))
+        if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)
+    }
     assert "check_contract_names" in called, "main() does not call check_contract_names"
-    ok("Contract-name check triggers: route parameter, header, cookie, logger, event word, key, value, message id, "
-       "placeholder, environment variable, option, log text; minimum count and wiring")
+    ok(
+        "Contract-name check triggers: route parameter, header, cookie, logger, event word, key, value, message id, "
+        "placeholder, environment variable, option, log text; minimum count and wiring"
+    )
 
 
 # ---------- Public is what is documented (PO decision 2026-11-20, M-5) ----------
@@ -1712,8 +2216,17 @@ DOC_FILES = ("README.md", "i18n/README.de.md", "CONFIGURATION.md", "SECURITY.md"
 #: The areas of Python names the rule covers. The configuration fields are documented by
 #: `CONFIGURATION.md` (generated from the field comments), the contract areas are the HTTP and log
 #: protocol and documented in `docs/OPERATIONS.md`; neither is a Python name to look up.
-DOCUMENTED_AREAS = ("TinySesam", "TinySesam.constants", "TinySesam.properties", "TinySesamConfig.methods",
-                    "exports", "LoginResult", "PasswordChangeResult", "gate_client", "Tenants")
+DOCUMENTED_AREAS = (
+    "TinySesam",
+    "TinySesam.constants",
+    "TinySesam.properties",
+    "TinySesamConfig.methods",
+    "exports",
+    "LoginResult",
+    "PasswordChangeResult",
+    "gate_client",
+    "Tenants",
+)
 _FENCE = re.compile(r"^[ \t]*```.*?^[ \t]*```", re.S | re.M)
 
 
@@ -1731,8 +2244,11 @@ def read_docs(root: str = ROOT) -> dict:
     docs = {}
     for entry in DOC_FILES:
         path = os.path.join(root, entry)
-        paths = ([os.path.join(path, f) for f in sorted(os.listdir(path)) if f.endswith(".md")]
-                 if os.path.isdir(path) else [path])
+        paths = (
+            [os.path.join(path, f) for f in sorted(os.listdir(path)) if f.endswith(".md")]
+            if os.path.isdir(path)
+            else [path]
+        )
         for p in paths:
             rel = os.path.relpath(p, root)
             docs[rel] = None
@@ -1761,11 +2277,14 @@ def check_documented(file: dict, docs: "dict | None" = None, at_least: int = 150
             # A member of a gate client class is documented under its own name (`gate.identify(…)` names
             # `GateClient.identify`); the class itself under the full one.
             # A method of `Tenants` is documented with its class (`Tenants.open`): `open` alone is in every text.
-            needle = name.rsplit(".", 1)[-1] if area == "gate_client" else f"Tenants.{name}" if area == "Tenants" \
-                else name
+            needle = (
+                name.rsplit(".", 1)[-1] if area == "gate_client" else f"Tenants.{name}" if area == "Tenants" else name
+            )
             if not re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", code):
-                findings.append(f"{area}.{name}: tier {tier}, but named in none of the docs — document it "
-                                f"(README, CONFIGURATION.md, SECURITY.md, docs/) or make it internal (`_{name}`)")
+                findings.append(
+                    f"{area}.{name}: tier {tier}, but named in none of the docs — document it "
+                    f"(README, CONFIGURATION.md, SECURITY.md, docs/) or make it internal (`_{name}`)"
+                )
     if number < at_least:
         findings.append(f"too little measured: {number} names of tiers A/B (expected at least {at_least})")
     return findings, number
@@ -1773,16 +2292,24 @@ def check_documented(file: dict, docs: "dict | None" = None, at_least: int = 150
 
 def self_check_documented() -> None:
     """Does the documentation check find an undocumented name — and only that? On a probe."""
-    text = ("Prose names undoc_prose and `auth.inline_name(x)` and `a span\nacross lines with wrapped_name`.\n\n"
-            "- list\n\n  ```python\n  auth.fenced_name()\n  ```\n")
+    text = (
+        "Prose names undoc_prose and `auth.inline_name(x)` and `a span\nacross lines with wrapped_name`.\n\n"
+        "- list\n\n  ```python\n  auth.fenced_name()\n  ```\n"
+    )
     code = doc_code(text)
     for name in ("inline_name", "wrapped_name", "fenced_name"):
         assert re.search(rf"(?<!\w){name}(?!\w)", code), (name, code)
     assert "undoc_prose" not in code, code
     entry = {"tier": "A"}
     probe = {area: {} for area in DOCUMENTED_AREAS}
-    probe["TinySesam"] = {"inline_name": entry, "fenced_name": {"tier": "B"}, "undoc_prose": entry,
-                          "inline": entry, "old_name": {"tier": "C"}, "missing": entry}
+    probe["TinySesam"] = {
+        "inline_name": entry,
+        "fenced_name": {"tier": "B"},
+        "undoc_prose": entry,
+        "inline": entry,
+        "old_name": {"tier": "C"},
+        "missing": entry,
+    }
     probe["TinySesamConfig.fields"] = {"field_without_docs": entry}
     findings, number = check_documented(probe, {"README.md": text}, at_least=5)
     named = sorted(f.split(":")[0] for f in findings)
@@ -1796,11 +2323,16 @@ def self_check_documented() -> None:
     # The generated reference is no evidence: it lists every name by construction.
     assert not any(e.rstrip("/").endswith(("API.md", "CHANGELOG.md")) for e in DOC_FILES), DOC_FILES
     assert not any(p.endswith("API.md") for p in read_docs()), "API.md read as documentation"
-    called = {k.func.id for k in ast.walk(ast.parse(inspect.getsource(main)))
-              if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)}
+    called = {
+        k.func.id
+        for k in ast.walk(ast.parse(inspect.getsource(main)))
+        if isinstance(k, ast.Call) and isinstance(k.func, ast.Name)
+    }
     assert "check_documented" in called, "main() does not call check_documented"
-    ok("Documentation check triggers: a name only in prose, a missing name, a prefix of a documented one, too few "
-       "measured, a missing doc file; inline, wrapped and fenced code count; API.md does not; wiring")
+    ok(
+        "Documentation check triggers: a name only in prose, a missing name, a prefix of a documented one, too few "
+        "measured, a missing doc file; inline, wrapped and fenced code count; API.md does not; wiring"
+    )
 
 
 def tiers_full(now: dict) -> dict:
@@ -1838,12 +2370,19 @@ def _report_without_tier(missing: list) -> None:
 #: Areas whose tier-A/B names each carry `server`: a route of the server ("METHOD /path", `<admin>` for the panel's
 #: mount) or "library: <reason>" — the function has no server route on purpose, and the reason says why (ADR-16:
 #: page layout and own pages stay library only) or names the task that brings it.
-PARITY_AREAS = ("TinySesam", "TinySesamConfig.methods", "exports", "TinySesam.properties", "TinySesam.attributes",
-                "TinySesam.constants", "Tenants")
+PARITY_AREAS = (
+    "TinySesam",
+    "TinySesamConfig.methods",
+    "exports",
+    "TinySesam.properties",
+    "TinySesam.attributes",
+    "TinySesam.constants",
+    "Tenants",
+)
 #: Areas decided as a whole. A new area of the surface must land in one of the two lists.
 PARITY_AREA_REASONS = {
     "LoginResult": "result type of the building blocks for own pages in Python; the server's pages answer the same "
-                   "reasons as HTTP status and JSON",
+    "reasons as HTTP status and JSON",
     "PasswordChangeResult": "result type of a building block for own pages in Python; the server answers in JSON",
     "TinySesam.event_payload": "payload of the Python hook on_security_event; the server tells the holder by mail",
     "TinySesamConfig.fields": "the server's configuration file sets every field (tests/test_server_config.py)",
@@ -1857,8 +2396,11 @@ PARITY_AREA_REASONS = {
 PARITY_LIBRARY = "library: "
 #: Route prefixes of features behind an extra; without the extra the server cannot serve them here, and such a route
 #: is checked against the static scan of the source instead.
-PARITY_EXTRA_ROUTES = {"oidc": ("/auth/oidc/", "<oidc_callback_path>"), "passkey": ("/auth/passkey/",),
-                       "saml": ("/auth/saml/",)}
+PARITY_EXTRA_ROUTES = {
+    "oidc": ("/auth/oidc/", "<oidc_callback_path>"),
+    "passkey": ("/auth/passkey/",),
+    "saml": ("/auth/saml/",),
+}
 
 
 def server_routes() -> tuple:
@@ -1866,21 +2408,45 @@ def server_routes() -> tuple:
     (`TINYSESAM_CONFIG`) with every feature on that the installed extras allow — the server, not the library."""
     import importlib.util
     from tinysesam import gateway
-    missing = {name for name, module in (("oidc", "joserfc"), ("passkey", "webauthn"), ("saml", "onelogin"))
-               if importlib.util.find_spec(module) is None}
+
+    missing = {
+        name
+        for name, module in (("oidc", "joserfc"), ("passkey", "webauthn"), ("saml", "onelogin"))
+        if importlib.util.find_spec(module) is None
+    }
     folder = tempfile.mkdtemp(prefix="tinysesam-parity-")
-    lines = [f'db_path = "{os.path.join(folder, "server.db")}"', 'base_url = "https://auth.example.com"',
-             'trusted_redirect_hosts = ["app.example.com"]', "forward_auth_enabled = true", "gate_token_enabled = true",
-             "gate_link_enabled = true", "allow_signup = true", "signup_verify_email = true", "pin_enabled = true",
-             "resource_locks_enabled = true", "magiclink_enabled = true", "password_reset_enabled = true",
-             "apikey_enabled = true", "account_enabled = true", "admin_enabled = true", "approvals_enabled = true",
-             "self_service_username_change = true", "self_service_email_change = true", "oauth_enabled = true",
-             'oauth_resources = ["https://app.example.com/mcp"]', "oauth_service_clients = true",
-             f"passkey_enabled = {'false' if 'passkey' in missing else 'true'}"]
+    lines = [
+        f'db_path = "{os.path.join(folder, "server.db")}"',
+        'base_url = "https://auth.example.com"',
+        'trusted_redirect_hosts = ["app.example.com"]',
+        "forward_auth_enabled = true",
+        "gate_token_enabled = true",
+        "gate_link_enabled = true",
+        "allow_signup = true",
+        "signup_verify_email = true",
+        "pin_enabled = true",
+        "resource_locks_enabled = true",
+        "magiclink_enabled = true",
+        "password_reset_enabled = true",
+        "apikey_enabled = true",
+        "account_enabled = true",
+        "admin_enabled = true",
+        "approvals_enabled = true",
+        "self_service_username_change = true",
+        "self_service_email_change = true",
+        "oauth_enabled = true",
+        'oauth_resources = ["https://app.example.com/mcp"]',
+        "oauth_service_clients = true",
+        f"passkey_enabled = {'false' if 'passkey' in missing else 'true'}",
+    ]
     if "oidc" not in missing:
-        lines += ["oidc_enabled = true", 'oidc_issuer = "https://id.example.com"', 'oidc_client_id = "server"',
-                  'oidc_client_secret = "env:TS_PARITY_SECRET"']
-    lines += ['[forward_apps."app.example.com"]', 'name = "App"', "app_passwords = true"]   # tables come last
+        lines += [
+            "oidc_enabled = true",
+            'oidc_issuer = "https://id.example.com"',
+            'oidc_client_id = "server"',
+            'oidc_client_secret = "env:TS_PARITY_SECRET"',
+        ]
+    lines += ['[forward_apps."app.example.com"]', 'name = "App"', "app_passwords = true"]  # tables come last
     path = os.path.join(folder, "server.toml")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
@@ -1909,7 +2475,7 @@ def server_routes() -> tuple:
     found = set()
     for method, route_path in walk(app.routes):
         if route_path == cfg.admin_path or route_path.startswith(cfg.admin_path + "/"):
-            route_path = "<admin>" + route_path[len(cfg.admin_path):]
+            route_path = "<admin>" + route_path[len(cfg.admin_path) :]
         elif route_path == cfg.oidc_callback_path:
             route_path = "<oidc_callback_path>"
         found.add(f"{method} {route_path}")
@@ -1922,11 +2488,14 @@ def hoster_routes(folder: str, walk) -> set:
     """The routes of the hoster API (T-172) as the SERVER serves them: `gateway.build_app` from a configuration file with
     `[tenants]` and `hoster_host`, the hoster API of its tenant `hoster` (`Tenants.app` routes `/auth/hoster/api` there)."""
     from tinysesam import gateway
+
     path = os.path.join(folder, "tenants.toml")
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write(f'db_path = "{os.path.join(folder, "tenants-main.db")}"\nbase_url = "https://auth.example.com"\n'
-                 f'apikey_enabled = true\n[tenants]\nhoster_db = "{os.path.join(folder, "hoster.db")}"\n'
-                 'hoster_host = "hoster.example.com"\n')
+        fh.write(
+            f'db_path = "{os.path.join(folder, "tenants-main.db")}"\nbase_url = "https://auth.example.com"\n'
+            f'apikey_enabled = true\n[tenants]\nhoster_db = "{os.path.join(folder, "hoster.db")}"\n'
+            'hoster_host = "hoster.example.com"\n'
+        )
     saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("TINYSESAM_")}
     os.environ["TINYSESAM_CONFIG"] = path
     try:
@@ -1943,8 +2512,10 @@ def hoster_routes(folder: str, walk) -> set:
 
 def parity_findings(file: dict, routes: set, missing_extras=frozenset(), static=None) -> list:
     """Every tier-A/B name of `PARITY_AREAS` has a server route or a library reason; every area is decided."""
-    findings = [f"{area}: no parity decision (add it to PARITY_AREAS or PARITY_AREA_REASONS)"
-                for area in sorted(set(file) - set(PARITY_AREAS) - set(PARITY_AREA_REASONS))]
+    findings = [
+        f"{area}: no parity decision (add it to PARITY_AREAS or PARITY_AREA_REASONS)"
+        for area in sorted(set(file) - set(PARITY_AREAS) - set(PARITY_AREA_REASONS))
+    ]
     behind_extra = tuple(p for name in missing_extras for p in PARITY_EXTRA_ROUTES.get(name, ()))
     for area in PARITY_AREAS:
         for name, e in sorted((file.get(area) or {}).items()):
@@ -2029,8 +2600,7 @@ def main(argv):
         print("  attributes of the error types. If a hit is an English word, it belongs out of")
         print("  `GERMAN`/`STEM` (with a counter-check in `self_check_names`).\n")
     else:
-        ok(f"Tiers A and B English: {n_number} names, parameters, fields and attributes, no "
-           "German word")
+        ok(f"Tiers A and B English: {n_number} names, parameters, fields and attributes, no German word")
 
     # Public is what is documented (PO decision 2026-11-20): every tier-A/B Python name is in the docs.
     d_error, d_number = check_documented(earlier_file)
@@ -2042,23 +2612,26 @@ def main(argv):
         print("\n  The public surface is what README, CONFIGURATION.md, SECURITY.md and docs/ describe (API.md is")
         print("  generated and does not count). Document the name, or make it internal: `_name`.\n")
     else:
-        ok(f"Public = documented: {d_number} Python names of tiers A/B, each named in the hand-written docs "
-           f"({len(read_docs())} files, API.md not among them)")
+        ok(
+            f"Public = documented: {d_number} Python names of tiers A/B, each named in the hand-written docs "
+            f"({len(read_docs())} files, API.md not among them)"
+        )
 
     # The keys and values of tiers A and B are English (PO decision 2026-09-27).
     w_error, w_number = check_values(earlier_file)
     if w_error:
         red = True
-        print(f"\n  {len(w_error)} keys/values of tiers A/B German or from 0.21.x "
-              "(or measurement too small):\n")
+        print(f"\n  {len(w_error)} keys/values of tiers A/B German or from 0.21.x (or measurement too small):\n")
         for line in w_error:
             print(f"    VALUE        {line}")
         print("\n  What the public surface returns or accepts is English — result dicts,")
         print("  event payload, context of custom pages, JSON responses, stored values. Audit")
         print("  and log lines are not meant (this check does not measure them).\n")
     else:
-        ok(f"Keys and values of tiers A and B English: {w_number} measured (probe instance, "
-           "constants, source), no German word, none from 0.21.x")
+        ok(
+            f"Keys and values of tiers A and B English: {w_number} measured (probe instance, "
+            "constants, source), no German word, none from 0.21.x"
+        )
 
     # What operators and proxies read is English too: parameters, headers, cookies, loggers, log lines, ids.
     t_error, t_number = check_contract_names(earlier_file)
@@ -2071,8 +2644,10 @@ def main(argv):
         print("  security log, message ids and placeholders, deployment variables, command-line options and")
         print("  the free text of the log lines are English (PO decision 2026-10-29, last breaking pass).\n")
     else:
-        ok(f"Operator contract English: {t_number} names and log texts (routes, headers, cookies, loggers, log "
-           "lines, message ids, deployment variables, options), no German word")
+        ok(
+            f"Operator contract English: {t_number} names and log texts (routes, headers, cookies, loggers, log "
+            "lines, message ids, deployment variables, options), no German word"
+        )
 
     # The operator and proxy contract (PO decision 2026-10-29): routes, forward/gate responses, hook, logs.
     v_error = contract_findings(earlier_file, now, CT.routes_live())
@@ -2085,10 +2660,12 @@ def main(argv):
         print("  HTML pages are tier B. A finding here is a tier that sits lower than decided, a measurement")
         print("  that shrank, or a route the static scan does not see (tests/_contract.py).\n")
     else:
-        ok(f"HTTP/log contract: {len(now['http.routes'])} routes (static scan = FastAPI's reading), "
-           f"{len(now['http.forward'])} observed forward/gate responses, {len(now['http.contract'])} header/"
-           f"reason/input/cookie atoms, {len(now['log.loggers'])} loggers, {len(now['log.lines'])} log atoms, "
-           f"{len(now['TinySesam.event_payload'])} event payloads, auth.cfg and on_security_event")
+        ok(
+            f"HTTP/log contract: {len(now['http.routes'])} routes (static scan = FastAPI's reading), "
+            f"{len(now['http.forward'])} observed forward/gate responses, {len(now['http.contract'])} header/"
+            f"reason/input/cookie atoms, {len(now['log.loggers'])} loggers, {len(now['log.lines'])} log atoms, "
+            f"{len(now['TinySesam.event_payload'])} event payloads, auth.cfg and on_security_event"
+        )
 
     # Library–server parity (T-97, ADR-16): every tier-A/B function has a server route or a library reason.
     routes, missing_extras = server_routes()
@@ -2100,13 +2677,19 @@ def main(argv):
         for line in p_error:
             print(f"    PARITY       {line}")
         print("\n  ADR-16: every function has a server route or sits on the library-only list with a reason. Set")
-        print("  `server` on the entry in tests/api_surface.json: \"METHOD /path\" or \"library: <reason>\".\n")
+        print('  `server` on the entry in tests/api_surface.json: "METHOD /path" or "library: <reason>".\n')
     else:
-        n_parity = sum(1 for a in PARITY_AREAS for e in earlier_file.get(a, {}).values()
-                       if isinstance(e, dict) and e.get("tier") in ("A", "B"))
-        ok(f"Library–server parity: {n_parity} names of tiers A/B, each with a route the server serves "
-           f"({len(routes)} routes from a configuration file) or a library reason"
-           + (f"; extras missing here: {', '.join(sorted(missing_extras))}" if missing_extras else ""))
+        n_parity = sum(
+            1
+            for a in PARITY_AREAS
+            for e in earlier_file.get(a, {}).values()
+            if isinstance(e, dict) and e.get("tier") in ("A", "B")
+        )
+        ok(
+            f"Library–server parity: {n_parity} names of tiers A/B, each with a route the server serves "
+            f"({len(routes)} routes from a configuration file) or a library reason"
+            + (f"; extras missing here: {', '.join(sorted(missing_extras))}" if missing_extras else "")
+        )
 
     if not breaks and not extensions:
         n = sum(len(v) for v in now.values())

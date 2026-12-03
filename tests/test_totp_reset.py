@@ -4,6 +4,7 @@ The panel route `POST <admin>/api/users/{uid}/totp/reset` (`PanelActions.reset_t
 `tinysesam reset-totp` remove the TOTP together with the recovery codes, end the TOTP share of the lockout and write
 an audit line. The panel route is for administrators only, follows the owner model and wants a fresh confirmation.
 """
+
 from __future__ import annotations
 
 import io
@@ -34,8 +35,16 @@ def ok(name):
 
 
 def build(**over):
-    cfg = dict(csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False,
-               base_url=BASE, totp_enabled=True, admin_require_mfa=False, stepup_max_age_sec=900)
+    cfg = dict(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        base_url=BASE,
+        totp_enabled=True,
+        admin_require_mfa=False,
+        stepup_max_age_sec=900,
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -48,8 +57,9 @@ def session_client(auth, app, uid, *, age=0):
     c = TestClient(app)
     tok = auth.store.create_session(uid, 86400, True, "password", factors=["password"])
     then = int(time.time()) - age
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+    )
     c.cookies.set(auth.session_cookie_name, tok)
     return c
 
@@ -71,12 +81,13 @@ def fails(auth, uid, method):
 
 
 def series(auth, uid, kind):
-    return auth.store.failure_series_without(auth.store.get_user(uid)["username"],
-                                             [k for k in ("password", "pin", "totp", "magic") if k != kind])
+    return auth.store.failure_series_without(
+        auth.store.get_user(uid)["username"], [k for k in ("password", "pin", "totp", "magic") if k != kind]
+    )
 
 
 auth, app = build()
-auth.ensure_admin("root", "root-pw-12345")                     # the first admin is the owner
+auth.ensure_admin("root", "root-pw-12345")  # the first admin is the owner
 root = auth.store.get_user_by_name("root")["id"]
 helper = auth.create_user("helper", password="helper-pw-12345", is_admin=True)
 vic = auth.create_user("vic", password="vic-pw-1234567")
@@ -90,7 +101,12 @@ assert fails(auth, vic, "totp") == 2 and fails(auth, vic, "password") == 1
 # (a) the state the panel shows
 fresh = session_client(auth, app, helper, age=5)
 r = fresh.get(f"{ADMIN}/users/{vic}/totp", headers=JSON)
-assert r.status_code == 200 and r.json() == {"enabled": True, "recovery_left": codes, "enrollment_until": None, "trusted": None}, r.text
+assert r.status_code == 200 and r.json() == {
+    "enabled": True,
+    "recovery_left": codes,
+    "enrollment_until": None,
+    "trusted": None,
+}, r.text
 assert fresh.get(f"{ADMIN}/users/{plain}/totp", headers=JSON).json()["enabled"] is False
 assert fresh.get(f"{ADMIN}/users/999999/totp", headers=JSON).status_code == 404
 ok("the panel reads whether an account has a TOTP (and how many recovery codes are left)")
@@ -139,13 +155,21 @@ ok("an admin without owner role does not reset an owner's TOTP; an owner does")
 
 # (g) the panel offers it: texts in both languages, the button wired to the route
 for lang in ("en", "de"):
-    for key in ("admin.totp", "admin.totp_on", "admin.totp_off", "admin.totp_reset", "admin.totp_hint",
-                "admin.confirm.totp_reset", "api.no_totp"):
+    for key in (
+        "admin.totp",
+        "admin.totp_on",
+        "admin.totp_off",
+        "admin.totp_reset",
+        "admin.totp_hint",
+        "admin.confirm.totp_reset",
+        "api.no_totp",
+    ):
         assert MESSAGES[lang].get(key), (lang, key)
 assert MESSAGES["de"]["admin.totp_reset"] != MESSAGES["en"]["admin.totp_reset"]
 page = owner.get("/auth/admin", headers={"Accept": "text/html"}).text
-assert "/totp/reset" in page and "totpreset" in page.split("const ACT=", 1)[1].split(";", 1)[0], \
+assert "/totp/reset" in page and "totpreset" in page.split("const ACT=", 1)[1].split(";", 1)[0], (
     "the panel script calls the reset route and lists it among its actions"
+)
 ok("panel texts in English and German; the panel script wires the button to the route")
 
 # (g2) T-130: the setup window — open it for a while, close it; a fresh confirmation to open, owner model, bounds
@@ -154,7 +178,9 @@ assert not auth.mfa_enrollment_allowed(vic), "strict: an account that signed in 
 assert stale.post(f"{ADMIN}/users/{vic}/mfa-enrollment", json={"minutes": 30}, headers=JSON).status_code == 403
 assert not auth.mfa_enrollment_allowed(vic), "a stale admin session opens no window"
 for bad in (0, 24 * 60 + 1, "60", True, None):
-    assert fresh.post(f"{ADMIN}/users/{vic}/mfa-enrollment", json={"minutes": bad}, headers=JSON).status_code == 400, bad
+    assert fresh.post(f"{ADMIN}/users/{vic}/mfa-enrollment", json={"minutes": bad}, headers=JSON).status_code == 400, (
+        bad
+    )
 before = int(time.time())
 r = fresh.post(f"{ADMIN}/users/{vic}/mfa-enrollment", json={"minutes": 30}, headers=JSON)
 assert r.status_code == 200 and before + 30 * 60 <= r.json()["until"] <= int(time.time()) + 30 * 60, r.text

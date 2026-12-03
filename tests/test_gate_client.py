@@ -6,6 +6,7 @@ vectors cannot carry (spec §5, `clients/README.md`): a JWKS server that accepts
 sources, the WSGI and ASGI middleware with their guards, failing closed, logs without credential material, the top
 bar fetch, the import without FastAPI, and a seeded property test over mutated tokens. No network beyond loopback.
 """
+
 import asyncio
 import base64
 import http.server
@@ -51,6 +52,7 @@ KEY_A = KEYS["A"]["sign_key_base64"]
 
 def private(label):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     d = KEYS[label]["d"]
     return Ed25519PrivateKey.from_private_bytes(base64.urlsafe_b64decode(d + "=" * (-len(d) % 4)))
 
@@ -117,58 +119,94 @@ r = subprocess.run([sys.executable, "-c", blocker], cwd=ROOT, capture_output=Tru
 assert r.returncode == 0 and r.stdout.strip() == "lazy", (r.returncode, r.stdout, r.stderr[-2000:])
 package = importlib.import_module("tinysesam")
 assert package.TinySesam.__name__ == "TinySesam" and "TinySesam" in dir(package)
-ok("tinysesam.gate_client and tinysesam.approval_token import and work without FastAPI; `tinysesam.TinySesam` loads "
-   "on first use")
+ok(
+    "tinysesam.gate_client and tinysesam.approval_token import and work without FastAPI; `tinysesam.TinySesam` loads "
+    "on first use"
+)
 
 # ---------- configuration errors stop the start ----------
 for bad in (
-        {"mode": "auto"}, {"mode": None},
-        {"mode": "header", "issuer": ISSUER}, {"mode": "header", "gate_keys": [KEY_A]}, {"mode": "header", "leeway": 5},
-        {"mode": "header", "cookie_name": "x"}, {"mode": "header", "trusted_proxies": []},
-        {"mode": "header", "trusted_proxies": ["not-an-address"]},
-        {"mode": "header", "header_names": {"user": "Remote-User", "name": "remote-user"}},
-        {"mode": "header", "header_names": {"role": "X-Role"}}, {"mode": "header", "header_names": {"user": "Bad Name"}},
-        {"mode": "token", "audience": AUDIENCE, "gate_keys": [KEY_A]},
-        {"mode": "token", "issuer": "", "audience": AUDIENCE, "gate_keys": [KEY_A]},
-        {"mode": "token", "issuer": ISSUER, "audience": "", "gate_keys": [KEY_A]},
-        {"mode": "auto", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A]},
-        {"mode": "Token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A]},
-        {"mode": "token", "issuer": ISSUER, "gate_keys": [KEY_A]},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A],
-         "jwks_url": "https://auth.example.com/auth/gate/jwks.json"},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": ["c2hvcnQ="]},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": ["not base64!"]},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": []},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "jwks_url": "http://auth.example.com/jwks.json"},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "jwks_url": "ftp://auth.example.com/jwks.json"},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "jwks_url": "https:///jwks.json"},
-        # spec/approval-token.md §3: never the approval key set (the counterpart of JWKSKeys refusing the gate set)
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE,
-         "jwks_url": "https://auth.example.com/auth/approvals/jwks.json"},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE,
-         "jwks_url": "https://auth.example.com/auth/approvals/jwks.json/"},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A], "leeway": 61},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A], "cookie_name": "a",
-         "token_header": "X-Gate"},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A], "token_header": "X Gate"},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A], "trusted_proxies": ["::1"]},
-        {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A],
-         "header_names": {"user": "X-User"}},
+    {"mode": "auto"},
+    {"mode": None},
+    {"mode": "header", "issuer": ISSUER},
+    {"mode": "header", "gate_keys": [KEY_A]},
+    {"mode": "header", "leeway": 5},
+    {"mode": "header", "cookie_name": "x"},
+    {"mode": "header", "trusted_proxies": []},
+    {"mode": "header", "trusted_proxies": ["not-an-address"]},
+    {"mode": "header", "header_names": {"user": "Remote-User", "name": "remote-user"}},
+    {"mode": "header", "header_names": {"role": "X-Role"}},
+    {"mode": "header", "header_names": {"user": "Bad Name"}},
+    {"mode": "token", "audience": AUDIENCE, "gate_keys": [KEY_A]},
+    {"mode": "token", "issuer": "", "audience": AUDIENCE, "gate_keys": [KEY_A]},
+    {"mode": "token", "issuer": ISSUER, "audience": "", "gate_keys": [KEY_A]},
+    {"mode": "auto", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A]},
+    {"mode": "Token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A]},
+    {"mode": "token", "issuer": ISSUER, "gate_keys": [KEY_A]},
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE},
+    {
+        "mode": "token",
+        "issuer": ISSUER,
+        "audience": AUDIENCE,
+        "gate_keys": [KEY_A],
+        "jwks_url": "https://auth.example.com/auth/gate/jwks.json",
+    },
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": ["c2hvcnQ="]},
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": ["not base64!"]},
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": []},
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "jwks_url": "http://auth.example.com/jwks.json"},
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "jwks_url": "ftp://auth.example.com/jwks.json"},
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "jwks_url": "https:///jwks.json"},
+    # spec/approval-token.md §3: never the approval key set (the counterpart of JWKSKeys refusing the gate set)
+    {
+        "mode": "token",
+        "issuer": ISSUER,
+        "audience": AUDIENCE,
+        "jwks_url": "https://auth.example.com/auth/approvals/jwks.json",
+    },
+    {
+        "mode": "token",
+        "issuer": ISSUER,
+        "audience": AUDIENCE,
+        "jwks_url": "https://auth.example.com/auth/approvals/jwks.json/",
+    },
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A], "leeway": 61},
+    {
+        "mode": "token",
+        "issuer": ISSUER,
+        "audience": AUDIENCE,
+        "gate_keys": [KEY_A],
+        "cookie_name": "a",
+        "token_header": "X-Gate",
+    },
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A], "token_header": "X Gate"},
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A], "trusted_proxies": ["::1"]},
+    {"mode": "token", "issuer": ISSUER, "audience": AUDIENCE, "gate_keys": [KEY_A], "header_names": {"user": "X-User"}},
 ):
     config_error(**bad)
-for good in ("http://127.0.0.1:8080/jwks.json", "http://localhost/jwks.json", "http://[::1]/jwks.json",
-             "https://auth.example.com/auth/gate/jwks.json"):
+for good in (
+    "http://127.0.0.1:8080/jwks.json",
+    "http://localhost/jwks.json",
+    "http://[::1]/jwks.json",
+    "https://auth.example.com/auth/gate/jwks.json",
+):
     assert token_client(gate_keys=None, jwks_url=good)._may_block
 assert not token_client()._may_block and token_client(gate_keys=KEY_A, leeway=60)
 assert raises(ConfigError, lambda: gc.GateClient(mode="header").verify(VALID)), "verify() in header mode"
-ok("configuration errors: no or unknown mode, mixed settings, missing issuer/audience/key source, bad keys, a JWKS URL "
-   "that is not https (http only to loopback) or the approval key set, leeway above 60, two token sources, bad header names")
+ok(
+    "configuration errors: no or unknown mode, mixed settings, missing issuer/audience/key source, bad keys, a JWKS URL "
+    "that is not https (http only to loopback) or the approval key set, leeway above 60, two token sources, bad header names"
+)
 
 # ---------- header mode ----------
 hm = gc.GateClient(mode="header", trusted_proxies=["127.0.0.1", "198.51.100.0/24", "::1"])
-heads = {"Remote-User": "anna", "Remote-Groups": "editors", "Remote-Auth": "session", "Remote-Id": "1",
-         "Remote-Kind": "user"}
+heads = {
+    "Remote-User": "anna",
+    "Remote-Groups": "editors",
+    "Remote-Auth": "session",
+    "Remote-Id": "1",
+    "Remote-Kind": "user",
+}
 assert hm.identify(heads, peer="127.0.0.1").user == "anna"
 assert hm.identify(heads, peer="198.51.100.3").id == "1"
 assert hm.identify(heads, peer="::ffff:127.0.0.1").is_session()
@@ -180,20 +218,28 @@ got = renamed.identify({"X-Auth-User": "anna", "X-Auth-Kind": "session", "Remote
 assert got.user == "anna" and got.is_session(), got
 refused(lambda: renamed.identify({"Remote-User": "admin"}), "unauthenticated")
 refused(lambda: gc.GateClient(mode="header").identify([("Remote-User", "anna"), ("REMOTE-USER", "admin")]), "header")
-refused(lambda: gc.GateClient(mode="header").identify([(b"remote-user", b"anna"), (b"Remote-User", b"anna")]),
-        "header")
-assert gc.GateClient(mode="header").identify([(b"remote-user", "Jürgen".encode()),
-                                              (b"remote-kind", b"user")]).user == "Jürgen"
-refused(lambda: gc.GateClient(mode="header").identify({"Remote-User": "Jürgen€"}), "header")   # not octets
-assert gc.GateClient(mode="header").identify({"Remote-User": "anna", "X-Forwarded-User": "admin",
-                                              "Remote-Kind": "user"}).user == "anna"
-ok("header mode: trusted proxies (IPv4, networks, IPv6, mapped), renamed headers ignore the defaults, repeats in any "
-   "spelling refused, bytes and octet strings, no other identity header read")
+refused(lambda: gc.GateClient(mode="header").identify([(b"remote-user", b"anna"), (b"Remote-User", b"anna")]), "header")
+assert (
+    gc.GateClient(mode="header").identify([(b"remote-user", "Jürgen".encode()), (b"remote-kind", b"user")]).user
+    == "Jürgen"
+)
+refused(lambda: gc.GateClient(mode="header").identify({"Remote-User": "Jürgen€"}), "header")  # not octets
+assert (
+    gc.GateClient(mode="header")
+    .identify({"Remote-User": "anna", "X-Forwarded-User": "admin", "Remote-Kind": "user"})
+    .user
+    == "anna"
+)
+ok(
+    "header mode: trusted proxies (IPv4, networks, IPv6, mapped), renamed headers ignore the defaults, repeats in any "
+    "spelling refused, bytes and octet strings, no other identity header read"
+)
 
 # ---------- account kind (spec v2) ----------
 kinded = gc.GateClient(mode="header", header_names={"kind": "X-Account-Kind"})
-got = kinded.identify({"Remote-User": "bot", "Remote-Auth": "apikey", "X-Account-Kind": "service",
-                       "Remote-Kind": "user"})
+got = kinded.identify(
+    {"Remote-User": "bot", "Remote-Auth": "apikey", "X-Account-Kind": "service", "Remote-Kind": "user"}
+)
 assert got.account_kind == "service" and got.is_service() and got.kind == "token", got
 refused(lambda: kinded.identify({"Remote-User": "anna", "Remote-Kind": "user"}), "header")
 refused(lambda: gc.GateClient(mode="header").identify({"Remote-User": "anna"}), "header")
@@ -204,24 +250,36 @@ except gc.HeaderError as e:
     assert "older than spec v2" in str(e) and "anna" not in str(e), str(e)
 person = gc.GateClient(mode="header").identify({"Remote-User": "anna", "Remote-Kind": "user", "Remote-Auth": "oauth"})
 assert person.account_kind == "user" and not person.is_service() and not person.is_session(), person
-assert raises(ConfigError, lambda: gc.require_account_kind("admin")) and raises(ConfigError,
-                                                                               lambda: gc.require_account_kind("User"))
-for identity, want, status in ((got, "user", 403), (got, "service", None), (person, "user", None),
-                               (person, "service", 403), (None, "user", 401)):
+assert raises(ConfigError, lambda: gc.require_account_kind("admin")) and raises(
+    ConfigError, lambda: gc.require_account_kind("User")
+)
+for identity, want, status in (
+    (got, "user", 403),
+    (got, "service", None),
+    (person, "user", None),
+    (person, "service", 403),
+    (None, "user", 401),
+):
     assert gc.guard_status(identity, account_kind=want) == status, (identity, want)
-ok("account kind: Remote-Kind renamed through header_names; missing → header (the log says why, no value), "
-   "unauthenticated first; is_service(); guard_status/require_account_kind")
+ok(
+    "account kind: Remote-Kind renamed through header_names; missing → header (the log says why, no value), "
+    "unauthenticated first; is_service(); guard_status/require_account_kind"
+)
 
 # ---------- token sources ----------
 tc = token_client()
 cookie = f"a=1; {gc.DEFAULT_GATE_COOKIE}={VALID}; b=2"
 assert tc.identify({"Cookie": cookie}, now=NOW).user == "anna"
 assert tc.identify([("cookie", "a=1"), ("cookie", f"{gc.DEFAULT_GATE_COOKIE}={VALID}")], now=NOW).id == "1"
-refused(lambda: tc.identify({"Cookie": f"{gc.DEFAULT_GATE_COOKIE}={VALID}; {gc.DEFAULT_GATE_COOKIE}={VALID}"},
-                            now=NOW), "malformed")
+refused(
+    lambda: tc.identify({"Cookie": f"{gc.DEFAULT_GATE_COOKIE}={VALID}; {gc.DEFAULT_GATE_COOKIE}={VALID}"}, now=NOW),
+    "malformed",
+)
 refused(lambda: tc.identify({"Cookie": "a=1"}, now=NOW), "unauthenticated")
-refused(lambda: tc.identify({"Remote-User": "admin", "Remote-Groups": "admin", "Remote-Auth": "session"}, now=NOW),
-        "unauthenticated")
+refused(
+    lambda: tc.identify({"Remote-User": "admin", "Remote-Groups": "admin", "Remote-Auth": "session"}, now=NOW),
+    "unauthenticated",
+)
 mixed = tc.identify({"Cookie": cookie, "Remote-User": "admin", "Remote-Groups": "admin"}, now=NOW)
 assert mixed.user == "anna" and not mixed.has_role("admin"), mixed
 th = token_client(token_header="X-Gate-Token")
@@ -233,8 +291,10 @@ assert named.identify({"Cookie": f"gate={VALID}"}, now=NOW).user == "anna"
 refused(lambda: tc.identify({"Authorization": f"Bearer {VALID}"}, now=NOW), "unauthenticated")
 identity, claims = tc.verify(VALID, now=NOW)
 assert claims["sub"] == identity.id == "1" and identity.groups == ("editors",)
-ok("token sources: the gate cookie (one, never two), a configured header, never Authorization; Remote-* ignored in "
-   "token mode")
+ok(
+    "token sources: the gate cookie (one, never two), a configured header, never Authorization; Remote-* ignored in "
+    "token mode"
+)
 
 # ---------- errors carry the class and the kid, never the token ----------
 e = refused(lambda: tc.verify(TOKENS["attack-signature-bitflip"]["input"]["jws"], now=NOW), "signature")
@@ -243,14 +303,31 @@ e = refused(lambda: tc.verify(VALID, now=NOW + 3600), "expired")
 assert isinstance(e, gc.Expired) and isinstance(e, gc.TokenError) and e.kid, e
 e = refused(lambda: tc.verify(TOKENS["attack-kid-path"]["input"]["jws"], now=NOW), "kid")
 assert e.kid == "", "a malformed kid must not be reported (it may be a path or SQL)"
-classes = {c.kind for c in (gc.Unauthenticated, gc.UntrustedPeer, gc.HeaderError, gc.InternalError, gc.MalformedToken,
-                            gc.KidError, gc.SignatureError, gc.KeyUnavailable, gc.ClaimsError, gc.IssuerError,
-                            gc.AudienceError, gc.LifetimeError, gc.NotYetValid, gc.Expired)}
+classes = {
+    c.kind
+    for c in (
+        gc.Unauthenticated,
+        gc.UntrustedPeer,
+        gc.HeaderError,
+        gc.InternalError,
+        gc.MalformedToken,
+        gc.KidError,
+        gc.SignatureError,
+        gc.KeyUnavailable,
+        gc.ClaimsError,
+        gc.IssuerError,
+        gc.AudienceError,
+        gc.LifetimeError,
+        gc.NotYetValid,
+        gc.Expired,
+    )
+}
 assert len(classes) == 14 and all(issubclass(getattr(gc, n), gc.GateError) for n in gc.__all__ if n.endswith("Error"))
 ok("errors: one exception per class under GateError/TokenError, `kid` only when well-formed, no token in the message")
 
 
 # ---------- JWKS over HTTP (loopback) ----------
+
 
 class Server:
     """A loopback HTTP server whose handler is a function of (handler, server)."""
@@ -318,11 +395,14 @@ refused(lambda: c.verify(live), "key_unavailable")
 took = time.monotonic() - t0
 assert 4.5 <= took < 6.5, took
 t0 = time.monotonic()
-refused(lambda: c.verify(live), "key_unavailable")          # within 10 s: no new attempt, no waiting
+refused(lambda: c.verify(live), "key_unavailable")  # within 10 s: no new attempt, no waiting
 assert time.monotonic() - t0 < 0.5
 listener.close()
-ok(f"JWKS: a server that accepts and never answers — refused after {took:.1f} s (deadline 5 s), the next request "
-   "does not wait")
+ok(
+    f"JWKS: a server that accepts and never answers — refused after {took:.1f} s (deadline 5 s), the next request "
+    "does not wait"
+)
+
 
 # The deadline covers the body too: a server that drips one byte at a time.
 def drip(h, srv):
@@ -335,7 +415,7 @@ def drip(h, srv):
             h.wfile.flush()
             time.sleep(0.2)
     except OSError:
-        return          # the client hung up at its deadline — what this server is for
+        return  # the client hung up at its deadline — what this server is for
 
 
 old = gc._FETCH_TIMEOUT
@@ -378,6 +458,7 @@ for size, verdict in ((gc._MAX_JWKS_BYTES + 1, "key_unavailable"), (gc._MAX_JWKS
     s.close()
 ok("JWKS: a body of 64 KiB + 1 is a failed fetch, exactly 64 KiB is read")
 
+
 # 32 concurrent requests share one fetch.
 def slow(h, srv):
     time.sleep(0.5)
@@ -408,6 +489,7 @@ def redirect_to(location):
             h.end_headers()
         else:
             send_json(h, jwks_doc("A"))
+
     return respond
 
 
@@ -426,7 +508,7 @@ s = Server(lambda h, srv: send_json(h, jwks_doc("A"), status=state["status"], cc
 cache_client = jwks_client(s.url)
 cache_client.verify(live, now=now)
 state["status"] = 503
-assert cache_client.verify(live, now=now + 61)[0].user == "anna"          # stale-if-error
+assert cache_client.verify(live, now=now + 61)[0].user == "anna"  # stale-if-error
 assert s.hits == 2
 s.close()
 ok("JWKS: a 503 on refresh keeps the last good set")
@@ -438,6 +520,7 @@ ok("JWKS: a valid key set with a status other than 200 is a failed fetch")
 
 
 # ---------- WSGI middleware and guards ----------
+
 
 def wsgi_app(environ, start_response):
     who = gc.current_identity()
@@ -454,6 +537,7 @@ def call_wsgi(app, headers, peer="127.0.0.1"):
 
     def start_response(status, response_headers, exc_info=None):
         seen["status"], seen["headers"] = status, dict(response_headers)
+
     body = b"".join(app(environ, start_response))
     return seen["status"], seen["headers"], body
 
@@ -468,20 +552,29 @@ assert call_wsgi(mw, {})[2] == b"-"
 assert call_wsgi(mw, session, peer="192.0.2.7")[2] == b"-"
 assert gc.current_identity() is None, "the identity leaked out of the request"
 for guard, headers, want in (
-        (gc.require_auth, {}, "401"), (gc.require_auth, session, "200"),
-        (gc.require_role("editors"), api_key, "200"), (gc.require_role("admin"), session, "403"),
-        (gc.require_role("Editors"), session, "403"), (gc.require_session, api_key, "403"),
-        (gc.require_session, session, "200"), (gc.require_session, {}, "401"),
-        (gc.require_account_kind("user"), service_key, "403"), (gc.require_account_kind("user"), api_key, "200"),
-        (gc.require_account_kind("service"), service_key, "200"), (gc.require_account_kind("service"), {}, "401")):
+    (gc.require_auth, {}, "401"),
+    (gc.require_auth, session, "200"),
+    (gc.require_role("editors"), api_key, "200"),
+    (gc.require_role("admin"), session, "403"),
+    (gc.require_role("Editors"), session, "403"),
+    (gc.require_session, api_key, "403"),
+    (gc.require_session, session, "200"),
+    (gc.require_session, {}, "401"),
+    (gc.require_account_kind("user"), service_key, "403"),
+    (gc.require_account_kind("user"), api_key, "200"),
+    (gc.require_account_kind("service"), service_key, "200"),
+    (gc.require_account_kind("service"), {}, "401"),
+):
     status, hdrs, body = call_wsgi(gc.WSGIMiddleware(guard(wsgi_app), hgate), headers)
     assert status.startswith(want), (guard, headers, status)
     if want != "200":
         assert hdrs["Cache-Control"] == "no-store" and body in (b"Unauthorized", b"Forbidden"), (hdrs, body)
-status, _h, _b = call_wsgi(gc.require_auth(wsgi_app), session)          # no middleware in front
+status, _h, _b = call_wsgi(gc.require_auth(wsgi_app), session)  # no middleware in front
 assert status.startswith("401"), status
-ok("WSGI: identity in environ and current_identity() for the request only; guards 401/403 with no-store and no "
-   "reason; untrusted peer and missing middleware refused")
+ok(
+    "WSGI: identity in environ and current_identity() for the request only; guards 401/403 with no-store and no "
+    "reason; untrusted peer and missing middleware refused"
+)
 
 
 # Fail closed with a log line that carries the class and the kid only.
@@ -507,11 +600,14 @@ broken.identify = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("secret det
 assert call_wsgi(gc.WSGIMiddleware(wsgi_app, broken), {"Cookie": f"{gc.DEFAULT_GATE_COOKIE}={VALID}"})[2] == b"-"
 assert "class=internal" in cap.lines[-1]
 assert not any(VALID[:30] in line or bad[:30] in line or "secret detail" in line for line in cap.lines), cap.lines
-ok("fail closed: a refused token and an exception inside the client give no identity; the log names class and kid, "
-   "never the token or the error text")
+ok(
+    "fail closed: a refused token and an exception inside the client give no identity; the log names class and kid, "
+    "never the token or the error text"
+)
 
 
 # ---------- ASGI middleware ----------
+
 
 async def asgi_app(scope, receive, send):
     who = gc.current_identity()
@@ -528,8 +624,13 @@ async def call_asgi(app, headers, scope_type="http", client=("127.0.0.1", 5000))
 
     async def send(message):
         sent.append(message)
-    scope = {"type": scope_type, "path": "/", "headers": [(k.lower().encode(), v.encode("latin-1"))
-                                                           for k, v in headers], "client": client}
+
+    scope = {
+        "type": scope_type,
+        "path": "/",
+        "headers": [(k.lower().encode(), v.encode("latin-1")) for k, v in headers],
+        "client": client,
+    }
     await app(scope, receive, send)
     return sent
 
@@ -543,12 +644,15 @@ def asgi_result(app, headers, **kw):
 
 amw = gc.ASGIMiddleware(asgi_app, hgate)
 assert asgi_result(amw, list(session.items()))[2] == b"anna"
-assert asgi_result(amw, [("Remote-User", "anna"), ("remote-user", "admin")])[2] == b"-"     # repeat refused
-assert asgi_result(amw, list(session.items()), client=None)[2] == b"-"                      # no peer: untrusted
-for guard, headers, want in ((gc.require_auth, [], 401), (gc.require_role("editors"), list(session.items()), 200),
-                             (gc.require_session, list(api_key.items()), 403),
-                             (gc.require_account_kind("user"), list(service_key.items()), 403),
-                             (gc.require_account_kind("service"), list(service_key.items()), 200)):
+assert asgi_result(amw, [("Remote-User", "anna"), ("remote-user", "admin")])[2] == b"-"  # repeat refused
+assert asgi_result(amw, list(session.items()), client=None)[2] == b"-"  # no peer: untrusted
+for guard, headers, want in (
+    (gc.require_auth, [], 401),
+    (gc.require_role("editors"), list(session.items()), 200),
+    (gc.require_session, list(api_key.items()), 403),
+    (gc.require_account_kind("user"), list(service_key.items()), 403),
+    (gc.require_account_kind("service"), list(service_key.items()), 200),
+):
     status, hdrs, body = asgi_result(gc.ASGIMiddleware(guard(asgi_app), hgate), headers)
     assert status == want, (guard, status)
     if want != 200:
@@ -561,6 +665,7 @@ async def lifespan_probe():
 
     async def inner(scope, receive, send):
         seen.append(scope["type"])
+
     await gc.ASGIMiddleware(inner, hgate)({"type": "lifespan"}, None, None)
     return seen
 
@@ -570,8 +675,10 @@ s = Server(lambda h, srv: send_json(h, jwks_doc("A")))
 jmw = gc.ASGIMiddleware(asgi_app, jwks_client(s.url))
 assert asgi_result(jmw, [("Cookie", f"{gc.DEFAULT_GATE_COOKIE}={live}")])[2] == b"anna"
 s.close()
-ok("ASGI: identity in the scope and current_identity(); repeats refused; guards for HTTP and WebSocket; lifespan "
-   "passed through; with JWKS the check runs off the event loop")
+ok(
+    "ASGI: identity in the scope and current_identity(); repeats refused; guards for HTTP and WebSocket; lifespan "
+    "passed through; with JWKS the check runs off the event loop"
+)
 
 # Starlette, if installed: add_middleware with keyword arguments, request.scope in current_identity.
 try:
@@ -582,9 +689,11 @@ try:
 except ImportError:
     print("  - Starlette not installed: the add_middleware probe is skipped (the plain ASGI tests above ran)")
 else:
+
     def home(request):
         who = gc.current_identity(request)
         return PlainTextResponse(who.user if who else "-")
+
     star = Starlette(routes=[Route("/", home)])
     star.add_middleware(gc.ASGIMiddleware, gate=gc.GateClient(mode="header"))
     with TestClient(star) as tc_client:
@@ -600,8 +709,12 @@ class Req:
 
 
 anna = gc.GateClient(mode="header").identify(session)
-for holder in (Req(environ={"tinysesam.identity": anna}), Req(META={"tinysesam.identity": anna}),
-               Req(scope={"tinysesam.identity": anna}), {"tinysesam.identity": anna}):
+for holder in (
+    Req(environ={"tinysesam.identity": anna}),
+    Req(META={"tinysesam.identity": anna}),
+    Req(scope={"tinysesam.identity": anna}),
+    {"tinysesam.identity": anna},
+):
     assert gc.current_identity(holder) is anna
 assert gc.current_identity({"tinysesam.identity": "anna"}) is None and gc.current_identity(object()) is None
 assert gc.guard_status(None) == 401 and gc.guard_status(anna) is None
@@ -618,8 +731,16 @@ seen_cookie = {}
 
 def topbar(h, srv):
     seen_cookie["value"] = h.headers.get("Cookie")
-    send_json(h, {"brand": "Example", "signed_in": True, "name": "Anna", "links": [{"title": "x", "href": "/x"}],
-                  "logout": {"href": "/auth/logout"}})
+    send_json(
+        h,
+        {
+            "brand": "Example",
+            "signed_in": True,
+            "name": "Anna",
+            "links": [{"title": "x", "href": "/x"}],
+            "logout": {"href": "/auth/logout"},
+        },
+    )
 
 
 s = Server(topbar)
@@ -649,8 +770,13 @@ got = gc.fetch_account(s.url + "/auth/account.json", "other=1; tinysesam_session
 assert got["signed_in"] is True and got["account"]["username"] == "anna" and got == full_normal, got
 assert seen_cookie["value"] == "tinysesam_session=abc", seen_cookie
 s.close()
-for status, body in ((401, {"authenticated": False, "signed_in": False}), (404, {"detail": "not found"}),
-                     (429, {"detail": "too many"}), (500, full_answer), (203, full_answer)):
+for status, body in (
+    (401, {"authenticated": False, "signed_in": False}),
+    (404, {"detail": "not found"}),
+    (429, {"detail": "too many"}),
+    (500, full_answer),
+    (203, full_answer),
+):
     s = Server(lambda h, srv, st=status, b=body: send_json(h, b, status=st))
     assert gc.fetch_account(s.url + "/auth/account.json", "tinysesam_session=abc") == gc.SIGNED_OUT_ACCOUNT, status
     s.close()
@@ -659,8 +785,10 @@ assert gc.fetch_account(s.url + "/auth/account.json") == gc.SIGNED_OUT_ACCOUNT, 
 s.close()
 assert raises(ConfigError, lambda: gc.fetch_account("http://auth.example.com/auth/account.json")), "plain http"
 assert gc.parse_account(full_answer) is not gc.parse_account(full_answer), "a shared result object"
-ok("account overview: fetched server-side with only TinySesam's cookies; 401, 404, 429, 500, 203 and a body above 64 KiB "
-   "are signed out; plain http to another host stops the start")
+ok(
+    "account overview: fetched server-side with only TinySesam's cookies; 401, 404, 429, 500, 203 and a body above 64 KiB "
+    "are signed out; plain http to another host stops the start"
+)
 
 # ---------- property test: mutated tokens ----------
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.=+/ \n\x00é"
@@ -695,14 +823,16 @@ def accepted_mutations(rounds):
 
 
 accepted_changes = accepted_mutations(3000)
-ok(f"property: 3000 seeded random mutations of a valid token — every changed one refused with a GateError "
-   f"({accepted_changes} mutations happened to restore it)")
+ok(
+    f"property: 3000 seeded random mutations of a valid token — every changed one refused with a GateError "
+    f"({accepted_changes} mutations happened to restore it)"
+)
 
 # ---------- the examples ----------
 # Flask and Django are no dependency of TinySesam: the examples are compiled always and driven when the framework is
 # installed (the probe below runs them through their own WSGI entry with a fake proxy request).
 EXAMPLES = os.path.join(ROOT, "examples", "gate_client")
-PROBE = r'''
+PROBE = r"""
 import importlib.util, io, sys
 spec = importlib.util.spec_from_file_location("example", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
@@ -725,7 +855,7 @@ assert call("/reports", {})[0] == 401
 assert call("/reports", dict(editor, **{"Remote-Groups": "readers"}))[0] == 403
 assert call("/reports", editor, peer="192.0.2.1")[0] == 401
 print("ok")
-'''
+"""
 driven = []
 for name, framework in (("flask_app.py", "flask"), ("django_app.py", "django")):
     path = os.path.join(EXAMPLES, name)
@@ -735,12 +865,19 @@ for name, framework in (("flask_app.py", "flask"), ("django_app.py", "django")):
     has = subprocess.run([interpreter, "-c", f"import {framework}"], capture_output=True).returncode == 0
     if not has:
         continue
-    r = subprocess.run([interpreter, "-c", PROBE, path], capture_output=True, text=True, timeout=120,
-                       env=dict(os.environ, PYTHONPATH=ROOT))
+    r = subprocess.run(
+        [interpreter, "-c", PROBE, path],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=dict(os.environ, PYTHONPATH=ROOT),
+    )
     assert r.returncode == 0 and r.stdout.strip() == "ok", (name, r.stdout, r.stderr[-1500:])
     driven.append(framework)
-ok(f"examples: both compile; driven with {', '.join(driven) or 'none (Flask and Django not installed)'} — escaped "
-   "name, 200/401/403, untrusted peer")
+ok(
+    f"examples: both compile; driven with {', '.join(driven) or 'none (Flask and Django not installed)'} — escaped "
+    "name, 200/401/403, untrusted peer"
+)
 
 # ---------- register_permissions (spec §3.4, T-101): the request it sends, the answers it takes ----------
 seen_puts = []
@@ -792,5 +929,7 @@ except gc.RegistrationFailed as e:
     assert e.status == 0
 else:
     raise AssertionError("an unreachable TinySesam was taken")
-ok("register_permissions: PUT of the whole manifest with X-Api-Key; a 403 and an unreachable server are "
-   "RegistrationFailed; a refused manifest or key is a ConfigError and sends nothing")
+ok(
+    "register_permissions: PUT of the whole manifest with X-Api-Key; a 403 and an unreachable server are "
+    "RegistrationFailed; a refused manifest or key is a ConfigError and sends nothing"
+)

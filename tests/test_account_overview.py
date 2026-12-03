@@ -7,6 +7,7 @@ only a full browser session reads (an API key, an OAuth token, an app password, 
 chooses an account; `no-store`, `Vary: Cookie`, no CORS; 60 reads per account and minute, a refusal is a
 `failed verification` line; read only (POST/DELETE → 405). The account page reads the same function.
 """
+
 import base64
 import hashlib
 import logging
@@ -28,7 +29,7 @@ from tinysesam import TinySesam, TinySesamConfig, security  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 from voraussetzung import braucht_modul  # noqa: E402
 
-braucht_modul("webauthn", extra="passkey")      # A6 compares the passkeys with the account page's list
+braucht_modul("webauthn", extra="passkey")  # A6 compares the passkeys with the account page's list
 
 HTML = {"Accept": "text/html"}
 BASE = "https://auth.example.com"
@@ -44,11 +45,22 @@ def ok(name):
 
 
 def make(**kw):
-    cfg = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False, cookie_secure=False,
-               lang="en", base_url=BASE, trusted_redirect_hosts=[APP, "dav.example.com"], account_enabled=True,
-               forward_auth_enabled=True, oauth_enabled=True, oauth_resources=[RESOURCE],
-               forward_apps={APP: {"name": "Example", "home": "/"},
-                             "dav.example.com": {"name": "Files", "app_passwords": True}})
+    cfg = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        cookie_secure=False,
+        lang="en",
+        base_url=BASE,
+        trusted_redirect_hosts=[APP, "dav.example.com"],
+        account_enabled=True,
+        forward_auth_enabled=True,
+        oauth_enabled=True,
+        oauth_resources=[RESOURCE],
+        forward_apps={
+            APP: {"name": "Example", "home": "/"},
+            "dav.example.com": {"name": "Files", "app_passwords": True},
+        },
+    )
     cfg.update(kw)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -84,9 +96,11 @@ assert r.status_code == 200 and r.headers["content-type"].startswith("applicatio
 assert r.headers["cache-control"] == "no-store" and "cookie" in r.headers.get("vary", "").lower(), dict(r.headers)
 assert not [k for k in r.headers if k.lower().startswith("access-control-")], dict(r.headers)
 j = r.json()
-assert isinstance(j, dict) and j["signed_in"] is True and j["account"] == {"username": "anna",
-                                                                           "display_name": "Anna Example",
-                                                                           "source": ["local"]}, j
+assert (
+    isinstance(j, dict)
+    and j["signed_in"] is True
+    and j["account"] == {"username": "anna", "display_name": "Anna Example", "source": ["local"]}
+), j
 ok("A1: a full session → 200, an object, Cache-Control: no-store, Vary: Cookie, no Access-Control-* (also with Origin)")
 
 # ══ A2: API key (Bearer, X-Api-Key), OAuth token, app password, half session → 401 ════════════════════════════
@@ -96,23 +110,47 @@ ap = auth.create_app_password(anna, "Phone", hosts=["dav.example.com"])["secret"
 
 def oauth_token(uid):
     c = client(auth, app, session(auth, uid))
-    cid = c.post("/auth/oauth/register", json={"client_name": "Probe client", "redirect_uris": [CB],
-                                               "grant_types": ["authorization_code", "refresh_token"],
-                                               "response_types": ["code"],
-                                               "token_endpoint_auth_method": "none"}).json()["client_id"]
+    cid = c.post(
+        "/auth/oauth/register",
+        json={
+            "client_name": "Probe client",
+            "redirect_uris": [CB],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+        },
+    ).json()["client_id"]
     v = base64.urlsafe_b64encode(os.urandom(40)).decode().rstrip("=")
     ch = base64.urlsafe_b64encode(hashlib.sha256(v.encode()).digest()).decode().rstrip("=")
-    r = c.get("/auth/oauth/authorize", params={"response_type": "code", "client_id": cid, "redirect_uri": CB,
-                                               "code_challenge": ch, "code_challenge_method": "S256",
-                                               "state": "s", "scope": "mcp", "resource": RESOURCE})
+    r = c.get(
+        "/auth/oauth/authorize",
+        params={
+            "response_type": "code",
+            "client_id": cid,
+            "redirect_uri": CB,
+            "code_challenge": ch,
+            "code_challenge_method": "S256",
+            "state": "s",
+            "scope": "mcp",
+            "resource": RESOURCE,
+        },
+    )
     loc = r.headers["location"]
     page = c.get(loc).text
     csrf = re.search(r"name=_csrf value='([^']*)'", page).group(1)
     txn = parse_qs(urlsplit(loc).query)["txn"][0]
     r = c.post("/auth/oauth/consent", data={"_csrf": csrf, "txn": txn, "decision": "allow"})
     code = parse_qs(urlsplit(r.headers["location"]).query)["code"][0]
-    r = c.post("/auth/oauth/token", data={"grant_type": "authorization_code", "code": code, "redirect_uri": CB,
-                                          "code_verifier": v, "client_id": cid})
+    r = c.post(
+        "/auth/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": CB,
+            "code_verifier": v,
+            "client_id": cid,
+        },
+    )
     assert r.status_code == 200, r.text
     return r.json()["access_token"]
 
@@ -120,21 +158,24 @@ def oauth_token(uid):
 at = oauth_token(anna)
 half = session(auth, anna, full=False)
 anon = client(auth, app)
-for was, c, head in (("Bearer API key", anon, {"Authorization": f"Bearer {key}"}),
-                     ("X-Api-Key", anon, {"X-Api-Key": key}),
-                     ("OAuth token", anon, {"Authorization": f"Bearer {at}"}),
-                     ("app password", anon,
-                      {"Authorization": "Basic " + base64.b64encode(f"anna:{ap}".encode()).decode()}),
-                     ("half session", client(auth, app, half), {}),
-                     ("nothing", anon, {})):
+for was, c, head in (
+    ("Bearer API key", anon, {"Authorization": f"Bearer {key}"}),
+    ("X-Api-Key", anon, {"X-Api-Key": key}),
+    ("OAuth token", anon, {"Authorization": f"Bearer {at}"}),
+    ("app password", anon, {"Authorization": "Basic " + base64.b64encode(f"anna:{ap}".encode()).decode()}),
+    ("half session", client(auth, app, half), {}),
+    ("nothing", anon, {}),
+):
     for path in ("/auth/account.json", "/.tinysesam/account.json"):
         r = c.get(path, headers={**head, "X-Forwarded-Host": APP})
         assert r.status_code == 401, (was, path, r.status_code, r.text[:200])
         assert r.json() == {"authenticated": False, "signed_in": False, "error": "signed_out"}, (was, r.text)
         assert r.headers["cache-control"] == "no-store", (was, dict(r.headers))
 assert anon.get("/auth/me", headers={"Authorization": f"Bearer {key}"}).status_code == 200, "probe: the key works"
-ok("A2: Bearer and X-Api-Key, OAuth access token, app password (Basic), half session, nothing → 401 "
-   "{authenticated: false, signed_in: false, error: signed_out}, no-store — on both routes (probe: the key is valid for /auth/me)")
+ok(
+    "A2: Bearer and X-Api-Key, OAuth access token, app password (Basic), half session, nothing → 401 "
+    "{authenticated: false, signed_in: false, error: signed_out}, no-store — on both routes (probe: the key is valid for /auth/me)"
+)
 
 # ══ A3: a locked account with a still valid cookie → 401; the function says None ═════════════════════════════
 locked = auth.create_user("lotte", password=PW)
@@ -164,8 +205,10 @@ j = ca.get("/auth/account.json").json()
 assert j["links"]["account"] == f"{BASE}/auth/account" and j["links"]["totp"] == f"{BASE}/auth/account#totp", j
 r = client(auth, app, tok_a).get("/.tinysesam/account.json", headers={"X-Forwarded-Host": "dav.example.com"})
 assert r.status_code == 200 and r.json()["links"]["account"] == f"{BASE}/auth/account", "no frame → no app="
-ok("A5: /.tinysesam/account.json → 404 for an unprotected host; on a host with a frame the links carry app=<host> "
-   "(anchors stay); without a frame and on /auth/account.json none")
+ok(
+    "A5: /.tinysesam/account.json → 404 for an unprotected host; on a host with a frame the links carry app=<host> "
+    "(anchors stay); without a frame and on /auth/account.json none"
+)
 
 # ══ A6: the same numbers as the account page — recovery codes, sessions, passkeys ══════════════════════════════
 import pyotp  # noqa: E402
@@ -185,8 +228,10 @@ shown = re.search(r"<div id=rc_left class='rcleft [a-z]+'>([^<]*)</div>", page).
 assert str(truth) in shown, (shown, truth)
 listed = ca.get("/auth/sessions").json()
 assert j["sessions"]["count"] == len(listed) == len(j["sessions"]["items"]) >= 2, (j["sessions"]["count"], len(listed))
-ok(f"A6: recovery_left = {truth} = the account page's line = the truth after using three codes; the session count "
-   "= /auth/sessions")
+ok(
+    f"A6: recovery_left = {truth} = the account page's line = the truth after using three codes; the session count "
+    "= /auth/sessions"
+)
 
 # Passkeys: the count and names equal the account page's list route.
 auth_p, app_p = make(passkey_enabled=True)
@@ -206,30 +251,54 @@ j = client(auth, app, session(auth, bob)).get("/auth/account.json").json()
 assert j["programs"]["oauth"] == [] and j["programs"]["app_passwords"] == [], j["programs"]
 assert j["sign_in"]["totp"] == {"enabled": False, "recovery_left": None, "recovery_low": False}
 assert j["links"]["devices"] and j["links"]["app_passwords"] and j["links"]["passkeys"] is None
-auth_off, app_off = make(oauth_enabled=False, oauth_resources=[], totp_enabled=False, apikey_enabled=False,
-                         forward_apps={APP: {"name": "Example", "home": "/"}}, trusted_redirect_hosts=[APP])
+auth_off, app_off = make(
+    oauth_enabled=False,
+    oauth_resources=[],
+    totp_enabled=False,
+    apikey_enabled=False,
+    forward_apps={APP: {"name": "Example", "home": "/"}},
+    trusted_redirect_hosts=[APP],
+)
 u = auth_off.create_user("otto", password=PW)
 j = client(auth_off, app_off, session(auth_off, u)).get("/auth/account.json").json()
-assert j["programs"] == {"oauth": None, "services": None, "app_passwords": None, "api_keys_active": None,
-                         "api_keys": None}, j
+assert j["programs"] == {
+    "oauth": None,
+    "services": None,
+    "app_passwords": None,
+    "api_keys_active": None,
+    "api_keys": None,
+}, j
 assert j["sign_in"]["totp"] is None and j["sign_in"]["passkeys"] is None and j["sign_in"]["pin"] is None, j
 assert j["approvals"] is None and j["links"]["devices"] is None and j["links"]["totp"] is None, j
 assert j["links"]["sessions"] == f"{BASE}/auth/account#sessions"
-ok("A7: off → null (oauth, services, app passwords, API keys, TOTP, passkeys, PIN, approvals, their links); "
-   "on and empty → []")
+ok(
+    "A7: off → null (oauth, services, app passwords, API keys, TOTP, passkeys, PIN, approvals, their links); "
+    "on and empty → []"
+)
 
 # ══ A8: never a hash, a secret, a key prefix, an address or a raw browser string ═══════════════════════════════
 raw = ca.get("/auth/account.json").text
-forbidden = {"session token": tok_a, "session hash": auth.store.session_hash(tok_a), "TOTP secret": secret,
-             "API key": key, "key prefix": key[:12], "app password": ap, "address": "192.0.2.10",
-             "browser string": UA_FIREFOX, "OAuth token": at}
+forbidden = {
+    "session token": tok_a,
+    "session hash": auth.store.session_hash(tok_a),
+    "TOTP secret": secret,
+    "API key": key,
+    "key prefix": key[:12],
+    "app password": ap,
+    "address": "192.0.2.10",
+    "browser string": UA_FIREFOX,
+    "OAuth token": at,
+}
 for row in auth.store._all("SELECT key_hash FROM api_key WHERE user_id=?", (anna,)):
     forbidden["key hash"] = row["key_hash"]
 for name, value in forbidden.items():
     assert value and value not in raw, name
 assert "token_hash" not in raw and '"ip"' not in raw and "user_agent" not in raw and "client_id" not in raw
-ok("A8: the answer carries no session token or hash, TOTP secret, API key, key hash or prefix, app password, OAuth "
-   "token, address or browser string")
+ok(
+    "A8: the answer carries no session token or hash, TOTP secret, API key, key hash or prefix, app password, OAuth "
+    "token, address or browser string"
+)
+
 
 # ══ A9: the 61st read in a minute → 429 with Retry-After and a `failed verification` line ══════════════════════
 class _Lines(logging.Handler):
@@ -256,12 +325,15 @@ try:
     assert mine and all(z.startswith(security.LOG_CHECK) for z in mine), rec.lines[-3:]
     assert not [z for z in mine if security.LOG_SIGN_IN in z], "a `failed login` line would feed the fail2ban jail"
     other = auth_r.create_user("ruth", password=PW)
-    assert client(auth_r, app_r, session(auth_r, other)).get("/auth/account.json").status_code == 200, \
+    assert client(auth_r, app_r, session(auth_r, other)).get("/auth/account.json").status_code == 200, (
         "the limit is per account"
+    )
 finally:
     security.seclog.removeHandler(rec)
-ok("A9: 60 reads → 200, the 61st → 429 with Retry-After: 60 and a `failed verification` line (no `failed login`); "
-   "another account is not affected")
+ok(
+    "A9: 60 reads → 200, the 61st → 429 with Retry-After: 60 and a `failed verification` line (no `failed login`); "
+    "another account is not affected"
+)
 
 # ══ A10: only GET ═══════════════════════════════════════════════════════════════════════════════════════════════
 for path in ("/auth/account.json", "/.tinysesam/account.json"):
@@ -280,14 +352,28 @@ assert any(s["device"] == "curl" and s["current"] is False for s in items), item
 assert all(isinstance(s["last_seen"], int) for s in items), items
 progs = j["programs"]
 assert [p["name"] for p in progs["oauth"]] == ["Probe client"] and set(progs["oauth"][0]) == {
-    "name", "created_at", "last_used"}, progs["oauth"]
+    "name",
+    "created_at",
+    "last_used",
+}, progs["oauth"]
 assert [p["name"] for p in progs["app_passwords"]] == ["Phone"], progs["app_passwords"]
 assert set(progs["app_passwords"][0]) == {"name", "created_at", "last_used", "expires_at"}
 assert progs["api_keys_active"] == 1, progs
-assert set(j["links"]) == {"account", "sessions", "totp", "passkeys", "devices", "app_passwords", "services",
-                           "trusted_browsers", "approvals"}, j["links"]
-ok("A11: per session created_at, last_seen, method, a coarse device ('Firefox · Linux', 'curl'), current; per program "
-   "name, created_at, last_used; anchor links per section")
+assert set(j["links"]) == {
+    "account",
+    "sessions",
+    "totp",
+    "passkeys",
+    "devices",
+    "app_passwords",
+    "services",
+    "trusted_browsers",
+    "approvals",
+}, j["links"]
+ok(
+    "A11: per session created_at, last_seen, method, a coarse device ('Firefox · Linux', 'curl'), current; per program "
+    "name, created_at, last_used; anchor links per section"
+)
 
 # ══ A11b (T-164): an expired key is listed by its expires_at but no longer counted as active ═══════════════════
 expired = auth.create_api_key(anna, name="old", expires_days=1)
@@ -297,8 +383,10 @@ assert progs["api_keys_active"] == 1, progs
 assert [k["name"] for k in progs["api_keys"]].count("old") == 1, progs["api_keys"]
 assert auth.verify_api_key(expired["key"]) == (None, None), "the expired key still signs in"
 auth.revoke_api_key(expired["id"])
-ok("A11b (T-164): an expired API key is listed with its expires_at, api_keys_active does not count it (it no longer "
-   "signs in)")
+ok(
+    "A11b (T-164): an expired API key is listed with its expires_at, api_keys_active does not count it (it no longer "
+    "signs in)"
+)
 
 # ══ A12: the library function for a wrapper — no request → current null; app_host → app= ═════════════════════
 v = auth.account_overview(auth.get_user(anna))
@@ -309,8 +397,10 @@ assert v["links"]["account"] == f"https://gw.example.com/auth/account?app={APP}"
 v = auth.account_overview(auth.get_user(anna), app_host="unknown.example")
 assert v["links"]["account"] == f"{BASE}/auth/account", "an unknown app_host adds nothing"
 assert "signed_in" not in v, "the function returns the overview; signed_in belongs to the route"
-ok("A12: account_overview(user) for a wrapper — without the request current is null; app_host with a frame adds "
-   "app=, an unknown one nothing; base replaces base_url")
+ok(
+    "A12: account_overview(user) for a wrapper — without the request current is null; app_host with a frame adds "
+    "app=, an unknown one nothing; base replaces base_url"
+)
 
 # ══ A13: the account page reads the same function ══════════════════════════════════════════════════════════════
 calls = []
@@ -342,7 +432,9 @@ assert r.json()["links"]["trusted_browsers"] == f"{BASE}/auth/account?app={APP}#
 page = client(auth_t, app_t, tok_t).get("/auth/account", headers=HTML).text
 assert re.search(r"<h2 id=trusted>", page), "the link names an anchor the account page does not have"
 auth_t.close()
-ok("A14: links.trusted_browsers → the account page's #trusted (with app= on an application's host), the section "
-   "carries the id; None with mfa_remember_days=0")
+ok(
+    "A14: links.trusted_browsers → the account page's #trusted (with app= on an application's host), the section "
+    "carries the id; None with mfa_remember_days=0"
+)
 
 print("account overview OK")

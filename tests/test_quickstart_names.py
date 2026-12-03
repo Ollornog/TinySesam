@@ -7,6 +7,7 @@
       empty value is the default
   (c) the suite uses the helper and keeps its label and its clean-up check per project
 """
+
 import os
 import sys
 from pathlib import Path
@@ -18,7 +19,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 assert names.project_name({}, "ip", 42) == "tsqs-ip-42", names.project_name({}, "ip", 42)
 assert names.project_name({names.ENV: "agent7"}, "internal", 9) == "agent7-internal-9"
-assert names.project_name({names.ENV: ""}, "ip", 1) == "tsqs-ip-1" and names.project_name({names.ENV: "  "}, "ip", 1) == "tsqs-ip-1"
+assert (
+    names.project_name({names.ENV: ""}, "ip", 1) == "tsqs-ip-1"
+    and names.project_name({names.ENV: "  "}, "ip", 1) == "tsqs-ip-1"
+)
 four = {names.project_name({names.ENV: "p"}, m, pid) for m in ("ip", "internal") for pid in (1, 2)}
 assert len(four) == 4, four
 print("  ✓ name: default tsqs, own prefix, mode and PID tell the projects apart")
@@ -35,8 +39,9 @@ print("  ✓ a prefix Compose refuses is an error, not a fallback")
 
 suite = (ROOT / "tests/test_quickstart.py").read_text(encoding="utf-8")
 assert "_quickstart_names.project_name(os.environ, mode, os.getpid())" in suite, "the suite builds its names itself"
-assert 'LABEL = "tinysesam.test=quickstart"' in suite and suite.count("com.docker.compose.project={stack.project}") == 2, \
-    "label and the clean-up check per project must stay"
+assert (
+    'LABEL = "tinysesam.test=quickstart"' in suite and suite.count("com.docker.compose.project={stack.project}") == 2
+), "label and the clean-up check per project must stay"
 assert "tsqs-" not in suite, "a name with a fixed prefix is left in the suite"
 print("  ✓ the suite takes its names from the helper; label and clean-up check per project stay")
 print("test_quickstart_names: all green")

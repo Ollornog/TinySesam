@@ -23,6 +23,7 @@ consent page (the confirmation of a sign-in link, the approval of a cross-device
 11. Every HTML page TinySesam rendered was a consent page — and the watch saw pages of both kinds.
 12. Tenants: `Tenants.app(factory)` gives each tenant the application with its own accounts.
 """
+
 from __future__ import annotations
 
 import html
@@ -42,14 +43,16 @@ from fastapi.testclient import TestClient  # noqa: E402
 from _totp_clock import code as totp_code, previous_code  # noqa: E402
 from tinysesam import Tenants, TinySesamConfig  # noqa: E402
 
-spec = importlib.util.spec_from_file_location("example_ex2_headless", os.path.join(ROOT, "examples", "ex2", "headless.py"))
+spec = importlib.util.spec_from_file_location(
+    "example_ex2_headless", os.path.join(ROOT, "examples", "ex2", "headless.py")
+)
 example = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(example)
 
 PW = "a long probe password 4711"
 NEW_PW = "another long password 0815"
 MAILS: list = []
-SEEN: list = []        # (path, module of the endpoint) of every HTML response
+SEEN: list = []  # (path, module of the endpoint) of every HTML response
 CONSENT = ("/auth/magic/", "/auth/qr/approve", "/auth/verify")
 
 
@@ -70,6 +73,7 @@ class Watch:
             if message["type"] == "http.response.start":
                 kind["html"] = b"text/html" in dict(message.get("headers") or []).get(b"content-type", b"")
             await send(message)
+
         await self.app(scope, receive, watched)
         if scope["type"] == "http" and kind.get("html"):
             endpoint = scope.get("endpoint")
@@ -123,7 +127,9 @@ c = client(app)
 own_page(c.get("/register"))
 r = own_page(c.post("/register", data={"username": "rosa", "password": "short", "_csrf": csrf(c, auth)}))
 assert r.status_code == 400 and "class=err" in r.text, r.status_code
-r = own_page(c.post("/register", data={"username": "ada", "email": "other@example.com", "password": PW, "_csrf": csrf(c, auth)}))
+r = own_page(
+    c.post("/register", data={"username": "ada", "email": "other@example.com", "password": PW, "_csrf": csrf(c, auth)})
+)
 assert r.status_code == 409, (r.status_code, re.findall(r"class=err[^>]*>([^<]*)", r.text))
 assert c.post("/register", data={"username": "rosa", "password": PW}).status_code == 403, "registered without CSRF"
 r = c.post("/register", data={"username": "rosa", "email": "rosa@example.com", "password": PW, "_csrf": csrf(c, auth)})
@@ -132,8 +138,10 @@ page = c.get("/")
 assert page.status_code == 200 and "Quarterly report" in page.text and "rosa" in page.text, page.status_code
 rosa = auth.find_user("rosa")["id"]
 rosa_client = c
-ok("2. registration on the own form: the password rule and a taken name refused there, no CSRF no account, success "
-   "signs in and reads with the default role")
+ok(
+    "2. registration on the own form: the password rule and a taken name refused there, no CSRF no account, success "
+    "signs in and reads with the default role"
+)
 
 # 3 ──────────────────────────────────────────────────────────────────────────────────────────────────
 c = client(app)
@@ -165,7 +173,9 @@ secret = re.search(r"<code id=secret>([A-Z2-7]+)</code>", r.text).group(1)
 assert ada_client.post("/setup/totp/confirm", data={"code": previous_code(secret)}).status_code == 403, "no CSRF"
 r = own_page(ada_client.post("/setup/totp/confirm", data={"code": "000000", "_csrf": csrf(ada_client, auth)}))
 assert r.status_code == 400 and "id=codes" not in r.text, (r.status_code, r.text[:200])
-r = own_page(ada_client.post("/setup/totp/confirm", data={"code": previous_code(secret), "_csrf": csrf(ada_client, auth)}))
+r = own_page(
+    ada_client.post("/setup/totp/confirm", data={"code": previous_code(secret), "_csrf": csrf(ada_client, auth)})
+)
 assert r.status_code == 200 and r.text.count("<li><code>") >= 8, (r.status_code, r.text[:300])
 assert ada_client.get("/setup.json").json()["factors"]["totp"] is True
 # The throttle: another account, wrong codes until the bucket closes — the right code is then refused too.
@@ -174,8 +184,10 @@ ivy_client = client(app)
 assert sign_in(ivy_client, auth, "ivy").status_code == 303
 r = own_page(ivy_client.post("/setup/totp", data={"_csrf": csrf(ivy_client, auth)}))
 ivy_secret = re.search(r"<code id=secret>([A-Z2-7]+)</code>", r.text).group(1)
-statuses = [ivy_client.post("/setup/totp/confirm", data={"code": "000000", "_csrf": csrf(ivy_client, auth)}).status_code
-            for _ in range(auth._sec("totp_setup_max_attempts") + 1)]
+statuses = [
+    ivy_client.post("/setup/totp/confirm", data={"code": "000000", "_csrf": csrf(ivy_client, auth)}).status_code
+    for _ in range(auth._sec("totp_setup_max_attempts") + 1)
+]
 assert statuses[-1] == 429 and set(statuses[:-1]) == {400}, statuses
 r = ivy_client.post("/setup/totp/confirm", data={"code": totp_code(ivy_secret), "_csrf": csrf(ivy_client, auth)})
 assert r.status_code == 429 and not auth.store.has_confirmed_totp(ivy), "the locked bucket let a code through"
@@ -186,27 +198,35 @@ una_client = client(app)
 assert sign_in(una_client, auth, "una").status_code == 303
 r = own_page(una_client.post("/setup/totp", data={"_csrf": csrf(una_client, auth)}))
 una_secret = re.search(r"<code id=secret>([A-Z2-7]+)</code>", r.text).group(1)
-auth._rate_ok = lambda ip, login=True: False          # the address budget spent (shared with every sign-in)
+auth._rate_ok = lambda ip, login=True: False  # the address budget spent (shared with every sign-in)
 try:
     r = una_client.post("/setup/totp/confirm", data={"code": totp_code(una_secret), "_csrf": csrf(una_client, auth)})
 finally:
     del auth._rate_ok
 assert r.status_code == 429 and not auth.store.has_confirmed_totp(una), "the address throttle was skipped"
 una_key = auth.create_api_key(una, name="probe", expires_days=1)["key"]
-r = client(app).post("/setup/totp/confirm", data={"code": totp_code(una_secret)},
-                     headers={"Authorization": f"Bearer {una_key}"})
+r = client(app).post(
+    "/setup/totp/confirm", data={"code": totp_code(una_secret)}, headers={"Authorization": f"Bearer {una_key}"}
+)
 assert r.status_code == 403 and not auth.store.has_confirmed_totp(una), ("an API key confirmed a factor", r.status_code)
 assert html.escape(auth.t("api.needs_session")) in r.text, "an API key was not refused as such (needs a session)"
 auth.store._exec("UPDATE session SET mfa_at = mfa_at - 100000 WHERE user_id=?", (una,))
-r = own_page(una_client.post("/setup/totp/confirm", data={"code": totp_code(una_secret), "_csrf": csrf(una_client, auth)}))
-assert r.status_code == 403 and not auth.store.has_confirmed_totp(una), ("a stale session confirmed a factor", r.status_code)
+r = own_page(
+    una_client.post("/setup/totp/confirm", data={"code": totp_code(una_secret), "_csrf": csrf(una_client, auth)})
+)
+assert r.status_code == 403 and not auth.store.has_confirmed_totp(una), (
+    "a stale session confirmed a factor",
+    r.status_code,
+)
 r = own_page(ada_client.post("/setup/totp/confirm", data={"code": totp_code(secret), "_csrf": csrf(ada_client, auth)}))
 assert r.status_code == 409, ("an active TOTP was confirmed again", r.status_code)
 r = own_page(ada_client.post("/setup/totp", data={"_csrf": csrf(ada_client, auth)}))
 assert r.status_code == 409, (r.status_code, re.findall(r"class=err[^>]*>([^<]*)", r.text))
-ok("4. setup_status as JSON; totp_start only with the CSRF token, never for an API key or a stale confirmation; "
-   "confirmed on the own form through totp_confirm_setup (CSRF, a wrong code refused there, throttled to 429, codes "
-   "shown once), a second start refused (active)")
+ok(
+    "4. setup_status as JSON; totp_start only with the CSRF token, never for an API key or a stale confirmation; "
+    "confirmed on the own form through totp_confirm_setup (CSRF, a wrong code refused there, throttled to 429, codes "
+    "shown once), a second start refused (active)"
+)
 
 # 5 ──────────────────────────────────────────────────────────────────────────────────────────────────
 c = client(app)
@@ -244,8 +264,10 @@ assert rosa_old.get("/", headers={"Accept": "application/json"}).status_code == 
 r = own_page(c.post(example.RESET_PAGE, data={"token": token, "password": NEW_PW, "_csrf": csrf(c, auth)}))
 assert r.status_code == 400, "a reset link worked twice"
 assert sign_in(client(app), auth, "rosa", NEW_PW).status_code == 303
-ok("6. forgot password: one answer with and without an account, the link opens the own page, the rule keeps the link, "
-   "the reset ends the old session, the link is spent, the new password signs in")
+ok(
+    "6. forgot password: one answer with and without an account, the link opens the own page, the rule keeps the link, "
+    "the reset ends the old session, the link is spent, the new password signs in"
+)
 
 # 7 ──────────────────────────────────────────────────────────────────────────────────────────────────
 c = client(app)
@@ -274,12 +296,17 @@ r = ada_client.post("/auth/qr/approve", data={"code": code_, "match": match, "_c
 assert r.status_code == 200, (r.status_code, r.text[:200])
 r = device.post("/auth/qr/finish", data={"code": code_, "secret": qr_secret, "_csrf": csrf(device, auth)})
 # ada has an authenticator: the device's sign-in continues on the application's own second page (step 5 proved it).
-assert r.status_code == 303 and r.headers["location"].startswith(example.TOTP_PAGE + "?next="), (r.status_code, r.headers)
+assert r.status_code == 303 and r.headers["location"].startswith(example.TOTP_PAGE + "?next="), (
+    r.status_code,
+    r.headers,
+)
 own_page(device.get(r.headers["location"]))
 assert device.get("/", headers={"Accept": "application/json"}).status_code == 401, "signed in without the second step"
 assert device.post("/qr", data={}).status_code == 403, "qr_start without the CSRF token"
-ok("8. cross-device sign-in: started on the own page (qr_start), approved on TinySesam's consent page, finished — the "
-   "second factor follows on the own page")
+ok(
+    "8. cross-device sign-in: started on the own page (qr_start), approved on TinySesam's consent page, finished — the "
+    "second factor follows on the own page"
+)
 
 # 9 ──────────────────────────────────────────────────────────────────────────────────────────────────
 vapp, vauth = example.build(os.path.join(tempfile.mkdtemp(), "ex2v.db"), signup_verify_email=True)
@@ -296,17 +323,28 @@ mail_link(vauth, "vera@example.com", r"/auth/verify/[\w-]+")
 vauth._outbox.wait()
 assert any(addr == "owner@example.com" for addr, _ in MAILS), "the holder of the taken address got no notice"
 assert vauth.find_user("vera")["disabled"], "a registration waiting for its confirmation can sign in"
-ok("9. registration with address confirmation: the same answer for a free and a taken address, the confirmation and "
-   "the notice go out after the response, the account waits")
+ok(
+    "9. registration with address confirmation: the same answer for a free and a taken address, the confirmation and "
+    "the notice go out after the response, the account waits"
+)
 
 # 10 ─────────────────────────────────────────────────────────────────────────────────────────────────
-oapp, oauth_ = example.build(os.path.join(tempfile.mkdtemp(), "ex2o.db"), allow_signup=False,
-                             password_reset_enabled=False, magiclink_self_request=False, qr_login_enabled=False,
-                             totp_enabled=False)
+oapp, oauth_ = example.build(
+    os.path.join(tempfile.mkdtemp(), "ex2o.db"),
+    allow_signup=False,
+    password_reset_enabled=False,
+    magiclink_self_request=False,
+    qr_login_enabled=False,
+    totp_enabled=False,
+)
 oauth_.create_user("olga", password=PW)
 c = client(oapp)
-for path, data in (("/register", {"username": "x", "email": "x@example.com", "password": PW}), ("/forgot", {"email": "a@example.com"}),
-                   ("/magic", {"email": "a@example.com"}), ("/qr", {})):
+for path, data in (
+    ("/register", {"username": "x", "email": "x@example.com", "password": PW}),
+    ("/forgot", {"email": "a@example.com"}),
+    ("/magic", {"email": "a@example.com"}),
+    ("/qr", {}),
+):
     own_page(c.get(path))
     r = own_page(c.post(path, data={**data, "_csrf": csrf(c, oauth_)}))
     assert r.status_code == 404, (path, r.status_code)
@@ -315,22 +353,31 @@ r = own_page(c.post("/setup/totp", data={"_csrf": csrf(c, oauth_)}))
 assert r.status_code == 404, r.status_code
 r = own_page(c.post(example.RESET_PAGE, data={"token": "x", "password": PW, "_csrf": csrf(c, oauth_)}))
 assert r.status_code == 404, r.status_code
-ok("10. a building block of a feature that is off answers method_disabled (404) — registration, reset, sign-in link, "
-   "cross-device sign-in, authenticator")
+ok(
+    "10. a building block of a feature that is off answers method_disabled (404) — registration, reset, sign-in link, "
+    "cross-device sign-in, authenticator"
+)
 
 # 11 ─────────────────────────────────────────────────────────────────────────────────────────────────
 builtin = [(p, m) for p, m in SEEN if m.startswith("tinysesam")]
 own = [(p, m) for p, m in SEEN if not m.startswith("tinysesam")]
 foreign = [(p, m) for p, m in builtin if not p.startswith(CONSENT)]
 assert not foreign, f"built-in pages besides the consent pages: {foreign}"
-assert {p.split("?")[0] for p, _ in builtin} >= {"/auth/qr/approve"} and any(p.startswith("/auth/magic/") for p, _ in builtin)
+assert {p.split("?")[0] for p, _ in builtin} >= {"/auth/qr/approve"} and any(
+    p.startswith("/auth/magic/") for p, _ in builtin
+)
 assert len(own) >= 20, own
 ok(f"11. {len(SEEN)} HTML pages: {len(own)} the application's own, {len(builtin)} TinySesam's — only consent pages")
 
 # 12 ─────────────────────────────────────────────────────────────────────────────────────────────────
 D = tempfile.mkdtemp()
-tcfg = TinySesamConfig(**example.config(os.path.join(D, "main.db"), base_url="https://auth.example.com",
-                                        tenants={"hoster_db": os.path.join(D, "hoster.db")}))
+tcfg = TinySesamConfig(
+    **example.config(
+        os.path.join(D, "main.db"),
+        base_url="https://auth.example.com",
+        tenants={"hoster_db": os.path.join(D, "hoster.db")},
+    )
+)
 tenants = Tenants(tcfg)
 tenants.create_tenant("acme", ["acme.example.com"], name="ACME")
 asgi = tenants.app(example.factory)
@@ -344,7 +391,10 @@ with tenants.open("acme") as acme_auth:
     acme_csrf = acme_auth.csrf_cookie_name
 c = tclient("acme.example.com")
 assert "data-page=ex2-headless" in c.get("/register").text
-r = c.post("/register", data={"username": "tess", "email": "tess@example.com", "password": PW, "_csrf": c.cookies.get(acme_csrf) or ""})
+r = c.post(
+    "/register",
+    data={"username": "tess", "email": "tess@example.com", "password": PW, "_csrf": c.cookies.get(acme_csrf) or ""},
+)
 assert r.status_code == 303 and c.get("/setup.json").json()["factors"]["password"] is True, r.status_code
 with tenants.open("acme") as acme_auth:
     assert acme_auth.find_user("tess") is not None
@@ -355,16 +405,22 @@ m.get("/login")
 r = m.post("/login", data={"username": "tess", "password": PW, "next": "/", "_csrf": m.cookies.get(acme_csrf) or ""})
 assert r.status_code == 401, "an account of acme signed in at main"
 tenants.close()
-ok("12. tenants: Tenants.app(factory) — registration and setup status on acme's host land in acme only, main does "
-   "not know the account")
+ok(
+    "12. tenants: Tenants.app(factory) — registration and setup status on acme's host land in acme only, main does "
+    "not know the account"
+)
 
 # 13 ─────────────────────────────────────────────────────────────────────────────────────────────────
 # T-183: the targets are the application's own pages — a path, or an absolute address on an own host; a foreign host,
 # a query or a protocol-relative value stops the start (in German too).
 from tinysesam import ConfigError  # noqa: E402
 
-for slot, bad in (("reset_path", "https://evil.example.org/reset"), ("totp_path", "//evil.example.org/code"),
-                  ("reset_path", "/password/reset?x=1"), ("totp_path", "sign-in/code")):
+for slot, bad in (
+    ("reset_path", "https://evil.example.org/reset"),
+    ("totp_path", "//evil.example.org/code"),
+    ("reset_path", "/password/reset?x=1"),
+    ("totp_path", "sign-in/code"),
+):
     for lang, word in (("en", "is no page of this application"), ("de", "ist keine Seite dieser Anwendung")):
         try:
             example.build(os.path.join(tempfile.mkdtemp(), "bad.db"), **{slot: bad, "lang": lang})
@@ -372,15 +428,19 @@ for slot, bad in (("reset_path", "https://evil.example.org/reset"), ("totp_path"
             assert slot in str(e) and word in str(e), str(e)[:300]
         else:
             raise AssertionError(f"{slot}={bad!r} accepted")
-own_app, own_auth = example.build(os.path.join(tempfile.mkdtemp(), "own.db"),
-                                  trusted_redirect_hosts=["portal.example.com"],
-                                  reset_path="https://portal.example.com/password/reset",
-                                  totp_path="https://portal.example.com/sign-in/code")
+own_app, own_auth = example.build(
+    os.path.join(tempfile.mkdtemp(), "own.db"),
+    trusted_redirect_hosts=["portal.example.com"],
+    reset_path="https://portal.example.com/password/reset",
+    totp_path="https://portal.example.com/sign-in/code",
+)
 link = own_auth.magic_url("tok", example.DEMO_URL, "reset_password")
 assert link == "https://portal.example.com/password/reset?token=tok", link
 assert own_auth._factor_entry("totp", "/docs") == "https://portal.example.com/sign-in/code?next=/docs"
 own_auth.close()
-ok("13. totp_path and reset_path: the own pages as paths or on an own host; a foreign host, a query, a "
-   "protocol-relative or relative value stops the start (English and German)")
+ok(
+    "13. totp_path and reset_path: the own pages as paths or on an own host; a foreign host, a query, a "
+    "protocol-relative or relative value stops the start (English and German)"
+)
 
 print("EXAMPLE EX2 HEADLESS OK")

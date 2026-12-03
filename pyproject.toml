@@ -132,7 +132,6 @@ force-exclude = true
 quote-style = "double"
 indent-style = "space"
 line-ending = "lf"
-exclude = ["*.py"]
 
 # The rule set, chosen by measuring (T-197, ruff 0.17.6): the classic defaults of T-184 (syntax errors, imports,
 # statements, pyflakes) and the classes that find bugs rather than style — pycodestyle warnings (W), bugbear (B),

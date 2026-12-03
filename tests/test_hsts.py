@@ -9,6 +9,7 @@ Until H1 neither the library nor any template under deploy/ set `Strict-Transpor
   (d) the templates: Caddy (both sites, both files), nginx (both), Traefik (both routers) set it with at least one
       year; none sets `preload`; the home-network template deliberately has none (IP address, RFC 6797 §8.1.1)
 """
+
 from __future__ import annotations
 
 import os
@@ -32,8 +33,13 @@ def ok(name):
 
 
 def build(**values):
-    cfg = TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False,
-                          oidc_enabled=False, csrf_enabled=False, **values)
+    cfg = TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        csrf_enabled=False,
+        **values,
+    )
     auth = TinySesam(cfg)
     app = FastAPI()
     app.include_router(auth.router())
@@ -68,7 +74,11 @@ assert r.status_code in (301, 307, 308) and HSTS not in r.headers, (r.status_cod
 ok("force: HSTS on TinySesam routes, own route, stream, 404 and 401 over HTTPS; none on the HTTP redirect")
 
 # ---------- (b) when there is none, and who wins ----------
-for values in ({"https_mode": "warn"}, {"https_mode": "off"}, {"https_mode": "force", "cookie_secure": True, "hsts": ""}):
+for values in (
+    {"https_mode": "warn"},
+    {"https_mode": "off"},
+    {"https_mode": "force", "cookie_secure": True, "hsts": ""},
+):
     r = TestClient(build(**values), base_url="https://auth.example.com").get("/own")
     assert r.status_code == 200 and HSTS not in r.headers, (values, dict(r.headers))
 custom = "max-age=63072000; includeSubDomains"
@@ -78,8 +88,16 @@ assert https.get("/own-hsts").headers.get(HSTS) == "max-age=600", "the app's own
 ok("no header with warn, off or hsts=''; an own value is passed; a value the app sets itself wins")
 
 # ---------- (c) an unparseable value is refused ----------
-for bad in ("max-age=1 includeSubDomains", "maxage=31536000", "max-age=-1", "31536000", "max-age=1; foo",
-            "max-age=1\r\nX-Evil: 1", "max-age=1;\r\nincludeSubDomains", None):
+for bad in (
+    "max-age=1 includeSubDomains",
+    "maxage=31536000",
+    "max-age=-1",
+    "31536000",
+    "max-age=1; foo",
+    "max-age=1\r\nX-Evil: 1",
+    "max-age=1;\r\nincludeSubDomains",
+    None,
+):
     try:
         build(https_mode="force", cookie_secure=True, hsts=bad)
     except ConfigError as e:
@@ -89,6 +107,7 @@ for bad in ("max-age=1 includeSubDomains", "maxage=31536000", "max-age=-1", "315
 for good in ("max-age=0", "max-age=31536000; includeSubDomains; preload", "MAX-AGE=5;includesubdomains"):
     build(https_mode="force", cookie_secure=True, hsts=good)
 ok("hsts: a value a browser would not parse (or a header injection) → ConfigError at construction")
+
 
 # ---------- (d) the templates ----------
 def max_age(value: str) -> int:
@@ -112,9 +131,12 @@ for name in ("forward-auth/nginx.conf", "forward-auth/nginx-path.conf"):
     # A location with its own add_header would drop the server-level one.
     code = [z.split("#", 1)[0] for z in text.splitlines()]
     assert sum("add_header" in z for z in code) == 1, (name, [z for z in code if "add_header" in z])
-assert "includeSubDomains" not in re.findall(r'add_header Strict-Transport-Security "([^"]+)"',
-                                             (DEPLOY / "forward-auth/nginx-path.conf").read_text())[0], \
-    "nginx-path.conf serves the parent domain — includeSubDomains is the operator's decision there"
+assert (
+    "includeSubDomains"
+    not in re.findall(
+        r'add_header Strict-Transport-Security "([^"]+)"', (DEPLOY / "forward-auth/nginx-path.conf").read_text()
+    )[0]
+), "nginx-path.conf serves the parent domain — includeSubDomains is the operator's decision there"
 traefik = (DEPLOY / "forward-auth/traefik.yml").read_text(encoding="utf-8")
 assert re.search(r"tinysesam-hsts:\n\s+headers:\n\s+stsSeconds: (\d+)", traefik)
 assert int(re.search(r"stsSeconds: (\d+)", traefik).group(1)) >= 31536000 and "stsPreload" not in traefik
@@ -124,7 +146,9 @@ for router in ("app", "auth"):
     assert "- tinysesam-hsts" in block, (router, block)
 home = (DEPLOY / "home-network/Caddyfile").read_text(encoding="utf-8")
 assert "header Strict-Transport-Security" not in home and "RFC 6797, section 8.1.1" in home
-ok("templates: Caddy (2 files × 2 sites), nginx (2), Traefik (both routers) ≥ 1 year, no preload; "
-   "home network (IP) deliberately without, with the reason")
+ok(
+    "templates: Caddy (2 files × 2 sites), nginx (2), Traefik (both routers) ≥ 1 year, no preload; "
+    "home network (IP) deliberately without, with the reason"
+)
 
 print("\nHSTS OK ✅")

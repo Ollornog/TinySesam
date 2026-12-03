@@ -52,6 +52,7 @@ T-223, the fuzzing of the remaining panel routes and the account page's JSON (`t
 19. `POST /auth/password` with a new password that is no text (`1`): `len()` crashed in the password rule, a 500 —
     every setter goes through `password_policy_error`, which now names it invalid.   (the type check removed)
 """
+
 import base64
 import json
 import os
@@ -84,25 +85,50 @@ key = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
 public = gate.public_raw(key)
 head = b64u(json.dumps({"alg": "EdDSA", "typ": gate.TOKEN_TYPE, "kid": gate.key_name_id(public)}).encode())
 for exp in ("1e400", "-1e400"):
-    body = b64u(('{"iss":"https://auth.example.com","aud":"app.example.com","sub":"1","iat":1767225600,'
-                 f'"nbf":1767225600,"exp":{exp}}}').encode())
+    body = b64u(
+        (
+            '{"iss":"https://auth.example.com","aud":"app.example.com","sub":"1","iat":1767225600,'
+            f'"nbf":1767225600,"exp":{exp}}}'
+        ).encode()
+    )
     token = f"{head}.{body}." + b64u(key.sign(f"{head}.{body}".encode("ascii")))
     assert gate.check(public, token, aud="app.example.com", iss=BASE, now=1767225700) is None, exp
 ok("1: gate.check answers None for exp 1e400 / -1e400 (no OverflowError)")
 
 # ══ 2.–6. through the routes ════════════════════════════════════════════════════════════════════════════════════
-TYPES = {"example.collection.delete_permanently": {
-    "fields": {"collection": {"type": "string", "max": 64}, "name": {"type": "string", "max": 120}},
-    "title": {"en": "Delete a collection"}, "summary": {"en": "Delete {name} ({collection})."}}}
-auth = TinySesam(TinySesamConfig(
-    lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False, oidc_enabled=False,
-    cookie_secure=False, base_url=BASE, trusted_redirect_hosts=["app.example.com"], magiclink_enabled=True,
-    forward_auth_enabled=True, oauth_enabled=True, oauth_resources=["https://app.example.com/mcp"],
-    approvals_enabled=True, apikey_enabled=True, available_roles=["example-member"],
-    apps={"example": {"account": "svc-example", "name": {"en": "Example"},
-                      "provisioning": {"roles": ["example-member"], "scopes": ["users:read", "users:invite",
-                                                                              "users:update"]},
-                      "approvals": {"types": TYPES}}}))
+TYPES = {
+    "example.collection.delete_permanently": {
+        "fields": {"collection": {"type": "string", "max": 64}, "name": {"type": "string", "max": 120}},
+        "title": {"en": "Delete a collection"},
+        "summary": {"en": "Delete {name} ({collection})."},
+    }
+}
+auth = TinySesam(
+    TinySesamConfig(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        trusted_redirect_hosts=["app.example.com"],
+        magiclink_enabled=True,
+        forward_auth_enabled=True,
+        oauth_enabled=True,
+        oauth_resources=["https://app.example.com/mcp"],
+        approvals_enabled=True,
+        apikey_enabled=True,
+        available_roles=["example-member"],
+        apps={
+            "example": {
+                "account": "svc-example",
+                "name": {"en": "Example"},
+                "provisioning": {"roles": ["example-member"], "scopes": ["users:read", "users:invite", "users:update"]},
+                "approvals": {"types": TYPES},
+            }
+        },
+    )
+)
 app = FastAPI()
 app.include_router(auth.router())
 c = TestClient(app, base_url=BASE, follow_redirects=False)
@@ -111,30 +137,39 @@ app_key = auth.create_api_key(svc, name="example")["key"]
 anna = auth.create_user("anna", password="a long probe password 4711")
 
 # 2. /auth/forward
-for headers in ({"X-Forwarded-Host": "[", "X-Forwarded-Proto": "https", "X-Forwarded-Uri": "/"},
-                {"X-Forwarded-Host": "app.example.com:x", "X-Forwarded-Uri": "/"},
-                {"X-Original-URL": "https://[/x"}):
+for headers in (
+    {"X-Forwarded-Host": "[", "X-Forwarded-Proto": "https", "X-Forwarded-Uri": "/"},
+    {"X-Forwarded-Host": "app.example.com:x", "X-Forwarded-Uri": "/"},
+    {"X-Original-URL": "https://[/x"},
+):
     r = c.get("/auth/forward", headers=headers)
     assert r.status_code == 400 and r.headers["x-tinysesam-reason"] == "forwarded-malformed", (headers, r.status_code)
 # Both proxy headers, one of them unreadable: still the conflict of attack round B (401), only without a sign-in address.
-for headers in ({"X-Original-URL": "https://app.example.com/", "X-Forwarded-Host": "["},
-                {"X-Original-URL": "https://app.example.com/", "X-Forwarded-Host": "app.example.com:x"}):
+for headers in (
+    {"X-Original-URL": "https://app.example.com/", "X-Forwarded-Host": "["},
+    {"X-Original-URL": "https://app.example.com/", "X-Forwarded-Host": "app.example.com:x"},
+):
     r = c.get("/auth/forward", headers=headers)
     assert r.status_code == 401 and r.headers["x-tinysesam-reason"] == "forwarded-conflict", (headers, r.status_code)
     assert "x-tinysesam-location" not in r.headers, r.headers
 r = c.get("/auth/forward", headers={"X-Forwarded-Host": "app.example.com", "X-Forwarded-Uri": "/doc"})
 assert r.status_code == 401 and "x-tinysesam-location" in r.headers, r.status_code
-ok("2: /auth/forward with a target that is no URL → 400 forwarded-malformed (401 forwarded-conflict without a "
-   "sign-in address when the two proxy headers disagree); a readable one still → 401 + sign-in")
+ok(
+    "2: /auth/forward with a target that is no URL → 400 forwarded-malformed (401 forwarded-conflict without a "
+    "sign-in address when the two proxy headers disagree); a readable one still → 401 + sign-in"
+)
 
 # 3. url_for_log
 assert security.url_for_log("https://[/a?secret=1") == "https://[/a?…"
 assert security.url_for_log("https://app.example.com:x/p?q#f") == "https://app.example.com:x/p?…"
 ok("3: url_for_log cuts query and fragment of a URL urlsplit cannot read, instead of raising")
 
+
 # 4. + 5. the approval API
 def apv(raw: bytes):
-    return c.post("/auth/api/approvals", content=raw, headers={"X-Api-Key": app_key, "Content-Type": "application/json"})
+    return c.post(
+        "/auth/api/approvals", content=raw, headers={"X-Api-Key": app_key, "Content-Type": "application/json"}
+    )
 
 
 for body in ({"type": []}, {"type": {}}, {"type": [1], "subject": str(anna)}):
@@ -142,13 +177,18 @@ for body in ({"type": []}, {"type": {}}, {"type": [1], "subject": str(anna)}):
     assert 400 <= r.status_code < 500 and "error" in r.json(), (body, r.status_code)
 ok("4: an approval request with a type that is no string → 4xx JSON, never a 500")
 
-for body in ({"type": "tinysesam.account.disable", "fields": {}, "m" * 500: 1},
-             {"type": "example.collection.delete_permanently", "subject": str(anna), "m" * 500: 1}):
+for body in (
+    {"type": "tinysesam.account.disable", "fields": {}, "m" * 500: 1},
+    {"type": "example.collection.delete_permanently", "subject": str(anna), "m" * 500: 1},
+):
     r = apv(json.dumps(body).encode())
     assert r.status_code == 400 and len(r.json()["error_description"]) <= len("unknown member ") + 40, r.text
 anna_key = auth.create_api_key(anna, name="own")["key"]
-r = c.post("/auth/api/approvals", json={"type": "tinysesam.account.disable", "fields": {}, "m" * 500: 1},
-           headers={"X-Api-Key": anna_key})
+r = c.post(
+    "/auth/api/approvals",
+    json={"type": "tinysesam.account.disable", "fields": {}, "m" * 500: 1},
+    headers={"X-Api-Key": anna_key},
+)
 assert r.status_code == 400 and len(r.json()["error_description"]) <= len("unknown member ") + 40, r.text
 r = apv(b'{"\\ud800": 1}')
 assert r.status_code == 400 and r.json()["error"] == "invalid_request", (r.status_code, r.text)
@@ -158,17 +198,27 @@ ok("5: an unknown member is quoted at most 40 characters; one named by a lone su
 raw_dcr = ('{"redirect_uris":["%s"],"client_name":"x\\ud800y"}' % CB).encode()
 r = c.post("/auth/oauth/register", content=raw_dcr, headers={"Content-Type": "application/json"})
 assert r.status_code == 400 and r.json()["error"] == "invalid_client_metadata", (r.status_code, r.text)
-r = apv(('{"type":"example.collection.delete_permanently","subject":"%s",'
-         '"fields":{"collection":"c1","name":"x\\udfffy"}}' % anna).encode())
+r = apv(
+    (
+        '{"type":"example.collection.delete_permanently","subject":"%s",'
+        '"fields":{"collection":"c1","name":"x\\udfffy"}}' % anna
+    ).encode()
+)
 assert r.status_code == 400, (r.status_code, r.text)
-r = c.post("/auth/api/users", content=b'{"username":"newone","display_name":"x\\ud800","roles":["example-member"]}',
-           headers={"X-Api-Key": app_key, "TinySesam-On-Behalf-Of": "-", "Content-Type": "application/json"})
+r = c.post(
+    "/auth/api/users",
+    content=b'{"username":"newone","display_name":"x\\ud800","roles":["example-member"]}',
+    headers={"X-Api-Key": app_key, "TinySesam-On-Behalf-Of": "-", "Content-Type": "application/json"},
+)
 assert r.status_code == 400, (r.status_code, r.text)
 # A real character in the same escape form (a pair) still passes: only the lone half is refused.
-r = c.post("/auth/oauth/register", content=('{"redirect_uris":["%s"],"client_name":"\\ud83d\\ude00"}' % CB).encode(),
-           headers={"Content-Type": "application/json"})
+r = c.post(
+    "/auth/oauth/register",
+    content=('{"redirect_uris":["%s"],"client_name":"\\ud83d\\ude00"}' % CB).encode(),
+    headers={"Content-Type": "application/json"},
+)
 assert r.status_code == 201 and r.json()["client_name"] == "\U0001f600", (r.status_code, r.text)
-for raw in (b'{"a":"\\ud800"}', b'{"\\udfff":1}', b'["x", ["\\ud800"]]', b'\xff{}'):
+for raw in (b'{"a":"\\ud800"}', b'{"\\udfff":1}', b'["x", ["\\ud800"]]', b"\xff{}"):
     try:
         security.json_body(raw)
     except ValueError:
@@ -180,23 +230,34 @@ ok("6: a lone surrogate in a JSON body (client name, confirmation field, display
 # ══ 7. a return address a browser reads differently ═════════════════════════════════════════════════════════════
 from tinysesam.config_check import approval_return_url_ok  # noqa: E402
 
-for url in ("https://evil.example\\app.example.com/", "https://app.example.com\\@evil.example/",
-            "https://app.example.com/a\\b"):
+for url in (
+    "https://evil.example\\app.example.com/",
+    "https://app.example.com\\@evil.example/",
+    "https://app.example.com/a\\b",
+):
     assert not approval_return_url_ok(url), url
 assert approval_return_url_ok("https://app.example.com/approvals/return")
 ok("7: a registered return address with a backslash is refused; a plain one passes")
 
 # ══ 8.–9. the panel's routes for an account that does not exist (T-215) ═════════════════════════════════════════
-panel = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "panel.db"), lang="en",
-                                  cookie_secure=False, passkey_enabled=False, apikey_enabled=True,
-                                  admin_require_mfa=False))
+panel = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "panel.db"),
+        lang="en",
+        cookie_secure=False,
+        passkey_enabled=False,
+        apikey_enabled=True,
+        admin_require_mfa=False,
+    )
+)
 panel_app = FastAPI()
 panel_app.include_router(panel.router())
 ada = panel.create_user("ada", password="a long probe password 4711", is_admin=True)
 bob = panel.create_user("bob", password="a long probe password 4711")
 pc = TestClient(panel_app, base_url=BASE, follow_redirects=False)
-pc.cookies.set(panel.session_cookie_name, panel.store.create_session(ada, 86400, True, "password",
-                                                                     factors=["password"]))
+pc.cookies.set(
+    panel.session_cookie_name, panel.store.create_session(ada, 86400, True, "password", factors=["password"])
+)
 pc.cookies.set(panel.csrf_cookie_name, "csrfProbeToken0123456789abcdefgh")
 hdr = {"X-CSRF-Token": "csrfProbeToken0123456789abcdefgh"}
 for path, body in (("keys", {"name": "ci"}), ("password", {"password": "another long probe password 0815"})):
@@ -204,16 +265,21 @@ for path, body in (("keys", {"name": "ci"}), ("password", {"password": "another 
     assert r.status_code == 404, (path, r.status_code, r.text[:200])
     r = pc.post(f"/auth/admin/api/users/{bob}/{path}", json=body, headers=hdr)
     assert r.status_code == 200, (path, r.status_code, r.text[:200])
-ok("8–9: the panel creates no key and sets no password for an account that does not exist (404, no 500); for one "
-   "that does both still work")
+ok(
+    "8–9: the panel creates no key and sets no password for an account that does not exist (404, no 500); for one "
+    "that does both still work"
+)
 
 # ══ 10.–14. bodies of the wrong type for the panel and the key routes (T-215) ═══════════════════════════════════
 users = "/auth/admin/api/users"
-for body, field in (({"username": "nina", "display_name": [None]}, "display_name"),
-                    ({"username": "nina", "display_name": "x\x07y"}, "display_name"),
-                    ({"username": "nina", "display_name": "x" * 151}, "display_name"),
-                    ({"username": True}, "username"), ({"username": "nina", "email": 5}, "email"),
-                    ({"username": "nina", "password": True}, "password")):
+for body, field in (
+    ({"username": "nina", "display_name": [None]}, "display_name"),
+    ({"username": "nina", "display_name": "x\x07y"}, "display_name"),
+    ({"username": "nina", "display_name": "x" * 151}, "display_name"),
+    ({"username": True}, "username"),
+    ({"username": "nina", "email": 5}, "email"),
+    ({"username": "nina", "password": True}, "password"),
+):
     r = pc.post(users, json=body, headers=hdr)
     assert r.status_code == 400, (field, r.status_code, r.text[:200])
 assert panel.store.get_user_by_name("nina") is None, "a refused account was created"
@@ -221,8 +287,10 @@ r = pc.post(users, json={"username": "nina", "display_name": "  Nina N.  "}, hea
 assert r.status_code == 200 and panel.get_user(r.json()["id"])["display_name"] == "Nina N.", r.text[:200]
 r = pc.post(users, json={"username": "nils", "display_name": ""}, headers=hdr)
 assert r.status_code == 200 and panel.get_user(r.json()["id"])["display_name"] in (None, "nils"), r.text[:200]
-ok("10–11: the panel creates no account from a display name, user name, address or password that is no text, nor "
-   "from a display name with a control character or above 150 characters (400, no 500); a plain one is trimmed")
+ok(
+    "10–11: the panel creates no account from a display name, user name, address or password that is no text, nor "
+    "from a display name with a control character or above 150 characters (400, no 500); a plain one is trimmed"
+)
 
 for body in ({"name": []}, {"name": "ci", "expires_days": 106751991146512}, {"name": "ci", "expires_days": -36501}):
     r = pc.post(f"/auth/admin/api/users/{ada}/keys", json=body, headers=hdr)
@@ -236,23 +304,35 @@ try:
     raise AssertionError("a key beyond KEY_MAX_DAYS was made")
 except ValueError:
     pass
-ok("12–13: no key with a name that is no text or a lifetime beyond 36500 days, from the panel or the account page's "
-   "route (400, no 500); 36500 days either way still works")
+ok(
+    "12–13: no key with a name that is no text or a lifetime beyond 36500 days, from the panel or the account page's "
+    "route (400, no 500); 36500 days either way still works"
+)
 
 r = pc.post(f"/auth/admin/api/users/{bob}/password", json={"password": True}, headers=hdr)
 assert r.status_code == 400, (r.status_code, r.text[:200])
 ok("14: the panel's password reset with a password that is no text: 400, no 500")
 
 # ══ 15.–16. the remaining panel routes and the account page (T-223) ═══════════════════════════════════════════
-inviting = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "invite.db"), lang="en", base_url=BASE,
-                                     cookie_secure=False, passkey_enabled=False, magiclink_enabled=True,
-                                     resource_locks_enabled=True, admin_require_mfa=False))
+inviting = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "invite.db"),
+        lang="en",
+        base_url=BASE,
+        cookie_secure=False,
+        passkey_enabled=False,
+        magiclink_enabled=True,
+        resource_locks_enabled=True,
+        admin_require_mfa=False,
+    )
+)
 inviting_app = FastAPI()
 inviting_app.include_router(inviting.router())
 ida = inviting.create_user("ada", password="a long probe password 4711", is_admin=True)
 ic = TestClient(inviting_app, base_url=BASE, follow_redirects=False)
-ic.cookies.set(inviting.session_cookie_name, inviting.store.create_session(ida, 86400, True, "password",
-                                                                           factors=["password"]))
+ic.cookies.set(
+    inviting.session_cookie_name, inviting.store.create_session(ida, 86400, True, "password", factors=["password"])
+)
 ic.cookies.set(inviting.csrf_cookie_name, "csrfProbeToken0123456789abcdefgh")
 for email in (1, [], {"a": "b"}, True):
     r = ic.post("/auth/admin/api/invite", json={"email": email, "roles": []}, headers=hdr)
@@ -269,12 +349,19 @@ for scope in (None, 5, [], "some", "ALL"):
     assert panel.store.get_session(other) is not None, f"scope {scope!r} was refused but ended the other session"
 r = pc.post("/auth/sessions/revoke", json={}, headers=hdr)
 assert r.status_code == 200 and panel.store.get_session(other) is None, (r.status_code, r.text[:200])
-ok("16: ending the own sessions with a scope other than all/others: 400 and nothing ended, no 500; without a scope "
-   "it ends the others as before")
+ok(
+    "16: ending the own sessions with a scope other than all/others: 400 and nothing ended, no 500; without a scope "
+    "it ends the others as before"
+)
 
-for body in ({"name": "vault\x1b", "secret": "4711"}, {"name": "vault", "secret": "4711", "label": "a\x1fb"},
-             {"name": "vault", "secret": "4711", "label": []}, {"name": 5, "secret": "4711"},
-             {"name": "vault", "secret": {"a": 1}}, {"name": "va\u202eult", "secret": "4711"}):
+for body in (
+    {"name": "vault\x1b", "secret": "4711"},
+    {"name": "vault", "secret": "4711", "label": "a\x1fb"},
+    {"name": "vault", "secret": "4711", "label": []},
+    {"name": 5, "secret": "4711"},
+    {"name": "vault", "secret": {"a": 1}},
+    {"name": "va\u202eult", "secret": "4711"},
+):
     r = ic.post("/auth/admin/api/resources", json=body, headers=hdr)
     assert r.status_code == 400, (body, r.status_code, r.text[:200])
 assert not inviting.list_resource_secrets(), "a refused resource secret was stored"
@@ -286,23 +373,29 @@ for name, label in (("vault\x1b", None), ("vault", "a\nb")):
         pass
 r = ic.post("/auth/admin/api/resources", json={"name": " vault ", "secret": "4711", "label": "Vault"}, headers=hdr)
 assert r.status_code == 200 and [x["name"] for x in inviting.list_resource_secrets()] == ["vault"], r.text[:200]
-ok("17–18: no resource secret with a name or label holding a control or format character, nor one whose name, label "
-   "or secret is no text (400, no 500; also through set_resource_secret); a plain one is stored, its name trimmed")
+ok(
+    "17–18: no resource secret with a name or label holding a control or format character, nor one whose name, label "
+    "or secret is no text (400, no 500; also through set_resource_secret); a plain one is stored, its name trimmed"
+)
 
 iwen = inviting.create_user("wen", password="a long probe password 4711")
 wc = TestClient(inviting_app, base_url=BASE, follow_redirects=False)
-wc.cookies.set(inviting.session_cookie_name, inviting.store.create_session(iwen, 86400, True, "password",
-                                                                          factors=["password"]))
+wc.cookies.set(
+    inviting.session_cookie_name, inviting.store.create_session(iwen, 86400, True, "password", factors=["password"])
+)
 wc.cookies.set(inviting.csrf_cookie_name, "csrfProbeToken0123456789abcdefgh")
 for new in (1, True, ["x" * 20], {"a": "b"}):
     r = wc.post("/auth/password", json={"current": "a long probe password 4711", "new": new}, headers=hdr)
     assert r.status_code == 400, (new, r.status_code, r.text[:200])
     assert inviting.password_policy_error(new) is not None, new
-r = wc.post("/auth/password", json={"current": "a long probe password 4711", "new": "another long password 42"},
-            headers=hdr)
+r = wc.post(
+    "/auth/password", json={"current": "a long probe password 4711", "new": "another long password 42"}, headers=hdr
+)
 assert r.status_code == 200, (r.status_code, r.text[:200])
-ok("19: a new password that is no text: 400 from the account page's route and a finding of password_policy_error, "
-   "no 500; a plain one is set")
+ok(
+    "19: a new password that is no text: 400 from the account page's route and a finding of password_policy_error, "
+    "no 500; a plain one is set"
+)
 
 
 # ══ the numbers: every fuzz target and every finding has a number of its own (T-226) ═══════════════════════════
@@ -315,8 +408,10 @@ _HEADING = re.compile(r"^# -{5,} (\d+)\.(?:–(\d+)\.)? ", re.M)
 _RUN = re.compile(r'_fuzz\.run\(\s*"(\w+)"')
 _FINDING = re.compile(r"^(\d+)\. ", re.M)
 _LABEL = re.compile(r'^ok\("(\d+)(?:–(\d+))?:', re.M)
-_COUNT = {"README.md": re.compile(r"\(Hypothesis, (\d+) targets"),
-          "i18n/README.de.md": re.compile(r"\(Hypothesis, (\d+) Ziele")}
+_COUNT = {
+    "README.md": re.compile(r"\(Hypothesis, (\d+) targets"),
+    "i18n/README.de.md": re.compile(r"\(Hypothesis, (\d+) Ziele"),
+}
 
 
 def _docstring(text: str) -> str:
@@ -364,35 +459,83 @@ def numbering_problems(suites: dict, findings: str, readmes: dict) -> list:
     return problems
 
 
-SUITES = {p.name: p.read_text(encoding="utf-8") for p in sorted(TESTS.glob("test_fuzz_*.py"))
-          if p.name != "test_fuzz_findings.py"}
+SUITES = {
+    p.name: p.read_text(encoding="utf-8")
+    for p in sorted(TESTS.glob("test_fuzz_*.py"))
+    if p.name != "test_fuzz_findings.py"
+}
 FINDINGS = (TESTS / "test_fuzz_findings.py").read_text(encoding="utf-8")
 READMES = {name: (TESTS.parent / name).read_text(encoding="utf-8") for name in _COUNT}
 assert len(SUITES) >= 4, sorted(SUITES)
 assert numbering_problems(SUITES, FINDINGS, READMES) == [], numbering_problems(SUITES, FINDINGS, READMES)
 _admin = SUITES["test_fuzz_admin.py"]
 for what, suites, findings, readmes in (
-        ("a target number twice (the state before T-226)",
-         {**SUITES, "test_fuzz_admin.py": _admin.replace("\n14. `hoster_api`", "\n12. `hoster_api`")}, FINDINGS, READMES),
-        ("a target number twice without a gap",
-         {**SUITES, "test_fuzz_admin.py": _admin.replace("\n16. `account_api`", "\n16. `again_api` — a probe.\n16. `account_api`")
-          + '\n_fuzz.run("again_api", None, None)\n'}, FINDINGS, READMES),
-        ("a gap", {**SUITES, "test_fuzz_admin.py": _admin.replace("\n16. `account_api`", "\n17. `account_api`").replace(
-            "# ---------- 16. ", "# ---------- 17. ")},
-         FINDINGS, READMES),
-        ("a heading of another suite's number",
-         {**SUITES, "test_fuzz_admin.py": _admin.replace("# ---------- 16. ", "# ---------- 12. ")}, FINDINGS, READMES),
-        ("a run without its entry", {**SUITES, "test_fuzz_admin.py": _admin + '\n_fuzz.run("unlisted", None, None)\n'},
-         FINDINGS, READMES),
-        ("a README with the old count", SUITES, FINDINGS, {**READMES, "README.md": READMES["README.md"].replace(
-            f"(Hypothesis, {len(_ENTRY.findall(''.join(map(_docstring, SUITES.values()))))} targets",
-            "(Hypothesis, 13 targets")}),
-        ("a finding number twice", SUITES, FINDINGS.replace("\n19. `POST /auth/password`", "\n18. `POST /auth/password`"),
-         READMES),
-        ("a finding without its ok line", SUITES, FINDINGS.replace('ok("19:', 'ok("done:'), READMES)):
+    (
+        "a target number twice (the state before T-226)",
+        {**SUITES, "test_fuzz_admin.py": _admin.replace("\n14. `hoster_api`", "\n12. `hoster_api`")},
+        FINDINGS,
+        READMES,
+    ),
+    (
+        "a target number twice without a gap",
+        {
+            **SUITES,
+            "test_fuzz_admin.py": _admin.replace(
+                "\n16. `account_api`", "\n16. `again_api` — a probe.\n16. `account_api`"
+            )
+            + '\n_fuzz.run("again_api", None, None)\n',
+        },
+        FINDINGS,
+        READMES,
+    ),
+    (
+        "a gap",
+        {
+            **SUITES,
+            "test_fuzz_admin.py": _admin.replace("\n16. `account_api`", "\n17. `account_api`").replace(
+                "# ---------- 16. ", "# ---------- 17. "
+            ),
+        },
+        FINDINGS,
+        READMES,
+    ),
+    (
+        "a heading of another suite's number",
+        {**SUITES, "test_fuzz_admin.py": _admin.replace("# ---------- 16. ", "# ---------- 12. ")},
+        FINDINGS,
+        READMES,
+    ),
+    (
+        "a run without its entry",
+        {**SUITES, "test_fuzz_admin.py": _admin + '\n_fuzz.run("unlisted", None, None)\n'},
+        FINDINGS,
+        READMES,
+    ),
+    (
+        "a README with the old count",
+        SUITES,
+        FINDINGS,
+        {
+            **READMES,
+            "README.md": READMES["README.md"].replace(
+                f"(Hypothesis, {len(_ENTRY.findall(''.join(map(_docstring, SUITES.values()))))} targets",
+                "(Hypothesis, 13 targets",
+            ),
+        },
+    ),
+    (
+        "a finding number twice",
+        SUITES,
+        FINDINGS.replace("\n19. `POST /auth/password`", "\n18. `POST /auth/password`"),
+        READMES,
+    ),
+    ("a finding without its ok line", SUITES, FINDINGS.replace('ok("19:', 'ok("done:'), READMES),
+):
     assert numbering_problems(suites, findings, readmes), f"self-probe {what}: the broken numbering passed"
-ok(f"numbers: {len(_ENTRY.findall(''.join(map(_docstring, SUITES.values()))))} fuzz targets numbered 1 to N without "
-   "a duplicate or a gap, headings and runs match, the READMEs agree, the findings 1 to M each with one ok line; "
-   "self-probes (8) caught")
+ok(
+    f"numbers: {len(_ENTRY.findall(''.join(map(_docstring, SUITES.values()))))} fuzz targets numbered 1 to N without "
+    "a duplicate or a gap, headings and runs match, the READMEs agree, the findings 1 to M each with one ok line; "
+    "self-probes (8) caught"
+)
 
 print("fuzz findings: all regressions green")

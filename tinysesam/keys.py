@@ -36,6 +36,7 @@ Keyring file (`secrets_key_file`, `gate_key_file`, `oauth_pepper_file`, `<db>.ke
 A file with a single Base64 line is a keyring with one active key. The environment
 variables hold the active key; `<NAME>_PREVIOUS` holds older ones, separated by spaces or commas.
 """
+
 from __future__ import annotations
 
 import base64
@@ -60,11 +61,19 @@ PURPOSES = (VAULT, GATE, PEPPER, APPROVAL)
 SIGNING = (GATE, APPROVAL)
 
 #: Environment variable with the active key per purpose; `<name>_PREVIOUS` holds older ones.
-ENV = {VAULT: "TINYSESAM_SECRETS_KEY", GATE: "TINYSESAM_GATE_KEY", PEPPER: "TINYSESAM_OAUTH_PEPPER",
-       APPROVAL: "TINYSESAM_APPROVAL_KEY"}
+ENV = {
+    VAULT: "TINYSESAM_SECRETS_KEY",
+    GATE: "TINYSESAM_GATE_KEY",
+    PEPPER: "TINYSESAM_OAUTH_PEPPER",
+    APPROVAL: "TINYSESAM_APPROVAL_KEY",
+}
 #: The configuration field with the keyring file per purpose.
-FILE_FIELD = {VAULT: "secrets_key_file", GATE: "gate_key_file", PEPPER: "oauth_pepper_file",
-              APPROVAL: "approval_key_file"}
+FILE_FIELD = {
+    VAULT: "secrets_key_file",
+    GATE: "gate_key_file",
+    PEPPER: "oauth_pepper_file",
+    APPROVAL: "approval_key_file",
+}
 
 #: How long a previous gate key stays published after it stopped signing: the longest a gate token can live
 #: (`gate.TTL_MAX`). After that no token signed with it is valid any more, and the proxy may forget it.
@@ -128,12 +137,14 @@ def fingerprint(purpose: str, material: bytes) -> str:
 
 def gate_private(seed: bytes):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     return Ed25519PrivateKey.from_private_bytes(seed)
 
 
 def kid_for(purpose: str, material: bytes) -> str:
     if purpose in SIGNING:
         from . import gate as _gate
+
         return _gate.key_name_id(_gate.public_raw(gate_private(material)))
     return fingerprint(purpose, material)
 
@@ -144,6 +155,7 @@ def new_material(purpose: str) -> bytes:
 
 # ---------- reading and writing ----------
 
+
 def _material(purpose: str, text: str, origin: str) -> bytes:
     try:
         raw = base64.b64decode(text.strip(), validate=True)
@@ -151,12 +163,15 @@ def _material(purpose: str, text: str, origin: str) -> bytes:
         raise ConfigError(f"{origin}: not valid Base64.") from None
     if purpose == PEPPER:
         if len(raw) < 32:
-            raise ConfigError(f"{origin}: the OAuth pepper must be at least 32 bytes (Base64 of 32 random bytes), "
-                              f"it has {len(raw)}.")
+            raise ConfigError(
+                f"{origin}: the OAuth pepper must be at least 32 bytes (Base64 of 32 random bytes), it has {len(raw)}."
+            )
     elif len(raw) != 32:
-        raise ConfigError(f"{origin}: the key must be 32 bytes long (Base64 of 32 random bytes, e.g. "
-                          f"`python -c \"import os,base64;print(base64.b64encode(os.urandom(32)).decode())\"`), "
-                          f"it has {len(raw)}.")
+        raise ConfigError(
+            f"{origin}: the key must be 32 bytes long (Base64 of 32 random bytes, e.g. "
+            f'`python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"`), '
+            f"it has {len(raw)}."
+        )
     return raw
 
 
@@ -191,9 +206,11 @@ def parse(purpose: str, text: str, origin: str) -> list:
 
 
 def render(purpose: str, keys: list) -> str:
-    lines = [f"# TinySesam keyring ({purpose}). The first key is active, the others only "
-             f"{'verify' if purpose in SIGNING else 'decrypt' if purpose == VAULT else 'look up'}.",
-             "# Edited by `tinysesam keys rotate|retire`. Secret: mode 0600, back it up apart from the database."]
+    lines = [
+        f"# TinySesam keyring ({purpose}). The first key is active, the others only "
+        f"{'verify' if purpose in SIGNING else 'decrypt' if purpose == VAULT else 'look up'}.",
+        "# Edited by `tinysesam keys rotate|retire`. Secret: mode 0600, back it up apart from the database.",
+    ]
     for i, k in enumerate(keys):
         line = base64.b64encode(k.material).decode("ascii")
         if i and k.since is not None:
@@ -228,8 +245,10 @@ def write_file(purpose: str, path: str, keys: list) -> None:
                 try:
                     os.fchown(f.fileno(), st.st_uid, st.st_gid)
                 except OSError as e:
-                    raise ConfigError(f"{path!r} belongs to another user ({st.st_uid}:{st.st_gid}) and its owner "
-                                      f"cannot be kept: {e}. Run the command as the service's user.") from e
+                    raise ConfigError(
+                        f"{path!r} belongs to another user ({st.st_uid}:{st.st_gid}) and its owner "
+                        f"cannot be kept: {e}. Run the command as the service's user."
+                    ) from e
             os.fchmod(f.fileno(), st.st_mode & 0o600)
             f.write(render(purpose, keys))
             f.flush()
@@ -239,7 +258,7 @@ def write_file(purpose: str, path: str, keys: list) -> None:
         try:
             os.unlink(between)
         except FileNotFoundError:
-            pass          # replaced: the temporary name is gone, as it should be
+            pass  # replaced: the temporary name is gone, as it should be
 
 
 def _from_env(purpose: str) -> Optional[list]:
@@ -267,6 +286,7 @@ def from_override(purpose: str, key_file: str) -> Optional[Keyring]:
 
 
 # ---------- the vault keyring ----------
+
 
 def load_vault(db_path: str, key_file: str = "") -> Keyring:
     """The vault keyring: environment, then `secrets_key_file`, then `<db>.key` (created on the first start)."""
@@ -306,13 +326,16 @@ def load_vault(db_path: str, key_file: str = "") -> Keyring:
         try:
             os.unlink(between)
         except FileNotFoundError:
-            pass          # a foreign cleaner was faster — the goal was only that it does not remain
+            pass  # a foreign cleaner was faster — the goal was only that it does not remain
     log.warning(
         "TinySesam: key for the secrets at rest newly generated: %s (0600). It sits next to the "
         "database — that protects against a database file that leaks on its own, not against a "
         "backup of the whole directory. Store it separately: %s or secrets_key_file. And: "
         "without this key all TOTP enrollments are lost — back it up too, separately from the "
-        "database.", path, ENV[VAULT])
+        "database.",
+        path,
+        ENV[VAULT],
+    )
     return Keyring(VAULT, [Key(fingerprint(VAULT, raw), raw)], "beside_db_new", path)
 
 
@@ -334,15 +357,21 @@ def reloader(db_path: str, key_file: str) -> Callable[[], Optional[Keyring]]:
         if not path or not os.path.exists(path):
             return None
         try:
-            return Keyring(VAULT, read_file(VAULT, path, FILE_FIELD[VAULT] if key_file else "key file"),
-                           "file" if key_file else "beside_db", path)
+            return Keyring(
+                VAULT,
+                read_file(VAULT, path, FILE_FIELD[VAULT] if key_file else "key file"),
+                "file" if key_file else "beside_db",
+                path,
+            )
         except ConfigError as e:
             log.error("TinySesam: re-reading the key file failed: %s", e)
             return None
+
     return again
 
 
 # ---------- the keyrings in the database (gate, pepper, approval) ----------
+
 
 def load_stored(purpose: str, store, key_file: str = "") -> Keyring:
     """The keyring of `purpose` from the environment, its file or the database — created on the first start."""
@@ -361,12 +390,12 @@ def jwks(ring: Keyring, now: int) -> dict:
     RFC 8037): the active key and every previous one within the purpose's overlap (`OVERLAP_SEC`) of its retirement.
     The gate set is for caddy-jwt's `jwk_url`, the approval set for the applications that check confirmations."""
     from . import gate as _gate
+
     overlap = OVERLAP_SEC.get(ring.purpose, GATE_OVERLAP_SEC)
     out = []
     for i, k in enumerate(ring.keys):
         if i and k.since is not None and now - int(k.since) > overlap:
             continue
         pub = _gate.public_raw(gate_private(k.material))
-        out.append({"kty": "OKP", "crv": "Ed25519", "x": _gate._b64u(pub), "kid": k.kid, "alg": "EdDSA",
-                    "use": "sig"})
+        out.append({"kty": "OKP", "crv": "Ed25519", "x": _gate._b64u(pub), "kid": k.kid, "alg": "EdDSA", "use": "sig"})
     return {"keys": out}

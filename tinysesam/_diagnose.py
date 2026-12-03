@@ -25,6 +25,7 @@ IPs, host names, quoted values; in log lines also every `key=value` outside a sh
 Every configuration field is classified in `FIELDS`. A field without a class is shown as redacted — and
 `tests/test_diagnose.py` turns red, so a new field gets a deliberate decision.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -55,8 +56,9 @@ SECRET = "secret"
 METHODS = "methods"
 
 #: The method names a chain or step-up list may contain; anything else is shown as `<custom>`.
-METHOD_NAMES = frozenset({"password", "passkey", "pin", "totp", "oidc", "saml", "ldap", "magiclink", "qr",
-                          "recovery", "email", "webauthn"})
+METHOD_NAMES = frozenset(
+    {"password", "passkey", "pin", "totp", "oidc", "saml", "ldap", "magiclink", "qr", "recovery", "email", "webauthn"}
+)
 
 
 def _one_of(*values: str) -> frozenset:
@@ -302,7 +304,7 @@ FIELDS: dict[str, Any] = {
     "login_redirect": REDACT,
     "logout_redirect": REDACT,
     "trusted_proxies": REDACT,
-    "redis_url": SECRET,      # may carry a password: redis://:secret@host/0
+    "redis_url": SECRET,  # may carry a password: redis://:secret@host/0
     "trusted_redirect_hosts": REDACT,
     "security_log": REDACT,
     "audit_retention_days": SHOW,
@@ -322,8 +324,20 @@ EXTRAS: dict[str, tuple[str, ...]] = {
     "services": ("joserfc",),
 }
 #: Distributions whose version helps to reproduce a bug.
-PACKAGES = ("fastapi", "starlette", "cryptography", "uvicorn", "httpx", "joserfc", "webauthn", "ldap3",
-            "python3-saml", "redis", "argon2-cffi", "qrcode")
+PACKAGES = (
+    "fastapi",
+    "starlette",
+    "cryptography",
+    "uvicorn",
+    "httpx",
+    "joserfc",
+    "webauthn",
+    "ldap3",
+    "python3-saml",
+    "redis",
+    "argon2-cffi",
+    "qrcode",
+)
 
 ISSUE_URL = "https://github.com/Ollornog/TinySesam/issues/new"
 #: GitHub refuses longer addresses; below this the link carries everything, above it sections go out as a note.
@@ -343,12 +357,39 @@ _HOST = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?
 _QUOTED = re.compile(r"'([^'\n]*)'|\"([^\"\n]*)\"")
 _PLACEHOLDER = re.compile(r"^<[a-z]+(?:-\d+)?>$")
 #: Dotted names that are code, not hosts: module and attribute paths of this package and its tools, file names.
-_CODE_PREFIXES = ("tinysesam.", "auth.", "cfg.", "config.", "uvicorn.", "os.", "request.", "store.", "security.",
-                  "self.", "sys.", "app.", "router.")
+_CODE_PREFIXES = (
+    "tinysesam.",
+    "auth.",
+    "cfg.",
+    "config.",
+    "uvicorn.",
+    "os.",
+    "request.",
+    "store.",
+    "security.",
+    "self.",
+    "sys.",
+    "app.",
+    "router.",
+)
 _CODE_SUFFIXES = (".py", ".md", ".yml", ".yaml", ".json", ".css", ".html", ".toml", ".txt", ".conf")
 #: `key=value` in a log line: the value stays only for these keys, and only if it looks like a code word.
-_LOG_SAFE_KEYS = frozenset({"method", "reason", "event", "disposition", "directive", "remaining", "error", "unban",
-                            "user_id", "purpose", "sec-fetch-site", "authenticated"})
+_LOG_SAFE_KEYS = frozenset(
+    {
+        "method",
+        "reason",
+        "event",
+        "disposition",
+        "directive",
+        "remaining",
+        "error",
+        "unban",
+        "user_id",
+        "purpose",
+        "sec-fetch-site",
+        "authenticated",
+    }
+)
 _CODE_WORD = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 _LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:,\d{3})?) (WARNING|ERROR|CRITICAL) (.*)$")
 
@@ -365,7 +406,7 @@ def _kind(value: str, field_kind: str) -> str:
         ipaddress.ip_network(value, strict=False)
         return "ip"
     except ValueError:
-        pass    # not an address or network: the shapes below decide
+        pass  # not an address or network: the shapes below decide
     if value.startswith("/") or os.sep in value:
         return "path"
     if _HOST.fullmatch(value.strip("*.")):
@@ -377,8 +418,8 @@ class Redactor:
     """Replaces every registered value and every pattern by a stable placeholder (`<host-1>` stays `<host-1>`)."""
 
     def __init__(self) -> None:
-        self._known: dict[str, str] = {}       # lower-case value → kind
-        self._names: dict[str, str] = {}       # lower-case value → placeholder
+        self._known: dict[str, str] = {}  # lower-case value → kind
+        self._names: dict[str, str] = {}  # lower-case value → placeholder
         self._counts: dict[str, int] = {}
         self._pattern: Optional[re.Pattern] = None
         self.safe_words: set[str] = set()
@@ -391,8 +432,12 @@ class Redactor:
         elif isinstance(value, dict):
             for k, v in value.items():
                 self.register(k, field_kind)
-                nested = SECRET if isinstance(k, str) and any(w in k.lower() for w in ("secret", "password", "key",
-                                                                                         "token", "cert")) else field_kind
+                nested = (
+                    SECRET
+                    if isinstance(k, str)
+                    and any(w in k.lower() for w in ("secret", "password", "key", "token", "cert"))
+                    else field_kind
+                )
                 self.register(v, nested)
         elif isinstance(value, (list, tuple, set, frozenset)):
             for v in value:
@@ -433,7 +478,7 @@ class Redactor:
             local, _, domain = value.rpartition("@")
             self._put(local, "user")
             self._put(domain, "host")
-        if "=" in value and "," in value:          # an LDAP DN or filter: its parts on their own
+        if "=" in value and "," in value:  # an LDAP DN or filter: its parts on their own
             for piece in re.split(r"[,()&|]", value):
                 _k, _, v = piece.partition("=")
                 if v and "{" not in v:
@@ -512,8 +557,7 @@ class Redactor:
     def _quoted(self, m: re.Match) -> str:
         inner = m.group(1) if m.group(1) is not None else m.group(2)
         quote_char = m.group(0)[0]
-        if (not inner or inner.lower() in self.safe_words or _PLACEHOLDER.match(inner)
-                or re.fullmatch(r"[\d.]+", inner)):
+        if not inner or inner.lower() in self.safe_words or _PLACEHOLDER.match(inner) or re.fullmatch(r"[\d.]+", inner):
             return m.group(0)
         return f"{quote_char}<value>{quote_char}"
 
@@ -537,11 +581,12 @@ class Redactor:
 
 # --- report -----------------------------------------------------------------------------------------------------------
 
+
 def _default(f: dataclasses.Field) -> Any:
     if f.default is not dataclasses.MISSING:
         return f.default
-    if f.default_factory is not dataclasses.MISSING:          # type: ignore[misc]
-        return f.default_factory()                             # type: ignore[misc]
+    if f.default_factory is not dataclasses.MISSING:  # type: ignore[misc]
+        return f.default_factory()  # type: ignore[misc]
     return dataclasses.MISSING
 
 
@@ -624,22 +669,22 @@ def _client_hello_groups(hello: bytes) -> tuple[list[int], list[int]]:
     if len(hello) < 9 or hello[0] != 22 or hello[5] != 1:
         return groups, shares
     body = hello[9:]
-    at = 2 + 32                                                    # legacy_version, random
-    at += 1 + body[at] if at < len(body) else 0                    # session id
-    at += 2 + int.from_bytes(body[at:at + 2], "big")               # cipher suites
-    at += 1 + body[at] if at < len(body) else 0                    # compression methods
-    end = min(len(body), at + 2 + int.from_bytes(body[at:at + 2], "big"))
+    at = 2 + 32  # legacy_version, random
+    at += 1 + body[at] if at < len(body) else 0  # session id
+    at += 2 + int.from_bytes(body[at : at + 2], "big")  # cipher suites
+    at += 1 + body[at] if at < len(body) else 0  # compression methods
+    end = min(len(body), at + 2 + int.from_bytes(body[at : at + 2], "big"))
     at += 2
     while at + 4 <= end:
-        kind, size = int.from_bytes(body[at:at + 2], "big"), int.from_bytes(body[at + 2:at + 4], "big")
-        data = body[at + 4:at + 4 + size]
-        if kind == 0x000A:                                         # supported_groups
-            groups = [int.from_bytes(data[i:i + 2], "big") for i in range(2, 2 + int.from_bytes(data[:2], "big"), 2)]
-        elif kind == 0x0033:                                       # key_share (client)
+        kind, size = int.from_bytes(body[at : at + 2], "big"), int.from_bytes(body[at + 2 : at + 4], "big")
+        data = body[at + 4 : at + 4 + size]
+        if kind == 0x000A:  # supported_groups
+            groups = [int.from_bytes(data[i : i + 2], "big") for i in range(2, 2 + int.from_bytes(data[:2], "big"), 2)]
+        elif kind == 0x0033:  # key_share (client)
             i = 2
             while i + 4 <= len(data):
-                shares.append(int.from_bytes(data[i:i + 2], "big"))
-                i += 4 + int.from_bytes(data[i + 2:i + 4], "big")
+                shares.append(int.from_bytes(data[i : i + 2], "big"))
+                i += 4 + int.from_bytes(data[i + 2 : i + 4], "big")
         at += 4 + size
     return groups, shares
 
@@ -652,6 +697,7 @@ def _tls_offer() -> str:
     into a memory buffer (`ssl.MemoryBIO`) — nothing is sent, nothing is written — and its supported groups and key
     shares are read from it."""
     import ssl
+
     try:
         ctx = ssl.create_default_context()
         sink = ssl.MemoryBIO()
@@ -659,9 +705,9 @@ def _tls_offer() -> str:
         try:
             conn.do_handshake()
         except ssl.SSLWantReadError:
-            pass                                                   # the ClientHello is out, the answer never comes
+            pass  # the ClientHello is out, the answer never comes
         groups, shares = _client_hello_groups(sink.read())
-    except Exception as e:      # an odd ssl build must not end the report
+    except Exception as e:  # an odd ssl build must not end the report
         return f"- Outgoing TLS: {ssl.OPENSSL_VERSION}; groups not readable ({type(e).__name__})"
     return _tls_offer_line(ssl.OPENSSL_VERSION, groups, shares)
 
@@ -685,7 +731,7 @@ def _environment(mode: str) -> list[str]:
             return version(name)
         except PackageNotFoundError:
             return None
-        except Exception:    # broken metadata must not end the report
+        except Exception:  # broken metadata must not end the report
             return None
 
     present = {name: dist(name) for name in set(PACKAGES) | {d for ds in EXTRAS.values() for d in ds}}
@@ -698,8 +744,8 @@ def _environment(mode: str) -> list[str]:
         f"- Python: {platform.python_version()} ({platform.python_implementation()})",
         f"- OS: {platform.system() or 'unknown'} {platform.machine() or ''}".rstrip()
         + f", container: {'yes' if container else 'no'}",
-        f"- Extras installed: {', '.join(extras) or 'none'}" + (f" (not installed: {', '.join(missing)})"
-                                                               if missing else ""),
+        f"- Extras installed: {', '.join(extras) or 'none'}"
+        + (f" (not installed: {', '.join(missing)})" if missing else ""),
         "- Packages: " + (", ".join(f"{n} {present[n]}" for n in PACKAGES if present.get(n)) or "none found"),
         _tls_offer(),
     ]
@@ -775,38 +821,50 @@ def _update_blockers(db: sqlite3.Connection, present: Any) -> list[str]:
     `TinySesam._refuse_derived_keys`). A key in a keyring file or `*_PREVIOUS` variable is not in the database: the
     start names it. The database path is written `<db>`, like everything that identifies a setup."""
     from .store import SCHEMA, Store
+
     release = Store.LAST_MIGRATING_RELEASE
     found: list[str] = []
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     ours = set(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA))
     if isinstance(present, int) and present < Store.BASELINE_SCHEMA and tables & ours:
-        found.append(f"schema {present} is below the baseline {Store.BASELINE_SCHEMA}: update to TinySesam {release} "
-                     "first, start it once with write access and run its `tinysesam keys reencrypt --db <db>`, then "
-                     "this version")
+        found.append(
+            f"schema {present} is below the baseline {Store.BASELINE_SCHEMA}: update to TinySesam {release} "
+            "first, start it once with write access and run its `tinysesam keys reencrypt --db <db>`, then "
+            "this version"
+        )
     else:
         old = sum(int(_scalar(db, sql) or 0) for sql in Store.old_format_queries())
         if old:
-            found.append(f"{old} stored secret(s) in a format before 0.26: re-encrypt them with TinySesam {release} "
-                         "(its `tinysesam keys reencrypt --db <db>`, or start it once with write access)")
-        planted = int(_scalar(db, "SELECT COUNT(*) FROM key_material WHERE material IS NULL "
-                                  "OR material NOT LIKE 'v2:%'") or 0)
+            found.append(
+                f"{old} stored secret(s) in a format before 0.26: re-encrypt them with TinySesam {release} "
+                "(its `tinysesam keys reencrypt --db <db>`, or start it once with write access)"
+            )
+        planted = int(
+            _scalar(db, "SELECT COUNT(*) FROM key_material WHERE material IS NULL OR material NOT LIKE 'v2:%'") or 0
+        )
         if planted:
-            found.append(f"key_material holds {planted} value(s) that are not vault ciphertext: restore the database "
-                         "from a backup (docs/OPERATIONS.md \"Keys\")")
+            found.append(
+                f"key_material holds {planted} value(s) that are not vault ciphertext: restore the database "
+                'from a backup (docs/OPERATIONS.md "Keys")'
+            )
         try:
-            derived = db.execute("SELECT purpose, kid FROM key_material WHERE note = 'derived-v1' "
-                                 "ORDER BY purpose, kid").fetchall()
+            derived = db.execute(
+                "SELECT purpose, kid FROM key_material WHERE note = 'derived-v1' ORDER BY purpose, kid"
+            ).fetchall()
         except sqlite3.Error:
             derived = []
         for purpose, kid in derived:
             force = " --force" if purpose == "oauth-pepper" else ""
-            found.append(f"{purpose} key {kid} was derived from the vault key by 0.25.x (note derived-v1): "
-                         f"`tinysesam keys retire --db <db> --purpose {purpose} --kid {kid}{force}` (with this "
-                         f"version or {release})")
+            found.append(
+                f"{purpose} key {kid} was derived from the vault key by 0.25.x (note derived-v1): "
+                f"`tinysesam keys retire --db <db> --purpose {purpose} --kid {kid}{force}` (with this "
+                f"version or {release})"
+            )
     if not found:
         return ["- Update blockers: none in the database (a key in a keyring file or variable is checked at start)"]
-    return ([f"- Update blockers: {len(found)} — this version does not start until each is cleared"]
-            + [f"  - {line}" for line in found])
+    return [f"- Update blockers: {len(found)} — this version does not start until each is cleared"] + [
+        f"  - {line}" for line in found
+    ]
 
 
 def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[str]) -> list[str]:
@@ -816,7 +874,7 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
     if cfg is not None:
         try:
             probe = copy.copy(cfg)
-            probe.lang = "en"                     # the report is English, whatever the pages speak
+            probe.lang = "en"  # the report is English, whatever the pages speak
             errors, warnings = probe._findings()
             lines.append(f"- config_check: {len(errors)} error(s), {len(warnings)} warning(s)")
             lines += [f"  - error: {red.text(m)}" for m in errors]
@@ -826,15 +884,23 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
         proxies = list(getattr(cfg, "trusted_proxies", None) or [])
         default = proxies == ["127.0.0.1/32", "::1/128"]
         wide = any(p in ("0.0.0.0/0", "::/0") for p in proxies if isinstance(p, str))
-        lines.append("- Proxy: trusted_proxies " + ("is the default (loopback only)" if default
-                                                     else f"has {len(proxies)} entr{'y' if len(proxies) == 1 else 'ies'}")
-                     + (", one of them trusts every address (0.0.0.0/0 or ::/0)" if wide else ""))
+        lines.append(
+            "- Proxy: trusted_proxies "
+            + (
+                "is the default (loopback only)"
+                if default
+                else f"has {len(proxies)} entr{'y' if len(proxies) == 1 else 'ies'}"
+            )
+            + (", one of them trusts every address (0.0.0.0/0 or ::/0)" if wide else "")
+        )
         if default and mode == "gateway":
             lines.append("  - hint: in a container the proxy is not 127.0.0.1 — enter the proxy's network")
     else:
         lines.append("- config_check: no configuration given")
-    lines.append("  - hint: start uvicorn with --no-proxy-headers (the gateway does it itself), so TinySesam reads "
-                 "X-Forwarded-For against trusted_proxies")
+    lines.append(
+        "  - hint: start uvicorn with --no-proxy-headers (the gateway does it itself), so TinySesam reads "
+        "X-Forwarded-For against trusted_proxies"
+    )
     if any("already applied by the server" in line for line in log_lines):
         lines.append("  - the security log shows uvicorn applied X-Forwarded-For itself (--no-proxy-headers missing)")
     if any("is ignored: the peer is not in trusted_proxies" in line for line in log_lines):
@@ -846,8 +912,10 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
     newest = _scalar(db, "SELECT MAX(ts) FROM audit")
     if isinstance(newest, int):
         ahead = newest - now
-        clock.append("newest audit entry is " + (f"{ahead} s in the future — the clock went back" if ahead > 60
-                                                 else "not in the future (ok)"))
+        clock.append(
+            "newest audit entry is "
+            + (f"{ahead} s in the future — the clock went back" if ahead > 60 else "not in the future (ok)")
+        )
     if os.path.exists("/run/systemd/timesync/synchronized"):
         clock.append("systemd-timesyncd reports synchronised")
     lines.append("- Clock: " + ("; ".join(clock) if clock else "not checkable without network or database"))
@@ -860,8 +928,10 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
         if present == expected:
             state = "current"
         elif isinstance(present, int) and present < Store.BASELINE_SCHEMA:
-            state = (f"below the baseline {Store.BASELINE_SCHEMA} — this version refuses it at start (see the update "
-                     "blockers)")
+            state = (
+                f"below the baseline {Store.BASELINE_SCHEMA} — this version refuses it at start (see the update "
+                "blockers)"
+            )
         elif isinstance(present, int) and present < expected:
             state = "older — the next start migrates it (take a backup first)"
         else:
@@ -870,6 +940,7 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
         lines += _update_blockers(db, present)
 
     from . import keys as K
+
     key_file = getattr(cfg, "secrets_key_file", "") if cfg is not None else ""
     if os.environ.get(K.ENV[K.VAULT]):
         vault = "from the environment, beside the database: no"
@@ -891,8 +962,10 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
         else:
             stored = _scalar(db, "SELECT COUNT(*) FROM key_material WHERE purpose=?", (K.GATE,))
             source = "database" if stored else "none yet (created on the first start)"
-        lines.append(f"- Gate token: {'on' if gate_on else 'off'}, JWKS at /auth/gate/jwks.json: "
-                     f"{'served' if gate_on else 'not served'}, key: {source}")
+        lines.append(
+            f"- Gate token: {'on' if gate_on else 'off'}, JWKS at /auth/gate/jwks.json: "
+            f"{'served' if gate_on else 'not served'}, key: {source}"
+        )
         # The approval key comes into being lazily, at the first approval confirmation (`_approval_ring`), not at
         # start (B-23): an instance without approvals has none, and that is no fault.
         approval_file = getattr(cfg, "approval_key_file", "")
@@ -904,8 +977,10 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
             stored = _scalar(db, "SELECT COUNT(*) FROM key_material WHERE purpose=?", (K.APPROVAL,))
             source = "database" if stored else "none yet (created at the first approval confirmation)"
         lines.append(f"- Approvals: {'on' if getattr(cfg, 'approvals_enabled', False) else 'off'}, key: {source}")
-        lines.append(f"- Forward auth: {'on' if getattr(cfg, 'forward_auth_enabled', False) else 'off'}, OAuth: "
-                     f"{'on' if getattr(cfg, 'oauth_enabled', False) else 'off'}")
+        lines.append(
+            f"- Forward auth: {'on' if getattr(cfg, 'forward_auth_enabled', False) else 'off'}, OAuth: "
+            f"{'on' if getattr(cfg, 'oauth_enabled', False) else 'off'}"
+        )
     if db is not None:
         db.close()
     if cfg is not None and getattr(cfg, "tenants", None):
@@ -925,6 +1000,7 @@ def _tenants(cfg: Any, red: Redactor) -> list[str]:
     from ._hoster_store import APPLICATION_ID, HOSTER_SCHEMA_VERSION, MAIN, RESERVED
     from ._tenant_base import instance_vault, ring_of, settings
     from .store import Store
+
     try:
         hoster_db, directory, open_max = settings(cfg)
     except (TypeError, ValueError):
@@ -947,12 +1023,15 @@ def _tenants(cfg: Any, red: Redactor) -> list[str]:
         return [f"- Tenants: on, the hoster database cannot be read ({type(e).__name__})"]
     db.close()
     states = {s: sum(1 for _, st in rows if st == s) for s in ("active", "locked", "archived")}
-    lines.append(f"- Tenants: on, hoster database schema {schema} (this version: {HOSTER_SCHEMA_VERSION})"
-                 + ("" if own else " — NOT a hoster database (application_id)") + f", open_max {open_max}, "
-                 f"{len(rows)} tenant(s): " + ", ".join(f"{n} {s}" for s, n in states.items()))
+    lines.append(
+        f"- Tenants: on, hoster database schema {schema} (this version: {HOSTER_SCHEMA_VERSION})"
+        + ("" if own else " — NOT a hoster database (application_id)")
+        + f", open_max {open_max}, "
+        f"{len(rows)} tenant(s): " + ", ".join(f"{n} {s}" for s, n in states.items())
+    )
     try:
         instance = instance_vault(cfg.db_path, getattr(cfg, "secrets_key_file", ""))
-    except Exception:            # noqa: BLE001 — no instance key here: the keys are listed as not checked
+    except Exception:  # noqa: BLE001 — no instance key here: the keys are listed as not checked
         instance = None
     broken = 0
     for number, (tenant_id, state) in enumerate(rows, 1):
@@ -967,9 +1046,11 @@ def _tenants(cfg: Any, red: Redactor) -> list[str]:
             try:
                 ring_of(instance, tenant_id, wrapped[tenant_id])
                 key = "wrapped, opens with the instance key"
-            except Exception as e:   # noqa: BLE001 — InvalidTag, an unknown key ID or a planted value
-                key, broken = (f"wrapped, does NOT open with the instance key ({type(e).__name__}) — the start "
-                               "stops"), broken + 1
+            except Exception as e:  # noqa: BLE001 — InvalidTag, an unknown key ID or a planted value
+                key, broken = (
+                    (f"wrapped, does NOT open with the instance key ({type(e).__name__}) — the start stops"),
+                    broken + 1,
+                )
         path = cfg.db_path if tenant_id == MAIN else os.path.join(directory, f"{tenant_id}.db")
         tdb = _readonly(path)
         if tdb is None:
@@ -977,8 +1058,9 @@ def _tenants(cfg: Any, red: Redactor) -> list[str]:
             broken += 1
         else:
             present = _scalar(tdb, "PRAGMA user_version")
-            file_state = f"schema {present}" + ("" if present == Store.SCHEMA_VERSION else
-                                                f" (this version: {Store.SCHEMA_VERSION})")
+            file_state = f"schema {present}" + (
+                "" if present == Store.SCHEMA_VERSION else f" (this version: {Store.SCHEMA_VERSION})"
+            )
             found = _update_blockers(tdb, present)
             blockers = "none" if len(found) == 1 and "none" in found[0] else str(len(found) - 1)
             tdb.close()
@@ -1004,8 +1086,9 @@ def _read_log(path: str, n: int) -> list[str]:
     return found[-n:] if n > 0 else []
 
 
-def build_report(cfg: Any, *, mode: str, source: str, db_path: str = "", log_path: str = "", lines: int = 20,
-                 load_error: str = "") -> dict[str, str]:
+def build_report(
+    cfg: Any, *, mode: str, source: str, db_path: str = "", log_path: str = "", lines: int = 20, load_error: str = ""
+) -> dict[str, str]:
     """The report as sections (ids of `SECTIONS`), already redacted."""
     red = _redactor(cfg)
     if db_path:
@@ -1034,14 +1117,24 @@ def build_report(cfg: Any, *, mode: str, source: str, db_path: str = "", log_pat
     }
 
 
-TITLES = {"environment": "Environment", "configuration": "Configuration (shape only)", "checks": "Checks",
-          "log": "Security log"}
+TITLES = {
+    "environment": "Environment",
+    "configuration": "Configuration (shape only)",
+    "checks": "Checks",
+    "log": "Security log",
+}
 
 
 def render(report: dict[str, str]) -> str:
-    out = ["## TinySesam diagnostics report", "",
-           ("Nothing has been sent. Read this report before you share it: host names, addresses, URLs, user names, "
-            "paths and secrets are replaced by placeholders, but you know your setup best."), ""]
+    out = [
+        "## TinySesam diagnostics report",
+        "",
+        (
+            "Nothing has been sent. Read this report before you share it: host names, addresses, URLs, user names, "
+            "paths and secrets are replaced by placeholders, but you know your setup best."
+        ),
+        "",
+    ]
     for key in SECTIONS:
         out += [f"### {TITLES[key]}", "", report[key], ""]
     return "\n".join(out)
@@ -1050,6 +1143,7 @@ def render(report: dict[str, str]) -> str:
 def issue_link(report: dict[str, str], mode: str = "library") -> tuple[str, list[str]]:
     """A prefilled link to the bug form, and the sections that did not fit (they say so in the link)."""
     from . import current_version
+
     fields = dict(report)
     left_out: list[str] = []
 
@@ -1070,9 +1164,11 @@ def issue_link(report: dict[str, str], mode: str = "library") -> tuple[str, list
 
 # --- command ----------------------------------------------------------------------------------------------------------
 
+
 def _load_config(spec: str) -> Any:
     """`module:attr` or `path/to/file.py:attr` → a TinySesamConfig (also from a TinySesam or a factory)."""
     from .config import TinySesamConfig
+
     target, _, attr = spec.rpartition(":")
     if not target:
         target, attr = spec, "config"
@@ -1092,8 +1188,10 @@ def _load_config(spec: str) -> Any:
     if hasattr(obj, "cfg") and isinstance(obj.cfg, TinySesamConfig):
         obj = obj.cfg
     if not isinstance(obj, TinySesamConfig):
-        raise TypeError(f"{spec} is a {type(obj).__name__}: expected a TinySesamConfig, a TinySesam (its `cfg` is "
-                        "taken) or a function returning one")
+        raise TypeError(
+            f"{spec} is a {type(obj).__name__}: expected a TinySesamConfig, a TinySesam (its `cfg` is "
+            "taken) or a function returning one"
+        )
     return obj
 
 
@@ -1102,11 +1200,15 @@ def run(argv: list[str], *, mode: str, prog: str, config_loader: Optional[Callab
     ap = argparse.ArgumentParser(
         prog=prog,
         description="Print a diagnostics report and a prefilled link to the bug form. Makes no network request, "
-                    "writes nothing; check the report before you send it.")
+        "writes nothing; check the report before you send it.",
+    )
     if config_loader is None:
-        ap.add_argument("--config", default="",
-                        help="your configuration as module:attr or file.py:attr — a TinySesamConfig, a TinySesam, "
-                             "or a function returning one (imports your module)")
+        ap.add_argument(
+            "--config",
+            default="",
+            help="your configuration as module:attr or file.py:attr — a TinySesamConfig, a TinySesam, "
+            "or a function returning one (imports your module)",
+        )
     ap.add_argument("--db", default="", help="the database (default: db_path of the configuration); opened read-only")
     ap.add_argument("--log", default="", help="the security log (default: security_log of the configuration)")
     ap.add_argument("--lines", type=int, default=20, help="how many warnings and errors of the log (default 20)")
@@ -1119,7 +1221,7 @@ def run(argv: list[str], *, mode: str, prog: str, config_loader: Optional[Callab
         source = "environment of the gateway"
         try:
             cfg = config_loader()
-        except (Exception, SystemExit) as e:      # a missing variable ends config_from_env with SystemExit
+        except (Exception, SystemExit) as e:  # a missing variable ends config_from_env with SystemExit
             load_error = type(e).__name__ + (f": {e}" if str(e) else "")
     elif a.config:
         source = "a Python object (--config)"
@@ -1131,8 +1233,15 @@ def run(argv: list[str], *, mode: str, prog: str, config_loader: Optional[Callab
         source = "none (--config not given)"
     db_path = a.db or (getattr(cfg, "db_path", "") if cfg is not None else "")
     log_path = a.log or (getattr(cfg, "security_log", "") if cfg is not None else "")
-    report = build_report(cfg, mode=mode, source=source, db_path=db_path, log_path=log_path,
-                          lines=max(0, min(a.lines, 200)), load_error=load_error)
+    report = build_report(
+        cfg,
+        mode=mode,
+        source=source,
+        db_path=db_path,
+        log_path=log_path,
+        lines=max(0, min(a.lines, 200)),
+        load_error=load_error,
+    )
     print(render(report))
     if not a.no_link:
         url, left_out = issue_link(report, mode)

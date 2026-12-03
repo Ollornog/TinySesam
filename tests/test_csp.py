@@ -4,6 +4,7 @@ Proves the library's promise: every built-in page (login/account/TOTP/error)
 runs under a strict, nonce-based CSP — no 'unsafe-inline'. The associated
 browser proof (Chrome blocks on a wrong nonce) is in test_browser.py.
 """
+
 import re
 import os
 import tempfile
@@ -16,12 +17,18 @@ def ok(name):
     print(f"  ✓ {name}")
 
 
-_TAG = re.compile(r'<(script|style)\b')
+_TAG = re.compile(r"<(script|style)\b")
 
 
 def _cfg(**kw):
-    return TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), csrf_enabled=False,
-                           cookie_secure=False, pin_enabled=True, apikey_enabled=True, **kw)
+    return TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        csrf_enabled=False,
+        cookie_secure=False,
+        pin_enabled=True,
+        apikey_enabled=True,
+        **kw,
+    )
 
 
 def _pages(auth):
@@ -31,12 +38,16 @@ def _pages(auth):
         # carried a `style=` attribute that the strict CSP blocks. Without `events` it was missing here,
         # and the check below stayed green (integration finding 9).
         # (Mutation probe: in templates.py put back `<p class=msg style='margin:0 0 8px'>` → rot.)
-        "account": auth.render_page("account", request=None,
-                                    user={"username": "u", "display_name": "U", "id": 1},
-                                    methods=["password", "pin", "passkey"],
-                                    events=[{"ts": 1767225600, "event": "login", "ip": "198.51.100.7"},
-                                            {"ts": 1767225700, "event": "apikey_create", "ip": None,
-                                             "by_admin": True}]),
+        "account": auth.render_page(
+            "account",
+            request=None,
+            user={"username": "u", "display_name": "U", "id": 1},
+            methods=["password", "pin", "passkey"],
+            events=[
+                {"ts": 1767225600, "event": "login", "ip": "198.51.100.7"},
+                {"ts": 1767225700, "event": "apikey_create", "ip": None, "by_admin": True},
+            ],
+        ),
         "totp": auth.render_page("totp", request=None, next="/"),
         "error": auth.render_page("error", request=None, code=404, message="x"),
     }
@@ -59,8 +70,8 @@ for name, resp in _pages(auth).items():
     tags = len(_TAG.findall(body))
     nonced = len(re.findall(rf'<(?:script|style) nonce="{re.escape(n)}"', body))
     assert tags and tags == nonced, f"{name}: {nonced}/{tags} script/style genonced"
-    assert not re.search(r'\son(click|submit)=', body), f"{name}: inline handler remained"
-    assert not re.search(r'\sstyle=', body), f"{name}: style= attribute remained"
+    assert not re.search(r"\son(click|submit)=", body), f"{name}: inline handler remained"
+    assert not re.search(r"\sstyle=", body), f"{name}: style= attribute remained"
     # Precondition: the section is really there — otherwise the line above checked nothing.
     assert name != "account" or "id=eventlist" in body, "account: „Letzte Ereignisse“ missing"
 ok("strict: header + nonce on every <script>/<style>, no inline handlers/style=")
@@ -71,8 +82,7 @@ assert n1 and n2 and n1 != n2, "nonce not fresh per response"
 ok("Nonce fresh per response")
 
 # 3) csp='off' → no header (e.g. when a proxy sets the CSP centrally)
-assert not TinySesam(_cfg(csp="off")).render_page("login", request=None) \
-    .headers.get("content-security-policy")
+assert not TinySesam(_cfg(csp="off")).render_page("login", request=None).headers.get("content-security-policy")
 ok("csp='off' → no header")
 
 # 4) Own policy: {nonce} is replaced, the rest 1:1
@@ -98,14 +108,20 @@ ok("HTTP GET /auth/login carries the CSP header")
 # 7) B3-2: a typo in `csp` was an “own policy” without a directive — the browser discarded
 #    the header, the pages ran without CSP, nobody noticed. Now the build fails.
 from tinysesam.errors import ConfigError  # noqa: E402
+
 for wrong in ("Strict", "stirct", "OFF", "scirpt-src 'none'", ";"):
     try:
         TinySesam(_cfg(csp=wrong))
         assert False, f"csp={wrong!r} should have failed"
     except ConfigError as e:
         assert "csp=" in str(e), str(e)
-for good in ("strict", "off", "", "default-src 'self'; script-src 'nonce-{nonce}'",
-            "Default-Src 'self'; upgrade-insecure-requests"):
+for good in (
+    "strict",
+    "off",
+    "",
+    "default-src 'self'; script-src 'nonce-{nonce}'",
+    "Default-Src 'self'; upgrade-insecure-requests",
+):
     TinySesam(_cfg(csp=good))
 ok("csp: typos without a known directive fail at build time, real policies do not")
 # A3: an unknown directive NEXT TO known ones is skipped by the browser and the rest applied —
@@ -125,8 +141,11 @@ class _Trap(logging.Handler):
 
 _trap = _Trap()
 logging.getLogger("tinysesam.security").addHandler(_trap)
-for mixed in ("default-src 'self'; require-sri-for script",
-                 "default-src 'self'; disown-opener", "default-src 'self'; scirpt-src 'none'"):
+for mixed in (
+    "default-src 'self'; require-sri-for script",
+    "default-src 'self'; disown-opener",
+    "default-src 'self'; scirpt-src 'none'",
+):
     _trap.lines.clear()
     _gm = TinySesam(_cfg(csp=mixed))
     assert config_check.csp_error(mixed) == "", mixed
@@ -148,8 +167,15 @@ from fastapi.responses import PlainTextResponse  # noqa: E402
 
 
 def _hardness_app(**kw):
-    a = TinySesam(_cfg(admin_enabled=True, password_reset_enabled=True, smtp_host="smtp.example",
-                       base_url="https://auth.example", **kw))
+    a = TinySesam(
+        _cfg(
+            admin_enabled=True,
+            password_reset_enabled=True,
+            smtp_host="smtp.example",
+            base_url="https://auth.example",
+            **kw,
+        )
+    )
     ap = FastAPI()
     ap.include_router(a.router())
     a.install_error_pages(ap)
@@ -157,21 +183,25 @@ def _hardness_app(**kw):
     @ap.get("/guest")
     def guest():
         return PlainTextResponse("x", headers={"Vary": "Accept-Encoding"})
+
     return a, ap
 
 
 _a8, _app8 = _hardness_app()
 _c8 = TestClient(_app8)
-_HEAD = {"x-content-type-options": "nosniff", "referrer-policy": "same-origin",
-         "cache-control": "no-store"}
+_HEAD = {"x-content-type-options": "nosniff", "referrer-policy": "same-origin", "cache-control": "no-store"}
 # `/auth/admin` without a session: the guard RAISES — the response is built by the exception handler,
 # bypassing the route class. With and without install_error_pages.
 _app8b = FastAPI()
 _app8b.include_router(_a8.router())
-for cl, away, expected in ((_c8, "/auth/login", 200), (_c8, "/auth/me", 401),
-                          (_c8, "/auth/reset?token=secret", 400), (_c8, "/auth/admin", 401),
-                          (_c8, "/auth/admin/api/users", 401),
-                          (TestClient(_app8b), "/auth/admin/api/users", 401)):
+for cl, away, expected in (
+    (_c8, "/auth/login", 200),
+    (_c8, "/auth/me", 401),
+    (_c8, "/auth/reset?token=secret", 400),
+    (_c8, "/auth/admin", 401),
+    (_c8, "/auth/admin/api/users", 401),
+    (TestClient(_app8b), "/auth/admin/api/users", 401),
+):
     rr = cl.get(away, follow_redirects=False)
     assert rr.status_code == expected, (away, rr.status_code)
     for k, v in _HEAD.items():
@@ -203,8 +233,7 @@ ok("X-Frame-Options only with csp='strict'; the other headers also apply with 'o
 # 9) R8-1: the admin panel runs under the same CSP as every other page — without inline
 #    handlers and without style=, otherwise the policy would break its own buttons.
 _a8.ensure_admin("chef", "secret-12345")
-_c8.post("/auth/login", data={"username": "chef", "password": "secret-12345", "next": "/"},
-         follow_redirects=False)
+_c8.post("/auth/login", data={"username": "chef", "password": "secret-12345", "next": "/"}, follow_redirects=False)
 _p = _c8.get("/auth/admin")
 assert _p.status_code == 200, _p.status_code
 _pcsp = _p.headers.get("content-security-policy", "")
@@ -213,8 +242,9 @@ assert _p.headers.get("x-frame-options") == "SAMEORIGIN", _p.headers
 _pn = _nonce(_p)
 _pb = _p.text
 _ptags = len(_TAG.findall(_pb))
-assert _ptags and _ptags == len(re.findall(rf'<(?:script|style) nonce="{re.escape(_pn)}"', _pb)), \
+assert _ptags and _ptags == len(re.findall(rf'<(?:script|style) nonce="{re.escape(_pn)}"', _pb)), (
     "panel: not every <script>/<style> carries the nonce"
+)
 assert not re.search(r"\son[a-z]+=", _pb), re.findall(r"\son[a-z]+=[^>]{0,40}", _pb)[:3]
 assert not re.search(r"\sstyle=", _pb), re.findall(r"\sstyle=[^>]{0,40}", _pb)[:3]
 ok("admin panel: CSP with nonce, X-Frame-Options, no inline handlers/style=")
@@ -227,8 +257,7 @@ _app9 = FastAPI()
 _app9.include_router(_a8.router())
 _app9.include_router(_a8.admin_router(), prefix="/admin")
 _c9 = TestClient(_app9)
-_c9.post("/auth/login", data={"username": "chef", "password": "secret-12345", "next": "/"},
-         follow_redirects=False)
+_c9.post("/auth/login", data={"username": "chef", "password": "secret-12345", "next": "/"}, follow_redirects=False)
 _p9 = _c9.get("/admin")
 assert _p9.status_code == 200 and "nonce-" in _p9.headers.get("content-security-policy", ""), _p9.headers
 assert _p9.headers.get("cache-control") == "no-store"
@@ -250,13 +279,18 @@ _app10.include_router(_a8.router())
 async def _guest_handler(request, exc):
     if exc.headers and "Location" in exc.headers:
         return _RR(exc.headers["Location"], status_code=303)
-    return _JR({"detail": exc.detail, "keys": sorted((exc.headers or {}).keys())},
-               status_code=exc.status_code, headers=exc.headers)
+    return _JR(
+        {"detail": exc.detail, "keys": sorted((exc.headers or {}).keys())},
+        status_code=exc.status_code,
+        headers=exc.headers,
+    )
 
 
 _r10 = TestClient(_app10).get("/auth/admin", headers={"accept": "text/html"}, follow_redirects=False)
-assert _r10.status_code == 303 and _r10.headers.get("location", "").startswith("/auth/login"), \
-    (_r10.status_code, _r10.headers)
+assert _r10.status_code == 303 and _r10.headers.get("location", "").startswith("/auth/login"), (
+    _r10.status_code,
+    _r10.headers,
+)
 _e = _HE(403, "x", headers={"X-TinySesam-Reauth": "/auth/reauth", "Vary": "Accept"})
 _a8._header_lines_error(_e)
 assert _e.headers["X-TinySesam-Reauth"] == "/auth/reauth" and _e.headers["Vary"] == "Accept, Cookie", _e.headers
@@ -302,8 +336,7 @@ def _broken(*a, **k):
 
 _a8.store.recent_audit = _broken
 try:
-    _r500 = TestClient(_app8, raise_server_exceptions=False).get(
-        "/auth/admin/api/audit", cookies=dict(_c8.cookies))
+    _r500 = TestClient(_app8, raise_server_exceptions=False).get("/auth/admin/api/audit", cookies=dict(_c8.cookies))
 finally:
     _a8.store.recent_audit = _orig_audit
 assert _r500.status_code == 500 and _r500.json() == {"detail": "internal server error"}, _r500.text

@@ -11,6 +11,7 @@ Attacker: a stolen session cookie whose confirmation has expired, plus one sign-
 access with `magiclink_self_request`, or a link an admin handed out). Without the cookie the same link stops at
 the TOTP step; without the link the cookie gets 403 `stepup`.
 """
+
 import os
 import sys
 import tempfile
@@ -30,10 +31,21 @@ def ok(name):
     print(f"  ✓ {name}")
 
 
-auth = TinySesam(TinySesamConfig(
-    csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False,
-    oidc_enabled=False, cookie_secure=False, magiclink_enabled=True, apikey_enabled=True,
-    base_url="https://auth.example.com", stepup_max_age_sec=900, qr_login_enabled=True))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        magiclink_enabled=True,
+        apikey_enabled=True,
+        base_url="https://auth.example.com",
+        stepup_max_age_sec=900,
+        qr_login_enabled=True,
+    )
+)
 uid = auth.create_user("carol", password="a long probe password 4711", email="carol@example.com")
 auth.totp_confirm(uid, previous_code(auth.totp_begin(uid)["secret"]))
 app = FastAPI()
@@ -51,8 +63,9 @@ ok("baseline: the link alone does not sign in an account with TOTP")
 c = TestClient(app)
 tok = auth.store.create_session(uid, 86400, True, "password", factors=["password", "totp"])
 then = int(time.time()) - 7200
-auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                 (then, then, auth.store.session_hash(tok)))
+auth.store._exec(
+    "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+)
 c.cookies.set(auth.session_cookie_name, tok)
 assert c.post("/auth/apikeys", json={"name": "x"}).status_code == 403
 ok("baseline: the stale session cannot create an API key (step-up demanded)")
@@ -62,7 +75,8 @@ c.post(f"/auth/magic/{raw}", follow_redirects=False)
 r = c.post("/auth/apikeys", json={"name": "persistence"})
 assert r.status_code == 403, (
     f"the sign-in link made the stale session fresh: POST /auth/apikeys → {r.status_code} "
-    "(a link is no step-up factor — stepup_options() does not name it)")
+    "(a link is no step-up factor — stepup_options() does not name it)"
+)
 ok("a sign-in link redeemed in a stale session is no step-up")
 
 # ---------- the same question for the other paths that attach a factor to a full session ----------
@@ -72,10 +86,12 @@ import re  # noqa: E402
 def stale(client):
     """Make the session in `client` full but stale again (last confirmation two hours ago)."""
     t = int(time.time()) - 7200
-    for ck in client.cookies.jar:       # the cookie set by hand above and the one a rotation set may both be there
+    for ck in client.cookies.jar:  # the cookie set by hand above and the one a rotation set may both be there
         if ck.name == auth.session_cookie_name:
-            auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                             (t, t, auth.store.session_hash(ck.value)))
+            auth.store._exec(
+                "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
+                (t, t, auth.store.session_hash(ck.value)),
+            )
     assert client.post("/auth/apikeys", json={"name": "probe"}).status_code == 403
 
 
@@ -89,7 +105,8 @@ assert auth.store.approve_qr_token(auth._qr_hash(code), uid)
 r = c.post("/auth/qr/finish", data={"code": code, "secret": qr_secret}, follow_redirects=False)
 assert r.status_code == 303, r.status_code
 assert c.post("/auth/apikeys", json={"name": "persistence"}).status_code == 403, (
-    "a cross-device approval finished in the stale session made it fresh")
+    "a cross-device approval finished in the stale session made it fresh"
+)
 ok("a cross-device approval finished in a stale session is no step-up")
 
 # Positive control: a factor that IS a step-up method still refreshes — the password typed into the sign-in form
@@ -104,11 +121,15 @@ ok("positive control: the password on the sign-in form still refreshes a full se
 auth.cfg.stepup_methods = ["totp"]
 stale(c)
 r = c.post("/auth/login", data={"username": "carol", "password": PASSWORD, "next": "/"}, follow_redirects=False)
-assert r.status_code == 303, r.status_code          # the password itself is right — it just refreshes nothing
+assert r.status_code == 303, r.status_code  # the password itself is right — it just refreshes nothing
 assert c.post("/auth/apikeys", json={"name": "x"}).status_code == 403, (
-    "the password on the sign-in form got round stepup_methods=['totp']")
-r = c.post("/auth/totp", data={"code": pyotp.TOTP(auth.store.get_totp(uid)["secret"]).now(), "next": "/"},
-           follow_redirects=False)
+    "the password on the sign-in form got round stepup_methods=['totp']"
+)
+r = c.post(
+    "/auth/totp",
+    data={"code": pyotp.TOTP(auth.store.get_totp(uid)["secret"]).now(), "next": "/"},
+    follow_redirects=False,
+)
 assert r.status_code == 303, r.status_code
 assert c.post("/auth/apikeys", json={"name": "after totp"}).status_code == 200
 ok("stepup_methods=['totp']: the password on the sign-in form is no step-up, the TOTP code is")
@@ -120,9 +141,11 @@ auth.cfg.stepup_methods = ["pin"]
 stale(c)
 # T-57: the default window no longer takes the NEXT step; this test signs in with it a second time in one step.
 auth.cfg.totp_window = "previous_and_next"
-r = c.post("/auth/totp", data={"code": next_code(auth.store.get_totp(uid)["secret"]),
-                               "next": "/"}, follow_redirects=False)
-assert r.status_code == 303, r.status_code          # the code is right — it just refreshes nothing
+r = c.post(
+    "/auth/totp", data={"code": next_code(auth.store.get_totp(uid)["secret"]), "next": "/"}, follow_redirects=False
+)
+assert r.status_code == 303, r.status_code  # the code is right — it just refreshes nothing
 assert c.post("/auth/apikeys", json={"name": "x"}).status_code == 403, (
-    "a TOTP code on the sign-in page got round stepup_methods=['pin']")
+    "a TOTP code on the sign-in page got round stepup_methods=['pin']"
+)
 ok("stepup_methods=['pin']: a TOTP code on the sign-in page of the factor is no step-up either")

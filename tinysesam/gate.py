@@ -27,6 +27,7 @@ The building blocks, deliberately small and without a dependency of their own (`
   the proxy sees no roles, only the audience. That is why the role specification is in
   the audience itself (`audience()`), and the proxy names exactly this string there.
 """
+
 from __future__ import annotations
 
 import base64
@@ -57,6 +58,7 @@ def _read_b64u(text: str) -> bytes:
 
 def public_raw(private) -> bytes:
     from cryptography.hazmat.primitives import serialization
+
     return private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 
 
@@ -92,12 +94,22 @@ def issue(private, *, iss: str, aud: str, sub: str, claims: dict, ttl: int, now:
     """A signed token (JWS Compact, `EdDSA`). `claims` are TinySesam's own fields
     without prefix; they end up as `ts_<name>`."""
     head = {"alg": "EdDSA", "typ": TOKEN_TYPE, "kid": key_name_id(public_raw(private))}
-    content = {"iss": iss, "aud": aud, "sub": str(sub), "iat": int(now), "nbf": int(now),
-              "exp": int(now) + int(ttl), "jti": secrets.token_urlsafe(12)}
+    content = {
+        "iss": iss,
+        "aud": aud,
+        "sub": str(sub),
+        "iat": int(now),
+        "nbf": int(now),
+        "exp": int(now) + int(ttl),
+        "jti": secrets.token_urlsafe(12),
+    }
     for name, value in claims.items():
         content[CLAIM_PREFIX + name] = value
-    parts = (_b64u(json.dumps(head, separators=(",", ":")).encode()) + "."
-             + _b64u(json.dumps(content, separators=(",", ":"), ensure_ascii=False).encode("utf-8")))
+    parts = (
+        _b64u(json.dumps(head, separators=(",", ":")).encode())
+        + "."
+        + _b64u(json.dumps(content, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    )
     return parts + "." + _b64u(private.sign(parts.encode("ascii")))
 
 
@@ -108,6 +120,7 @@ def check(public: bytes, token: str, *, aud: str, iss: str, now: int) -> Optiona
     signature, `iss`, `aud`, `nbf`, `exp`. Without clock tolerance — the proxy gives that, if at all."""
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
     try:
         k, i, s = str(token or "").split(".")
         head = json.loads(_read_b64u(k))
@@ -125,7 +138,7 @@ def check(public: bytes, token: str, *, aud: str, iss: str, now: int) -> Optiona
     try:
         if int(content["nbf"]) > now or int(content["exp"]) <= now:
             return None
-    except (KeyError, TypeError, ValueError, OverflowError):    # OverflowError: `1e400` parses as infinity (T-121)
+    except (KeyError, TypeError, ValueError, OverflowError):  # OverflowError: `1e400` parses as infinity (T-121)
         return None
     return content
 

@@ -4,6 +4,7 @@ Measured with a stand-in `docker` (a script that logs its calls and copies a fak
 keeps the binary, the second needs no Docker at all, a changed build input gives a new build and removes the old
 directory, and without Docker the answer names the missing tool instead of failing.
 """
+
 import os
 import pathlib
 import shutil
@@ -21,15 +22,17 @@ try:
     bindir.mkdir()
     fake = bindir / "docker"
     fake.write_text(
-        '#!/bin/sh\n'
+        "#!/bin/sh\n"
         'echo "$1" >> "$FAKE_DOCKER_LOG"\n'
         'case "$1" in\n'
-        '  info) echo 27 ;;\n'
-        '  build) exit 0 ;;\n'
-        '  create) echo cid1 ;;\n'
+        "  info) echo 27 ;;\n"
+        "  build) exit 0 ;;\n"
+        "  create) echo cid1 ;;\n"
         '  cp) printf "#!/bin/sh\\necho fake caddy\\n" > "$3" ;;\n'
-        '  rm) exit 0 ;;\n'
-        'esac\n', encoding="utf-8")
+        "  rm) exit 0 ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
     fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
     cache = tmp / "cache"
     os.environ.update({"XDG_CACHE_HOME": str(cache), "FAKE_DOCKER_LOG": str(log)})
@@ -75,7 +78,9 @@ finally:
 # The repo extra of the pre-push hook starts the suite for a change near the gate (a change in deploy/forward-auth/ names
 # no test by file name) and treats the skip of the suite as a named hint, not as red.
 extras = sorted(p for p in (gcb.ROOT / ".githooks").glob("pre-push.*"))
-assert len(extras) == 1, f"the repo extra of the pre-push hook (.githooks/pre-push.<extra>) is missing or doubled: {extras}"
+assert len(extras) == 1, (
+    f"the repo extra of the pre-push hook (.githooks/pre-push.<extra>) is missing or doubled: {extras}"
+)
 hook_extra = extras[0]
 text = hook_extra.read_text(encoding="utf-8")
 assert os.access(hook_extra, os.X_OK), "the pre-push extra is not executable — the hook aborts the push on that"

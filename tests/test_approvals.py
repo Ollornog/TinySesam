@@ -23,6 +23,7 @@ changes".
 
 The software authenticator builds real WebAuthn assertions (P-256): the library's real verification runs.
 """
+
 import base64
 import hashlib
 import json
@@ -55,9 +56,17 @@ def ok(name):
 
 
 def build(**over):
-    cfg = dict(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False,
-               oidc_enabled=False, cookie_secure=False, base_url=BASE, approvals_enabled=True,
-               available_roles=list(ROLES), admin_delegates={"teamadmin": {"roles": ["editors", "viewers"]}})
+    cfg = dict(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        approvals_enabled=True,
+        available_roles=list(ROLES),
+        admin_delegates={"teamadmin": {"roles": ["editors", "viewers"]}},
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     auth.set_security("password_min_length_single_factor", 8)
@@ -72,8 +81,9 @@ def session(auth, app, uid, age=0):
     tok = auth.store.create_session(uid, 86400, True, "password", factors=["password"])
     if age:
         then = int(time.time()) - age
-        auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                         (then, then, auth.store.session_hash(tok)))
+        auth.store._exec(
+            "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+        )
     c.cookies.set(auth.session_cookie_name, tok)
     c.cookies.set(auth.csrf_cookie_name, CSRF)
     return c
@@ -84,8 +94,7 @@ def machine(app):
 
 
 def request(auth, app, api_key, type_="tinysesam.account.set_roles", **fields):
-    r = machine(app).post("/auth/api/approvals", headers={"X-Api-Key": api_key},
-                          json={"type": type_, "fields": fields})
+    r = machine(app).post("/auth/api/approvals", headers={"X-Api-Key": api_key}, json={"type": type_, "fields": fields})
     assert r.status_code == 201, (r.status_code, r.text)
     return r.json()
 
@@ -126,50 +135,71 @@ assert a1["approve_url"] == f"{BASE}/auth/approvals/{a1['id']}" and a1["state"] 
 st = machine(app).get(f"/auth/api/approvals/{a1['id']}", headers={"X-Api-Key": boss_key})
 assert st.status_code == 200 and st.json()["state"] == "pending" and st.headers["cache-control"] == "no-store"
 row1 = auth.store.get_approval(a1["id"])
-assert row1["payload"] == apv.canonical(json.loads(row1["payload"])) and row1["payload_hash"] == apv.payload_hash(
-    row1["payload"]) and row1["requester_kind"] == "apikey" and row1["class"] == "tinysesam"
+assert (
+    row1["payload"] == apv.canonical(json.loads(row1["payload"]))
+    and row1["payload_hash"] == apv.payload_hash(row1["payload"])
+    and row1["requester_kind"] == "apikey"
+    and row1["class"] == "tinysesam"
+)
 ok("request: 201 with id, match code, approve_url from base_url; status for the requester, no-store")
 
-bad = [({"type": "tinysesam.account.delete", "fields": {"account": "2"}}, "invalid_type"),
-       ({"type": "tinysesam.account.disable", "fields": {"account": 2}}, "invalid_request"),
-       ({"type": "tinysesam.account.disable", "fields": {"account": "2", "x": 1}}, "invalid_request"),
-       ({"type": "tinysesam.account.disable", "fields": {}}, "invalid_request"),
-       ({"type": "tinysesam.account.set_roles", "fields": {"account": "2"}}, "invalid_request"),
-       ({"type": "tinysesam.account.set_roles", "fields": {"account": "2", "add": ["a\nb"]}}, "invalid_request"),
-       ({"type": "tinysesam.account.set_roles", "fields": {"account": "2", "add": ["a,b"]}}, "invalid_request"),
-       ({"type": "tinysesam.account.set_roles", "fields": {"account": "2", "add": ["x"], "remove": ["x"]}},
-        "invalid_request"),
-       ({"type": "tinysesam.account.disable", "fields": {"account": "2"}, "subject": "2"}, "invalid_request")]
+bad = [
+    ({"type": "tinysesam.account.delete", "fields": {"account": "2"}}, "invalid_type"),
+    ({"type": "tinysesam.account.disable", "fields": {"account": 2}}, "invalid_request"),
+    ({"type": "tinysesam.account.disable", "fields": {"account": "2", "x": 1}}, "invalid_request"),
+    ({"type": "tinysesam.account.disable", "fields": {}}, "invalid_request"),
+    ({"type": "tinysesam.account.set_roles", "fields": {"account": "2"}}, "invalid_request"),
+    ({"type": "tinysesam.account.set_roles", "fields": {"account": "2", "add": ["a\nb"]}}, "invalid_request"),
+    ({"type": "tinysesam.account.set_roles", "fields": {"account": "2", "add": ["a,b"]}}, "invalid_request"),
+    (
+        {"type": "tinysesam.account.set_roles", "fields": {"account": "2", "add": ["x"], "remove": ["x"]}},
+        "invalid_request",
+    ),
+    ({"type": "tinysesam.account.disable", "fields": {"account": "2"}, "subject": "2"}, "invalid_request"),
+]
 for body, code in bad:
     r = machine(app).post("/auth/api/approvals", headers={"X-Api-Key": boss_key}, json=body)
     assert r.status_code == 400 and r.json()["error"] == code, (body, r.status_code, r.text)
 r = machine(app).post("/auth/api/approvals", json={"type": "tinysesam.account.disable", "fields": {"account": "2"}})
 assert r.status_code == 401, r.status_code
-r = machine(app).post("/auth/api/approvals", headers={"Authorization": "Bearer an-oauth-access-token"},
-                      json={"type": "tinysesam.account.disable", "fields": {"account": "2"}})
+r = machine(app).post(
+    "/auth/api/approvals",
+    headers={"Authorization": "Bearer an-oauth-access-token"},
+    json={"type": "tinysesam.account.disable", "fields": {"account": "2"}},
+)
 assert r.status_code == 403 and r.json()["error"] == "unsupported_token", r.text
 c_boss = session(auth, app, boss)
-r = c_boss.post("/auth/api/approvals", json={"type": "tinysesam.account.disable", "fields": {"account": "2"}},
-                headers={"X-CSRF-Token": CSRF})
+r = c_boss.post(
+    "/auth/api/approvals",
+    json={"type": "tinysesam.account.disable", "fields": {"account": "2"}},
+    headers={"X-CSRF-Token": CSRF},
+)
 assert r.status_code == 401, "a session alone requested an approval"
 carol_key = auth.create_api_key(carol, name="carol")["key"]
 foreign_get = machine(app).get(f"/auth/api/approvals/{a1['id']}", headers={"X-Api-Key": carol_key})
 foreign_delete = machine(app).delete(f"/auth/api/approvals/{a1['id']}", headers={"X-Api-Key": carol_key})
 assert foreign_get.status_code == 404 and foreign_delete.status_code == 404
-ok("request: unknown type/field, wrong type, control character, comma, subject → 400; no key 401; "
-   "OAuth token 403; a session alone 401; another key's id → 404")
+ok(
+    "request: unknown type/field, wrong type, control character, comma, subject → 400; no key 401; "
+    "OAuth token 403; a session alone 401; another key's id → 404"
+)
 
 # ══ 1. confirming with a token → 403 ════════════════════════════════════════════════════════════════════════════
 digest = page_hash(c_boss, a1["id"])
 form = {"_csrf": CSRF, "decision": "approve", "payload_hash": digest, "password": PW}
 r1 = machine(app).post(f"/auth/approvals/{a1['id']}", headers={"X-Api-Key": boss_key}, data=form)
-r2 = machine(app).post(f"/auth/approvals/{a1['id']}", headers={"Authorization": "Bearer an-oauth-access-token"},
-                       data=form)
+r2 = machine(app).post(
+    f"/auth/approvals/{a1['id']}", headers={"Authorization": "Bearer an-oauth-access-token"}, data=form
+)
 human = auth.create_api_key(boss, name="human", kind="human")["key"]
 r3 = c_boss.post(f"/auth/approvals/{a1['id']}", headers={"X-Api-Key": human}, data=form)
 r4 = c_boss.post(f"/auth/approvals/{a1['id']}", headers={"Authorization": f"Bearer {boss_key}"}, data=form)
-assert [r1.status_code, r2.status_code, r3.status_code, r4.status_code] == [403] * 4, \
-    [r1.status_code, r2.status_code, r3.status_code, r4.status_code]
+assert [r1.status_code, r2.status_code, r3.status_code, r4.status_code] == [403] * 4, [
+    r1.status_code,
+    r2.status_code,
+    r3.status_code,
+    r4.status_code,
+]
 assert state(auth, a1["id"]) == "pending" and roles_of(auth, anna) == ["viewers"]
 assert len(audit(auth, "approval_denied")) >= 4
 ok("1: confirming with an API key, an OAuth token, a human key beside its session → 403, nothing changed")
@@ -177,17 +207,26 @@ ok("1: confirming with an API key, an OAuth token, a human key beside its sessio
 # ══ 2. another account ══════════════════════════════════════════════════════════════════════════════════════════
 c_carol = session(auth, app, carol)
 p = c_carol.get(f"/auth/approvals/{a1['id']}")
-assert p.status_code == 404 and "anna" not in p.text and a1["match_code"] not in p.text and "editors" not in p.text \
-    and "apvforeign" in p.text, p.text[:500]
+assert (
+    p.status_code == 404
+    and "anna" not in p.text
+    and a1["match_code"] not in p.text
+    and "editors" not in p.text
+    and "apvforeign" in p.text
+), p.text[:500]
 assert c_carol.get("/auth/approvals/apv_" + "a" * 26).text.count("apvforeign") == 1, "unknown id answers differently"
 r = c_carol.post(f"/auth/approvals/{a1['id']}", data=dict(form, password=PW))
 assert r.status_code == 404 and state(auth, a1["id"]) == "pending" and roles_of(auth, anna) == ["viewers"]
 ok("2: another account sees a neutral page (no summary, no code), cannot confirm (404), state unchanged")
 
 # ══ 3. step-up per approval ═════════════════════════════════════════════════════════════════════════════════════
-c_fresh = session(auth, app, boss)              # signed in this second: the session's step-up window is fresh
-assert auth.stepup_fresh(type("R", (), {"cookies": {auth.session_cookie_name: c_fresh.cookies.get(
-    auth.session_cookie_name)}, "headers": {}})(), dict(auth.get_user(boss), _via="session"))
+c_fresh = session(auth, app, boss)  # signed in this second: the session's step-up window is fresh
+assert auth.stepup_fresh(
+    type(
+        "R", (), {"cookies": {auth.session_cookie_name: c_fresh.cookies.get(auth.session_cookie_name)}, "headers": {}}
+    )(),
+    dict(auth.get_user(boss), _via="session"),
+)
 r = decide(c_fresh, a1["id"])
 assert r.status_code in (400, 401, 403) and state(auth, a1["id"]) == "pending", r.status_code
 r = decide(c_fresh, a1["id"], password="wrong password 0000")
@@ -212,7 +251,9 @@ ct = session(auth_t, app_t, tina)
 assert "name=password" not in ct.get(f"/auth/approvals/{at['id']}").text
 assert decide(ct, at["id"], password=PW).status_code == 403 and state(auth_t, at["id"]) == "pending"
 assert decide(ct, at["id"], code=_totp_clock.code(pyotp.TOTP(secret))).status_code == 200
-assert state(auth_t, at["id"]) == "consumed" and json.loads(auth_t.store.get_approval(at["id"])["stepup_amr"]) == ["otp"]
+assert state(auth_t, at["id"]) == "consumed" and json.loads(auth_t.store.get_approval(at["id"])["stepup_amr"]) == [
+    "otp"
+]
 ok("3: stepup_methods=['totp'] — the password is neither offered nor accepted, the TOTP code confirms (amr otp)")
 
 # ══ 4. one transition ═══════════════════════════════════════════════════════════════════════════════════════════
@@ -229,7 +270,7 @@ original = auth._stepup_secret
 
 def waiting(*a, **k):
     out = original(*a, **k)
-    gate.wait()           # both requests have passed the state check and the step-up before either transitions
+    gate.wait()  # both requests have passed the state check and the step-up before either transitions
     return out
 
 
@@ -259,9 +300,13 @@ ok("4: a second POST → 409; two parallel confirmations → one 200, one 409, o
 a5 = request(auth, app, boss_key, account=str(anna), add=["teamadmin"])
 d5 = page_hash(c_boss, a5["id"])
 changed = apv.canonical({"type": "tinysesam.account.set_roles", "account": str(boss), "add": [], "remove": ["x"]})
-auth.store._exec("UPDATE approval SET payload=?, payload_hash=? WHERE id=?", (changed, apv.payload_hash(changed), a5["id"]))
+auth.store._exec(
+    "UPDATE approval SET payload=?, payload_hash=? WHERE id=?", (changed, apv.payload_hash(changed), a5["id"])
+)
 r = decide(c_boss, a5["id"], digest=d5, password=PW)
-assert r.status_code == 409 and state(auth, a5["id"]) == "pending" and "teamadmin" not in roles_of(auth, anna), r.status_code
+assert r.status_code == 409 and state(auth, a5["id"]) == "pending" and "teamadmin" not in roles_of(auth, anna), (
+    r.status_code
+)
 assert auth.t("apv.changed") in r.text
 assert any("payload_changed" in (z["detail"] or "") for z in audit(auth, "approval_denied"))
 ok("5: a payload that changed after the page was shown → 409, the page shows the current one, nothing executed")
@@ -276,67 +321,91 @@ assert decide(c_dana, a6["id"], password=PW).status_code == 200
 assert auth.store.get_approval(a6["id"])["result"] == "ok" and roles_of(auth, erik) == ["editors", "viewers"]
 a6b = request(auth, app, dana_key, account=str(erik), remove=["editors"])
 d6b = page_hash(c_dana, a6b["id"])
-auth.set_roles(dana, [])                         # the delegation ends between request and confirmation
+auth.set_roles(dana, [])  # the delegation ends between request and confirmation
 r = decide(c_dana, a6b["id"], digest=d6b, password=PW)
-assert r.status_code == 200 and auth.store.get_approval(a6b["id"])["result"] == "forbidden", \
-    (r.status_code, auth.store.get_approval(a6b["id"])["result"])
+assert r.status_code == 200 and auth.store.get_approval(a6b["id"])["result"] == "forbidden", (
+    r.status_code,
+    auth.store.get_approval(a6b["id"])["result"],
+)
 assert state(auth, a6b["id"]) == "consumed" and roles_of(auth, erik) == ["editors", "viewers"]
 auth.set_roles(dana, ["teamadmin"])
-a6c = request(auth, app, dana_key, account=str(boss), add=["editors"])     # an admin: out of the delegate's scope
+a6c = request(auth, app, dana_key, account=str(boss), add=["editors"])  # an admin: out of the delegate's scope
 p = c_dana.get(f"/auth/approvals/{a6c['id']}")
 assert "boss" not in p.text and f"#{boss}" in p.text, "the page named an account the delegate may not see"
 assert decide(c_dana, a6c["id"], password=PW).status_code == 200
 assert auth.store.get_approval(a6c["id"])["result"] == "forbidden" and roles_of(auth, boss) == []
-ok("6: a delegate in scope → ok; delegation gone before confirming → forbidden; an account out of scope is named "
-   "by id only and → forbidden")
+ok(
+    "6: a delegate in scope → ok; delegation gone before confirming → forbidden; an account out of scope is named "
+    "by id only and → forbidden"
+)
 
 # ══ 7. service account ══════════════════════════════════════════════════════════════════════════════════════════
 svc = auth.create_service("backup-bot", roles=["editors"])
 svc_key = auth.create_api_key(svc, name="bot")["key"]
-r = machine(app).post("/auth/api/approvals", headers={"X-Api-Key": svc_key},
-                      json={"type": "tinysesam.apikey.revoke", "fields": {"key": "1"}})
+r = machine(app).post(
+    "/auth/api/approvals",
+    headers={"X-Api-Key": svc_key},
+    json={"type": "tinysesam.apikey.revoke", "fields": {"key": "1"}},
+)
 assert r.status_code == 403 and r.json()["error"] == "no_approver", r.text
 assert any("no_approver" in (z["detail"] or "") for z in audit(auth, "approval_denied"))
 ok("7: a service account's key → 403 no_approver (nobody could confirm), audited")
 
 # ══ 8. limits and the rejection lock ════════════════════════════════════════════════════════════════════════════
-auth8, app8 = build(approval_open_per_account=2, approval_open_per_token=5, approval_requests_per_hour=6,
-                    approval_reject_limit=2)
+auth8, app8 = build(
+    approval_open_per_account=2, approval_open_per_token=5, approval_requests_per_hour=6, approval_reject_limit=2
+)
 u8 = auth8.create_user("lim", password=PW, is_admin=True)
 k8 = auth8.create_api_key(u8, name="k")["key"]
 t8 = str(auth8.create_user("t8", password=PW))
 first = [request(auth8, app8, k8, "tinysesam.account.disable", account=t8) for _ in range(2)]
-r = machine(app8).post("/auth/api/approvals", headers={"X-Api-Key": k8},
-                       json={"type": "tinysesam.account.disable", "fields": {"account": t8}})
+r = machine(app8).post(
+    "/auth/api/approvals",
+    headers={"X-Api-Key": k8},
+    json={"type": "tinysesam.account.disable", "fields": {"account": t8}},
+)
 assert r.status_code == 429 and r.json()["error_description"] == "open_per_account" and r.headers["retry-after"]
 c8 = session(auth8, app8, u8)
 for a in first:
     assert decide(c8, a["id"], "reject").status_code == 200 and state(auth8, a["id"]) == "rejected"
-r = machine(app8).post("/auth/api/approvals", headers={"X-Api-Key": k8},
-                       json={"type": "tinysesam.account.disable", "fields": {"account": t8}})
+r = machine(app8).post(
+    "/auth/api/approvals",
+    headers={"X-Api-Key": k8},
+    json={"type": "tinysesam.account.disable", "fields": {"account": t8}},
+)
 assert r.status_code == 429 and r.json()["error_description"] == "rejections", r.text
-other_type = request(auth8, app8, k8, "tinysesam.apikey.revoke", key="1")     # the lock is per type
+other_type = request(auth8, app8, k8, "tinysesam.apikey.revoke", key="1")  # the lock is per type
 withdrawn = machine(app8).delete(f"/auth/api/approvals/{other_type['id']}", headers={"X-Api-Key": k8})
 assert withdrawn.json()["state"] == "withdrawn"
 auth8.store._exec("UPDATE approval SET decided_at=decided_at-4000 WHERE state='rejected'")
-request(auth8, app8, k8, "tinysesam.account.disable", account=t8)           # the lock ends after the hour
+request(auth8, app8, k8, "tinysesam.account.disable", account=t8)  # the lock ends after the hour
 auth8_ph, app8_ph = build(approval_requests_per_hour=2, approval_open_per_account=10, approval_open_per_token=10)
 u8b = auth8_ph.create_user("ph", password=PW)
 k8b = auth8_ph.create_api_key(u8b, name="k")["key"]
 for _ in range(2):
     request(auth8_ph, app8_ph, k8b, "tinysesam.apikey.revoke", key="1")
-r = machine(app8_ph).post("/auth/api/approvals", headers={"X-Api-Key": k8b},
-                          json={"type": "tinysesam.apikey.revoke", "fields": {"key": "1"}})
+r = machine(app8_ph).post(
+    "/auth/api/approvals", headers={"X-Api-Key": k8b}, json={"type": "tinysesam.apikey.revoke", "fields": {"key": "1"}}
+)
 assert r.status_code == 429 and r.json()["error_description"] == "per_hour"
 auth8_tk, app8_tk = build(approval_open_per_token=1, approval_open_per_account=10)
 u8c = auth8_tk.create_user("tk", password=PW)
 k8c = auth8_tk.create_api_key(u8c, name="k")["key"]
 request(auth8_tk, app8_tk, k8c, "tinysesam.apikey.revoke", key="1")
-r = machine(app8_tk).post("/auth/api/approvals", headers={"X-Api-Key": k8c},
-                          json={"type": "tinysesam.apikey.revoke", "fields": {"key": "1"}})
+r = machine(app8_tk).post(
+    "/auth/api/approvals", headers={"X-Api-Key": k8c}, json={"type": "tinysesam.apikey.revoke", "fields": {"key": "1"}}
+)
 assert r.status_code == 429 and r.json()["error_description"] == "open_per_token"
-assert machine(app8_tk).post("/auth/api/approvals", headers={"X-Api-Key": auth8_tk.create_api_key(
-    u8c, name="k2")["key"]}, json={"type": "tinysesam.apikey.revoke", "fields": {"key": "1"}}).status_code == 201
+assert (
+    machine(app8_tk)
+    .post(
+        "/auth/api/approvals",
+        headers={"X-Api-Key": auth8_tk.create_api_key(u8c, name="k2")["key"]},
+        json={"type": "tinysesam.apikey.revoke", "fields": {"key": "1"}},
+    )
+    .status_code
+    == 201
+)
 assert len(audit(auth8, "approval_throttled")) == 2
 ok("8: open per account, open per token, per hour and the rejection lock (per type, ends after an hour) → 429")
 
@@ -368,8 +437,11 @@ for csp in ("strict", "off", "default-src 'self'; frame-ancestors *"):
     for path in (f"/auth/approvals/{x['id']}", "/auth/approvals"):
         h = c10.get(path).headers
         policy = h.get("content-security-policy", "")
-        assert "frame-ancestors 'none'" in policy and "frame-ancestors *" not in policy \
-            and h.get("x-frame-options") == "DENY", (csp, path, policy, h.get("x-frame-options"))
+        assert (
+            "frame-ancestors 'none'" in policy
+            and "frame-ancestors *" not in policy
+            and h.get("x-frame-options") == "DENY"
+        ), (csp, path, policy, h.get("x-frame-options"))
 ok("10: frame-ancestors 'none' + X-Frame-Options DENY with csp strict, off and an own policy")
 
 # ══ 11. a GET never confirms ════════════════════════════════════════════════════════════════════════════════════
@@ -383,7 +455,7 @@ ok("11: a GET with every field of a decision decides nothing")
 # ══ 12. summary escaped, from the database ══════════════════════════════════════════════════════════════════════
 evil = "<img src=x onerror=alert(1)>"
 a12 = request(auth, app, boss_key, account=str(anna), add=[evil])
-auth.set_roles(anna, ["viewers", "editors"])        # changed AFTER the request: the page shows the state now
+auth.set_roles(anna, ["viewers", "editors"])  # changed AFTER the request: the page shows the state now
 p = c_boss.get(f"/auth/approvals/{a12['id']}").text
 assert evil not in p and "&lt;img src=x onerror=alert(1)&gt;" in p, "the role was inserted raw"
 assert re.search(r"Roles now</th><td><bdi>editors, viewers</bdi>", p), "the current roles do not come from the database"
@@ -394,6 +466,7 @@ ok("12: values escaped and bidi-isolated; the current roles come from the databa
 try:
     import cbor2  # noqa: F401
     import webauthn  # noqa: F401
+
     HAS_PASSKEY = True
 except ModuleNotFoundError:
     HAS_PASSKEY = False
@@ -425,12 +498,23 @@ if HAS_PASSKEY:
     def assertion(options: dict) -> str:
         counter[0] += 1
         auth_data = hashlib.sha256(RP.encode()).digest() + bytes([0x01 | 0x04]) + counter[0].to_bytes(4, "big")
-        client = json.dumps({"type": "webauthn.get", "challenge": options["challenge"], "origin": ORIGIN,
-                             "crossOrigin": False}).encode()
+        client = json.dumps(
+            {"type": "webauthn.get", "challenge": options["challenge"], "origin": ORIGIN, "crossOrigin": False}
+        ).encode()
         sig = key13.sign(auth_data + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256()))
-        return json.dumps({"id": b64u(cred_id), "rawId": b64u(cred_id), "type": "public-key",
-                           "response": {"clientDataJSON": b64u(client), "authenticatorData": b64u(auth_data),
-                                        "signature": b64u(sig), "userHandle": None}})
+        return json.dumps(
+            {
+                "id": b64u(cred_id),
+                "rawId": b64u(cred_id),
+                "type": "public-key",
+                "response": {
+                    "clientDataJSON": b64u(client),
+                    "authenticatorData": b64u(auth_data),
+                    "signature": b64u(sig),
+                    "userHandle": None,
+                },
+            }
+        )
 
     k13 = a13.create_api_key(u13, name="k")["key"]
     x13 = request(a13, b13, k13, "tinysesam.account.disable", account=str(a13.create_user("vic", password=PW)))
@@ -442,7 +526,9 @@ if HAS_PASSKEY:
     opts = begin.json()
     flow = json.loads(a13.store._one("SELECT data FROM flow WHERE key=?", ("apvpk:" + x13["id"],))["data"])
     digest13 = a13.store.get_approval(x13["id"])["payload_hash"]
-    want = hashlib.sha256(b"tinysesam-approval:" + unb64u(flow["nonce"]) + x13["id"].encode() + digest13.encode()).digest()
+    want = hashlib.sha256(
+        b"tinysesam-approval:" + unb64u(flow["nonce"]) + x13["id"].encode() + digest13.encode()
+    ).digest()
     assert unb64u(opts["challenge"]) == want, "the challenge is not SHA-256(prefix ‖ nonce ‖ id ‖ payload_hash)"
     assert [c["id"] for c in opts["allowCredentials"]] == [b64u(cred_id)] and opts["userVerification"] == "required"
     other = request(a13, b13, k13, "tinysesam.apikey.revoke", key="99")
@@ -458,8 +544,10 @@ if HAS_PASSKEY:
     x13b = request(a13, b13, k13, "tinysesam.apikey.revoke", key="98")
     assert decide(c13, x13b["id"], webauthn=answer).status_code == 401 and state(a13, x13b["id"]) == "pending"
     assert c13.post(f"/auth/approvals/{x13['id']}/passkey", headers={"X-API-Key": k13}).status_code == 403
-    ok("13: passkey challenge = SHA-256(prefix ‖ nonce ‖ id ‖ payload_hash), own credentials only, UV required; "
-       "a gesture for one approval does not confirm another, nor twice")
+    ok(
+        "13: passkey challenge = SHA-256(prefix ‖ nonce ‖ id ‖ payload_hash), own credentials only, UV required; "
+        "a gesture for one approval does not confirm another, nor twice"
+    )
 else:
     print("  - 13 skipped: extra [passkey] or cbor2 missing (a skip is not a green — check.sh installs it)")
 
@@ -474,9 +562,15 @@ if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
             pass
 
     ao, bo = build(oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret")
-    ao.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
-                     "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+    ao.oidc._meta = {
+        "issuer": IDP,
+        "authorization_endpoint": IDP + "/authorize",
+        "token_endpoint": IDP + "/token",
+        "userinfo_endpoint": IDP + "/userinfo",
+        "jwks_uri": IDP + "/jwks",
+    }
     from tinysesam.oidc import OIDCClient
+
     ao.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo({}, expected_sub)
     co = TestClient(bo, base_url=BASE, follow_redirects=False)
 
@@ -485,7 +579,9 @@ if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
         if auth_time is not None:
             claims["auth_time"] = auth_time
         ao.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-            _Claims({**claims, "nonce": nonce}), {"access_token": "at"})
+            _Claims({**claims, "nonce": nonce}),
+            {"access_token": "at"},
+        )
         start = co.get("/auth/oidc/start?next=/" + extra)
         query = parse_qs(urlparse(start.headers["location"]).query)
         return query, co.get(f"/auth/oidc/callback?code=x&state={query['state'][0]}")
@@ -510,19 +606,23 @@ if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
     assert json.loads(ao.store.get_approval(xo["id"])["stepup_amr"]) == ["oidc"]
     xo2 = request(ao, bo, fk, "tinysesam.apikey.revoke", key="78")
     assert decide(co, xo2["id"], method="oidc").status_code == 401, "one provider sign-in confirmed two approvals"
-    ok("provider: max_age=0 + prompt=login; stale or missing auth_time → no confirmation; a fresh one confirms "
-       "THIS approval once")
+    ok(
+        "provider: max_age=0 + prompt=login; stale or missing auth_time → no confirmation; a fresh one confirms "
+        "THIS approval once"
+    )
 else:
     print("  - provider skipped: extra [oidc] missing (a skip is not a green — check.sh installs it)")
 
 # ══ the three actions with the panel's code ═════════════════════════════════════════════════════════════════════
-boss_key = auth.create_api_key(boss, name="claude-2")["key"]     # the first one has three open requests by now
+boss_key = auth.create_api_key(boss, name="claude-2")["key"]  # the first one has three open requests by now
 k_anna = auth.create_api_key(anna, name="own")
 anna_key = auth.create_api_key(anna, name="asker")["key"]
 c_anna = session(auth, app, anna)
 own = request(auth, app, anna_key, "tinysesam.apikey.revoke", key=str(k_anna["id"]))
-assert "⚠" in c_anna.get(f"/auth/approvals/{own['id']}").text and "Permanent" in c_anna.get(
-    f"/auth/approvals/{own['id']}").text
+assert (
+    "⚠" in c_anna.get(f"/auth/approvals/{own['id']}").text
+    and "Permanent" in c_anna.get(f"/auth/approvals/{own['id']}").text
+)
 assert decide(c_anna, own["id"], password=PW).status_code == 200
 assert auth.store.get_approval(own["id"])["result"] == "ok" and auth.store.get_api_key(k_anna["id"])["revoked"]
 foreign = request(auth, app, anna_key, "tinysesam.apikey.revoke", key=str(auth.create_api_key(carol, name="c")["id"]))
@@ -536,8 +636,10 @@ assert decide(c_boss, dis["id"], password=PW).status_code == 200 and auth.store.
 self_dis = request(auth, app, boss_key, "tinysesam.account.disable", account=str(boss))
 assert decide(c_boss, self_dis["id"], password=PW).status_code == 200
 assert auth.store.get_approval(self_dis["id"])["result"] == "invalid" and not auth.store.get_user(boss)["disabled"]
-ok("actions: own key revoked by the holder (⚠ Permanent); a foreign key → forbidden for a user, ok for an admin; "
-   "disable by an admin; the panel's own refusal (no self-lock) → invalid")
+ok(
+    "actions: own key revoked by the holder (⚠ Permanent); a foreign key → forbidden for a user, ok for an admin; "
+    "disable by an admin; the panel's own refusal (no self-lock) → invalid"
+)
 
 # ══ badge and topbar_data ═══════════════════════════════════════════════════════════════════════════════════════
 waiting_one = request(auth, app, anna_key, "tinysesam.account.disable", account=str(boss))
@@ -552,15 +654,19 @@ assert "approvals" not in auth.topbar_data(dict(auth.get_user(anna), _via="apike
 decide(c_anna, waiting_one["id"], "reject")
 assert c_anna.get("/auth/topbar.json").json()["approvals"]["pending"] == 0
 assert "Approvals (" not in c_anna.get("/auth/account").text and ">Approvals</a>" in c_anna.get("/auth/account").text
-ok("badge: menu entry 'Approvals (1)' with number and word, count on the menu button, topbar_data.approvals, "
-   "the list page; 0 → the plain entry")
+ok(
+    "badge: menu entry 'Approvals (1)' with number and word, count on the menu button, topbar_data.approvals, "
+    "the list page; 0 → the plain entry"
+)
 
 # ══ audit without field values; security event ══════════════════════════════════════════════════════════════════
 events = []
 auth.on_security_event = lambda e, account, d: events.append((e, account["username"], d))
 ev = request(auth, app, boss_key, account=str(anna), add=["teamadmin"])
 assert decide(c_boss, ev["id"], password=PW).status_code == 200
-lines = [z for z in auth.store.recent_audit(50) if z["event"].startswith("approval_") and ev["id"] in (z["detail"] or "")]
+lines = [
+    z for z in auth.store.recent_audit(50) if z["event"].startswith("approval_") and ev["id"] in (z["detail"] or "")
+]
 assert {z["event"] for z in lines} == {"approval_requested", "approval_approved", "approval_executed"}, lines
 assert not any("teamadmin" in (z["detail"] or "") for z in lines), "a field value in the approval audit"
 assert ("approval_approved", "boss") in [(e, n) for e, n, _ in events]
@@ -587,12 +693,23 @@ off, off_app = build(approvals_enabled=False)
 u_off = off.create_user("o", password=PW, is_admin=True)
 k_off = off.create_api_key(u_off, name="k")["key"]
 assert not [r.path for r in off_app.routes if "approval" in getattr(r, "path", "")]
-assert machine(off_app).post("/auth/api/approvals", headers={"X-Api-Key": k_off},
-                             json={"type": "tinysesam.account.disable", "fields": {"account": "1"}}).status_code == 404
+assert (
+    machine(off_app)
+    .post(
+        "/auth/api/approvals",
+        headers={"X-Api-Key": k_off},
+        json={"type": "tinysesam.account.disable", "fields": {"account": "1"}},
+    )
+    .status_code
+    == 404
+)
 c_off = session(off, off_app, u_off)
 assert "approvals" not in c_off.get("/auth/topbar.json").json()
 assert "approvals" not in off.topbar_data(off.get_user(u_off))
-assert "/auth/approvals" not in c_off.get("/auth/account").text and "class=tsbar-count" not in c_off.get("/auth/account").text
+assert (
+    "/auth/approvals" not in c_off.get("/auth/account").text
+    and "class=tsbar-count" not in c_off.get("/auth/account").text
+)
 assert not any(k.startswith("approvals") for k in off.gc())
 assert off._approvals_pending(off.get_user(u_off)) is None
 ok("off: no routes, no topbar member, no menu entry, no gc keys")

@@ -27,6 +27,7 @@ pages show only logo and name. An app builds its own pages with the same bar thr
 Everything is scoped to `.tsbar` (no bare selectors — they would reach the host page) and styled only through the
 `--ts-*` tokens; no inline handlers, the `<style>`/`<script>` get the response's nonce.
 """
+
 from __future__ import annotations
 
 import html
@@ -34,8 +35,21 @@ import html
 from .theme import TOKENS, c22_css, c22_head, theme_head
 
 #: The built-in pages that show the account menu (for a signed-in viewer); every other page shows logo and name.
-MENU_PAGES = frozenset({"account", "account_setup", "action", "area", "approval", "approvals", "gateway_home", "oauth_consent",
-                        "qr_approve", "reauth", "totp_setup"})
+MENU_PAGES = frozenset(
+    {
+        "account",
+        "account_setup",
+        "action",
+        "area",
+        "approval",
+        "approvals",
+        "gateway_home",
+        "oauth_consent",
+        "qr_approve",
+        "reauth",
+        "totp_setup",
+    }
+)
 
 #: Below this width the links move into the menu.
 NARROW_PX = 640
@@ -51,9 +65,11 @@ LAYOUTS = ("top", "side")
 
 #: The built-in mark: a rounded tile with a keyhole ("open sesame"). Drawn with `currentColor` for the tile and
 #: the class `tsbar-hole` for the keyhole, so it follows the tokens (and C22) in light and dark.
-_MARK = ("<svg class=tsbar-logo viewBox='0 0 32 32' aria-hidden=true focusable=false>"
-         "<rect width='32' height='32' rx='8' fill='currentColor'/>"
-         "<g class=tsbar-hole><circle cx='16' cy='13' r='4.5'/><path d='M14 15.5h4l1.4 8.5h-6.8z'/></g></svg>")
+_MARK = (
+    "<svg class=tsbar-logo viewBox='0 0 32 32' aria-hidden=true focusable=false>"
+    "<rect width='32' height='32' rx='8' fill='currentColor'/>"
+    "<g class=tsbar-hole><circle cx='16' cy='13' r='4.5'/><path d='M14 15.5h4l1.4 8.5h-6.8z'/></g></svg>"
+)
 
 CSS = f"""
 .tsbar{{position:sticky;top:0;z-index:30;background:var(--ts-surface);color:var(--ts-ink);
@@ -184,7 +200,7 @@ _ICON = {
     "user": "<circle cx='12' cy='8' r='4'/><path d='M4 21c0-4 3.6-7 8-7s8 3 8 7'/>",
     "admin": "<path d='M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z'/>",
     "light": "<circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2"
-             "M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/>",
+    "M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/>",
     "dark": "<path d='M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z'/>",
     "system": "<rect x='3' y='4' width='18' height='12' rx='2'/><path d='M8 20h8M12 16v4'/>",
     "out": "<path d='M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3'/><path d='M10 17l-5-5 5-5M5 12h11'/>",
@@ -197,8 +213,10 @@ _ICON = {
 
 def _svg(name: str, cls: str = "") -> str:
     c = f" class={cls}" if cls else ""
-    return (f"<svg{c} viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2 stroke-linecap=round "
-            f"stroke-linejoin=round aria-hidden=true focusable=false>{_ICON[name]}</svg>")
+    return (
+        f"<svg{c} viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2 stroke-linecap=round "
+        f"stroke-linejoin=round aria-hidden=true focusable=false>{_ICON[name]}</svg>"
+    )
 
 
 def _e(s) -> str:
@@ -245,6 +263,7 @@ def icon_address(icon, base: str = "") -> str | None:
     if not icon.startswith("/") or icon.startswith("//"):
         return None
     from urllib.parse import urlsplit
+
     parts = urlsplit(base or "")
     return f"{parts.scheme}://{parts.netloc}{icon}" if parts.scheme and parts.netloc else icon
 
@@ -253,8 +272,9 @@ def app_icon(icon, size: int = 26, cls: str = "tsbar-logo") -> str:
     """An application's icon (`apps[id].icon`, T-104, ADR-19) as an image on TinySesam's page — a path on TinySesam's
     own origin or a `data:image/…` address (what `config_check` lets through and the strict CSP's img-src allows);
     nothing for anything else. `alt` stays empty: the application's name stands next to it."""
-    if not isinstance(icon, str) or not ((icon.startswith("/") and not icon.startswith("//"))
-                                         or icon.startswith("data:image/")):
+    if not isinstance(icon, str) or not (
+        (icon.startswith("/") and not icon.startswith("//")) or icon.startswith("data:image/")
+    ):
         return ""
     return f"<img class={cls} src='{_e(icon)}' alt='' width={size} height={size}>"
 
@@ -316,25 +336,40 @@ def data(auth, viewer, *, base: str, host: str = "") -> dict:
     `render_frame`); `name`, `icon` and `home` are None, `links` [] without one. In a frame `account` and `approvals` carry `app=<host>`, so TinySesam's
     pages open framed."""
     from urllib.parse import quote
+
     cfg = auth.cfg
     app_frame = auth._frame_of(host) if host else None
-    out: dict = {"brand": getattr(cfg, "gate_brand", "") or cfg.rp_name, "signed_in": bool(viewer), "name": None,
-           "links": [], "menu_links": [], "account": {"shown": False, "href": None},
-           "admin_panel": {"shown": False, "href": None}, "logout": None,
-           "frame": {"name": app_frame["name"] if app_frame else None,
-                     "icon": icon_address(app_frame.get("icon"), base) if app_frame else None,
-                     "home": None, "links": [], "layout": layout_for(auth, host)}}
+    out: dict = {
+        "brand": getattr(cfg, "gate_brand", "") or cfg.rp_name,
+        "signed_in": bool(viewer),
+        "name": None,
+        "links": [],
+        "menu_links": [],
+        "account": {"shown": False, "href": None},
+        "admin_panel": {"shown": False, "href": None},
+        "logout": None,
+        "frame": {
+            "name": app_frame["name"] if app_frame else None,
+            "icon": icon_address(app_frame.get("icon"), base) if app_frame else None,
+            "home": None,
+            "links": [],
+            "layout": layout_for(auth, host),
+        },
+    }
     if not viewer:
         return out
     q = "?app=" + quote(app_frame["host"], safe="") if app_frame else ""
     if app_frame:
         out["frame"]["home"] = app_frame["home"]
-        out["frame"]["links"] = [{"title": title, "href": frame_href(app_frame["host"], target)}
-                                 for title, target in filter_links(auth, viewer, app_frame.get("links"))]
+        out["frame"]["links"] = [
+            {"title": title, "href": frame_href(app_frame["host"], target)}
+            for title, target in filter_links(auth, viewer, app_frame.get("links"))
+        ]
     out["name"] = str(_field(viewer, "display_name") or _field(viewer, "username") or "")
     out["links"] = [{"title": title, "href": href} for title, href in visible_links(auth, viewer)]
-    out["menu_links"] = [{"title": title, "href": href}
-                         for title, href in visible_links(auth, viewer, "topbar_menu_links")]
+    out["menu_links"] = [
+        {"title": title, "href": href} for title, href in visible_links(auth, viewer, "topbar_menu_links")
+    ]
     if getattr(cfg, "account_enabled", True):
         out["account"] = {"shown": True, "href": f"{base}/auth/account{q}"}
     if auth._admin_panel_visible(viewer) and getattr(cfg, "admin_ui_enabled", True):
@@ -376,7 +411,7 @@ def render(auth, *, viewer=None, menu: bool = True, csrf: str = "", current: str
     cfg = auth.cfg
     t = auth.t
     name = getattr(cfg, "gate_brand", "") or cfg.rp_name
-    brand = (f"<a class=tsbar-brand href='__TS_P__/'>{logo(cfg)}<span>{_e(name)}</span></a>")
+    brand = f"<a class=tsbar-brand href='__TS_P__/'>{logo(cfg)}<span>{_e(name)}</span></a>"
     if not (menu and viewer):
         return f"{_header(layout)}<div class=tsbar-in>{brand}</div></header>"
     links = visible_links(auth, viewer)
@@ -389,28 +424,36 @@ def render(auth, *, viewer=None, menu: bool = True, csrf: str = "", current: str
     shown = _field(viewer, "display_name") or _field(viewer, "username") or "?"
     items = []
     if links:
-        items.append("<div class=tsbar-mlinks>"
-                     + "".join(f"<a class=tsbar-item href='{_e(h)}'{cur(h)}>{_svg('link')}{_e(title)}</a>"
-                               for title, h in links)
-                     + "<div class=tsbar-sep></div></div>")
+        items.append(
+            "<div class=tsbar-mlinks>"
+            + "".join(f"<a class=tsbar-item href='{_e(h)}'{cur(h)}>{_svg('link')}{_e(title)}</a>" for title, h in links)
+            + "<div class=tsbar-sep></div></div>"
+        )
     menu_links = visible_links(auth, viewer, "topbar_menu_links")
     if menu_links:
-        items.append("<div class=tsbar-menulinks>"
-                     + "".join(f"<a class=tsbar-item href='{_e(h)}'{cur(h)}>{_svg('link')}{_e(title)}</a>"
-                               for title, h in menu_links)
-                     + "<div class=tsbar-sep></div></div>")
+        items.append(
+            "<div class=tsbar-menulinks>"
+            + "".join(
+                f"<a class=tsbar-item href='{_e(h)}'{cur(h)}>{_svg('link')}{_e(title)}</a>" for title, h in menu_links
+            )
+            + "<div class=tsbar-sep></div></div>"
+        )
     if getattr(cfg, "account_enabled", True):
-        items.append(f"<a class=tsbar-item href='__TS_P__/auth/account'{cur('account')}>{_svg('user')}"
-                     f"{_e(t('bar.account'))}</a>")
+        items.append(
+            f"<a class=tsbar-item href='__TS_P__/auth/account'{cur('account')}>{_svg('user')}{_e(t('bar.account'))}</a>"
+        )
     pending = auth._approvals_pending(viewer)
     if pending is not None:
         # Approvals (stage A): number AND word, never a coloured dot alone.
         word = t("bar.approvals_n", n=pending) if pending else t("bar.approvals")
-        items.append(f"<a class=tsbar-item href='__TS_P__/auth/approvals'{cur('approvals')}>{_svg('approve')}"
-                     f"{_e(word)}</a>")
+        items.append(
+            f"<a class=tsbar-item href='__TS_P__/auth/approvals'{cur('approvals')}>{_svg('approve')}{_e(word)}</a>"
+        )
     if auth._admin_panel_visible(viewer) and getattr(cfg, "admin_ui_enabled", True):
-        items.append(f"<a class=tsbar-item href='{_e('__TS_P__' + cfg.admin_path)}'{cur('admin')}>{_svg('admin')}"
-                     f"{_e(t('acc.admin'))}</a>")
+        items.append(
+            f"<a class=tsbar-item href='{_e('__TS_P__' + cfg.admin_path)}'{cur('admin')}>{_svg('admin')}"
+            f"{_e(t('acc.admin'))}</a>"
+        )
     menu_html = _menu(t, shown, pending, items, csrf)
     return f"{_header(layout)}<div class=tsbar-in>{brand}{nav}{menu_html}</div></header>"
 
@@ -421,28 +464,37 @@ def _menu(t, shown, pending, items: list, csrf: str) -> str:
     items = list(items)
     if items:
         items.append("<div class=tsbar-sep></div>")
-    theme = "".join(f"<button type=button data-theme-mode={m} aria-pressed=false>{_svg(m)}"
-                    f"<span class=tsbar-label-t>{_e(t('bar.' + m))}</span></button>"
-                    for m in ("light", "dark", "system"))
-    items.append(f"<div class=tsbar-label id=tsbar-tl>{_e(t('bar.theme'))}</div>"
-                 f"<div class=tsbar-theme role=group aria-labelledby=tsbar-tl>{theme}</div>"
-                 "<div class=tsbar-sep></div>")
-    items.append(f"<form method=post action='__TS_P__/auth/logout'>"
-                 f"<input type=hidden name=_csrf value='{_e(csrf)}'>"
-                 f"<button type=submit class=tsbar-item>{_svg('out')}{_e(t('logout'))}</button></form>")
+    theme = "".join(
+        f"<button type=button data-theme-mode={m} aria-pressed=false>{_svg(m)}"
+        f"<span class=tsbar-label-t>{_e(t('bar.' + m))}</span></button>"
+        for m in ("light", "dark", "system")
+    )
+    items.append(
+        f"<div class=tsbar-label id=tsbar-tl>{_e(t('bar.theme'))}</div>"
+        f"<div class=tsbar-theme role=group aria-labelledby=tsbar-tl>{theme}</div>"
+        "<div class=tsbar-sep></div>"
+    )
+    items.append(
+        f"<form method=post action='__TS_P__/auth/logout'>"
+        f"<input type=hidden name=_csrf value='{_e(csrf)}'>"
+        f"<button type=submit class=tsbar-item>{_svg('out')}{_e(t('logout'))}</button></form>"
+    )
     label = t("bar.menu", name=shown)
     count = ""
     if pending:
         label = f"{label} — {t('bar.approvals_n', n=pending)}"
-        count = f"<span class=tsbar-count aria-hidden=true title='{_e(t('bar.approvals_n', n=pending))}'>{pending}</span>"
-    return (f"<div class=tsbar-menu>"
-            f"<button type=button class=tsbar-btn aria-expanded=false aria-controls=tsbar-pop "
-            f"aria-label='{_e(label)}'>"
-            f"<span class=tsbar-av aria-hidden=true>{_e(str(shown)[:1])}</span>"
-            f"<span class=tsbar-name>{_e(shown)}</span>{count}{_svg('chev', 'tsbar-chev')}</button>"
-            f"<div class=tsbar-pop id=tsbar-pop hidden>"
-            f"<div class=tsbar-who>{_e(t('bar.signed_in_as'))}<b>{_e(shown)}</b></div>"
-            + "".join(items) + "</div></div>")
+        count = (
+            f"<span class=tsbar-count aria-hidden=true title='{_e(t('bar.approvals_n', n=pending))}'>{pending}</span>"
+        )
+    return (
+        f"<div class=tsbar-menu>"
+        f"<button type=button class=tsbar-btn aria-expanded=false aria-controls=tsbar-pop "
+        f"aria-label='{_e(label)}'>"
+        f"<span class=tsbar-av aria-hidden=true>{_e(str(shown)[:1])}</span>"
+        f"<span class=tsbar-name>{_e(shown)}</span>{count}{_svg('chev', 'tsbar-chev')}</button>"
+        f"<div class=tsbar-pop id=tsbar-pop hidden>"
+        f"<div class=tsbar-who>{_e(t('bar.signed_in_as'))}<b>{_e(shown)}</b></div>" + "".join(items) + "</div></div>"
+    )
 
 
 def frame_href(host: str, target: str) -> str:
@@ -450,8 +502,9 @@ def frame_href(host: str, target: str) -> str:
     return f"https://{host}{target}" if target.startswith("/") else target
 
 
-def render_frame(auth, frame: dict, *, viewer=None, menu: bool = True, csrf: str = "", current: str = "",
-                 layout: str = "top") -> str:
+def render_frame(
+    auth, frame: dict, *, viewer=None, menu: bool = True, csrf: str = "", current: str = "", layout: str = "top"
+) -> str:
     """HTML of the bar in the app frame (T-91, without CSS/JS): TinySesam's page looks like part of the application.
 
     `frame` comes from `TinySesam._frame` — host, name, home and links, all from `forward_apps[host]`, never from the
@@ -463,6 +516,7 @@ def render_frame(auth, frame: dict, *, viewer=None, menu: bool = True, csrf: str
     no back link (it would lead straight back to the sign-in) and no link at all in the source. `layout` "side" draws
     it as a side bar (T-103)."""
     from urllib.parse import quote
+
     cfg = auth.cfg
     t = auth.t
     host, name = frame["host"], frame["name"]
@@ -480,33 +534,52 @@ def render_frame(auth, frame: dict, *, viewer=None, menu: bool = True, csrf: str
         # A frame link is an address on the application's host; `current` names the application's path (T-103).
         return " aria-current=page" if current and h in (current, frame_href(host, current)) else ""
 
-    brand = (f"<a class='tsbar-brand tsbar-back' href='{_e(frame['home'])}' aria-label='{_e(t('bar.back', name=name))}'>"
-             f"{_svg('back')}{label}</a>")
+    brand = (
+        f"<a class='tsbar-brand tsbar-back' href='{_e(frame['home'])}' aria-label='{_e(t('bar.back', name=name))}'>"
+        f"{_svg('back')}{label}</a>"
+    )
     links = [(title, frame_href(host, target)) for title, target in filter_links(auth, viewer, frame.get("links"))]
-    nav = (f"<nav class=tsbar-links aria-label='{_e(name)}'>"
-           + "".join(f"<a href='{_e(h)}'{cur_link(h)}>{_e(title)}</a>" for title, h in links) + "</nav>") if links else ""
+    nav = (
+        (
+            f"<nav class=tsbar-links aria-label='{_e(name)}'>"
+            + "".join(f"<a href='{_e(h)}'{cur_link(h)}>{_e(title)}</a>" for title, h in links)
+            + "</nav>"
+        )
+        if links
+        else ""
+    )
     shown = _field(viewer, "display_name") or _field(viewer, "username") or "?"
     items = []
     if links:
-        items.append(f"<div class=tsbar-mlinks><div class=tsbar-label>{_e(name)}</div>"
-                     + "".join(f"<a class=tsbar-item href='{_e(h)}'{cur_link(h)}>{_svg('link')}{_e(title)}</a>"
-                               for title, h in links)
-                     + "<div class=tsbar-sep></div></div>")
+        items.append(
+            f"<div class=tsbar-mlinks><div class=tsbar-label>{_e(name)}</div>"
+            + "".join(
+                f"<a class=tsbar-item href='{_e(h)}'{cur_link(h)}>{_svg('link')}{_e(title)}</a>" for title, h in links
+            )
+            + "<div class=tsbar-sep></div></div>"
+        )
     if getattr(cfg, "account_enabled", True):
-        items.append(f"<a class=tsbar-item href='__TS_P__/auth/account{_e(q)}'{cur('account')}>{_svg('shield')}"
-                     f"{_e(t('bar.security'))}</a>")
+        items.append(
+            f"<a class=tsbar-item href='__TS_P__/auth/account{_e(q)}'{cur('account')}>{_svg('shield')}"
+            f"{_e(t('bar.security'))}</a>"
+        )
     pending = auth._approvals_pending(viewer)
     if pending is not None:
         word = t("bar.approvals_n", n=pending) if pending else t("bar.approvals")
-        items.append(f"<a class=tsbar-item href='__TS_P__/auth/approvals{_e(q)}'{cur('approvals')}>{_svg('approve')}"
-                     f"{_e(word)}</a>")
+        items.append(
+            f"<a class=tsbar-item href='__TS_P__/auth/approvals{_e(q)}'{cur('approvals')}>{_svg('approve')}"
+            f"{_e(word)}</a>"
+        )
     # The admin panel in the frame for operators only: a delegated admin manages accounts in the application then.
-    if (_field(viewer, "is_admin") and auth._admin_panel_visible(viewer)
-            and getattr(cfg, "admin_ui_enabled", True)):
-        items.append(f"<a class=tsbar-item href='{_e('__TS_P__' + cfg.admin_path)}'{cur('admin')}>{_svg('admin')}"
-                     f"{_e(t('acc.admin'))}</a>")
-    return (f"{_header(layout, 'tsframe')}<div class=tsbar-in>{brand}{nav}"
-            f"{_menu(t, shown, pending, items, csrf)}</div></header>")
+    if _field(viewer, "is_admin") and auth._admin_panel_visible(viewer) and getattr(cfg, "admin_ui_enabled", True):
+        items.append(
+            f"<a class=tsbar-item href='{_e('__TS_P__' + cfg.admin_path)}'{cur('admin')}>{_svg('admin')}"
+            f"{_e(t('acc.admin'))}</a>"
+        )
+    return (
+        f"{_header(layout, 'tsframe')}<div class=tsbar-in>{brand}{nav}"
+        f"{_menu(t, shown, pending, items, csrf)}</div></header>"
+    )
 
 
 def assets() -> str:

@@ -16,13 +16,16 @@ def audit_log(self, event, username=None, ip=None, detail=None):
     # and capped, so that neither the panel nor `tinysesam audit` shows an invented row.
     if ip is not None:
         from . import security as _sec
+
         norm = _sec.ip_normalized(ip)
         if norm is None:
             ip = _sec.for_log(ip) or None
         else:
             ip = _sec.ip_pseudonym(norm) if self.audit_ip_pseudonym else norm
-    self._exec("INSERT INTO audit(ts, event, username, ip, detail) VALUES (?,?,?,?,?)",
-               (_store._now(), event, username, ip, detail))
+    self._exec(
+        "INSERT INTO audit(ts, event, username, ip, detail) VALUES (?,?,?,?,?)",
+        (_store._now(), event, username, ip, detail),
+    )
 
 
 def gc_audit(self, older_than_ts: int) -> int:
@@ -30,8 +33,9 @@ def gc_audit(self, older_than_ts: int) -> int:
     return self._exec("DELETE FROM audit WHERE ts < ?", (int(older_than_ts),)).rowcount
 
 
-def anonymize_audit(self, username, replacement, additional=(), since=None, since_id=0,
-                        unlimited=(), from_ids=None) -> int:
+def anonymize_audit(
+    self, username, replacement, additional=(), since=None, since_id=0, unlimited=(), from_ids=None
+) -> int:
     """Take an account out of the audit log without deleting the rows (H-13).
 
     The row "on the 3rd at 14:02 a password was reset, from this IP" stays for
@@ -86,6 +90,7 @@ def anonymize_audit(self, username, replacement, additional=(), since=None, sinc
     if not username:
         return 0
     import re as _re
+
     without_deadline = {str(w) for w in unlimited if w}
     unclosed = self._WITHOUT_UPPER_LIMIT
 
@@ -98,6 +103,7 @@ def anonymize_audit(self, username, replacement, additional=(), since=None, sinc
         if since is None:
             return (-1, -1, 0, -1, unclosed)
         return (int(since), int(since), int(since_id or 0), -1, unclosed)
+
     limit = "((ts > ? OR (ts = ? AND id >= ?)) AND id > ? AND id <= ?)"
     setup = (-1, -1, 0, -1) if since is None else (int(since), int(since), int(since_id or 0), -1)
     # Every identifier with its span: today's, then the earlier ones (4b) — read BEFORE
@@ -105,15 +111,14 @@ def anonymize_audit(self, username, replacement, additional=(), since=None, sinc
     identifiers = [(str(w), start_from(str(w))) for w in (username, *additional) if w]
     identifiers += self._earlier_identifiers(identifiers, setup, limit)
     # Compared folded (4a) only where no remaining account shares the bucket.
-    fold = {t for t in {norm_identifier(w) for w, _ in identifiers} - {""}
-              if self.account_by_bucket(t) is None}
+    fold = {t for t in {norm_identifier(w) for w, _ in identifiers} - {""} if self.account_by_bucket(t) is None}
     # The column `username`: via `idx_audit_name_ts`, short — one transaction.
     with self._writing():
         n = 0
         for value, limits in identifiers:
             n += self.db.execute(
-                f"UPDATE audit SET username=? WHERE lower(username)=lower(?) AND {limit}",
-                (replacement, value, *limits)).rowcount
+                f"UPDATE audit SET username=? WHERE lower(username)=lower(?) AND {limit}", (replacement, value, *limits)
+            ).rowcount
         self.db.commit()
     above = int(self._one("SELECT max(id) AS m FROM audit")["m"] or 0)
     for value, limits in identifiers:
@@ -130,20 +135,20 @@ def anonymize_audit(self, username, replacement, additional=(), since=None, sinc
             if "@" in value:
                 return pattern.sub(replacement, old)
             new = pattern.sub(lambda m: m.group(1) + "=" + replacement, old)
-            if event == "user_create":   # detail: "<name> service=…"
+            if event == "user_create":  # detail: "<name> service=…"
                 new = _re.sub(r"^" + w + r"(?=\s|$)", replacement, new, count=1, flags=_re.IGNORECASE)
             return new
 
         def name_hits(name, bucket=bucket, folded=folded) -> bool:
             return folded and name is not None and name != replacement and norm_identifier(name) == bucket
+
         # Where the search begins: behind the watermark, or at the first row from `seit`
         # — before that no row satisfies the limit. `id + 0`, so that SQLite finds the minimum via
         # `idx_audit_ts` (only the rows from `seit`) and does not walk the table from the first
         # `id` until `ts` fits — for a young account that would be the whole log.
         below = max(limits[3], 0)
         if limits[0] >= 0:
-            first = self._one("SELECT min(id + 0) AS m FROM audit WHERE ts >= ?",
-                              (limits[0],))["m"]
+            first = self._one("SELECT min(id + 0) AS m FROM audit WHERE ts >= ?", (limits[0],))["m"]
             below = max(below, int(first) - 1 if first is not None else above)
         finish = min(above, limits[4])
         # The column `username` in the bucket (4a) only where folding is done: the function costs a
@@ -154,25 +159,29 @@ def anonymize_audit(self, username, replacement, additional=(), since=None, sinc
             # The block via the primary key (`id > ? AND id <= ?`, so it stands in the plan) —
             # never via `idx_audit_ts`: otherwise each block would read all rows from `seit`, and the
             # search would become quadratic (tests/test_audit_round2.py checks the plan).
-            candidates = {z["id"]: z for z in self._all(
-                "SELECT id, event, username, detail FROM audit WHERE id > ? AND id <= ? "
-                f"AND (instr(lower(detail), lower(?)) > 0 {also_name}) AND {limit}",
-                (below, until, value, *((bucket,) if folded else ()), *limits))
-                if rewrite(z["event"], z["detail"] or "") != (z["detail"] or "")
-                or name_hits(z["username"])}
+            candidates = {
+                z["id"]: z
+                for z in self._all(
+                    "SELECT id, event, username, detail FROM audit WHERE id > ? AND id <= ? "
+                    f"AND (instr(lower(detail), lower(?)) > 0 {also_name}) AND {limit}",
+                    (below, until, value, *((bucket,) if folded else ()), *limits),
+                )
+                if rewrite(z["event"], z["detail"] or "") != (z["detail"] or "") or name_hits(z["username"])
+            }
             if candidates:
                 with self._writing():
                     for zid in candidates:
-                        z = self.db.execute("SELECT event, username, detail FROM audit WHERE id=?",
-                                            (zid,)).fetchone()
+                        z = self.db.execute("SELECT event, username, detail FROM audit WHERE id=?", (zid,)).fetchone()
                         if z is None:
-                            continue          # cleared away meanwhile (`gc_audit`)
+                            continue  # cleared away meanwhile (`gc_audit`)
                         old = z["detail"] or ""
                         new = rewrite(z["event"], old)
                         name = replacement if name_hits(z["username"]) else z["username"]
                         if new != old or name != z["username"]:
-                            self.db.execute("UPDATE audit SET username=?, detail=? WHERE id=?",
-                                            (name, new if new != old else z["detail"], zid))
+                            self.db.execute(
+                                "UPDATE audit SET username=?, detail=? WHERE id=?",
+                                (name, new if new != old else z["detail"], zid),
+                            )
                             n += name != z["username"]
                     self.db.commit()
             below = until
@@ -196,8 +205,7 @@ def _earlier_identifiers(self, current, setup, limit) -> list:
     `idx_audit_name_ts`, no scan."""
     if not current:
         return []
-    search = ("SELECT id, detail FROM audit WHERE lower(username) = lower(?) AND event = ? "
-             f"AND {limit} ORDER BY id DESC")
+    search = f"SELECT id, detail FROM audit WHERE lower(username) = lower(?) AND event = ? AND {limit} ORDER BY id DESC"
     names: list = []
     name, limits = current[0]
     z = self._one(search + " LIMIT 1", (name, "username_changed", *limits))
@@ -213,7 +221,7 @@ def _earlier_identifiers(self, current, setup, limit) -> list:
     for name, limits in [current[0], *names]:
         for line in self._all(search + f" LIMIT {self._EARLIER_MAX}", (name, "email_changed", *limits)):
             change[int(line["id"])] = line
-    row = [change[i] for i in sorted(change, reverse=True)][:self._EARLIER_MAX]
+    row = [change[i] for i in sorted(change, reverse=True)][: self._EARLIER_MAX]
     addresses: list = []
     for i, line in enumerate(row):
         m = self._OLD_MAIL.match(str(line["detail"] or ""))
@@ -233,14 +241,20 @@ def _replace_own_values(self, replacement, above) -> None:
     (`federation_email_confirm to=…`), the old name (`username_changed old=…`). Empty values
     stay empty. Via `idx_audit_name_ts`; written per `_ANONYMOUS_BLOCK` rows, the row
     read fresh."""
+
     def replace(detail) -> str:
         return self._OWN_VALUES.sub(lambda m: f"{m.group(1)}={replacement}", detail)
-    hit = [int(z["id"]) for z in self._all(
-        "SELECT id, detail FROM audit WHERE lower(username) = lower(?) AND id <= ?", (replacement, above))
-        if z["detail"] and replace(z["detail"]) != z["detail"]]
+
+    hit = [
+        int(z["id"])
+        for z in self._all(
+            "SELECT id, detail FROM audit WHERE lower(username) = lower(?) AND id <= ?", (replacement, above)
+        )
+        if z["detail"] and replace(z["detail"]) != z["detail"]
+    ]
     for i in range(0, len(hit), self._ANONYMOUS_BLOCK):
         with self._writing():
-            for zid in hit[i:i + self._ANONYMOUS_BLOCK]:
+            for zid in hit[i : i + self._ANONYMOUS_BLOCK]:
                 z = self.db.execute("SELECT username, detail FROM audit WHERE id=?", (zid,)).fetchone()
                 if z is None or z["username"] != replacement or not z["detail"]:
                     continue
@@ -248,8 +262,15 @@ def _replace_own_values(self, replacement, above) -> None:
             self.db.commit()
 
 
-def recent_audit(self, limit=100, username: str | None = None, since: int | None = None,
-                 since_id: int = 0, from_id: int | None = None, without_events=()):
+def recent_audit(
+    self,
+    limit=100,
+    username: str | None = None,
+    since: int | None = None,
+    since_id: int = 0,
+    from_id: int | None = None,
+    without_events=(),
+):
     """The most recent audit entries, newest first.
 
     `username` filters in SQL, not in the caller. That is the difference between "the

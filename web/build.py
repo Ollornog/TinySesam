@@ -13,6 +13,7 @@ library itself (`web/demo.py`) and therefore need an importable `tinysesam` plus
 FastAPI — the website alone could do without. If it is missing, the build aborts instead of
 shipping a demo page with dead frames.
 """
+
 import shutil
 import sys
 from pathlib import Path

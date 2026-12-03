@@ -24,6 +24,7 @@ The acceptance list (each step prints ✅/❌ and lands with evidence in <work>/
 6. `httpx` with `ServiceClient.httpx_auth()` through Caddy → 200
 7. the service account is locked → the token held is refused at the next request, the client gets no new one
 """
+
 from __future__ import annotations
 
 import argparse
@@ -62,12 +63,16 @@ def app_behind(report):
         h = request.headers
         seen = {k: h.get(k, "") for k in ("remote-user", "remote-groups", "authorization")}
         report.log("app", **{k: v for k, v in seen.items() if k != "authorization"})
-        return {"user": seen["remote-user"], "groups": seen["remote-groups"],
-                "authorization_reached_app": bool(seen["authorization"])}
+        return {
+            "user": seen["remote-user"],
+            "groups": seen["remote-groups"],
+            "authorization_reached_app": bool(seen["authorization"]),
+        }
 
     @app.get("/elsewhere")
     def elsewhere():
         return {"ok": True}
+
     return app
 
 
@@ -86,11 +91,23 @@ def main() -> int:
     print(f"work directory {work}", flush=True)
 
     from tinysesam import TinySesam, TinySesamConfig
-    auth = TinySesam(TinySesamConfig(
-        db_path=f"{work}/tinysesam.db", base_url=base, rp_name="TinySesam services e2e", lang="en",
-        passkey_enabled=False, forward_auth_enabled=True, trusted_redirect_hosts=["127.0.0.1"],
-        trusted_proxies=["127.0.0.1/32"], oauth_enabled=True, oauth_resources=[resource],
-        oauth_service_clients=True, available_roles=["backup", "reader"]))
+
+    auth = TinySesam(
+        TinySesamConfig(
+            db_path=f"{work}/tinysesam.db",
+            base_url=base,
+            rp_name="TinySesam services e2e",
+            lang="en",
+            passkey_enabled=False,
+            forward_auth_enabled=True,
+            trusted_redirect_hosts=["127.0.0.1"],
+            trusted_proxies=["127.0.0.1/32"],
+            oauth_enabled=True,
+            oauth_resources=[resource],
+            oauth_service_clients=True,
+            available_roles=["backup", "reader"],
+        )
+    )
     svc = auth.create_service("backup", roles=["backup", "reader"])
     app = FastAPI()
     app.include_router(auth.router())
@@ -99,17 +116,31 @@ def main() -> int:
     with open(f"{work}/Caddyfile", "w", encoding="utf-8") as fh:
         fh.write(caddyfile(auth_port, app_port, f"127.0.0.1:{ts_up}", f"127.0.0.1:{app_up}"))
     caddy = f"tinysesam-e2e-svc-{secrets.token_hex(4)}"
-    subprocess.run(["sg", "docker", "-c", f"docker run -d --rm --name {caddy} --label tinysesam-e2e=1 "
-                    f"--network host -v {work}/Caddyfile:/etc/caddy/Caddyfile:ro -v {work}/certs:/certs:ro "
-                    f"{CADDY_IMAGE}"], check=True, capture_output=True)
+    subprocess.run(
+        [
+            "sg",
+            "docker",
+            "-c",
+            f"docker run -d --rm --name {caddy} --label tinysesam-e2e=1 "
+            f"--network host -v {work}/Caddyfile:/etc/caddy/Caddyfile:ro -v {work}/certs:/certs:ro "
+            f"{CADDY_IMAGE}",
+        ],
+        check=True,
+        capture_output=True,
+    )
     ctx = ssl.create_default_context(cafile=ca)
     env = dict(os.environ, SSL_CERT_FILE=ca, PYTHONPATH=ROOT)
-    os.environ["SSL_CERT_FILE"] = ca          # the in-process client (urllib, httpx) trusts the test CA
+    os.environ["SSL_CERT_FILE"] = ca  # the in-process client (urllib, httpx) trusts the test CA
     keyfile = f"{work}/client/backup.json"
 
     def cli(*args):
-        r = subprocess.run([sys.executable, "-m", "tinysesam.client", "--key-file", keyfile, *args], env=env,
-                           capture_output=True, text=True, timeout=60)
+        r = subprocess.run(
+            [sys.executable, "-m", "tinysesam.client", "--key-file", keyfile, *args],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         report.log("cli", args=list(args[:1]), rc=r.returncode, err=r.stderr[-300:])
         return r
 
@@ -138,22 +169,32 @@ def main() -> int:
         mode = stat.S_IMODE(os.stat(keyfile).st_mode) if os.path.exists(keyfile) else None
         state = read_json(keyfile) if mode else {}
         stored = auth.store.oauth_client_keys(state.get("client_id", "")) if state else []
-        report.check("1 pairing by the CLI: key file 0600, only the public key at the server",
-                     r.returncode == 0 and mode == 0o600 and "d" in state["key"]["jwk"]
-                     and len(stored) == 1 and "d" not in stored[0]["jwk"],
-                     f"rc={r.returncode} mode={oct(mode or 0)} {r.stdout.strip()}")
+        report.check(
+            "1 pairing by the CLI: key file 0600, only the public key at the server",
+            r.returncode == 0
+            and mode == 0o600
+            and "d" in state["key"]["jwk"]
+            and len(stored) == 1
+            and "d" not in stored[0]["jwk"],
+            f"rc={r.returncode} mode={oct(mode or 0)} {r.stdout.strip()}",
+        )
 
         # 2
         r = cli("request", "GET", f"{resource}/whoami")
         body = json.loads(r.stdout.split("\n", 1)[1]) if r.returncode == 0 else {}
         # The template passes `Authorization` on to the application (it does so for T-36 too); the application does
         # not need the token — noted in the report, not part of the check.
-        report.check("2 request through Caddy: Remote-User backup with its roles",
-                     r.stdout.startswith("200") and body.get("user") == "backup"
-                     and set(body.get("groups", "").split(",")) == {"backup", "reader"}, r.stdout.strip()[:200])
+        report.check(
+            "2 request through Caddy: Remote-User backup with its roles",
+            r.stdout.startswith("200")
+            and body.get("user") == "backup"
+            and set(body.get("groups", "").split(",")) == {"backup", "reader"},
+            r.stdout.strip()[:200],
+        )
         report.log("note", authorization_reached_app=body.get("authorization_reached_app"))
         token = cli("token").stdout.strip()
         from tinysesam import client as SC
+
         u, why = auth._oauth.user_for(token, f"{resource}/whoami", "127.0.0.1")
         report.check("2b the service never carries the admin flag", u is not None and u["is_admin"] == 0, why)
 
@@ -161,47 +202,74 @@ def main() -> int:
         s1, _ = get(f"{resource}/whoami")
         s2, _ = get(f"https://127.0.0.1:{app_port}/elsewhere", token)
         # Outside the resource the token is no sign-in: forward auth answers as for anyone unknown (to the login).
-        report.check("3 forward auth refuses: no token → 401 (Bearer), token outside its resource → not let through",
-                     s1 == 401 and s2 in (302, 401), f"no token {s1}, outside {s2}")
+        report.check(
+            "3 forward auth refuses: no token → 401 (Bearer), token outside its resource → not let through",
+            s1 == 401 and s2 in (302, 401),
+            f"no token {s1}, outside {s2}",
+        )
 
         # 4
         sc = SC.ServiceClient(keyfile)
         assertion = sc._assertion(sc._state["key"])
-        form = {"grant_type": "client_credentials", "client_assertion_type": SC.ASSERTION_TYPE,
-                "client_assertion": assertion}
-        first = SC.urllib_transport("POST", sc._state["token_endpoint"],
-                                    {"Content-Type": "application/x-www-form-urlencoded"},
-                                    urllib.parse.urlencode(form).encode())
-        second = SC.urllib_transport("POST", sc._state["token_endpoint"],
-                                     {"Content-Type": "application/x-www-form-urlencoded"},
-                                     urllib.parse.urlencode(form).encode())
-        report.check("4 the same assertion twice over HTTPS: 200, then 401 invalid_client, reason in the audit log",
-                     first.status == 200 and second.status == 401 and second.json()["error"] == "invalid_client"
-                     and any("replayed" in d for d in audit("oauth_client_auth_failed")),
-                     f"{first.status}/{second.status}")
+        form = {
+            "grant_type": "client_credentials",
+            "client_assertion_type": SC.ASSERTION_TYPE,
+            "client_assertion": assertion,
+        }
+        first = SC.urllib_transport(
+            "POST",
+            sc._state["token_endpoint"],
+            {"Content-Type": "application/x-www-form-urlencoded"},
+            urllib.parse.urlencode(form).encode(),
+        )
+        second = SC.urllib_transport(
+            "POST",
+            sc._state["token_endpoint"],
+            {"Content-Type": "application/x-www-form-urlencoded"},
+            urllib.parse.urlencode(form).encode(),
+        )
+        report.check(
+            "4 the same assertion twice over HTTPS: 200, then 401 invalid_client, reason in the audit log",
+            first.status == 200
+            and second.status == 401
+            and second.json()["error"] == "invalid_client"
+            and any("replayed" in d for d in audit("oauth_client_auth_failed")),
+            f"{first.status}/{second.status}",
+        )
 
         # 5
         old_key = dict(sc._state["key"])
         r = cli("rotate")
         new_state = read_json(keyfile)
         s_old_token, _ = get(f"{resource}/whoami", token)
-        old_again = SC.urllib_transport("POST", sc._state["token_endpoint"],
-                                        {"Content-Type": "application/x-www-form-urlencoded"},
-                                        urllib.parse.urlencode(dict(form, client_assertion=sc._assertion(old_key)))
-                                        .encode())
+        old_again = SC.urllib_transport(
+            "POST",
+            sc._state["token_endpoint"],
+            {"Content-Type": "application/x-www-form-urlencoded"},
+            urllib.parse.urlencode(dict(form, client_assertion=sc._assertion(old_key))).encode(),
+        )
         r2 = cli("request", "GET", f"{resource}/whoami")
-        report.check("5 rotation by the CLI: new key; old token and old key still work (overlap); new key works",
-                     r.returncode == 0 and new_state["key"]["kid"] != old_key["kid"] and s_old_token == 200
-                     and old_again.status == 200 and r2.stdout.startswith("200"),
-                     f"{r.stdout.strip()} old-token {s_old_token} old-key {old_again.status}")
+        report.check(
+            "5 rotation by the CLI: new key; old token and old key still work (overlap); new key works",
+            r.returncode == 0
+            and new_state["key"]["kid"] != old_key["kid"]
+            and s_old_token == 200
+            and old_again.status == 200
+            and r2.stdout.startswith("200"),
+            f"{r.stdout.strip()} old-token {s_old_token} old-key {old_again.status}",
+        )
 
         # 6
         import httpx
+
         sc2 = SC.ServiceClient(keyfile)
         with httpx.Client(verify=ssl.create_default_context(cafile=ca)) as hc:
             resp = hc.get(f"{resource}/whoami", auth=sc2.httpx_auth())
-        report.check("6 httpx with ServiceClient.httpx_auth() through Caddy → 200 as backup",
-                     resp.status_code == 200 and resp.json().get("user") == "backup", str(resp.status_code))
+        report.check(
+            "6 httpx with ServiceClient.httpx_auth() through Caddy → 200 as backup",
+            resp.status_code == 200 and resp.json().get("user") == "backup",
+            str(resp.status_code),
+        )
 
         # 7
         held = sc2.token()
@@ -209,9 +277,11 @@ def main() -> int:
         s_locked, _ = get(f"{resource}/whoami", held)
         sc2.invalidate()
         r = cli("token")
-        report.check("7 account locked → the held token is refused at once, no new token",
-                     s_locked == 401 and r.returncode != 0 and "invalid_client" in r.stderr,
-                     f"held {s_locked}, cli rc={r.returncode} {r.stderr.strip()[:120]}")
+        report.check(
+            "7 account locked → the held token is refused at once, no new token",
+            s_locked == 401 and r.returncode != 0 and "invalid_client" in r.stderr,
+            f"held {s_locked}, cli rc={r.returncode} {r.stderr.strip()[:120]}",
+        )
     finally:
         subprocess.run(["sg", "docker", "-c", f"docker stop {caddy}"], capture_output=True)
         for s in servers:
@@ -219,12 +289,16 @@ def main() -> int:
         if not a.keep:
             shutil.rmtree(work, ignore_errors=True)
     failed = [n for n, ok in report.results if not ok]
-    print(f"\n{len(report.results) - len(failed)}/{len(report.results)} checks green"
-          + (f" — failed: {failed}" if failed else ""), flush=True)
+    print(
+        f"\n{len(report.results) - len(failed)}/{len(report.results)} checks green"
+        + (f" — failed: {failed}" if failed else ""),
+        flush=True,
+    )
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
     import urllib.error
     import urllib.parse
+
     raise SystemExit(main())

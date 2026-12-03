@@ -1,4 +1,5 @@
 """E1: multi-worker rate limit — RedisRateLimiter (fake client), fallback, custom backend."""
+
 import os
 import tempfile
 from tinysesam import TinySesam, TinySesamConfig
@@ -38,13 +39,14 @@ class FakeRedis:
         return FakePipe(self.store)
 
 
-import importlib.util                                                            # noqa: E402
-rl = object.__new__(security.RedisRateLimiter)   # bypass __init__ (no real redis)
+import importlib.util  # noqa: E402
+
+rl = object.__new__(security.RedisRateLimiter)  # bypass __init__ (no real redis)
 rl.client = FakeRedis()
 rl.prefix = "tsrl"
 results = [rl.allow("1.2.3.4", 3, 60) for _ in range(4)]
 assert results == [True, True, True, False], results
-assert rl.allow("5.6.7.8", 3, 60) is True   # another key has its own counter
+assert rl.allow("5.6.7.8", 3, 60) is True  # another key has its own counter
 ok("RedisRateLimiter: fixed window counts correctly (3 allowed, 4th blocked)")
 
 # ---------- B6-1 / B6-2: Redis fails → keep counting per process, and audibly ----------
@@ -52,7 +54,7 @@ ok("RedisRateLimiter: fixed window counts correctly (3 allowed, 4th blocked)")
 # the federation start depend solely on this limit, so they were then open. And every
 # request wrote a warning line, without anyone having asked at startup whether Redis is there.
 # (Mutation probe: `return True` again in the `except` of `allow` → the second promise falls.)
-import logging                                                                  # noqa: E402
+import logging  # noqa: E402
 
 
 class _Recording(logging.Handler):
@@ -69,8 +71,7 @@ security.seclog.addHandler(with_)
 try:
     rl.client = FakeRedis(broken=True)
     responses = [rl.allow("x", 3, 60) for _ in range(5)]
-    assert responses == [True, True, True, False, False], \
-        f"B6-1: without Redis the throttle stays open: {responses}"
+    assert responses == [True, True, True, False, False], f"B6-1: without Redis the throttle stays open: {responses}"
     ok("B6-1: Redis outage → in-memory fallback keeps counting (3 allowed, then 429), nobody locked out")
     # Without a pause every request asks Redis again and fails again — still only the
     # change is reported. (The pause alone would otherwise merely hide the lines.)
@@ -93,11 +94,11 @@ try:
     # The constructor asks Redis at startup (ping), instead of letting the first visitor notice.
     if importlib.util.find_spec("redis"):
         with_.lines.clear()
-        dead = security.RedisRateLimiter("redis://127.0.0.1:1/0")   # port 1: nothing listens there
-        assert any("unreachable" in z for z in with_.lines), \
-            "B6-2: an unreachable Redis is not noticed at startup"
-        assert dead.allow("a", 1, 60) is True and dead.allow("a", 1, 60) is False, \
+        dead = security.RedisRateLimiter("redis://127.0.0.1:1/0")  # port 1: nothing listens there
+        assert any("unreachable" in z for z in with_.lines), "B6-2: an unreachable Redis is not noticed at startup"
+        assert dead.allow("a", 1, 60) is True and dead.allow("a", 1, 60) is False, (
             "B6-1: the outage detected at startup does not throttle"
+        )
         ok("B6-2: unreachable Redis is already reported and throttled at build time")
 finally:
     security.seclog.removeHandler(with_)
@@ -111,7 +112,7 @@ small = security.RateLimiter(max_keys=100)
 assert small.allow("loud", 2, 60) and small.allow("loud", 2, 60) and not small.allow("loud", 2, 60)
 for i in range(1000):
     small.allow(f"2001:db8::{i:x}", 5, 60)
-    small.allow("loud", 2, 60)                    # the throttled one keeps asking
+    small.allow("loud", 2, 60)  # the throttled one keeps asking
 assert len(small) <= 100, f"R7-5: {len(small)} keys despite cap 100"
 assert small.allow("loud", 2, 60) is False, "the one just throttled was evicted and is free again"
 assert security.RateLimiter().max_keys > 0
@@ -123,21 +124,30 @@ ok("R7-5: number of keys capped; the throttled one stays throttled")
 # it wrote counters into a foreign database, shared them with every simultaneous run and did not check
 # the fallback at all that it announces.
 import importlib.util
+
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, redis_url="redis://127.0.0.1:1/0", cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, redis_url="redis://127.0.0.1:1/0", cookie_secure=False)
+)
 if importlib.util.find_spec("redis"):
     assert isinstance(auth.rl, security.RedisRateLimiter)
     assert auth.rl._disturbed, "no fallback — the probe reached a real Redis"
-    assert auth._rate_ok("ip") is True   # Redis down → fallback, the first call goes through
+    assert auth._rate_ok("ip") is True  # Redis down → fallback, the first call goes through
     ok("redis_url + redis package → RedisRateLimiter (Redis down → in-memory fallback)")
 else:
     assert isinstance(auth.rl, security.RateLimiter)
     ok("redis_url without redis package → in-memory fallback (no crash)")
 
+
 # ---------- inject a custom backend ----------
 class CountingLimiter:
-    def __init__(self): self.calls = 0
-    def allow(self, key, mx, win): self.calls += 1; return self.calls <= 2
+    def __init__(self):
+        self.calls = 0
+
+    def allow(self, key, mx, win):
+        self.calls += 1
+        return self.calls <= 2
+
 
 auth.set_rate_limiter(CountingLimiter())
 assert auth._rate_ok("ip") and auth._rate_ok("ip") and not auth._rate_ok("ip")

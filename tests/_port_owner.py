@@ -7,6 +7,7 @@ one. The check here reads the listening sockets from /proc/net/tcp{,6} — every
 whichever process or user it belongs to — and compares them with the socket inodes the started process holds.
 No tool is needed (`ss` from iproute2 is used for the evidence only, when it is there).
 """
+
 import os
 import shutil
 import subprocess

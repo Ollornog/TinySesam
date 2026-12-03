@@ -20,6 +20,7 @@ in a public repo:
 Every part whose variables are missing is **skipped** and reported as such — never silently
 as passed. Exit 0 = everything checked green, 1 = a part red.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -42,7 +43,7 @@ _DE_REFUSE = "abbrechen|ablehnen"
 _DE_RATE = ("zu viele", "gesperrt")
 
 BASE = (os.environ.get("STAGE_BASE_URL") or "").rstrip("/")
-CHROME = find_chrome()      # `CHROME` wins over the name lookup (B-13)
+CHROME = find_chrome()  # `CHROME` wins over the name lookup (B-13)
 
 
 def ok(name):
@@ -58,12 +59,22 @@ class Browser:
 
     def __init__(self):
         self.profile = tempfile.mkdtemp()
-        prewarm_chrome(CHROME)      # B-13: read cold Chrome files before the timed start
+        prewarm_chrome(CHROME)  # B-13: read cold Chrome files before the timed start
         self.proc = subprocess.Popen(
-            [CHROME, "--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage",
-             "--window-size=1280,900", f"--user-data-dir={self.profile}",
-             "--remote-debugging-port=0", "about:blank"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            [
+                CHROME,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--window-size=1280,900",
+                f"--user-data-dir={self.profile}",
+                "--remote-debugging-port=0",
+                "about:blank",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         self.port = self._port()
         self._n = 0
 
@@ -86,7 +97,7 @@ class Browser:
     async def __aenter__(self):
         try:
             import websockets
-        except ImportError as e:        # the extra `oauth-e2e` of the end-to-end tools (T-137)
+        except ImportError as e:  # the extra `oauth-e2e` of the end-to-end tools (T-137)
             raise RuntimeError("the end-to-end stage needs websockets: pip install -e '.[all,oauth-e2e]'") from e
         tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json"))
         url = next(t["webSocketDebuggerUrl"] for t in tabs if t["type"] == "page")
@@ -122,8 +133,9 @@ class Browser:
             if m.get("method") == "Page.javascriptDialogOpening":
                 print(f"    (Dialog declined: {m['params'].get('message', '')[:80]!r})")
                 self._n += 1
-                await self.ws.send(json.dumps({"id": self._n, "method": "Page.handleJavaScriptDialog",
-                                               "params": {"accept": False}}))
+                await self.ws.send(
+                    json.dumps({"id": self._n, "method": "Page.handleJavaScriptDialog", "params": {"accept": False}})
+                )
                 continue
             if m.get("id") == my:
                 if "error" in m:
@@ -131,8 +143,7 @@ class Browser:
                 return m.get("result", {})
 
     async def js(self, expression):
-        r = await self.cmd("Runtime.evaluate", {"expression": expression, "returnByValue": True,
-                                                "awaitPromise": True})
+        r = await self.cmd("Runtime.evaluate", {"expression": expression, "returnByValue": True, "awaitPromise": True})
         return r["result"].get("value")
 
     async def go(self, path, wait=3.0):
@@ -152,7 +163,7 @@ class Browser:
                 if await self.js(expression):
                     return True
             except RuntimeError:
-                pass          # during a navigation the context is briefly gone
+                pass  # during a navigation the context is briefly gone
             await asyncio.sleep(0.4)
         return False
 
@@ -166,7 +177,8 @@ class Browser:
         return await self.js(
             "(document.cookie.split('; ').find(c => c.startsWith('__Host-tinysesam_csrf=')"
             " || c.startsWith('tinysesam_csrf=')) || '')"
-            ".split('=')[1] || ''")
+            ".split('=')[1] || ''"
+        )
 
     async def signed_in_as(self, wait=0):
         """Username according to /auth/me, or None. Patient for `wait` seconds, if desired."""
@@ -191,11 +203,11 @@ class Browser:
         for sel in fields:
             if not await self.wait_until(f"!!document.querySelector({sel!r})", 15):
                 raise RuntimeError(f"Field {sel} does not appear — wrong page?")
-        set_value = "".join(
-            f"document.querySelector({s!r}).value = {w!r};" for s, w in fields.items())
+        set_value = "".join(f"document.querySelector({s!r}).value = {w!r};" for s, w in fields.items())
         where = next(iter(fields))
-        await self.js(f"(() => {{ {set_value} "
-                      f"document.querySelector({where!r}).form.requestSubmit(); return true; }})()")
+        await self.js(
+            f"(() => {{ {set_value} document.querySelector({where!r}).form.requestSubmit(); return true; }})()"
+        )
         await self.wait_until("document.readyState === 'complete'", 20)
         await asyncio.sleep(1.5)
         await self.check_regulation()
@@ -209,13 +221,18 @@ class Browser:
         the troubleshooting.)
         """
         text = (await self.js("document.body.innerText")) or ""
-        for pattern, was in (("too many", "rate limit"), (_DE_RATE[0], "rate limit"),
-                            ("locked", "account lockout"), (_DE_RATE[1], "account lockout")):
+        for pattern, was in (
+            ("too many", "rate limit"),
+            (_DE_RATE[0], "rate limit"),
+            ("locked", "account lockout"),
+            (_DE_RATE[1], "account lockout"),
+        ):
             if pattern in text.lower():
                 raise RuntimeError(
                     f"The instance's {was} kicked in — sign-in is not broken, "
                     f"there were just too many attempts. Wait briefly and run again. "
-                    f"Page says: {text[:80].strip()!r}")
+                    f"Page says: {text[:80].strip()!r}"
+                )
 
 
 async def part_passkey():
@@ -231,10 +248,21 @@ async def part_passkey():
         return "skipped (STAGE_ADMIN_PW missing)"
     async with Browser() as b:
         await b.cmd("WebAuthn.enable")
-        auth_id = (await b.cmd("WebAuthn.addVirtualAuthenticator", {"options": {
-            "protocol": "ctap2", "transport": "internal", "hasResidentKey": True,
-            "hasUserVerification": True, "isUserVerified": True,
-            "automaticPresenceSimulation": True}}))["authenticatorId"]
+        auth_id = (
+            await b.cmd(
+                "WebAuthn.addVirtualAuthenticator",
+                {
+                    "options": {
+                        "protocol": "ctap2",
+                        "transport": "internal",
+                        "hasResidentKey": True,
+                        "hasUserVerification": True,
+                        "isUserVerified": True,
+                        "automaticPresenceSimulation": True,
+                    }
+                },
+            )
+        )["authenticatorId"]
 
         await b.go("/auth/login", 2)
         await b.fill({"[name=username]": user, "[name=password]": pw})
@@ -252,8 +280,9 @@ async def part_passkey():
         # Sign out like the built-in UI: POST with CSRF (since F-07; a GET only asks back
         # depending on origin).
         tok = await b.csrf()
-        await b.js(f"fetch('/auth/logout', {{method: 'POST', headers: {{'X-CSRF-Token': {tok!r}}}}})"
-                   ".then(r => r.status)")
+        await b.js(
+            f"fetch('/auth/logout', {{method: 'POST', headers: {{'X-CSRF-Token': {tok!r}}}}}).then(r => r.status)"
+        )
         assert await b.signed_in_as() is None, "sign-out via POST did not take effect"
         await b.go("/auth/login", 2)
         await b.js("document.querySelector('#pkbtn').click(); true")
@@ -309,10 +338,21 @@ async def part_oidc():
         cred = json.load(fh)
     async with Browser() as b:
         await b.cmd("WebAuthn.enable")
-        auth_id = (await b.cmd("WebAuthn.addVirtualAuthenticator", {"options": {
-            "protocol": "ctap2", "transport": "internal", "hasResidentKey": True,
-            "hasUserVerification": True, "isUserVerified": True,
-            "automaticPresenceSimulation": True}}))["authenticatorId"]
+        auth_id = (
+            await b.cmd(
+                "WebAuthn.addVirtualAuthenticator",
+                {
+                    "options": {
+                        "protocol": "ctap2",
+                        "transport": "internal",
+                        "hasResidentKey": True,
+                        "hasUserVerification": True,
+                        "isUserVerified": True,
+                        "automaticPresenceSimulation": True,
+                    }
+                },
+            )
+        )["authenticatorId"]
         await b.cmd("WebAuthn.addCredential", {"authenticatorId": auth_id, "credential": cred})
 
         await b.go("/auth/oidc/start", 4)
@@ -327,18 +367,22 @@ async def part_oidc():
         for _ in range(4):
             if BASE.startswith(await b.js("location.origin") or "x"):
                 break
-            clicked = await b.js("""(() => {
+            clicked = await b.js(
+                """(() => {
                 const b = [...document.querySelectorAll('button')].find(e =>
                     /sign in|authorize|allow|continue|next|%s/i
                         .test(e.innerText) && !/cancel|deny|%s/i.test(e.innerText));
-                if (!b) return null; b.click(); return b.innerText.trim(); })()""" % (_DE_CONFIRM, _DE_REFUSE))
+                if (!b) return null; b.click(); return b.innerText.trim(); })()"""
+                % (_DE_CONFIRM, _DE_REFUSE)
+            )
             if not clicked:
                 break
             ok(f"confirmed at the provider: {clicked!r}")
             await asyncio.sleep(4)
         person = await b.signed_in_as(25)
-        assert person, ("no access token redeemed — last page: "
-                     + ((await b.js("document.body.innerText")) or "")[:120].replace(chr(10), " | "))
+        assert person, "no access token redeemed — last page: " + ((await b.js("document.body.innerText")) or "")[
+            :120
+        ].replace(chr(10), " | ")
         ok(f"Code redeemed, signed in as {person}")
     return "green"
 

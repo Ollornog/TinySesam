@@ -24,6 +24,7 @@ return=<url>&state=<s>`. Checked here:
      the page says so (same ticket); the grant counts for this ticket, this person, once, and not when older than the
      ticket; another person's session cannot bind a round to the ticket.
 """
+
 from __future__ import annotations
 
 import base64
@@ -49,8 +50,16 @@ from tinysesam import _actions  # noqa: E402
 BASE = "https://auth.example.com"
 APP_HOST = "docs.example.com"
 PW = "a long probe password 4711"
-ADMIN = ("admin_totp_reset", "admin_lock", "admin_unlock", "admin_roles", "admin_key_revoke", "admin_program_revoke",
-         "admin_session_end", "admin_signin_link")
+ADMIN = (
+    "admin_totp_reset",
+    "admin_lock",
+    "admin_unlock",
+    "admin_roles",
+    "admin_key_revoke",
+    "admin_program_revoke",
+    "admin_session_end",
+    "admin_signin_link",
+)
 
 
 def ok(name):
@@ -58,13 +67,25 @@ def ok(name):
 
 
 def make(**kw):
-    cfg = dict(db_path=os.path.join(tempfile.mkdtemp(), "adm.db"), passkey_enabled=False, cookie_secure=False,
-               lang="en", base_url=BASE, trusted_redirect_hosts=[APP_HOST], forward_auth_enabled=True,
-               totp_enabled=True, apikey_enabled=True, admin_enabled=True, magiclink_enabled=True,
-               smtp_host="mail.example.com", available_roles=["docs-reader", "docs-editor", "team-lead"],
-               oauth_enabled=True, oauth_resources=[f"https://{APP_HOST}/mcp"],
-               forward_apps={APP_HOST: {"name": "Docs", "home": "/start", "app_passwords": True}},
-               apps={"docs": {"name": "Documents", "hosts": [APP_HOST]}})
+    cfg = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "adm.db"),
+        passkey_enabled=False,
+        cookie_secure=False,
+        lang="en",
+        base_url=BASE,
+        trusted_redirect_hosts=[APP_HOST],
+        forward_auth_enabled=True,
+        totp_enabled=True,
+        apikey_enabled=True,
+        admin_enabled=True,
+        magiclink_enabled=True,
+        smtp_host="mail.example.com",
+        available_roles=["docs-reader", "docs-editor", "team-lead"],
+        oauth_enabled=True,
+        oauth_resources=[f"https://{APP_HOST}/mcp"],
+        forward_apps={APP_HOST: {"name": "Docs", "home": "/start", "app_passwords": True}},
+        apps={"docs": {"name": "Documents", "hosts": [APP_HOST]}},
+    )
     cfg.update(kw)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -79,8 +100,9 @@ def session(auth, app, uid, *, age=0):
     tok = auth.store.create_session(uid, 86400, True, "password", factors=["password"])
     if age:
         then = int(time.time()) - age
-        auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                         (then, then, auth.store.session_hash(tok)))
+        auth.store._exec(
+            "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+        )
     c.cookies.set(auth.session_cookie_name, tok)
     return c
 
@@ -151,17 +173,19 @@ assert "Locks the account" in r.text and "name=password type=password" in r.text
 assert "frame-ancestors 'none'" in r.headers["content-security-policy"] and r.headers["x-frame-options"] == "DENY"
 assert "Documents" in r.text, "in the application's frame"
 assert not auth.store.get_user(bert)["disabled"], "a GET changes nothing"
-ok("page: the account bidi-isolated, what happens, the confirmation fields, the frame, never framed; GET changes nothing")
+ok(
+    "page: the account bidi-isolated, what happens, the confirmation fields, the frame, never framed; GET changes nothing"
+)
 
 # ── D ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 before = len(audits(auth, "admin_action_denied"))
-r = confirm(auth, c, form)                                            # fresh window, but no secret
+r = confirm(auth, c, form)  # fresh window, but no secret
 assert r.status_code == 400 and not auth.store.get_user(bert)["disabled"], r.status_code
 r, form = open_page(c, "admin_lock", bert)
 r = confirm(auth, c, form, password="wrong password 1234")
 assert r.status_code == 401 and not auth.store.get_user(bert)["disabled"]
 assert len(audits(auth, "admin_action_denied")) == before + 2
-r = confirm(auth, c, form, password=PW)                               # the same ticket again: used
+r = confirm(auth, c, form, password=PW)  # the same ticket again: used
 assert r.status_code == 409 and "already used" in r.text and not auth.store.get_user(bert)["disabled"]
 _, form = open_page(c, "admin_lock", bert)
 other = form.replace("/admin_lock/", "/admin_roles/")
@@ -169,14 +193,17 @@ assert confirm(auth, c, other, password=PW).status_code == 409, "a ticket of ano
 assert auth.user_roles(auth.store.get_user(bert)) == [], "the other action did nothing"
 _, form = open_page(c, "admin_lock", bert)
 olga = session(auth, app, own)
-open_page(olga, "admin_lock", carl)                                   # her own CSRF cookie
+open_page(olga, "admin_lock", carl)  # her own CSRF cookie
 assert confirm(auth, olga, form, password=PW).status_code == 409, "a ticket of another person"
 _, form = open_page(c, "admin_lock", bert)
 r = c.post(form, data={"password": PW})
 assert r.status_code == 403 and not auth.store.get_user(bert)["disabled"], "CSRF"
 _, form = open_page(c, "admin_lock", bert)
-r = c.post(form, data={"_csrf": c.cookies.get(auth.csrf_cookie_name), "password": PW},
-           headers={"Authorization": "Bearer tsk_x"})
+r = c.post(
+    form,
+    data={"_csrf": c.cookies.get(auth.csrf_cookie_name), "password": PW},
+    headers={"Authorization": "Bearer tsk_x"},
+)
 assert r.status_code == 403 and not auth.store.get_user(bert)["disabled"], "a token in the request"
 ok("class each: no or a wrong secret changes nothing (audited); ticket once, per action and person; CSRF; no token")
 
@@ -192,7 +219,10 @@ def run(name, uid, check, client=None, **data):
     assert r.status_code == 200, f"{name}: {r.status_code} {r.text[-600:]}"
     href, st = back(r.text)
     assert st == "done" and parse_qs(urlsplit(href).query) == {
-        "ts_action": [name], "ts_result": ["done"], "state": ["st-1"]}, href
+        "ts_action": [name],
+        "ts_result": ["done"],
+        "state": ["st-1"],
+    }, href
     assert check(), f"{name}: no effect"
     return r
 
@@ -200,8 +230,12 @@ def run(name, uid, check, client=None, **data):
 run("admin_lock", bert, lambda: auth.store.get_user(bert)["disabled"] == 2)
 run("admin_unlock", bert, lambda: not auth.store.get_user(bert)["disabled"])
 auth.set_roles(bert, ["docs-reader", "legacy-role"])
-run("admin_roles", bert, lambda: sorted(auth.user_roles(auth.store.get_user(bert))) == ["docs-editor", "legacy-role"],
-    roles=["docs-editor"])
+run(
+    "admin_roles",
+    bert,
+    lambda: sorted(auth.user_roles(auth.store.get_user(bert))) == ["docs-editor", "legacy-role"],
+    roles=["docs-editor"],
+)
 auth.store.set_totp(bert, pyotp.random_base32(), confirmed=True)
 # A stale window (an hour old): the action's own confirmation is enough, `reset_totp` asks for no window.
 run("admin_totp_reset", bert, lambda: not auth.store.has_confirmed_totp(bert), client=session(auth, app, ada, age=3600))
@@ -215,8 +249,17 @@ assert r.status_code == 409 and not any(k["revoked"] for k in auth.list_api_keys
 run("admin_key_revoke", bert, lambda: all(k["revoked"] for k in auth.list_api_keys(bert)), item=f"key:{key['id']}")
 now = int(time.time())
 auth.store.oauth_add_client("probe-cli", "Probe CLI", ["http://127.0.0.1/cb"], now, "192.0.2.1")
-grant = auth.store.oauth_create_grant("probe-code", "probe-cli", bert, f"https://{APP_HOST}/mcp", "mcp", now,
-                                      "192.0.2.1", now + 3600, [("probe-token-hash", "refresh", "mcp", now + 3600)])
+grant = auth.store.oauth_create_grant(
+    "probe-code",
+    "probe-cli",
+    bert,
+    f"https://{APP_HOST}/mcp",
+    "mcp",
+    now,
+    "192.0.2.1",
+    now + 3600,
+    [("probe-token-hash", "refresh", "mcp", now + 3600)],
+)
 run("admin_program_revoke", bert, lambda: auth.store.oauth_grant(grant)["revoked_at"], item=f"grant:{grant}")
 pw = auth.create_app_password(bert, "phone", hosts=[APP_HOST])
 run("admin_program_revoke", bert, lambda: auth.list_app_passwords(bert)[0]["revoked"], item=f"app_password:{pw['id']}")
@@ -231,11 +274,17 @@ assert link.startswith(f"{BASE}/auth/magic/") and link not in back(r.text)[0], "
 assert len(audits(auth, "admin_action")) == done_before + 9
 line = audits(auth, "admin_action")[0]
 assert line["username"] == "ada", dict(line)
-assert "act=admin_signin_link" in line["detail"] and "amr=password" in line["detail"] and f"app={APP_HOST}" in line["detail"]
+assert (
+    "act=admin_signin_link" in line["detail"]
+    and "amr=password" in line["detail"]
+    and f"app={APP_HOST}" in line["detail"]
+)
 _, form = open_page(c, "admin_key_revoke", bert)
 assert form is None, "no active key left: not offered"
-ok("every action: lock, unlock, roles (others kept), TOTP reset, key, program, app password, one session by handle, "
-   "a sign-in link shown once; audited, the way back says done with state")
+ok(
+    "every action: lock, unlock, roles (others kept), TOTP reset, key, program, app password, one session by handle, "
+    "a sign-in link shown once; audited, the way back says done with state"
+)
 
 # ── F ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 _, form = open_page(c, "admin_lock", bert)
@@ -246,9 +295,13 @@ auth.store.set_admin(ada, True)
 ok("rights at the moment of the POST: the flag gone between page and POST → nothing changes")
 
 # ── G ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
-dauth, dapp = make(available_roles=["docs-reader", "docs-editor", "team-lead", "helpdesk", "guest"],
-                   admin_delegates={"team-lead": {"roles": ["docs-reader", "docs-editor"], "can": ["disable", "roles"]},
-                                    "helpdesk": {"roles": ["guest"], "can": ["disable"]}})
+dauth, dapp = make(
+    available_roles=["docs-reader", "docs-editor", "team-lead", "helpdesk", "guest"],
+    admin_delegates={
+        "team-lead": {"roles": ["docs-reader", "docs-editor"], "can": ["disable", "roles"]},
+        "helpdesk": {"roles": ["guest"], "can": ["disable"]},
+    },
+)
 lead = dauth.create_user("lead", password=PW, roles=["team-lead", "helpdesk"])
 member = dauth.create_user("mia", password=PW, roles=["docs-reader"])
 outsider = dauth.create_user("otto", password=PW, roles=["other"])
@@ -276,10 +329,13 @@ assert r.status_code == 409 and not any(k["revoked"] for k in dauth.list_api_key
 for name, uid in (("admin_totp_reset", member), ("admin_lock", outsider)):
     r, form = open_page(dc, name, uid)
     assert form is None and back(r.text)[1] == "unavailable", name
-ok("delegate: lock and roles in scope (only the scope's roles); an admin-only action or an account out of scope: not offered")
+ok(
+    "delegate: lock and roles in scope (only the scope's roles); an admin-only action or an account out of scope: not offered"
+)
 
 # ── H ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 import importlib.util  # noqa: E402
+
 
 def b64u(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
@@ -314,23 +370,38 @@ if all(importlib.util.find_spec(m) is not None for m in ("webauthn", "cbor2")):
     def assertion(options: dict) -> str:
         counter[0] += 1
         data = hashlib.sha256(b"auth.example.com").digest() + bytes([0x01 | 0x04]) + counter[0].to_bytes(4, "big")
-        client = json.dumps({"type": "webauthn.get", "challenge": options["challenge"], "origin": BASE,
-                             "crossOrigin": False}).encode()
+        client = json.dumps(
+            {"type": "webauthn.get", "challenge": options["challenge"], "origin": BASE, "crossOrigin": False}
+        ).encode()
         sig = pkey.sign(data + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256()))
-        return json.dumps({"id": b64u(cred_id), "rawId": b64u(cred_id), "type": "public-key",
-                           "response": {"clientDataJSON": b64u(client), "authenticatorData": b64u(data),
-                                        "signature": b64u(sig), "userHandle": None}})
+        return json.dumps(
+            {
+                "id": b64u(cred_id),
+                "rawId": b64u(cred_id),
+                "type": "public-key",
+                "response": {
+                    "clientDataJSON": b64u(client),
+                    "authenticatorData": b64u(data),
+                    "signature": b64u(sig),
+                    "userHandle": None,
+                },
+            }
+        )
 
     def begin(client, form_action, **headers):
-        return client.post(form_action + "/passkey",
-                           headers={"X-CSRF-Token": client.cookies.get(pauth.csrf_cookie_name) or "", **headers})
+        return client.post(
+            form_action + "/passkey",
+            headers={"X-CSRF-Token": client.cookies.get(pauth.csrf_cookie_name) or "", **headers},
+        )
 
     pc = session(pauth, papp, pia)
     r, form = open_page(pc, "admin_lock", vic)
     assert "id=act_passkey" in r.text and "id=act_wa" in r.text, "no passkey on the page"
     opts = begin(pc, form).json()
     ticket = ticket_of(form)
-    nonce = unb64u(json.loads(pauth.store._one("SELECT data FROM flow WHERE key=?", ("actpk:" + ticket,))["data"])["nonce"])
+    nonce = unb64u(
+        json.loads(pauth.store._one("SELECT data FROM flow WHERE key=?", ("actpk:" + ticket,))["data"])["nonce"]
+    )
     want = hashlib.sha256(b"tinysesam-admin-action:" + nonce + ticket.encode() + f"{pia}|admin_lock|{vic}".encode())
     assert unb64u(opts["challenge"]) == want.digest(), "the challenge is not bound to ticket, person, action, account"
     assert [x["id"] for x in opts["allowCredentials"]] == [b64u(cred_id)]
@@ -342,7 +413,7 @@ if all(importlib.util.find_spec(m) is not None for m in ("webauthn", "cbor2")):
     assert r.status_code == 401 and pauth.user_roles(pauth.store.get_user(vic)) == [], "a gesture of another action"
     # Another person: pal cannot ask for options of pia's ticket, nor confirm with it.
     palc = session(pauth, papp, pal)
-    open_page(palc, "admin_lock", vic)                                # her own CSRF cookie
+    open_page(palc, "admin_lock", vic)  # her own CSRF cookie
     assert begin(palc, form).status_code == 409, "options for another person's ticket"
     assert begin(pc, form, Authorization="Bearer tsk_x").status_code == 403, "a token in the request"
     answer = assertion(opts)
@@ -366,8 +437,10 @@ if all(importlib.util.find_spec(m) is not None for m in ("webauthn", "cbor2")):
     assert confirm(pauth, pc, form, webauthn=assertion(opts)).status_code == 409
     _, form = open_page(pc, "admin_unlock", vic)
     assert confirm(pauth, pc, form, webauthn=answer).status_code == 401 and pauth.store.get_user(vic)["disabled"]
-    ok("passkey: the challenge bound to ticket, person, action and account; a gesture for one action confirms no "
-       "other, not for another person, not twice; a token is refused")
+    ok(
+        "passkey: the challenge bound to ticket, person, action and account; a gesture for one action confirms no "
+        "other, not for another person, not twice; a token is refused"
+    )
 else:
     print("  - H skipped: extra [passkey] or cbor2 missing (a skip is not a green — check.sh installs it)")
 
@@ -376,6 +449,7 @@ if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
     from html import unescape
 
     from tinysesam.oidc import OIDCClient
+
     IDP = "https://idp.example.com"
 
     class _Claims(dict):
@@ -383,8 +457,13 @@ if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
             pass
 
     oauth_, oapp = make(oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret")
-    oauth_.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
-                         "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+    oauth_.oidc._meta = {
+        "issuer": IDP,
+        "authorization_endpoint": IDP + "/authorize",
+        "token_endpoint": IDP + "/token",
+        "userinfo_endpoint": IDP + "/userinfo",
+        "jwks_uri": IDP + "/jwks",
+    }
     oauth_.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo({}, expected_sub)
     oc_ = TestClient(oapp, base_url=BASE, follow_redirects=False)
 
@@ -394,7 +473,9 @@ if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
         if auth_time is not None:
             claims["auth_time"] = auth_time
         oauth_.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-            _Claims({**claims, "nonce": nonce}), {"access_token": "at"})
+            _Claims({**claims, "nonce": nonce}),
+            {"access_token": "at"},
+        )
         start = client.get(href)
         assert start.status_code == 303, (start.status_code, start.text[:300])
         query = parse_qs(urlsplit(start.headers["location"]).query)
@@ -418,8 +499,9 @@ if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
     assert query.get("max_age") == ["0"] and query.get("prompt") == ["login"], query
     assert cb.status_code == 303 and cb.headers["location"].endswith("&stepup=stale"), cb.headers.get("location")
     back_page = oc_.get(cb.headers["location"])
-    assert "did not ask for your sign-in again" in back_page.text and f"/admin_lock/{ticket}'" in back_page.text, \
+    assert "did not ask for your sign-in again" in back_page.text and f"/admin_lock/{ticket}'" in back_page.text, (
         "back on the page without the stale notice or with another ticket"
+    )
     assert confirm(oauth_, oc_, form, method="oidc").status_code == 401, "the stale round confirmed"
     assert not oauth_.store.get_user(vera)["disabled"]
     r, form = open_page(oc_, "admin_lock", vera)
@@ -466,9 +548,11 @@ if all(importlib.util.find_spec(m) is not None for m in ("joserfc", "httpx")):
     assert confirm(oauth_, oc_, form, method="oidc").status_code == 409, "the ticket twice"
     _, form = open_page(oc_, "admin_unlock", vera)
     assert confirm(oauth_, oc_, form, method="oidc").status_code == 401, "one provider sign-in confirmed two actions"
-    ok("provider: max_age=0 + prompt=login bound to the ticket; stale or missing auth_time → nothing, the page says so "
-       "with the same ticket; another person's grant or session, a sign-in older than the ticket, another action, a "
-       "second use → nothing; a fresh one confirms THIS action once")
+    ok(
+        "provider: max_age=0 + prompt=login bound to the ticket; stale or missing auth_time → nothing, the page says so "
+        "with the same ticket; another person's grant or session, a sign-in older than the ticket, another action, a "
+        "second use → nothing; a fresh one confirms THIS action once"
+    )
 else:
     print("  - I skipped: extra [oidc] missing (a skip is not a green — check.sh installs it)")
 

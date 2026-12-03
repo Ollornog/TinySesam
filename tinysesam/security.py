@@ -1,5 +1,6 @@
 """Hardening: real client IP (trusted proxy), rate limiting, fail2ban logger.
 Brute-force regulation itself lives in the manager (DB-based, configurable in the panel)."""
+
 from __future__ import annotations
 import os
 import stat
@@ -16,8 +17,7 @@ seclog = logging.getLogger("tinysesam.security")
 
 #: Unicode format characters that flip the reading direction (bidi overrides/isolates). They do not
 #: break a line, but make a terminal show something other than what is stored (A-7).
-_BIDI = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e"
-                  "\u2066\u2067\u2068\u2069")
+_BIDI = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 
 
 def _line_breaker(z: str) -> bool:
@@ -28,7 +28,7 @@ def _line_breaker(z: str) -> bool:
     `str.splitlines()` and some viewers break on them — and the bidi control characters.
     """
     o = ord(z)
-    return o < 0x20 or 0x7f <= o <= 0x9f or o in (0x2028, 0x2029) or z in _BIDI
+    return o < 0x20 or 0x7F <= o <= 0x9F or o in (0x2028, 0x2029) or z in _BIDI
 
 
 def proof_attribute(cfg, source: str) -> str:
@@ -47,9 +47,10 @@ def json_body(raw):
     checks — the open client registration included. `json.loads` alone stays for data that never came from a
     request."""
     import json
+
     text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
     value = json.loads(text)
-    json.dumps(value, ensure_ascii=False).encode("utf-8")      # UnicodeEncodeError (a ValueError) on a surrogate
+    json.dumps(value, ensure_ascii=False).encode("utf-8")  # UnicodeEncodeError (a ValueError) on a surrogate
     return value
 
 
@@ -83,8 +84,7 @@ def line_fixed(value) -> str:
     should be noticeable THAT someone wrote a line break into a username (B5-06).
     """
     text = str(value if value is not None else "")
-    return "".join(z if not _line_breaker(z) else
-                   {"\n": "\\n", "\r": "\\r", "\t": "\\t"}.get(z, "?") for z in text)
+    return "".join(z if not _line_breaker(z) else {"\n": "\\n", "\r": "\\r", "\t": "\\t"}.get(z, "?") for z in text)
 
 
 def url_for_log(url) -> str:
@@ -98,7 +98,7 @@ def url_for_log(url) -> str:
     text = str(url or "")
     try:
         parts = urlsplit(text) if "://" in text else None
-    except ValueError:              # `https://[/` — the plain cut below still drops query and fragment (T-121)
+    except ValueError:  # `https://[/` — the plain cut below still drops query and fragment (T-121)
         parts = None
     if parts is not None and parts.netloc:
         rest = "?…" if (parts.query or parts.fragment) else ""
@@ -130,7 +130,7 @@ class _LinesProtection(logging.Filter):
     @staticmethod
     def _clean(a):
         if isinstance(a, (int, float)) or a is None:
-            return a            # %d/%.1f need the number, and a number does not break a line
+            return a  # %d/%.1f need the number, and a number does not break a line
         return line_fixed(a)
 
 
@@ -149,7 +149,7 @@ def ip_normalized(value) -> str | None:
     if not raw:
         return None
     if raw.startswith("[") and "]" in raw:
-        raw = raw[1:raw.index("]")]
+        raw = raw[1 : raw.index("]")]
     elif raw.count(":") == 1:
         raw = raw.split(":", 1)[0]
     try:
@@ -195,6 +195,7 @@ def host_name(entry) -> str:
     by port (RFC 6265, 8.5), so `auth.example.com:8443` is the same host as `auth.example.com` for everything a
     session cookie decides. A full URL is accepted too. Not a host → ""."""
     from urllib.parse import urlsplit
+
     text = str(entry or "").strip()
     if not text:
         return ""
@@ -216,7 +217,7 @@ def ip_pseudonym(ip: str) -> str:
         return ip
     addr = ipaddress.ip_address(norm)
     if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
-        addr = addr.ipv4_mapped             # ::ffff:1.2.3.4 is an IPv4 address
+        addr = addr.ipv4_mapped  # ::ffff:1.2.3.4 is an IPv4 address
     network = ipaddress.ip_network(f"{addr}/{24 if addr.version == 4 else 48}", strict=False)
     return str(network)
 
@@ -242,8 +243,8 @@ class _SecurityLogHandler(logging.handlers.WatchedFileHandler):
     def _open(self):
         def opener(path, flags):
             return os.open(path, flags, LOG_FILE_PERMISSIONS)
-        return open(self.baseFilename, self.mode, encoding=self.encoding,
-                    errors=self.errors, opener=opener)
+
+        return open(self.baseFilename, self.mode, encoding=self.encoding, errors=self.errors, opener=opener)
 
 
 def attach_security_log(path: str) -> bool:
@@ -274,8 +275,7 @@ def attach_security_log(path: str) -> bool:
         # `copytruncate` is the way.)
         h = _SecurityLogHandler(path, encoding="utf-8")
     except OSError as e:
-        seclog.warning("security_log %s not writable (%s) — fail2ban gets nothing to read.",
-                       path, e)
+        seclog.warning("security_log %s not writable (%s) — fail2ban gets nothing to read.", path, e)
         return False
     h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     # Own marker on the handler, so that the same path is not attached twice. `setattr`
@@ -300,29 +300,33 @@ def attach_security_log(path: str) -> bool:
         if mode & 0o007:
             seclog.warning(
                 "security_log %s is world-readable (%o). It contains usernames and "
-                "IP addresses. Tighten it: chmod 640 %s", path, mode, path)
+                "IP addresses. Tighten it: chmod 640 %s",
+                path,
+                mode,
+                path,
+            )
     return True
 
 
 # Hardening defaults — overridable in the admin panel (store.setting). Only these keys are configurable.
 SECURITY_DEFAULTS = {
     # The order is that of the panel: what is configured together is listed together.
-    "max_login_attempts": 5,        # failed attempts per account AND IP (pair) in the window → lockout
-    "lockout_window_sec": 900,      # observation/lockout window (15 min)
-    "ip_attempt_factor": 3,         # IP lockout threshold = max_login_attempts * factor (several users behind NAT)
-    "account_attempt_factor": 3,    # account threshold across all IPs = max_login_attempts * factor (distributed guessing)
+    "max_login_attempts": 5,  # failed attempts per account AND IP (pair) in the window → lockout
+    "lockout_window_sec": 900,  # observation/lockout window (15 min)
+    "ip_attempt_factor": 3,  # IP lockout threshold = max_login_attempts * factor (several users behind NAT)
+    "account_attempt_factor": 3,  # account threshold across all IPs = max_login_attempts * factor (distributed guessing)
     "account_max_consecutive_failures": 100,  # consecutive failed attempts per account, without window (B2-6, NIST)
-    "pin_max_attempts": 5,          # own, method-scoped failed-attempt counter for PIN (short keyspace)
-    "rate_limit_max": 30,           # max requests per IP (an IPv6 address counts as its /64) …
-    "rate_limit_window_sec": 60,    # … per window on auth endpoints
-    "password_min_length": 8,       # minimum length when the password is part of a chain with a 2nd factor
+    "pin_max_attempts": 5,  # own, method-scoped failed-attempt counter for PIN (short keyspace)
+    "rate_limit_max": 30,  # max requests per IP (an IPv6 address counts as its /64) …
+    "rate_limit_window_sec": 60,  # … per window on auth endpoints
+    "password_min_length": 8,  # minimum length when the password is part of a chain with a 2nd factor
     "password_min_length_single_factor": 15,  # … when it can sign in on its own (B2-4, NIST 800-63B)
     "password_change_max_attempts": 5,  # own counter for the old-password prompt on the account page
-    "reauth_max_attempts": 5,       # own counter for the step-up confirmation (/auth/reauth)
-    "resource_max_attempts": 5,     # own counter for the area PIN (/auth/resource/…, without account)
-    "mail_per_address_max": 3,      # mails per target address in the window (sign-in link, reset, notice) — R4-04
+    "reauth_max_attempts": 5,  # own counter for the step-up confirmation (/auth/reauth)
+    "resource_max_attempts": 5,  # own counter for the area PIN (/auth/resource/…, without account)
+    "mail_per_address_max": 3,  # mails per target address in the window (sign-in link, reset, notice) — R4-04
     "mail_per_address_window_sec": 900,  # … window for it; the IP throttle alone does not protect a third party's mailbox
-    "totp_setup_max_attempts": 5,   # own counter for the confirmation of the TOTP setup
+    "totp_setup_max_attempts": 5,  # own counter for the confirmation of the TOTP setup
     # The same wrong password, from the same IP, to the same account counts only ONCE (0.24.9, PO: "typing the same password
     # 10 times is hardly a hacking attempt"): a phone with an old password should lock neither the account nor the
     # home IP. The last N fingerprints per (account, IP) are remembered; 0 switches this off.
@@ -374,8 +378,9 @@ def check_hardening(key: str, value) -> int:
     One place for panel, `set_security()` and reading from the database: two versions of the
     bounds would otherwise drift apart, and the weaker one would decide."""
     if key not in SECURITY_DEFAULTS:
-        raise ValueError(f"{key!r} is not a hardening threshold. Known ones are: "
-                         f"{', '.join(sorted(SECURITY_DEFAULTS))}")
+        raise ValueError(
+            f"{key!r} is not a hardening threshold. Known ones are: {', '.join(sorted(SECURITY_DEFAULTS))}"
+        )
     # bool is an int in Python — `True` as "1 attempt" would be a silent typo.
     if isinstance(value, bool):
         raise ValueError(f"{key}: {value!r} is not a number")
@@ -432,8 +437,12 @@ def read_hardening(store, key: str) -> int:
         if report_once("sec:" + key):
             seclog.warning(
                 "Hardening value in the database invalid (%s) — %s applies. The value can "
-                "be confirmed or changed in the admin panel.", e, value)
+                "be confirmed or changed in the admin panel.",
+                e,
+                value,
+            )
         return value
+
 
 # Methods from `login_attempt` that are NOT a sign-in attempt and therefore must not count into
 # the login lockout (`_is_locked`) — and next to it the latch that throttles each of them
@@ -523,7 +532,7 @@ def safe_next(next_: str, default: str = "/", allowed_hosts=None) -> str:
     # becomes `//evil.example`, and `https://evil.example\\@app.example.com/` goes to evil.example while `urlsplit`
     # sees app.example.com. In a `Location` header Starlette percent-encodes both, but several pages follow the
     # target from a JSON answer with `location.href`. So: no control character and no backslash anywhere.
-    if "\\" in n or any(ord(z) < 0x20 or ord(z) == 0x7f for z in n):
+    if "\\" in n or any(ord(z) < 0x20 or ord(z) == 0x7F for z in n):
         return default
     # relative path: exactly one leading slash, no scheme/protocol-relative
     if n.startswith("/") and not n.startswith("//") and "://" not in n:
@@ -532,13 +541,12 @@ def safe_next(next_: str, default: str = "/", allowed_hosts=None) -> str:
         try:
             parts = urlsplit(n)
             host = parts.hostname or ""
-            port_ok = parts.port is None or parts.port > 0      # `.port` raises on a port that is no number
+            port_ok = parts.port is None or parts.port > 0  # `.port` raises on a port that is no number
         except Exception:
             return default
         # A user part (`https://x@app.example.com/`) is never a target of ours: it is the one place where the two
         # readers of a URL disagree most (`@` in the user part, encoded slashes), and no redirect needs it.
-        if (parts.scheme in ("http", "https") and host and host in allowed_hosts and port_ok
-                and "@" not in parts.netloc):
+        if parts.scheme in ("http", "https") and host and host in allowed_hosts and port_ok and "@" not in parts.netloc:
             return n
     return default
 
@@ -741,7 +749,9 @@ def report_once(key_name: str, now: float | None = None) -> bool:
                 "Further notices of this kind are suppressed until the window changes. Whoever "
                 "probes the Host header produces exactly this picture — if base_url is set, "
                 "the Host header has no effect anyway.",
-                _REPORTED_MAX, _REPORTED_WINDOW_SEC)
+                _REPORTED_MAX,
+                _REPORTED_WINDOW_SEC,
+            )
         return False
     _REPORTED.add(key_name)
     return True
@@ -781,12 +791,16 @@ def client_ip(request, trusted_nets) -> str:
                     seclog.warning(
                         "X-Forwarded-For from %s names no valid address (%s) — the peer IP "
                         "is kept. Does the proxy only pass the client's header through instead of "
-                        "appending?", peer, for_log(ip))
+                        "appending?",
+                        peer,
+                        for_log(ip),
+                    )
                 return peer
     if xff and peer not in _REPORTED_PEERS:
         _REPORTED_PEERS.add(peer)
-        if not is_trusted(peer, trusted_nets) and (ip_normalized(peer) or peer) in [ip_normalized(p.strip())
-                                                                                     for p in xff.split(",")]:
+        if not is_trusted(peer, trusted_nets) and (ip_normalized(peer) or peer) in [
+            ip_normalized(p.strip()) for p in xff.split(",")
+        ]:
             # The direct peer stands in the very header: a proxy never names itself there, so the server in front
             # of TinySesam has already applied X-Forwarded-For and handed on the client it found. uvicorn does that
             # by default (`proxy_headers=True`, trusting `forwarded_allow_ips`). Compared in canonical notation on
@@ -796,14 +810,18 @@ def client_ip(request, trusted_nets) -> str:
                 "X-Forwarded-For from %s was already applied by the server: the client address arrives as the peer. "
                 "uvicorn does that by default — start it with --no-proxy-headers (uvicorn.Config(..., "
                 "proxy_headers=False)) so that TinySesam reads the header itself against trusted_proxies (%s).",
-                peer, list(trusted_nets or []))
+                peer,
+                list(trusted_nets or []),
+            )
         elif not is_trusted(peer, trusted_nets):
             seclog.warning(
                 "X-Forwarded-For from %s is ignored: the peer is not in trusted_proxies "
                 "(%s). All users now appear under this one IP — rate limit and "
                 "IP lockout act collectively. In a container the proxy is NOT 127.0.0.1: "
                 "enter the proxy's network, e.g. trusted_proxies=['172.28.0.0/16'].",
-                peer, list(trusted_nets or []))
+                peer,
+                list(trusted_nets or []),
+            )
         else:
             # Peer trusted, but NO non-trusted address found in XFF — that
             # is the case `trusted_proxies=['0.0.0.0/0']`: if every address counts as a proxy,
@@ -812,7 +830,10 @@ def client_ip(request, trusted_nets) -> str:
                 "X-Forwarded-For (%s) contains no address outside trusted_proxies (%s) "
                 "— the peer IP %s is kept. An entry like 0.0.0.0/0 devalues XFF instead of "
                 "trusting it: enter only the network of your own proxy.",
-                for_log(xff), list(trusted_nets or []), peer)
+                for_log(xff),
+                list(trusted_nets or []),
+                peer,
+            )
     return peer
 
 
@@ -828,6 +849,7 @@ class RateLimiter:
     a rejected one, moves its key to the front. Whoever is currently being throttled thus
     keeps asking and stays; displaced is whoever's last attempt lies furthest back.
     """
+
     def __init__(self, max_keys: int = 100_000):
         self._hits: OrderedDict = OrderedDict()
         self.max_keys = max(1, int(max_keys))
@@ -871,8 +893,10 @@ class RedisRateLimiter:
     of a dead server. Plus short socket timeouts: a Redis that does not answer (instead of
     refusing) would otherwise hold every request indefinitely.
     """
+
     def __init__(self, url: str, prefix: str = "tsrl", pause_sec: float = 30.0, timeout_sec: float = 1.0):
-        import redis   # extra [redis]
+        import redis  # extra [redis]
+
         self.client = redis.from_url(url, socket_connect_timeout=timeout_sec, socket_timeout=timeout_sec)
         self.prefix = prefix
         self._set_up(pause_sec)
@@ -892,8 +916,10 @@ class RedisRateLimiter:
         self._pause_until = time.time() + self.pause_sec
         if not self._disturbed:
             self._disturbed = True
-            seclog.warning("Redis rate limit unreachable (%s) — every process now counts "
-                           "on its own until Redis answers again.", error)
+            seclog.warning(
+                "Redis rate limit unreachable (%s) — every process now counts on its own until Redis answers again.",
+                error,
+            )
 
     def allow(self, key: str, max_requests: int, window_sec: int) -> bool:
         if not hasattr(self, "replacement"):

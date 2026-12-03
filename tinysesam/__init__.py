@@ -7,6 +7,7 @@ TinySesam does **not update itself**. Whoever installs the library determines th
 pinned Git tag or a release's wheel. See README,
 section "Installation and updates".
 """
+
 __version__ = "0.34.0"
 
 from typing import TYPE_CHECKING
@@ -26,11 +27,13 @@ def __getattr__(name: str):
     applications without FastAPI, and importing a submodule imports this package first."""
     if name == "TinySesam":
         from .manager import TinySesam
+
         globals()["TinySesam"] = TinySesam
         return TinySesam
     if name == "Tenants":
         # Tenants (T-170) only when asked for: an installation without tenants never imports them.
         from .tenants import Tenants
+
         globals()["Tenants"] = Tenants
         return Tenants
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -45,11 +48,23 @@ def current_version() -> str:
     when TinySesam is a dependency inside a foreign app."""
     try:
         from importlib.metadata import version
+
         return version("tinysesam")
     except Exception:
         return __version__
 
 
-__all__ = ["TinySesam", "Tenants", "TinySesamConfig", "LoginResult", "PasswordChangeResult", "current_version",
-           "TinySesamError", "ConfigError", "MissingExtra", "MailNotConfigured", "StateError",
-           "RoleError"]
+__all__ = [
+    "TinySesam",
+    "Tenants",
+    "TinySesamConfig",
+    "LoginResult",
+    "PasswordChangeResult",
+    "current_version",
+    "TinySesamError",
+    "ConfigError",
+    "MissingExtra",
+    "MailNotConfigured",
+    "StateError",
+    "RoleError",
+]

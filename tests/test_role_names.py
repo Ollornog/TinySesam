@@ -16,6 +16,7 @@ as `admin`, ` admin` as `admin`. Now:
 
 Mutations in the PR description, each named next to its check.
 """
+
 import logging
 import os
 import sys
@@ -98,8 +99,11 @@ assert errors(oidc_group_role_map={"g": "__admin__"}) == []
 de, en = errors(lang="de", available_roles=[BAD]), errors(available_roles=[BAD])
 assert len(de) == len(en) == 1 and de != en and de[0].startswith("available_roles: ") and BAD in de[0], (de, en)
 # The older findings now on the same rule: a level template and the provisioning allowlist.
-cfg = TinySesamConfig(db_path=":memory:", available_roles=["x:a"], role_levels=[
-    {"name": "x", "levels": [{"name": "lo", "role": " x:{1}-r"}, {"name": "hi", "role": "x:{1}"}]}])
+cfg = TinySesamConfig(
+    db_path=":memory:",
+    available_roles=["x:a"],
+    role_levels=[{"name": "x", "levels": [{"name": "lo", "role": " x:{1}-r"}, {"name": "hi", "role": "x:{1}"}]}],
+)
 assert any("comma or a control character" in e for e in cfg._findings()[0]), cfg._findings()[0]
 try:
     TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "c.db"), available_roles=[BAD]))
@@ -111,10 +115,19 @@ ok("config_check: an error for each of the eleven role fields, English and Germa
 
 # ---------- writing: create_user, set_roles, create_invite, the panel ----------
 def build(**extra):
-    values = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), csrf_enabled=False, lang="en",
-                  cookie_secure=False, passkey_enabled=False, base_url="https://auth.example.com",
-                  magiclink_enabled=True, forward_auth_enabled=True, gate_token_enabled=True,
-                  trusted_redirect_hosts=["app.example.com"], available_roles=["staff", "editor"])
+    values = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        csrf_enabled=False,
+        lang="en",
+        cookie_secure=False,
+        passkey_enabled=False,
+        base_url="https://auth.example.com",
+        magiclink_enabled=True,
+        forward_auth_enabled=True,
+        gate_token_enabled=True,
+        trusted_redirect_hosts=["app.example.com"],
+        available_roles=["staff", "editor"],
+    )
     values.update(extra)
     auth = TinySesam(TinySesamConfig(**values))
     app = FastAPI()
@@ -126,8 +139,9 @@ def session_client(auth, app, uid):
     c = TestClient(app, base_url="http://testserver", follow_redirects=False)
     tok = auth.store.create_session(uid, 86400, True, "password", factors=["password"])
     now = int(time.time())
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (now, now, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (now, now, auth.store.session_hash(tok))
+    )
     c.cookies.set(auth.cfg.session_cookie, tok)
     return c
 
@@ -162,8 +176,10 @@ r = cb.post("/auth/admin/api/invite", json={"roles": [BAD]})
 assert r.status_code == 400, (r.status_code, r.text)
 r = cb.post(f"/auth/admin/api/users/{member}/roles", json={"roles": ["staff", "editor"]})
 assert r.status_code == 200 and sorted(auth.user_roles(auth.store.get_user(member))) == ["editor", "staff"]
-ok("writing: create_user, set_roles, create_invite raise ConfigError(field='roles'); the panel answers 400, nothing "
-   "written")
+ok(
+    "writing: create_user, set_roles, create_invite raise ConfigError(field='roles'); the panel answers 400, nothing "
+    "written"
+)
 
 
 # ---------- the identity provider: a map changed at runtime ----------
@@ -183,13 +199,14 @@ assert r.status_code == 200, (r.status_code, r.text)
 assert sorted(r.headers.get("Remote-Groups").split(",")) == ["editor", "staff"], dict(r.headers)
 assert "x-tinysesam-gate-cookie" in {k.lower() for k in r.headers}, dict(r.headers)
 for stored in (["staff,admin"], ["ad\x01min"], [" admin"], ["staff", 7]):
-    auth.store.set_roles(member, stored)                  # existing data from before the check (raw store write)
+    auth.store.set_roles(member, stored)  # existing data from before the check (raw store write)
     seclog.lines.clear()
     r = fwd.get("/auth/forward", headers=PROXY)
     # (Mutation: drop the check in `_forward_values` → 200 with `Remote-Groups: staff,admin`/`admin` → red.)
     assert r.status_code == 403, (stored, r.status_code, dict(r.headers))
-    assert not {"remote-groups", "x-tinysesam-gate-cookie", "set-cookie"} & {k.lower() for k in r.headers}, \
-        dict(r.headers)
+    assert not {"remote-groups", "x-tinysesam-gate-cookie", "set-cookie"} & {k.lower() for k in r.headers}, dict(
+        r.headers
+    )
     assert any("role name with a comma" in x for x in seclog.lines), seclog.lines
 ok("forward: an account holding such a role gets 403 and no gate token, never the stripped role")
 

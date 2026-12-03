@@ -16,6 +16,7 @@ Such a rule has outlived its reason (the base bump carried the fix, or the base 
 python:3.15-slim stood there after the image had moved to distroless) and would wave the same CVE through unseen if it
 came back in another package. Without this check it stayed until its date ran out.
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -67,14 +68,27 @@ def unmatched(text: str, reports: list[dict]) -> list[str]:
         for m in report.get("ignoredMatches") or []:
             for r in m.get("appliedIgnoreRules") or []:
                 used.add((r.get("vulnerability") or "", (r.get("package") or {}).get("name") or ""))
-    return [f"{v or '?'}{f' ({n})' if n else ''}: matches nothing in the scanned images — remove the rule"
-            for v, n in rules(text) if (v, n) not in used]
+    return [
+        f"{v or '?'}{f' ({n})' if n else ''}: matches nothing in the scanned images — remove the rule"
+        for v, n in rules(text)
+        if (v, n) not in used
+    ]
 
 
 def table(report: dict) -> list[str]:
-    rows = sorted(((m["vulnerability"].get("severity", "?"), m["vulnerability"]["id"], m["artifact"]["name"],
-                    m["artifact"]["version"], m["vulnerability"].get("fix", {}).get("state", "?"))
-                   for m in report.get("matches") or []), key=lambda r: (r[0], r[1], r[2]))
+    rows = sorted(
+        (
+            (
+                m["vulnerability"].get("severity", "?"),
+                m["vulnerability"]["id"],
+                m["artifact"]["name"],
+                m["artifact"]["version"],
+                m["vulnerability"].get("fix", {}).get("state", "?"),
+            )
+            for m in report.get("matches") or []
+        ),
+        key=lambda r: (r[0], r[1], r[2]),
+    )
     return [f"  {s:<10} {i:<22} {n:<28} {v:<36} {f}" for s, i, n, v, f in rows]
 
 
@@ -110,14 +124,18 @@ def after_scans(text: str, paths: list[str]) -> int:
         print("\n".join(lines))
     if missing:
         # Not "no orphan": a scan that wrote no report has not looked. The scan step above is red already.
-        print(f"::error file=.grype.yaml::no report from {missing} — a scan did not run or did not write one; "
-              "whether every exception still matches something is unknown")
+        print(
+            f"::error file=.grype.yaml::no report from {missing} — a scan did not run or did not write one; "
+            "whether every exception still matches something is unknown"
+        )
         return 1
     found = unmatched(text, reports)
     for p in found:
         print(f"::error file=.grype.yaml::{p}")
     if not found:
-        print(f".grype.yaml: every one of {len(rules(text))} exception(s) matched a finding in {len(reports)} report(s)")
+        print(
+            f".grype.yaml: every one of {len(rules(text))} exception(s) matched a finding in {len(reports)} report(s)"
+        )
     return 1 if found else 0
 
 

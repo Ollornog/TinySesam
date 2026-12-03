@@ -16,6 +16,7 @@ Plus: the effect (old password, TOTP, passkey, PIN, session, keys dead; the link
 the audit line `account_access_reset`, the security event, request validation, the approval page (summary in words,
 warning, the approver's right), withdrawing, and the page language.
 """
+
 import base64
 import hashlib
 import importlib.util
@@ -59,10 +60,19 @@ def apps(**block):
 
 
 def build(**over):
-    cfg = dict(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), oidc_enabled=False, cookie_secure=False,
-               base_url=BASE, magiclink_enabled=True, approvals_enabled=True, available_roles=list(ROLES),
-               admin_delegates={"teamadmin": {"roles": ["editors"]}}, apps=apps(),
-               passkey_enabled=HAS_PASSKEY)
+    cfg = dict(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        magiclink_enabled=True,
+        approvals_enabled=True,
+        available_roles=list(ROLES),
+        admin_delegates={"teamadmin": {"roles": ["editors"]}},
+        apps=apps(),
+        passkey_enabled=HAS_PASSKEY,
+    )
     if HAS_PASSKEY:
         cfg.update(rp_id=RP, rp_name="Probe", origin=ORIGIN)
     cfg.update(over)
@@ -100,9 +110,11 @@ def page_hash(c, aid):
 
 
 def confirm(c, aid, password=PW):
-    csrf = c.cookies.get(auth.csrf_cookie_name) or CSRF     # a sign-in through the link rotated it
-    return c.post(f"/auth/approvals/{aid}", data={"_csrf": csrf, "decision": "approve",
-                                                  "payload_hash": page_hash(c, aid), "password": password})
+    csrf = c.cookies.get(auth.csrf_cookie_name) or CSRF  # a sign-in through the link rotated it
+    return c.post(
+        f"/auth/approvals/{aid}",
+        data={"_csrf": csrf, "decision": "approve", "payload_hash": page_hash(c, aid), "password": password},
+    )
 
 
 def status(app, key, aid, wait=0):
@@ -131,7 +143,7 @@ def redeem(app, auth, url):
     c.cookies.set(auth.csrf_cookie_name, CSRF)
     r = c.post(urlpath(url), data={"_csrf": CSRF})
     rotated = r.cookies.get(auth.csrf_cookie_name)
-    if rotated:                     # the sign-in rotated the CSRF token: keep exactly the new one in the jar
+    if rotated:  # the sign-in rotated the CSRF token: keep exactly the new one in the jar
         for ck in [ck for ck in c.cookies.jar if ck.name == auth.csrf_cookie_name]:
             c.cookies.jar.clear(ck.domain, ck.path, ck.name)
         c.cookies.set(auth.csrf_cookie_name, rotated)
@@ -139,12 +151,15 @@ def redeem(app, auth, url):
 
 
 def urlpath(url):
-    return url[len(BASE):]
+    return url[len(BASE) :]
 
 
 def create(app, key, username, roles=None):
-    r = client(app).post("/auth/api/users", headers={"X-Api-Key": key, "TinySesam-On-Behalf-Of": "-"},
-                         json={"username": username, "roles": roles or ["example-member"]})
+    r = client(app).post(
+        "/auth/api/users",
+        headers={"X-Api-Key": key, "TinySesam-On-Behalf-Of": "-"},
+        json={"username": username, "roles": roles or ["example-member"]},
+    )
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -155,7 +170,9 @@ auth.on_security_event = lambda e, account, details: events.append((e, account["
 svc = auth.create_service("svc-example")
 key = auth.create_api_key(svc, name="example")["key"]
 boss = auth.create_user("boss", password=PW, is_admin=True)
-lead = auth.create_user("lead", password=PW, roles=["example-approver"])     # the team admin, given the role by the operator
+lead = auth.create_user(
+    "lead", password=PW, roles=["example-approver"]
+)  # the team admin, given the role by the operator
 c_lead = session(auth, app, lead)
 
 
@@ -178,6 +195,7 @@ def run(name, block):
         block()
     except Exception:  # noqa: BLE001 — every failure counts, also an unexpected exception
         import traceback
+
         FAILED.append(name)
         print(f"  ✗ {name}")
         traceback.print_exc()
@@ -187,14 +205,23 @@ def run(name, block):
 def block_0():
     v0 = victim("vera")
     a0 = ask(app, key, lead, v0)
-    assert apv.valid_id(a0["id"]) and a0["state"] == "pending" and a0["approve_url"] == f"{BASE}/auth/approvals/{a0['id']}"
+    assert (
+        apv.valid_id(a0["id"]) and a0["state"] == "pending" and a0["approve_url"] == f"{BASE}/auth/approvals/{a0['id']}"
+    )
     r0 = row(auth, a0["id"])
-    assert (r0["requester_kind"], r0["requester_ref"], r0["app_id"], r0["subject_id"], r0["class"]) == \
-        ("app", str(svc), "example", lead, "tinysesam"), dict(r0)
+    assert (r0["requester_kind"], r0["requester_ref"], r0["app_id"], r0["subject_id"], r0["class"]) == (
+        "app",
+        str(svc),
+        "example",
+        lead,
+        "tinysesam",
+    ), dict(r0)
     assert json.loads(r0["payload"]) == {"type": RESET, "account": str(v0)}
     assert status(app, key, a0["id"])["state"] == "pending"
-    assert any("reason" not in (z["detail"] or "") and "app=example" in (z["detail"] or "")
-               for z in audit(auth, "approval_requested")), "the request line names the application"
+    assert any(
+        "reason" not in (z["detail"] or "") and "app=example" in (z["detail"] or "")
+        for z in audit(auth, "approval_requested")
+    ), "the request line names the application"
     ok("request: 201, requester = the application's service account, subject = the team admin, payload {account}")
 
     # ══ the page: summary in words, the warning, the methods ═════════════════════════════════════════════════════════
@@ -210,7 +237,9 @@ def block_0():
     assert "vera" not in p_nobody and f"#{v0}" in p_nobody and "approver role" in p_nobody, p_nobody[:2000]
     withdrawn = client(app).delete(f"/auth/api/approvals/{a_nobody['id']}", headers={"X-Api-Key": key})
     assert withdrawn.json()["state"] == "withdrawn", withdrawn.text
-    ok("page: 'Reset the access of vera … for Example', ⚠ warning, methods now; without the role only #id and 'missing'")
+    ok(
+        "page: 'Reset the access of vera … for Example', ⚠ warning, methods now; without the role only #id and 'missing'"
+    )
 
     # ══ the effect, pick-up once, the link signs in ═════════════════════════════════════════════════════════════════
     if HAS_PASSKEY:
@@ -234,14 +263,28 @@ def block_0():
             opts = cc.post("/auth/passkey/login/begin", headers={"X-CSRF-Token": CSRF}).json()
             counter[0] += 1
             auth_data = hashlib.sha256(RP.encode()).digest() + bytes([0x01 | 0x04]) + counter[0].to_bytes(4, "big")
-            client_data = json.dumps({"type": "webauthn.get", "challenge": opts["challenge"], "origin": ORIGIN,
-                                      "crossOrigin": False}).encode()
+            client_data = json.dumps(
+                {"type": "webauthn.get", "challenge": opts["challenge"], "origin": ORIGIN, "crossOrigin": False}
+            ).encode()
             sig = pkey.sign(auth_data + hashlib.sha256(client_data).digest(), ec.ECDSA(hashes.SHA256()))
-            body = json.dumps({"id": b64u(cred), "rawId": b64u(cred), "type": "public-key",
-                               "response": {"clientDataJSON": b64u(client_data), "authenticatorData": b64u(auth_data),
-                                            "signature": b64u(sig), "userHandle": None}})
-            r = cc.post("/auth/passkey/login/finish", headers={"X-CSRF-Token": CSRF, "Content-Type": "application/json"},
-                        content=body)
+            body = json.dumps(
+                {
+                    "id": b64u(cred),
+                    "rawId": b64u(cred),
+                    "type": "public-key",
+                    "response": {
+                        "clientDataJSON": b64u(client_data),
+                        "authenticatorData": b64u(auth_data),
+                        "signature": b64u(sig),
+                        "userHandle": None,
+                    },
+                }
+            )
+            r = cc.post(
+                "/auth/passkey/login/finish",
+                headers={"X-CSRF-Token": CSRF, "Content-Type": "application/json"},
+                content=body,
+            )
             return r.status_code == 200 and bool(cc.cookies.get(auth.session_cookie_name))
 
         assert passkey_login(), "the probe: the passkey signs in before the reset"
@@ -270,12 +313,18 @@ def block_0():
     if HAS_PASSKEY:
         assert not passkey_login(), "the old passkey still signs in"
     line = [z for z in audit(auth, "account_access_reset") if z["username"] == "vera"]
-    assert len(line) == 1 and all(w in line[0]["detail"] for w in (
-        "app=example", f"approved_by=lead#{lead}", "password=1", "totp=1", "pin=1", f"approval={a0['id']}")), line
+    assert len(line) == 1 and all(
+        w in line[0]["detail"]
+        for w in ("app=example", f"approved_by=lead#{lead}", "password=1", "totp=1", "pin=1", f"approval={a0['id']}")
+    ), line
     assert ("passkeys=1" in line[0]["detail"]) == HAS_PASSKEY and "actor=lead" in line[0]["detail"], line
     reset_events = [e for e in events if e[0] == "access_reset"]
-    assert len(reset_events) == 1 and reset_events[0][1] == v0 and reset_events[0][2]["app"] == "example" \
-        and reset_events[0][2]["approved_by"] == "lead", events
+    assert (
+        len(reset_events) == 1
+        and reset_events[0][1] == v0
+        and reset_events[0][2]["app"] == "example"
+        and reset_events[0][2]["approved_by"] == "lead"
+    ), events
     assert any(e[0] == "api_keys_revoked" and e[2]["reason"] == "access_reset" for e in events), events
 
     got = status(app, key, a0["id"], wait=3)
@@ -286,29 +335,37 @@ def block_0():
     again = status(app, key, a0["id"])
     assert again["state"] == "consumed" and "output" not in again and "signin_url" not in json.dumps(again), again
     c_v, r_v = redeem(app, auth, link)
-    assert r_v.status_code in (200, 303) and c_v.cookies.get(auth.session_cookie_name), (r_v.status_code, r_v.text[:400])
+    assert r_v.status_code in (200, 303) and c_v.cookies.get(auth.session_cookie_name), (
+        r_v.status_code,
+        r_v.text[:400],
+    )
     me = c_v.get("/auth/me")
     assert me.status_code == 200 and me.json().get("username") == "vera", (me.status_code, me.text[:300])
     assert auth.store.get_user(v0)["mfa_enroll_until"] > time.time(), "no setup window for the factors"
     c_v2, r_v2 = redeem(app, auth, link)
     assert not c_v2.cookies.get(auth.session_cookie_name), "the link signed in twice"
-    ok("effect: password, TOTP + recovery codes, PIN, passkey, session, key gone; first_login_at stays; audit "
-       "account_access_reset (app, approved_by, counts); event access_reset; the link once, it signs in once")
+    ok(
+        "effect: password, TOTP + recovery codes, PIN, passkey, session, key gone; first_login_at stays; audit "
+        "account_access_reset (app, approved_by, counts); event access_reset; the link once, it signs in once"
+    )
 
 
-run('request: 201, the row', block_0)
+run("request: 201, the row", block_0)
 
 
 # ══ 1. the straw account ════════════════════════════════════════════════════════════════════════════════════════
 def block_1():
     v1 = victim("victor")
     straw = create(app, key, "straw", roles=list(ALLOW))
-    r = client(app).patch(f"/auth/api/users/{straw['id']}", headers={"X-Api-Key": key, "TinySesam-On-Behalf-Of": "-"},
-                          json={"roles": list(ALLOW) + ["example-approver"]})
+    r = client(app).patch(
+        f"/auth/api/users/{straw['id']}",
+        headers={"X-Api-Key": key, "TinySesam-On-Behalf-Of": "-"},
+        json={"roles": list(ALLOW) + ["example-approver"]},
+    )
     assert r.status_code == 400 and r.json()["error"] == "role_not_allowed", r.text
     c_straw, r_s = redeem(app, auth, straw["signin_url"])
     assert c_straw.cookies.get(auth.session_cookie_name), ("the straw account signs in with its link", r_s.status_code)
-    auth.set_password(straw["id"], PW)          # the attacker sets a password on the account page of their session
+    auth.set_password(straw["id"], PW)  # the attacker sets a password on the account page of their session
     a1 = ask(app, key, straw["id"], v1)
     r = confirm(c_straw, a1["id"])
     assert r.status_code == 200 and row(auth, a1["id"])["state"] == "consumed", (r.status_code, r.text[:300])
@@ -317,24 +374,32 @@ def block_1():
     st1 = status(app, key, a1["id"])
     assert st1["result"] == "forbidden" and "output" not in st1
     assert not [z for z in audit(auth, "account_access_reset") if z["username"] == "victor"]
-    ok("1: leaked key → straw account with every allowlist role, signed in by its link, confirms → forbidden, "
-       "victim unchanged, no link")
+    ok(
+        "1: leaked key → straw account with every allowlist role, signed in by its link, confirms → forbidden, "
+        "victim unchanged, no link"
+    )
 
 
-run('1. the straw account', block_1)
+run("1. the straw account", block_1)
 
 
 # ══ 2. config_check ═════════════════════════════════════════════════════════════════════════════════════════════
 def block_2():
     def check(**over):
         """(errors, warnings) of `config_check` for a configuration."""
-        cfg = dict(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "c.db"), base_url=BASE, magiclink_enabled=True,
-                   approvals_enabled=True, available_roles=list(ROLES), apps=apps(),
-                   admin_delegates={"teamadmin": {"roles": ["editors"]}})
+        cfg = dict(
+            lang="en",
+            db_path=os.path.join(tempfile.mkdtemp(), "c.db"),
+            base_url=BASE,
+            magiclink_enabled=True,
+            approvals_enabled=True,
+            available_roles=list(ROLES),
+            apps=apps(),
+            admin_delegates={"teamadmin": {"roles": ["editors"]}},
+        )
         cfg.update(over)
         errors, warnings = config_check.check_config(TinySesamConfig(**cfg))
         return [e for e in errors if "apps" in e], [w for w in warnings if "apps" in w]
-
 
     e, w = check()
     assert not e and not w, (e, w)
@@ -347,14 +412,16 @@ def block_2():
     assert any("approver_role: 'example-approver' stands in the allowlist of 'other'" in x for x in e), e
     _e, w = check(admin_delegates={"teamadmin": {"roles": ["editors", "example-approver"]}})
     assert any("may be granted by the delegates of 'teamadmin'" in x for x in w) and not _e, (_e, w)
-    for over, needle in (({"apps": apps(approver_role=None)}, "users:reset needs provisioning.approver_role"),
-                         ({"apps": apps(approver_role="admin")}, "\"admin\" is the admin flag"),
-                         ({"apps": apps(approver_role="ghost")}, "'ghost' is not in available_roles"),
-                         ({"apps": apps(approver_role="a,b")}, "one role name without comma"),
-                         ({"approvals_enabled": False}, "users:reset needs approvals_enabled=True"),
-                         ({"magiclink_enabled": False}, "users:reset needs magiclink_enabled=True"),
-                         ({"magiclink_first_login_only": True}, "magiclink_first_login_only=True and no login_chain"),
-                         ({"base_url": ""}, "users:reset needs base_url")):
+    for over, needle in (
+        ({"apps": apps(approver_role=None)}, "users:reset needs provisioning.approver_role"),
+        ({"apps": apps(approver_role="admin")}, '"admin" is the admin flag'),
+        ({"apps": apps(approver_role="ghost")}, "'ghost' is not in available_roles"),
+        ({"apps": apps(approver_role="a,b")}, "one role name without comma"),
+        ({"approvals_enabled": False}, "users:reset needs approvals_enabled=True"),
+        ({"magiclink_enabled": False}, "users:reset needs magiclink_enabled=True"),
+        ({"magiclink_first_login_only": True}, "magiclink_first_login_only=True and no login_chain"),
+        ({"base_url": ""}, "users:reset needs base_url"),
+    ):
         e, _w = check(**over)
         assert any(needle in x for x in e), (over, needle, e)
     _e, w = check(apps=apps(scopes=["users:read"]))
@@ -362,24 +429,47 @@ def block_2():
     e, _w = check(apps=both, lang="de")
     assert any("steht in der Allowlist von 'example'" in x for x in e), e
     try:
-        TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "x.db"), base_url=BASE,
-                                  magiclink_enabled=True, approvals_enabled=True, available_roles=list(ROLES), apps=both))
+        TinySesam(
+            TinySesamConfig(
+                db_path=os.path.join(tempfile.mkdtemp(), "x.db"),
+                base_url=BASE,
+                magiclink_enabled=True,
+                approvals_enabled=True,
+                available_roles=list(ROLES),
+                apps=both,
+            )
+        )
         raise AssertionError("an approver role in the allowlist was accepted")
     except AssertionError:
         raise
     except Exception as exc:  # noqa: BLE001 — ConfigError at construction
         assert "stands in the allowlist" in str(exc), exc
     from tinysesam import provisioning as prov  # noqa: E402
-    norm = prov.normalize_apps(type("C", (), dict(apps=both, admin_delegates={}, available_roles=list(ROLES),
-                                                     oidc_group_role_map={}, saml_group_role_map={},
-                                                     ldap_group_role_map={}, oidc_clients={},
-                                                     signin_link_max_ttl_min=1440)))
+
+    norm = prov.normalize_apps(
+        type(
+            "C",
+            (),
+            dict(
+                apps=both,
+                admin_delegates={},
+                available_roles=list(ROLES),
+                oidc_group_role_map={},
+                saml_group_role_map={},
+                ldap_group_role_map={},
+                oidc_clients={},
+                signin_link_max_ttl_min=1440,
+            ),
+        )
+    )
     assert norm["example"]["approver_role"] is None and "users:reset" not in norm["example"]["scopes"], norm
-    ok("2: approver_role in any allowlist → error (en/de, also at construction; at runtime the scope counts for "
-       "nothing); granted by a delegate → warning; missing/admin/unknown/malformed/no approvals/no link → errors")
+    ok(
+        "2: approver_role in any allowlist → error (en/de, also at construction; at runtime the scope counts for "
+        "nothing); granted by a delegate → warning; missing/admin/unknown/malformed/no approvals/no link → errors"
+    )
 
 
-run('2. config_check', block_2)
+run("2. config_check", block_2)
 
 
 # ══ 3. the role withdrawn after the request ═════════════════════════════════════════════════════════════════════
@@ -390,8 +480,9 @@ def block_3():
     c3 = session(auth, app, lead3)
     h3 = page_hash(c3, a3["id"])
     auth.set_roles(lead3, ["staff"])
-    r = c3.post(f"/auth/approvals/{a3['id']}", data={"_csrf": CSRF, "decision": "approve", "payload_hash": h3,
-                                                      "password": PW})
+    r = c3.post(
+        f"/auth/approvals/{a3['id']}", data={"_csrf": CSRF, "decision": "approve", "payload_hash": h3, "password": PW}
+    )
     assert r.status_code == 200 and row(auth, a3["id"])["result"] == "forbidden", dict(row(auth, a3["id"]))
     assert login(app, auth, "vince"), "reset by an account that lost the role"
     # … and an administrator without the role is no approver either.
@@ -402,21 +493,27 @@ def block_3():
     ok("3: the role withdrawn between request and confirmation → forbidden; an administrator without it → forbidden")
 
 
-run('3. the role withdrawn after the request', block_3)
+run("3. the role withdrawn after the request", block_3)
 
 
 # ══ 4. scope of the target ══════════════════════════════════════════════════════════════════════════════════════
 def block_4():
-    plain = auth.create_user("plain", password=PW, roles=["example-member"])      # not created by the application
+    plain = auth.create_user("plain", password=PW, roles=["example-member"])  # not created by the application
     deleg = victim("delly")
-    auth.set_roles(deleg, ["example-member", "teamadmin"])                         # became a delegate
+    auth.set_roles(deleg, ["example-member", "teamadmin"])  # became a delegate
     shared = victim("shary")
-    auth.set_roles(shared, ["example-member", "staff"])                            # a role from outside the allowlist
+    auth.set_roles(shared, ["example-member", "staff"])  # a role from outside the allowlist
     made_admin = victim("addy")
     auth.store._exec("UPDATE users SET is_admin=1 WHERE id=?", (made_admin,))
-    for target, code, http in ((plain, "not_found", 404), (boss, "not_found", 404), (svc, "not_found", 404),
-                               (deleg, "not_found", 404), (made_admin, "not_found", 404), (99999, "not_found", 404),
-                               (shared, "account_shared", 409)):
+    for target, code, http in (
+        (plain, "not_found", 404),
+        (boss, "not_found", 404),
+        (svc, "not_found", 404),
+        (deleg, "not_found", 404),
+        (made_admin, "not_found", 404),
+        (99999, "not_found", 404),
+        (shared, "account_shared", 409),
+    ):
         got = ask(app, key, lead, target, status=http)
         assert got["error"] == code, (target, got)
     own = victim("ownie")
@@ -430,8 +527,9 @@ def block_4():
     a4 = ask(app, key, lead, v4)
     h4 = page_hash(c_lead, a4["id"])
     auth.store._exec("UPDATE users SET is_admin=1 WHERE id=?", (v4,))
-    r = c_lead.post(f"/auth/approvals/{a4['id']}", data={"_csrf": CSRF, "decision": "approve", "payload_hash": h4,
-                                                          "password": PW})
+    r = c_lead.post(
+        f"/auth/approvals/{a4['id']}", data={"_csrf": CSRF, "decision": "approve", "payload_hash": h4, "password": PW}
+    )
     assert r.status_code == 200 and row(auth, a4["id"])["result"] == "not_found", dict(row(auth, a4["id"]))
     assert auth.store.get_password_hash(v4) is not None
     auth.store._exec("UPDATE users SET is_admin=0 WHERE id=?", (v4,))
@@ -439,14 +537,17 @@ def block_4():
     a4b = ask(app, key, lead, v4b)
     h4b = page_hash(c_lead, a4b["id"])
     auth.set_roles(v4b, ["example-member", "staff"])
-    c_lead.post(f"/auth/approvals/{a4b['id']}", data={"_csrf": CSRF, "decision": "approve", "payload_hash": h4b,
-                                                       "password": PW})
+    c_lead.post(
+        f"/auth/approvals/{a4b['id']}", data={"_csrf": CSRF, "decision": "approve", "payload_hash": h4b, "password": PW}
+    )
     assert row(auth, a4b["id"])["result"] == "conflict" and auth.store.get_password_hash(v4b) is not None
-    ok("4: not created by the app, admin, service, delegate, unknown → 404; shared → 409; own account → forbidden; "
-       "disabled → 409; at the confirmation again (became admin → not_found, shared → conflict)")
+    ok(
+        "4: not created by the app, admin, service, delegate, unknown → 404; shared → 409; own account → forbidden; "
+        "disabled → 409; at the confirmation again (became admin → not_found, shared → conflict)"
+    )
 
 
-run('4. scope of the target', block_4)
+run("4. scope of the target", block_4)
 
 
 # ══ 5. the second pick-up ═══════════════════════════════════════════════════════════════════════════════════════
@@ -458,11 +559,9 @@ def block_5():
     issued_before = len([z for z in audit(auth, "signin_link_issue") if z["username"] == "vic5"])
     outs, gate = [], threading.Barrier(2, timeout=20)
 
-
     def pick():
         gate.wait()
         outs.append(status(app, key, a5["id"]))
-
 
     threads = [threading.Thread(target=pick) for _ in range(2)]
     for t_ in threads:
@@ -479,7 +578,7 @@ def block_5():
     ok("5: two parallel pick-ups → one link; every later read → consumed without a link; one link issued")
 
 
-run('5. the second pick-up', block_5)
+run("5. the second pick-up", block_5)
 
 
 # ══ 6. the link nowhere else ════════════════════════════════════════════════════════════════════════════════════
@@ -501,7 +600,9 @@ def block_6():
         root.setLevel(old_level)
     token6 = out6["signin_url"].rsplit("/", 1)[1]
     assert token6 not in buf.getvalue(), "the link is in a log"
-    assert not any(token6 in (a["detail"] or "") or token6 in (a["username"] or "") for a in audit(auth)), "link in audit"
+    assert not any(token6 in (a["detail"] or "") or token6 in (a["username"] or "") for a in audit(auth)), (
+        "link in audit"
+    )
     assert token6 not in json.dumps([dict(r) for r in auth.store._all("SELECT * FROM magic_token")])
     assert token6 not in json.dumps([dict(r) for r in auth.store._all("SELECT * FROM approval")])
     assert token6 not in json.dumps([dict(r) for r in auth.store._all("SELECT * FROM flow")])
@@ -510,25 +611,35 @@ def block_6():
     ok("6: the link not in a log line (all loggers), not in the audit, not in a table, not in an event, not in a URL")
 
 
-run('6. the link nowhere else', block_6)
+run("6. the link nowhere else", block_6)
 
 
 # ══ request validation ══════════════════════════════════════════════════════════════════════════════════════════
 def block_7():
     v7 = victim("vic7")
     human = auth.create_api_key(lead, name="mine")["key"]
-    r = client(app).post("/auth/api/approvals", headers={"X-Api-Key": human},
-                         json={"type": RESET, "fields": {"account": str(v7)}})
+    r = client(app).post(
+        "/auth/api/approvals", headers={"X-Api-Key": human}, json={"type": RESET, "fields": {"account": str(v7)}}
+    )
     assert r.status_code == 400 and r.json()["error"] == "invalid_type", r.text
-    r = client(app).post("/auth/api/approvals", headers={"X-Api-Key": key},
-                         json={"type": "tinysesam.account.disable", "subject": str(lead), "fields": {"account": str(v7)}})
+    r = client(app).post(
+        "/auth/api/approvals",
+        headers={"X-Api-Key": key},
+        json={"type": "tinysesam.account.disable", "subject": str(lead), "fields": {"account": str(v7)}},
+    )
     assert r.status_code == 400 and r.json()["error"] == "invalid_type", r.text
     assert ask(app, key, lead, v7, status=400, extra=1)["error"] == "invalid_request"
-    r = client(app).post("/auth/api/approvals", headers={"X-Api-Key": key},
-                         json={"type": RESET, "subject": lead, "fields": {"account": str(v7)}})
+    r = client(app).post(
+        "/auth/api/approvals",
+        headers={"X-Api-Key": key},
+        json={"type": RESET, "subject": lead, "fields": {"account": str(v7)}},
+    )
     assert r.status_code == 400 and r.json()["error"] == "invalid_request", r.text
-    r = client(app).post("/auth/api/approvals", headers={"X-Api-Key": key},
-                         json={"type": RESET, "subject": str(lead), "fields": {"account": v7}})
+    r = client(app).post(
+        "/auth/api/approvals",
+        headers={"X-Api-Key": key},
+        json={"type": RESET, "subject": str(lead), "fields": {"account": v7}},
+    )
     assert r.status_code == 400 and r.json()["error"] == "invalid_request", r.text
     disabled_person = auth.create_user("gone", password=PW, roles=["example-approver"])
     auth.set_disabled(disabled_person, True)
@@ -547,12 +658,14 @@ def block_7():
     lead_n = auth_n.create_user("lead", password=PW, roles=["example-approver"])
     vn = create(app_n, key_n, "vn")["id"]
     assert ask(app_n, key_n, lead_n, vn, status=403)["error"] == "scope_missing"
-    ok("validation: a person's key → invalid_type; another type, unknown member, numbers instead of strings → 400; "
-       "subject service/disabled/unknown → invalid_subject; a foreign service account → no_approver; "
-       "status only for the application; without users:reset → scope_missing")
+    ok(
+        "validation: a person's key → invalid_type; another type, unknown member, numbers instead of strings → 400; "
+        "subject service/disabled/unknown → invalid_subject; a foreign service account → no_approver; "
+        "status only for the application; without users:reset → scope_missing"
+    )
 
 
-run('request validation', block_7)
+run("request validation", block_7)
 
 
 # ══ limits: open requests per application ═══════════════════════════════════════════════════════════════════
@@ -568,7 +681,7 @@ def block_8():
     ok("limits: approval_open_per_token counts the application's open requests (429)")
 
 
-run('limits: open requests per application', block_8)
+run("limits: open requests per application", block_8)
 
 
 # ══ a chain, link only for the first sign-in, strict enrollment: the link opens the setup pass ════════════════════
@@ -586,20 +699,23 @@ def block_9():
     ac = ask(app_c, key_c, lead_c, vc)
     cc = session(auth_c, app_c, lead_c)
     hc = page_hash(cc, ac["id"])
-    confirmed_c = cc.post(f"/auth/approvals/{ac['id']}", data={"_csrf": CSRF, "decision": "approve",
-                                                               "payload_hash": hc, "password": PW})
+    confirmed_c = cc.post(
+        f"/auth/approvals/{ac['id']}", data={"_csrf": CSRF, "decision": "approve", "payload_hash": hc, "password": PW}
+    )
     assert confirmed_c.status_code == 200, confirmed_c.status_code
     outc = status(app_c, key_c, ac["id"])
     assert outc["result"] == "ok" and outc["output"]["signin_url"], outc
     c_c = client(app_c)
     c_c.cookies.set(auth_c.csrf_cookie_name, CSRF)
-    r = c_c.post(outc["output"]["signin_url"][len(BASE):], data={"_csrf": CSRF})
+    r = c_c.post(outc["output"]["signin_url"][len(BASE) :], data={"_csrf": CSRF})
     assert r.status_code == 303 and "/auth/setup" in r.headers.get("location", ""), (r.status_code, r.headers)
-    ok("chain password+totp, magiclink_first_login_only, mfa_enrollment=strict: the link is issued and opens the setup "
-       "pass (a setup window for the link's lifetime)")
+    ok(
+        "chain password+totp, magiclink_first_login_only, mfa_enrollment=strict: the link is issued and opens the setup "
+        "pass (a setup window for the link's lifetime)"
+    )
 
 
-run('a chain, link only for the first sign-in, strict enrollment: the link opens the setup pass', block_9)
+run("a chain, link only for the first sign-in, strict enrollment: the link opens the setup pass", block_9)
 
 
 # ══ German page ═════════════════════════════════════════════════════════════════════════════════════════════════
@@ -612,12 +728,14 @@ def block_10():
     auth_d.set_password(vd, PW)
     ad = ask(app_d, key_d, lead_d, vd)
     pd = session(auth_d, app_d, lead_d).get(f"/auth/approvals/{ad['id']}").text
-    assert f"Zugang von vera (#{vd}) für Beispiel zurücksetzen" in pd and "funktionieren sofort nicht mehr" in pd, pd[:1500]
+    assert f"Zugang von vera (#{vd}) für Beispiel zurücksetzen" in pd and "funktionieren sofort nicht mehr" in pd, pd[
+        :1500
+    ]
     assert "Angefragt von der Anwendung „Beispiel“" in pd
     ok("page in German: the summary in words, the warning, the application's German name")
 
 
-run('German page', block_10)
+run("German page", block_10)
 
 
 if FAILED:

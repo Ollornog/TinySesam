@@ -11,14 +11,20 @@ the WSGI environ into `request.META`, so `current_identity(request)` finds the i
 The proxy must remove the `Remote-*` headers from every client request and be the only way to this app
 (spec/gate-client.md §2.1).
 """
+
 import functools
 import html
 import secrets
 
 from django.conf import settings
 
-settings.configure(DEBUG=False, ALLOWED_HOSTS=["127.0.0.1", "localhost"], ROOT_URLCONF=__name__,
-                   SECRET_KEY=secrets.token_urlsafe(32), MIDDLEWARE=[])
+settings.configure(
+    DEBUG=False,
+    ALLOWED_HOSTS=["127.0.0.1", "localhost"],
+    ROOT_URLCONF=__name__,
+    SECRET_KEY=secrets.token_urlsafe(32),
+    MIDDLEWARE=[],
+)
 
 from django.core.wsgi import get_wsgi_application  # noqa: E402
 from django.http import HttpResponse  # noqa: E402
@@ -31,6 +37,7 @@ gate = GateClient(mode="header", trusted_proxies=["127.0.0.1", "::1"])
 
 def require(role=None, session=False):
     """A view decorator: 401 without an identity, 403 without the role or (session=True) for a token request."""
+
     def wrap(view):
         @functools.wraps(view)
         def guarded(request, *args, **kwargs):
@@ -38,7 +45,9 @@ def require(role=None, session=False):
             if status:
                 return HttpResponse(status=status, headers={"Cache-Control": "no-store"})
             return view(request, *args, **kwargs)
+
         return guarded
+
     return wrap
 
 
@@ -60,4 +69,5 @@ application = WSGIMiddleware(get_wsgi_application(), gate)
 if __name__ == "__main__":
     # `runserver` would serve Django's own handler, not `application`: serve it with the standard library instead.
     from wsgiref.simple_server import make_server
+
     make_server("127.0.0.1", 8082, application).serve_forever()

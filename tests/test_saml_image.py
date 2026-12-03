@@ -12,6 +12,7 @@ variable it reports "skipped" (locally: `sg docker -c 'TINYSESAM_SAML_IMAGE=1 py
 container and the image carry the label `tinysesam.test=saml-image` and a name of this run; only they are removed —
 never a foreign container, never a prune. The port is bound to 127.0.0.1.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -28,8 +29,10 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from voraussetzung import braucht  # noqa: E402
 
-braucht(os.environ.get("TINYSESAM_SAML_IMAGE") == "1",
-        "TINYSESAM_SAML_IMAGE not set — builds the SAML server image in Docker (the CI job gate-caddy sets it)")
+braucht(
+    os.environ.get("TINYSESAM_SAML_IMAGE") == "1",
+    "TINYSESAM_SAML_IMAGE not set — builds the SAML server image in Docker (the CI job gate-caddy sets it)",
+)
 # From here on the test is mandatory: a missing tool or extra is red, never a skip.
 assert shutil.which("docker"), "TINYSESAM_SAML_IMAGE=1 but no docker"
 for _module in ("onelogin", "lxml", "cryptography", "httpx"):
@@ -64,8 +67,9 @@ def source_copy() -> str:
     out = tempfile.mkdtemp(prefix="tinysesam-saml-src-", dir=work)
     for name in ("pyproject.toml", "README.md", "LICENSE"):
         shutil.copy(ROOT / name, out)
-    shutil.copytree(ROOT / "tinysesam", pathlib.Path(out) / "tinysesam",
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copytree(
+        ROOT / "tinysesam", pathlib.Path(out) / "tinysesam", ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
+    )
     return out
 
 
@@ -81,29 +85,62 @@ config.write_text(
     "account_enabled = true\n"
     "saml_enabled = true\n"
     f'saml_idp_sso_url = "{idp.entity}"\n'
-    f'saml_idp_x509cert = "{idp.cert_b64}"\n', encoding="utf-8")
-config.chmod(0o644)                     # read by the image's account (uid 1000), not only by whoever runs the test
+    f'saml_idp_x509cert = "{idp.cert_b64}"\n',
+    encoding="utf-8",
+)
+config.chmod(0o644)  # read by the image's account (uid 1000), not only by whoever runs the test
 
 try:
     started = time.monotonic()
-    docker("build", "--label", LABEL, "--build-context", f"src={source_copy()}",
-           "--build-arg", "TINYSESAM=/src[gateway,saml]", "-t", TAG, str(RECIPE), timeout=1500)
+    docker(
+        "build",
+        "--label",
+        LABEL,
+        "--build-context",
+        f"src={source_copy()}",
+        "--build-arg",
+        "TINYSESAM=/src[gateway,saml]",
+        "-t",
+        TAG,
+        str(RECIPE),
+        timeout=1500,
+    )
     labels = docker("image", "inspect", "-f", '{{index .Config.Labels "tinysesam.test"}}', TAG).stdout.strip()
     assert labels == "saml-image", f"the image carries no test label: {labels!r}"
-    ok(f"deploy/saml-server/Dockerfile builds from this checkout ({time.monotonic() - started:.0f} s), "
-       "python3-saml with libxmlsec1 imports in the runtime stage")
+    ok(
+        f"deploy/saml-server/Dockerfile builds from this checkout ({time.monotonic() - started:.0f} s), "
+        "python3-saml with libxmlsec1 imports in the runtime stage"
+    )
 
-    refused = subprocess.run(["docker", "build", "--progress=plain", "--label", LABEL, str(RECIPE)],
-                             capture_output=True, text=True, timeout=1500)
+    refused = subprocess.run(
+        ["docker", "build", "--progress=plain", "--label", LABEL, str(RECIPE)],
+        capture_output=True,
+        text=True,
+        timeout=1500,
+    )
     # The refusal's own line, as the build prints a step's output ("#7 0.123 set --build-arg …") — not the RUN line
     # BuildKit echoes, which contains the same words.
-    assert refused.returncode != 0 and re.search(r"^#\d+ [\d.]+ set --build-arg TINYSESAM=",
-                                                 refused.stdout + refused.stderr, re.M), \
-        "the recipe built (or failed for another reason) without a pinned TinySesam:\n" + refused.stderr[-1500:]
+    assert refused.returncode != 0 and re.search(
+        r"^#\d+ [\d.]+ set --build-arg TINYSESAM=", refused.stdout + refused.stderr, re.M
+    ), "the recipe built (or failed for another reason) without a pinned TinySesam:\n" + refused.stderr[-1500:]
     ok("without --build-arg TINYSESAM the recipe refuses to build (the operator pins the version)")
 
-    docker("run", "-d", "--rm", "--label", LABEL, "--name", NAME, "-p", "127.0.0.1::8000",
-           "-v", f"{config}:/etc/tinysesam.toml:ro", "-e", "TINYSESAM_CONFIG=/etc/tinysesam.toml", TAG)
+    docker(
+        "run",
+        "-d",
+        "--rm",
+        "--label",
+        LABEL,
+        "--name",
+        NAME,
+        "-p",
+        "127.0.0.1::8000",
+        "-v",
+        f"{config}:/etc/tinysesam.toml:ro",
+        "-e",
+        "TINYSESAM_CONFIG=/etc/tinysesam.toml",
+        TAG,
+    )
     port = docker("port", NAME, "8000/tcp").stdout.strip().splitlines()[0].rsplit(":", 1)[1]
     url = f"http://127.0.0.1:{port}"
     deadline, healthy = time.monotonic() + 90, False
@@ -115,7 +152,9 @@ try:
         if healthy:
             break
         time.sleep(1)
-    assert healthy, "the server did not answer /healthz within 90 s:\n" + docker("logs", NAME, check=False).stderr[-3000:]
+    assert healthy, (
+        "the server did not answer /healthz within 90 s:\n" + docker("logs", NAME, check=False).stderr[-3000:]
+    )
     ok("the container starts the server from the TOML file (TINYSESAM_CONFIG) and answers /healthz")
 
     with httpx.Client(base_url=url, timeout=20) as c:
@@ -126,7 +165,7 @@ try:
         assert me.status_code == 200 and "sami" in me.text, (me.status_code, me.text[:300])
     ok("a SAML sign-in through the test identity provider: ACS 303, account.json names the person")
 
-    stranger = _saml_idp.IdP(BASE)                 # the same addresses, another signing key
+    stranger = _saml_idp.IdP(BASE)  # the same addresses, another signing key
     with httpx.Client(base_url=url, timeout=20) as c:
         rid, _ = _saml_idp.start(c)
         r = _saml_idp.acs(c, stranger, rid, "mallory")

@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import logging
@@ -70,8 +71,13 @@ def set_rate_limiter(self, limiter):
 
 def _rejected(self, username, ip, reason: str, login: bool = True):
     word = security.LOG_SIGN_IN if login else security.LOG_CHECK
-    security.seclog.warning("%s user=%s ip=%s method=blocked reason=%s", word,
-                            security.for_log(username) or "-", security.for_log(ip), reason)
+    security.seclog.warning(
+        "%s user=%s ip=%s method=blocked reason=%s",
+        word,
+        security.for_log(username) or "-",
+        security.for_log(ip),
+        reason,
+    )
     if login and reason in self._ACCOUNT_LOCKS and username:
         self._lockout_notice(username, ip, reason)
 
@@ -100,19 +106,28 @@ def _lockout_notice(self, username, ip, reason) -> None:
         # with several workers each has its own (finding 11). The audit log applies to
         # all processes and forgets nothing before the deadline.
         since = _manager._now() - self._sec("lockout_window_sec")
-        if self.store._one("SELECT 1 FROM audit WHERE event = 'lockout_notice' AND lower(username)=lower(?) "
-                           "AND ts >= ? LIMIT 1", (u["username"], since)):
+        if self.store._one(
+            "SELECT 1 FROM audit WHERE event = 'lockout_notice' AND lower(username)=lower(?) AND ts >= ? LIMIT 1",
+            (u["username"], since),
+        ):
             return
         subject = self.t("mail.lockout.subject")
         # Name the reset only if it also clears the streak (it does not clear TOTP and the PIN in the chain step,
         # `_series_reset_helps`).
         until = ""
         if reason == "lockout_series":
-            until = (self.t("mail.lockout.until_reset") if self._series_reset_helps(username)
-                   else self.t("mail.lockout.until_operator"))
-        text = self.t("mail.lockout.text", name=u["username"], until=until,
-                      time=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(when)),
-                      ip=security.for_log(ip) or self.t("mail.unknown"))
+            until = (
+                self.t("mail.lockout.until_reset")
+                if self._series_reset_helps(username)
+                else self.t("mail.lockout.until_operator")
+            )
+        text = self.t(
+            "mail.lockout.text",
+            name=u["username"],
+            until=until,
+            time=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(when)),
+            ip=security.for_log(ip) or self.t("mail.unknown"),
+        )
         self.send_mail(u["email"], subject, text)
         self.store.audit_log("lockout_notice", u["username"], ip, f"reason={reason}")
 
@@ -147,8 +162,7 @@ def _rate_ok(self, ip, login: bool = True) -> bool:
         limit = min(limit, top)
     permitted = limiter.allow(bucket, limit, window)
     if permitted and bucket.endswith("/64"):
-        permitted = limiter.allow("net48:" + security.ip_bucket(ip, 48), limit * security.RATE_NET48_FACTOR,
-                                  window)
+        permitted = limiter.allow("net48:" + security.ip_bucket(ip, 48), limit * security.RATE_NET48_FACTOR, window)
     if not permitted:
         self._rejected(None, ip, "ratelimit", login=login)
     return permitted
@@ -171,8 +185,9 @@ def _is_locked(self, username, ip) -> bool:
     return self._check_lock(self._rules(username, ip, "password"), username, ip, login=True)
 
 
-def _record_login(self, username, ip, success, method, attempt: Optional[int] = None,
-                  source: str = "", account: Optional[int] = None):
+def _record_login(
+    self, username, ip, success, method, attempt: Optional[int] = None, source: str = "", account: Optional[int] = None
+):
     """Book a sign-in attempt. A success clears only the failed attempts of the SAME method.
 
     `attempt` is the ID from `_begin_attempt()`: then the attempt already stands as a
@@ -197,7 +212,7 @@ def _record_login(self, username, ip, success, method, attempt: Optional[int] = 
     account (limit a, G2): failed attempts that a stranger made under the then free identifier
     before the rename or address change remain — they count in the
     throttling of THEIR IP. Details in `_cleanup_limit`."""
-    bucket = self._bucket(username, method)   # the same key as when counting
+    bucket = self._bucket(username, method)  # the same key as when counting
     prebooked = self._series_prebookings.pop(attempt, None) if attempt is not None else None
     transition = None
     if attempt is None:
@@ -207,8 +222,7 @@ def _record_login(self, username, ip, success, method, attempt: Optional[int] = 
         # transaction as the closing (G9). The streak before it remains: a correct first
         # factor is not yet a complete sign-in (`lift_lockout`). On a
         # failed attempt the closing says how the streak stood before and after (p2 F3).
-        transition = self.store.finish_attempt(attempt, bool(success),
-                                              series=prebooked[:2] if prebooked else None)
+        transition = self.store.finish_attempt(attempt, bool(success), series=prebooked[:2] if prebooked else None)
     if success and source:
         self.store.audit_log(f"login_{source}", username, ip, f"{method} source={source}")
     if success:
@@ -217,7 +231,7 @@ def _record_login(self, username, ip, success, method, attempt: Optional[int] = 
         # the second factor guessable. Everything else is cleared only by the COMPLETE sign-in
         # (`lift_lockout`).
         limit = self._cleanup_limit(bucket, method, account)
-        if limit is not None:     # 'login' audit only at full completion
+        if limit is not None:  # 'login' audit only at full completion
             self.store.clear_fails(username=bucket, method=method, **limit)
     else:
         # The REASON belongs in the server-side log. The HTTP response deliberately stays
@@ -225,9 +239,12 @@ def _record_login(self, username, ip, success, method, attempt: Optional[int] = 
         # and "wrong password", "account deactivated" and "username
         # mistyped" all said the same to them so far: `login_fail … password`. That is the most frequent
         # support case, and it could not be answered with built-in means.
-        self.store.audit_log("login_fail", username, ip,
-                             f"{method} reason={self._fail_reason(username, method)}"
-                             + (f" source={source}" if source else ""))
+        self.store.audit_log(
+            "login_fail",
+            username,
+            ip,
+            f"{method} reason={self._fail_reason(username, method)}" + (f" source={source}" if source else ""),
+        )
         # fail2ban parses this line (ip=…)
         # `for_log`: the username comes from a form field. Unfiltered, it could be used
         # to create a second log line with a foreign IP and point fail2ban at third parties
@@ -237,8 +254,13 @@ def _record_login(self, username, ip, success, method, attempt: Optional[int] = 
         # step-up page or at a realm PIN is not a sign-in and must not lock out a
         # legitimate, signed-in user at firewall level (see
         # `security.log_event`).
-        security.seclog.warning("%s user=%s ip=%s method=%s", security.log_event(method),
-                                security.for_log(username), security.for_log(ip), method)
+        security.seclog.warning(
+            "%s user=%s ip=%s method=%s",
+            security.log_event(method),
+            security.for_log(username),
+            security.for_log(ip),
+            method,
+        )
         if method not in security.OWN_BUCKET_METHODS:
             # The streak counts per folded identifier, like the account bucket (`_bucket`). Pre-booked
             # by `_begin_attempt`; only a route without pre-booking counts here. Exactly at the
@@ -265,7 +287,10 @@ def _record_login(self, username, ip, success, method, attempt: Optional[int] = 
                 self.store.audit_log("lockout_series", username, ip, f"failed_in_a_row={state}")
                 security.seclog.warning(
                     "Sign-in for user=%s locked: %d failed attempts in a row. Lift: %s.",
-                    security.for_log(username), state, self._series_way_out(username))
+                    security.for_log(username),
+                    state,
+                    self._series_way_out(username),
+                )
 
 
 def _cleanup_limit(self, bucket, method, account: Optional[int] = None) -> Optional[dict]:
@@ -330,8 +355,11 @@ def lift_lockout(self, user_id, methods=None) -> int:
     # and launders no throttling of an IP. A limit in time would not work either:
     # the streak knows no individual times, and a streak begun before the joining
     # could otherwise no longer be ended by the new owner with any sign-in (permanent lock).
-    kinds = None if methods is None else tuple(
-        set(methods) | (set(self._SERIES_RESET_KINDS) if "password" in methods else set()))
+    kinds = (
+        None
+        if methods is None
+        else tuple(set(methods) | (set(self._SERIES_RESET_KINDS) if "password" in methods else set()))
+    )
     for identifier in self.store.count_identifiers(user_id):
         self.store.delete_failure_series(identifier, kinds=kinds)
     # The window from the joining of the identifier (limit a, G2): otherwise the first
@@ -437,7 +465,7 @@ def _remember_request(self, request, u=None) -> None:
     """Record the IP and signed-in account of the running request for `audit()` (`_REQUEST`)."""
     try:
         ip = self.client_ip(request)
-    except Exception:        # dummy without header/client — then just without IP
+    except Exception:  # dummy without header/client — then just without IP
         ip = None
     _REQUEST.set({"ip": ip, "actor": str(u["username"]) if u else None})
 
@@ -468,11 +496,13 @@ def gc(self, attempts_older_than_sec: int = 86400) -> dict:
         "login_attempts": self.store.gc_attempts(older),
         # Streaks not triggered after 90 days of rest; triggered ones remain (B2-6).
         "failure_series": self.store.gc_failure_series(
-            _manager._now() - 90 * 86400, self._sec("account_max_consecutive_failures")),
+            _manager._now() - 90 * 86400, self._sec("account_max_consecutive_failures")
+        ),
     }
     # OAuth (T-36): expired codes and tokens, old grants, registrations that never led to a grant. Also with
     # the switch off — what an earlier run left behind should not stay forever.
     from . import oauth as _oauth_mod
+
     numbers.update(self.store.gc_oauth(_manager._now(), _oauth_mod.IDLE_CLIENT_SEC, _oauth_mod.REVOKED_KEEP_SEC))
     # Approvals (stage A): expire what waited too long, delete closed rows after the audit deadline. Only with
     # the switch on — without it nothing changes, not even the keys of this result.
@@ -500,7 +530,10 @@ def _check_orphaned_app_accounts(self) -> dict:
         logging.getLogger("tinysesam").warning(
             "%d account(s) are managed by the application %s, which is not configured (apps[…].provisioning) — "
             "configure it again or release them: tinysesam accounts release --app %s",
-            n, security.for_log(app_id), security.for_log(app_id))
+            n,
+            security.for_log(app_id),
+            security.for_log(app_id),
+        )
     return orphaned
 
 
@@ -511,22 +544,28 @@ def _check_role_catalog(self) -> None:
     entry, an entry missing a level role. The last two were `config_check` warnings until the catalog — without the
     database they would be false alarms for entries that come from the catalog."""
     from . import _role_catalog
+
     log = logging.getLogger("tinysesam")
     rows = [r["name"] for r in self.store.catalog_roles()]
     broken = [r for r in rows if role_invalid(r)]
     if broken:
-        security.seclog.warning("The role catalog holds names with a comma, a control character or surrounding "
-                                "spaces: %s. The panel does not offer them; delete them (tinysesam roles delete).",
-                                security.for_log(", ".join(repr(r) for r in broken)))
+        security.seclog.warning(
+            "The role catalog holds names with a comma, a control character or surrounding "
+            "spaces: %s. The panel does not offer them; delete them (tinysesam roles delete).",
+            security.for_log(", ".join(repr(r) for r in broken)),
+        )
     owned = _role_catalog.config_names(self.cfg)
     twice = [r for r in rows if r in owned]
     if twice:
-        log.warning("The configuration names the catalog roles %s too — the configuration owns them; the catalog "
-                    "rows are redundant and may be deleted.", security.for_log(", ".join(twice)))
+        log.warning(
+            "The configuration names the catalog roles %s too — the configuration owns them; the catalog "
+            "rows are redundant and may be deleted.",
+            security.for_log(", ".join(twice)),
+        )
     for line in config_check.ladder_coverage(self.cfg, self.known_roles()):
         log.warning("%s", line)
     if any(r.get("source") for r in self.store.catalog_roles()):
-        self._check_idp_catalog()     # imported roles (T-102): stale ones, and those of a source switched off
+        self._check_idp_catalog()  # imported roles (T-102): stale ones, and those of a source switched off
 
 
 def _check_app_accounts(self) -> list:
@@ -546,8 +585,11 @@ def _check_app_accounts(self) -> list:
             shut.append(app_id)
             security.seclog.warning(
                 "Account API for application %s is shut: its service account %s %s. Create it as a service "
-                "account (is_service) and issue an automation key for it.", security.for_log(str(app_id)),
-                security.for_log(str(name)), "does not exist" if row is None else "is not a service account")
+                "account (is_service) and issue an automation key for it.",
+                security.for_log(str(app_id)),
+                security.for_log(str(name)),
+                "does not exist" if row is None else "is not a service account",
+            )
     return shut
 
 
@@ -555,6 +597,7 @@ def _panel_actions(self):
     """The panel's account actions (`admin.PanelActions`) for the entrances that are not the panel routes — the
     account API asks here, so it imports neither the panel nor the router."""
     from .admin import PanelActions
+
     return PanelActions(self)
 
 
@@ -570,6 +613,7 @@ def _provisioning(self):
     svc = getattr(self, "_provisioning_service", None)
     if svc is None:
         from .provisioning import Provisioning
+
         svc = self._provisioning_service = Provisioning(self)
     return svc
 
@@ -579,6 +623,7 @@ def _approvals(self):
     svc = getattr(self, "_approval_service", None)
     if svc is None:
         from .approvals import Approvals
+
         svc = self._approval_service = Approvals(self)
     return svc
 
@@ -601,6 +646,7 @@ def version(self) -> str:
     """The running version — for the panel. TinySesam does not update itself;
     whoever installed it does that (pinned tag / wheel of a release)."""
     from . import current_version
+
     return current_version()
 
 
@@ -608,6 +654,7 @@ def version(self) -> str:
 def t(self, key, **fmt) -> str:
     """Translated text for key in config.lang (fallback en → key). Placeholders via {name}."""
     from .messages import translate
+
     return translate(self.cfg.lang, key, self._messages, **fmt)
 
 
@@ -657,7 +704,7 @@ def render_page(self, template, status=200, request: Optional[Request] = None, *
         self._check_secure_flag(request)
     if self.cfg.csrf_enabled:
         tok, fresh = self._csrf_of_request(request)
-        ctx.setdefault("csrf", tok)      # templates embed <input name=_csrf> / JS reads the cookie
+        ctx.setdefault("csrf", tok)  # templates embed <input name=_csrf> / JS reads the cookie
     # One nonce per response. The built-in pages manage without inline handlers/style=;
     # the nonce travels centrally into every <script>/<style> (no threading through the templates)
     # and into the CSP header. An override that returns a response stays untouched —
@@ -719,11 +766,18 @@ def topbar(self, request: Request, *, nonce: str = "", current: str = "", layout
     the app TinySesam is mounted in) — `topbar_data`, `/auth/topbar.json` and the shell component name them as
     absolute addresses on `base_url` (T-163, spec §8d)."""
     if layout and layout not in _topbar.LAYOUTS:
-        raise ValueError(f"layout={layout!r}: \"top\" or \"side\"")
+        raise ValueError(f'layout={layout!r}: "top" or "side"')
     viewer = self.session_user(request)
-    out = (_topbar.render(self, viewer=viewer, csrf=self.csrf_token(request), current=current,
-                          layout=layout or _topbar.layout_for(self))
-           .replace(_PREFIX_PLACEHOLDER, self._prefix(request)) + f"<script>{_topbar.JS}</script>")
+    out = (
+        _topbar.render(
+            self,
+            viewer=viewer,
+            csrf=self.csrf_token(request),
+            current=current,
+            layout=layout or _topbar.layout_for(self),
+        ).replace(_PREFIX_PLACEHOLDER, self._prefix(request))
+        + f"<script>{_topbar.JS}</script>"
+    )
     return _inject_nonce(out, nonce) if nonce else out
 
 
@@ -770,7 +824,8 @@ def _check_secure_flag(self, request: Request) -> None:
     security.seclog.warning(
         "Configuration: cookie_secure=False, but the browser comes in over HTTPS — session and "
         "CSRF cookie go out without the Secure flag and thus also over any plaintext connection "
-        "to the same host. Set cookie_secure=True (that is the default).")
+        "to the same host. Set cookie_secure=True (that is the default)."
+    )
 
 
 def _csp_header(self, nonce: str, prefix: str = "") -> str:
@@ -781,16 +836,26 @@ def _csp_header(self, nonce: str, prefix: str = "") -> str:
     if not csp or csp == "off":
         return ""
     if csp == "strict":
-        report = (f"; report-uri {prefix}{self._CSP_REPORT_PATH}; report-to {self._CSP_REPORT_GROUP}"
-                  if self._csp_reporting() else "")
+        report = (
+            f"; report-uri {prefix}{self._CSP_REPORT_PATH}; report-to {self._CSP_REPORT_GROUP}"
+            if self._csp_reporting()
+            else ""
+        )
         # Background images from https addresses (brand_backgrounds) — exactly their origin, nothing beyond.
-        foreign = sorted({"https://" + b[len("https://"):].split("/", 1)[0].split("?", 1)[0]
-                        for b in (getattr(self.cfg, "brand_backgrounds", None) or []) if b.startswith("https://")})
-        return ("default-src 'self'; "
-                f"script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-                f"img-src 'self' data:{''.join(' ' + h for h in foreign)}; base-uri 'none'; "
-                f"form-action 'self'{''.join(' ' + h for h in self._form_destinations())}; "
-                f"frame-ancestors 'self'; object-src 'none'{report}")
+        foreign = sorted(
+            {
+                "https://" + b[len("https://") :].split("/", 1)[0].split("?", 1)[0]
+                for b in (getattr(self.cfg, "brand_backgrounds", None) or [])
+                if b.startswith("https://")
+            }
+        )
+        return (
+            "default-src 'self'; "
+            f"script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
+            f"img-src 'self' data:{''.join(' ' + h for h in foreign)}; base-uri 'none'; "
+            f"form-action 'self'{''.join(' ' + h for h in self._form_destinations())}; "
+            f"frame-ancestors 'self'; object-src 'none'{report}"
+        )
     return csp.replace("{nonce}", nonce)
 
 
@@ -844,13 +909,17 @@ def _frame(self, request: Optional[Request] = None, ctx: Optional[dict] = None) 
     one changes nothing (no error, no difference to answer as an oracle), and nothing of the request ever becomes a
     link target."""
     from urllib.parse import parse_qs, urlsplit
+
     query = request.query_params if request is not None else {}
     ctx = ctx or {}
     frame = self._frame_of(query.get("app"))
     if frame:
         return frame
-    targets = [v for v in ([query.get(k) for k in self._FRAME_TARGETS] + [ctx.get(k) for k in self._FRAME_TARGETS])
-               if isinstance(v, str) and v and len(v) <= 4096]
+    targets = [
+        v
+        for v in ([query.get(k) for k in self._FRAME_TARGETS] + [ctx.get(k) for k in self._FRAME_TARGETS])
+        if isinstance(v, str) and v and len(v) <= 4096
+    ]
     for target in targets:
         if "://" in target:
             try:
@@ -924,8 +993,14 @@ def _frame_of(self, host) -> Optional[dict]:
         home: str = raw if isinstance(raw, str) and raw else "/"
         app = next((a for a, v in apps.items() if isinstance(v, dict) and want in (v.get("hosts") or [])), None)
         icon = apps[app].get("icon") if app else None
-        return {"host": want, "name": name, "home": _topbar.frame_href(want, home),
-                "links": list(e.get("links") or []), "app": app, "icon": icon if isinstance(icon, str) else None}
+        return {
+            "host": want,
+            "name": name,
+            "home": _topbar.frame_href(want, home),
+            "links": list(e.get("links") or []),
+            "app": app,
+            "icon": icon if isinstance(icon, str) else None,
+        }
     return None
 
 
@@ -963,8 +1038,7 @@ def _header_lines_in(self, h) -> None:
     vary = h.get("vary", "")
     if "cookie" not in [v.strip().lower() for v in vary.split(",")]:
         h["Vary"] = f"{vary}, Cookie" if vary.strip() else "Cookie"
-    if ((self.cfg.csp or "").strip() == "strict"
-            and h.get("content-type", "").startswith("text/html")):
+    if (self.cfg.csp or "").strip() == "strict" and h.get("content-type", "").startswith("text/html"):
         h.setdefault("X-Frame-Options", "SAMEORIGIN")
         h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
 
@@ -984,6 +1058,7 @@ def _prefix(self, request: Optional[Request]) -> str:
     used (loudly, once) — better a 404 than a prefix that carries markup into a page."""
     if self.cfg.base_url:
         from urllib.parse import urlsplit
+
         raw = urlsplit(self.cfg.base_url).path.rstrip("/")
     elif request is None:
         return ""
@@ -993,9 +1068,11 @@ def _prefix(self, request: Optional[Request]) -> str:
         return ""
     if not self._PREFIX_FORM.fullmatch(raw):
         if security.report_once("prefix_form"):
-            security.seclog.warning("root_path %s has an unexpected form and is not used for pages and "
-                                    "redirects (allowed: /part/part of A–Z a–z 0–9 . _ ~ -).",
-                                    security.for_log(raw))
+            security.seclog.warning(
+                "root_path %s has an unexpected form and is not used for pages and "
+                "redirects (allowed: /part/part of A–Z a–z 0–9 . _ ~ -).",
+                security.for_log(raw),
+            )
         return ""
     return raw
 
@@ -1007,8 +1084,7 @@ def _set_csp(self, resp: Response, nonce: str, prefix: str = "") -> None:
         return
     resp.headers.setdefault("Content-Security-Policy", policy)
     if self._csp_reporting():
-        resp.headers.setdefault("Reporting-Endpoints",
-                                f'{self._CSP_REPORT_GROUP}="{prefix}{self._CSP_REPORT_PATH}"')
+        resp.headers.setdefault("Reporting-Endpoints", f'{self._CSP_REPORT_GROUP}="{prefix}{self._CSP_REPORT_PATH}"')
 
 
 def browser_path(self, request: Optional[Request], path: str) -> str:

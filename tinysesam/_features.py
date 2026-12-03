@@ -10,14 +10,18 @@ loaded and none of these routes exists.
 Heavy optional libraries (python3-saml, joserfc, webauthn, ldap3, qrcode) are imported inside their feature's
 functions, never at the top of a module every start imports.
 """
+
 from __future__ import annotations
 
 import importlib
 
 #: feature -> (switch in TinySesamConfig, building-block modules of the package, route path prefixes)
 FEATURES: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
-    "forward_auth": ("forward_auth_enabled", ("_routes_forward", "_manager_forward"),
-                     ("/auth/forward", "/.tinysesam/callback", "/.tinysesam/start")),
+    "forward_auth": (
+        "forward_auth_enabled",
+        ("_routes_forward", "_manager_forward"),
+        ("/auth/forward", "/.tinysesam/callback", "/.tinysesam/start"),
+    ),
     "qr_login": ("qr_login_enabled", ("_manager_qr",), ("/auth/qr",)),
     "resource_locks": ("resource_locks_enabled", ("_manager_resource",), ("/auth/resource/",)),
     "ldap": ("ldap_enabled", ("_manager_ldap",), ("/auth/ldap/",)),
@@ -28,13 +32,27 @@ FEATURES: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "approvals": ("approvals_enabled", ("approvals", "_store_approvals"), ("/auth/approvals",)),
     "magic_links": ("magiclink_enabled", ("_manager_links",), ("/auth/magic/",)),
     # Trusted browsers (T-209): the switch is the number of days (0 = off).
-    "trusted_browser": ("mfa_remember_days", ("_manager_trust", "_store_trust", "_routes_trust"),
-                        ("/auth/trusted-browsers",)),
+    "trusted_browser": (
+        "mfa_remember_days",
+        ("_manager_trust", "_store_trust", "_routes_trust"),
+        ("/auth/trusted-browsers",),
+    ),
     # Tenants (T-170): the switch is the table `tenants` (empty = off); `Tenants` builds one TinySesam per tenant.
     # The hoster API (T-172) and the hoster panel (T-173) are served by `Tenants.app` on the hosts of the tenant
     # `hoster`, never by a tenant's router.
-    "tenants": ("tenants", ("tenants", "_hoster_store", "_hoster_api", "_hoster_panel", "_tenant_base",
-                            "_tenant_files", "_tenant_sign_in"), ("/auth/hoster/",)),
+    "tenants": (
+        "tenants",
+        (
+            "tenants",
+            "_hoster_store",
+            "_hoster_api",
+            "_hoster_panel",
+            "_tenant_base",
+            "_tenant_files",
+            "_tenant_sign_in",
+        ),
+        ("/auth/hoster/",),
+    ),
 }
 
 #: Building blocks `load_enabled` imports up front — the package's own pure-Python modules. A module that needs an

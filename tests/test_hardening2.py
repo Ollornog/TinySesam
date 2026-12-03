@@ -1,4 +1,5 @@
 """Batch A: session invalidation on password change, auth.gc(), dummy-verify timing, py.typed."""
+
 import os
 import tempfile
 import time
@@ -12,8 +13,17 @@ def ok(name):
 
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False,
-                                 cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+    )
+)
 auth.ensure_admin("admin", "dummy123-long-enough")
 uid = auth.store.get_user_by_name("admin")["id"]
 app = FastAPI()
@@ -26,10 +36,14 @@ def secret_text(u=Depends(auth.require_user)):
 
 
 # ---------- Self-service password change ends OTHER sessions, keeps the current one ----------
-c1 = TestClient(app)   # session A (changes the password)
-c2 = TestClient(app)   # session B (is supposed to get kicked out)
+c1 = TestClient(app)  # session A (changes the password)
+c2 = TestClient(app)  # session B (is supposed to get kicked out)
 for c in (c1, c2):
-    c.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/"}, follow_redirects=False)
+    c.post(
+        "/auth/login",
+        data={"username": "admin", "password": "dummy123-long-enough", "next": "/"},
+        follow_redirects=False,
+    )
 assert c1.get("/secret").status_code == 200 and c2.get("/secret").status_code == 200
 c1.post("/auth/password", json={"current": "dummy123-long-enough", "new": "newpasswort-longxx"})
 assert c1.get("/secret").status_code == 200, "own session stays"
@@ -38,9 +52,11 @@ ok("self-service password change: other sessions ended, current one stays")
 
 # ---------- auth.gc() removes expired items + returns counters ----------
 # create an expired session + an expired magic token + an old login attempt
-auth.store.create_session(uid, -10, True, "password")               # expired immediately
-auth.store._exec("INSERT INTO login_attempt(ts,username,ip,success,method) VALUES (?,?,?,?,?)",
-                 (int(time.time()) - 999999, "x", "1.2.3.4", 0, "password"))
+auth.store.create_session(uid, -10, True, "password")  # expired immediately
+auth.store._exec(
+    "INSERT INTO login_attempt(ts,username,ip,success,method) VALUES (?,?,?,?,?)",
+    (int(time.time()) - 999999, "x", "1.2.3.4", 0, "password"),
+)
 auth.store.add_magic_token("deadhash", "login", int(time.time()) - 10, user_id=uid)
 res = auth.gc(attempts_older_than_sec=86400)
 assert res["sessions"] >= 1 and res["login_attempts"] >= 1 and res["magic_tokens"] >= 1, res
@@ -48,19 +64,24 @@ ok(f"auth.gc() cleans up + counts: {res}")
 
 # ---------- Dummy verify: unknown user ~ as slow as a real failed attempt ----------
 from tinysesam import TinySesamConfig as _C  # noqa
+
+
 def took(username):
     t = time.perf_counter()
     auth._check_password(username, "something")
     return time.perf_counter() - t
-t_known = took("admin")          # exists, wrong password -> real hash verify
-t_unknown = took("gibtsnicht")   # does not exist -> dummy verify
+
+
+t_known = took("admin")  # exists, wrong password -> real hash verify
+t_unknown = took("gibtsnicht")  # does not exist -> dummy verify
 # both should do noticeable work; rough bound (no instant return for unknown)
 assert t_unknown > t_known * 0.3, (t_known, t_unknown)
-ok(f"dummy verify: unknown user not instant (known={t_known*1000:.1f}ms, unknown={t_unknown*1000:.1f}ms)")
+ok(f"dummy verify: unknown user not instant (known={t_known * 1000:.1f}ms, unknown={t_unknown * 1000:.1f}ms)")
 
 # ---------- py.typed present ----------
 import importlib.util as _ilu
 import os.path as osp
+
 assert osp.exists(osp.join(osp.dirname(_ilu.find_spec("tinysesam").origin), "py.typed"))
 ok("py.typed shipped")
 
@@ -76,19 +97,22 @@ ok("py.typed shipped")
 # "schreibprobe" red, in `delete_user` -> "delete_user" red; in `reserve_attempt` remove the
 # cleanup before `BEGIN IMMEDIATE` -> the sign-in attempt over a leftover transaction
 # raises -> red.)
-import sqlite3                                                                  # noqa: E402
+import sqlite3  # noqa: E402
 
 db_s = os.path.join(tempfile.mkdtemp(), "t.db")
-auth_s = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db_s, passkey_enabled=False,
-                                   oidc_enabled=False, cookie_secure=False))
+auth_s = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False, lang="de", db_path=db_s, passkey_enabled=False, oidc_enabled=False, cookie_secure=False
+    )
+)
 uid_s = auth_s.create_user("sven", "Sven-Password-2026")
 app_s = FastAPI()
 app_s.include_router(auth_s.router())
-auth_s.store.db.execute("PRAGMA busy_timeout=200")      # do not wait ten seconds per failure
+auth_s.store.db.execute("PRAGMA busy_timeout=200")  # do not wait ten seconds per failure
 
 
 def _write_probe():
-    auth_s.store._written = None                    # otherwise a read access is enough for it
+    auth_s.store._written = None  # otherwise a read access is enough for it
     auth_s.store.write_probe()
 
 
@@ -111,15 +135,19 @@ try:
             pass
         else:
             raise AssertionError(f"{name}: precondition missed — the foreign writer does not lock")
-        assert not auth_s.store.db.in_transaction, \
+        assert not auth_s.store.db.in_transaction, (
             f"{name} leaves a transaction open on the shared connection after the failure"
+        )
 finally:
     foreign.execute("ROLLBACK")
     foreign.close()
 auth_s.store.db.execute(f"PRAGMA busy_timeout={auth_s.store.BUSY_TIMEOUT_MS}")
-codes = [TestClient(app_s, raise_server_exceptions=False).post(
-    "/auth/login", data={"username": "sven", "password": "Sven-Password-2026"},
-    follow_redirects=False).status_code for _ in range(3)]
+codes = [
+    TestClient(app_s, raise_server_exceptions=False)
+    .post("/auth/login", data={"username": "sven", "password": "Sven-Password-2026"}, follow_redirects=False)
+    .status_code
+    for _ in range(3)
+]
 assert codes == [303, 303, 303], f"sign-in after failed writes: {codes}"
 ok(f"failed writes roll back ({len(writer)} paths), sign-in stays intact")
 
@@ -130,8 +158,9 @@ assert auth_s.store.db.in_transaction, "precondition: an open transaction is lyi
 attempt_s = auth_s._begin_attempt("sven", "198.51.100.9", "password")
 assert attempt_s is not None, "the sign-in attempt was rejected"
 assert not auth_s.store.db.in_transaction
-assert auth_s.store.get_setting("probe_liegengeblieben") is None, \
+assert auth_s.store.get_setting("probe_liegengeblieben") is None, (
     "the leftovers of a failed writer were committed along instead of discarded"
+)
 ok("reserve_attempt discards a leftover transaction instead of failing on it")
 auth_s.close()
 os.remove(db_s)
@@ -162,10 +191,10 @@ os.remove(db_s)
 # `except sqlite3.OperationalError:` or `rotate_session` to `except sqlite3.DatabaseError:`
 # -> red with function name; `_is_commit` again only `commit()`/`execute("COMMIT")`, without
 # `END`, without `executemany` or case-sensitive -> red.)
-import ast                                                                      # noqa: E402
-import re                                                                       # noqa: E402
-import copy                                                                     # noqa: E402
-from pathlib import Path                                                        # noqa: E402
+import ast  # noqa: E402
+import re  # noqa: E402
+import copy  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 ITSELF_KEPT = {"__init__", "_migrate", "_english_names", "rotate_session", "reserve_attempt", "_clock_record"}
 STORE_SOURCE = (Path(__file__).resolve().parent.parent / "tinysesam" / "store.py").read_text("utf-8")
@@ -185,8 +214,13 @@ def _is_commit(k):
         return False
     if k.func.attr in ("commit", "executescript"):
         return True
-    return (k.func.attr in ("execute", "executemany") and bool(k.args) and isinstance(k.args[0], ast.Constant)
-            and isinstance(k.args[0].value, str) and bool(_COMMIT_SQL.search(k.args[0].value)))
+    return (
+        k.func.attr in ("execute", "executemany")
+        and bool(k.args)
+        and isinstance(k.args[0], ast.Constant)
+        and isinstance(k.args[0].value, str)
+        and bool(_COMMIT_SQL.search(k.args[0].value))
+    )
 
 
 def _rolls_back(node):
@@ -195,8 +229,12 @@ def _rolls_back(node):
         if isinstance(k, ast.Call) and isinstance(k.func, ast.Attribute):
             if k.func.attr in ("rollback", "_discard"):
                 return True
-            if (k.func.attr == "execute" and k.args and isinstance(k.args[0], ast.Constant)
-                    and str(k.args[0].value).strip().upper() == "ROLLBACK"):
+            if (
+                k.func.attr == "execute"
+                and k.args
+                and isinstance(k.args[0], ast.Constant)
+                and str(k.args[0].value).strip().upper() == "ROLLBACK"
+            ):
                 return True
     return False
 
@@ -211,8 +249,12 @@ def _catches_everything(handler):
     for t in types:
         if isinstance(t, ast.Name) and t.id in _WIDE:
             return True
-        if (isinstance(t, ast.Attribute) and t.attr in _WIDE
-                and isinstance(t.value, ast.Name) and t.value.id == "builtins"):
+        if (
+            isinstance(t, ast.Attribute)
+            and t.attr in _WIDE
+            and isinstance(t.value, ast.Name)
+            and t.value.id == "builtins"
+        ):
             return True
     return False
 
@@ -243,12 +285,20 @@ def _protected(fn, with_try=True):
     inside = set()
     for w in ast.walk(fn):
         if isinstance(w, ast.With) and any(
-                isinstance(i.context_expr, ast.Call) and isinstance(i.context_expr.func, ast.Attribute)
-                and i.context_expr.func.attr == "_writing" for i in w.items):
+            isinstance(i.context_expr, ast.Call)
+            and isinstance(i.context_expr.func, ast.Attribute)
+            and i.context_expr.func.attr == "_writing"
+            for i in w.items
+        ):
             inside.update(id(k) for k in ast.walk(w))
-        elif with_try and isinstance(w, ast.Try) and (
+        elif (
+            with_try
+            and isinstance(w, ast.Try)
+            and (
                 any(_catches_everything(h) and _rolls_back(h) for h in w.handlers)
-                or any(_rolls_back(f) for f in w.finalbody)):
+                or any(_rolls_back(f) for f in w.finalbody)
+            )
+        ):
             for part in w.body:
                 inside.update(id(k) for k in ast.walk(part))
     return inside
@@ -267,7 +317,7 @@ def _check_commits(tree):
         if not isinstance(fn, ast.FunctionDef):
             continue
         commits = [k for k in ast.walk(fn) if _is_commit(k)]
-        if not commits or fn.name == "__init__":     # construction: if it fails, there is no store
+        if not commits or fn.name == "__init__":  # construction: if it fails, there is no store
             continue
         inside = _protected(fn)
         unclosed = [f"{fn.name}:{k.lineno}" for k in commits if id(k) not in inside]
@@ -280,9 +330,11 @@ _STORE_TREE = ast.parse(STORE_SOURCE)
 # here, so every commit is checked wherever the method lives now.
 for _part in sorted((Path(__file__).resolve().parent.parent / "tinysesam").glob("_store_*.py")):
     _store_class(_STORE_TREE).body.extend(
-        n for n in ast.parse(_part.read_text("utf-8")).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
-assert not _shadowed(_STORE_TREE), \
+        n for n in ast.parse(_part.read_text("utf-8")).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    )
+assert not _shadowed(_STORE_TREE), (
     f"store.py rebinds {_shadowed(_STORE_TREE)} — `except` there would mean something else"
+)
 unprotected, without_rollback = _check_commits(_STORE_TREE)
 assert not unprotected, f"commit outside _writing() (no rollback on failure): {unprotected}"
 assert not without_rollback, f"runs the transaction itself but does not roll back on failure: {without_rollback}"
@@ -294,9 +346,12 @@ assert not without_rollback, f"runs the transaction itself but does not roll bac
 # the rolling-back `except` is narrowed — to every spelling of a special case, including those
 # that got through until the final round — or replaced by a `finally` without rollback.
 _only_try = sorted(
-    f.name for f in _store_class(_STORE_TREE).body
-    if isinstance(f, ast.FunctionDef) and f.name != "__init__"
-    and any(id(k) not in _protected(f, with_try=False) for k in ast.walk(f) if _is_commit(k)))
+    f.name
+    for f in _store_class(_STORE_TREE).body
+    if isinstance(f, ast.FunctionDef)
+    and f.name != "__init__"
+    and any(id(k) not in _protected(f, with_try=False) for k in ast.walk(f) if _is_commit(k))
+)
 # The function from the finding must be included — otherwise the probe might run over nothing.
 assert "reserve_attempt" in _only_try, f"self-test hits nothing: {_only_try}"
 
@@ -306,9 +361,15 @@ def _replace_except(fn_name, type_name):
     (`type_name=None`: no `except`, `finally: pass`)."""
     tree = copy.deepcopy(_STORE_TREE)
     fn = next(f for f in _store_class(tree).body if isinstance(f, ast.FunctionDef) and f.name == fn_name)
-    tries = [t for t in ast.walk(fn) if isinstance(t, ast.Try) and (
-        any(_catches_everything(h) and _rolls_back(h) for h in t.handlers)
-        or any(_rolls_back(x) for x in t.finalbody))]
+    tries = [
+        t
+        for t in ast.walk(fn)
+        if isinstance(t, ast.Try)
+        and (
+            any(_catches_everything(h) and _rolls_back(h) for h in t.handlers)
+            or any(_rolls_back(x) for x in t.finalbody)
+        )
+    ]
     assert tries, f"self-test: {fn_name} no longer has a rolling-back except"
     for t in tries:
         if type_name is None:
@@ -321,32 +382,57 @@ def _replace_except(fn_name, type_name):
 
 
 for _fn_name in _only_try:
-    for _type_name in ("KeyError", "OverflowError", "binascii.Error", "sqlite3.Error", "sqlite3.DatabaseError",
-                 "sqlite3.OperationalError", "sqlite3.ProgrammingError", "OperationalError",
-                 "(KeyError, sqlite3.OperationalError)", "something.Exception", "something.BaseException",
-                 None):
+    for _type_name in (
+        "KeyError",
+        "OverflowError",
+        "binascii.Error",
+        "sqlite3.Error",
+        "sqlite3.DatabaseError",
+        "sqlite3.OperationalError",
+        "sqlite3.ProgrammingError",
+        "OperationalError",
+        "(KeyError, sqlite3.OperationalError)",
+        "something.Exception",
+        "something.BaseException",
+        None,
+    ):
         _, _mutated = _check_commits(_replace_except(_fn_name, _type_name))
-        assert any(f.startswith(_fn_name + ":") for f in _mutated), \
+        assert any(f.startswith(_fn_name + ":") for f in _mutated), (
             f"the guard accepts a too narrow catch in {_fn_name}: {_type_name or 'finally: pass'} → {_mutated}"
+        )
     # Control: the broad spellings stay allowed — otherwise the probe above would only check
     # that the guard complains about everything.
     for _type_name in ("", "Exception", "BaseException", "builtins.Exception", "(KeyError, Exception)"):
         _, _mutated = _check_commits(_replace_except(_fn_name, _type_name))
-        assert not _mutated, f"the guard complains about a broad catch: {_fn_name} {_type_name or 'without type'} → {_mutated}"
+        assert not _mutated, (
+            f"the guard complains about a broad catch: {_fn_name} {_type_name or 'without type'} → {_mutated}"
+        )
 # And the other half: what IS a commit? SQLite also ends a transaction with `END`,
 # `COMMIT TRANSACTION`, `commit;` — and `executescript()` commits an open transaction before
 # it runs its script. Each of these spellings in a new unprotected writer gets noticed.
-for _commit in ('self.db.execute("END")', 'self.db.execute("commit;")', 'self.db.execute("COMMIT TRANSACTION")',
-                'self.db.execute("  End Transaction")', 'self.db.executemany("COMMIT", [()])',
-                'self.db.executescript("DELETE FROM setting; COMMIT;")', 'self.db.execute("RELEASE sp")'):
+for _commit in (
+    'self.db.execute("END")',
+    'self.db.execute("commit;")',
+    'self.db.execute("COMMIT TRANSACTION")',
+    'self.db.execute("  End Transaction")',
+    'self.db.executemany("COMMIT", [()])',
+    'self.db.executescript("DELETE FROM setting; COMMIT;")',
+    'self.db.execute("RELEASE sp")',
+):
     _m = copy.deepcopy(_STORE_TREE)
-    _store_class(_m).body.append(ast.parse(
-        "def _probe_writer(self):\n    with self._lock:\n"
-        f"        self.db.execute('DELETE FROM setting')\n        {_commit}\n").body[0])
+    _store_class(_m).body.append(
+        ast.parse(
+            "def _probe_writer(self):\n    with self._lock:\n"
+            f"        self.db.execute('DELETE FROM setting')\n        {_commit}\n"
+        ).body[0]
+    )
     _without, _ = _check_commits(_m)
     assert any(f.startswith("_probe_writer:") for f in _without), f"commit not recognised as a commit: {_commit}"
-for _rebind in ("Exception = KeyError\n", "from sqlite3 import OperationalError as BaseException\n",
-                  "def f(Exception):\n    pass\n"):
+for _rebind in (
+    "Exception = KeyError\n",
+    "from sqlite3 import OperationalError as BaseException\n",
+    "def f(Exception):\n    pass\n",
+):
     assert _shadowed(ast.parse(_rebind)), f"rebinding missed: {_rebind!r}"
 ok("every commit in the store rolls back on failure (AST over store.py)")
 

@@ -17,6 +17,7 @@ assigns the permissions to the roles in the permission matrix and the roles to t
     set = a start error naming the missing ones, all set = the provider beside the local accounts, its group `readers`
     mapped to `docs-reader`.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -83,7 +84,9 @@ matrix = admin.get("/auth/admin/api/permissions").json()
 assert [a["id"] for a in matrix["apps"]] == ["docs"] and {"docs-reader", "docs-editor"} <= set(matrix["roles"])
 for role in ("docs-reader", "docs-editor"):
     panel(admin, "/permissions/assign", {"app": "docs", "permission": "docs.read", "role": role, "granted": True})
-panel(admin, "/permissions/assign", {"app": "docs", "permission": "docs.delete", "role": "docs-editor", "granted": True})
+panel(
+    admin, "/permissions/assign", {"app": "docs", "permission": "docs.delete", "role": "docs-editor", "granted": True}
+)
 panel(admin, f"/users/{rita}/roles", {"roles": ["docs-reader"]})
 panel(admin, f"/users/{eddi}/roles", {"roles": ["docs-editor"]})
 assert auth.user_roles(auth.get_user(eddi)) == ["docs-editor"]
@@ -109,7 +112,9 @@ assert r.status_code == 403 and "d2" in app.state.docs, "a delete without the CS
 ok("4. the editor sees the button and deletes (with the CSRF token)")
 
 # 5 ──────────────────────────────────────────────────────────────────────────────────────────────────
-panel(admin, "/permissions/assign", {"app": "docs", "permission": "docs.delete", "role": "docs-editor", "granted": False})
+panel(
+    admin, "/permissions/assign", {"app": "docs", "permission": "docs.delete", "role": "docs-editor", "granted": False}
+)
 assert "id=del-" not in editor.get("/").text
 r = delete(editor, "d2")
 assert r.status_code == 403 and "d2" in app.state.docs, r.status_code
@@ -124,7 +129,9 @@ ok("6. an account without a role reads nothing (403); without a session 401")
 # T-103: the shell at the side — the application's pages and TinySesam's own, links by role and by permission.
 import re  # noqa: E402
 
-panel(admin, "/permissions/assign", {"app": "docs", "permission": "docs.delete", "role": "docs-editor", "granted": True})
+panel(
+    admin, "/permissions/assign", {"app": "docs", "permission": "docs.delete", "role": "docs-editor", "granted": True}
+)
 
 
 def bar_links(c, path="/"):
@@ -137,16 +144,23 @@ def bar_links(c, path="/"):
 
 titles, page = bar_links(editor)
 assert titles == ["Documents", "Editing guide", "Trash"], titles
-assert "nonce-" in page.headers["content-security-policy"] and "unsafe-inline" not in page.headers["content-security-policy"]
-assert all("nonce=" in tag for tag in re.findall(r"<(?:script|style)\b[^>]*>", page.text, re.I)), "a tag without the nonce"
+assert (
+    "nonce-" in page.headers["content-security-policy"]
+    and "unsafe-inline" not in page.headers["content-security-policy"]
+)
+assert all("nonce=" in tag for tag in re.findall(r"<(?:script|style)\b[^>]*>", page.text, re.I)), (
+    "a tag without the nonce"
+)
 assert bar_links(reader)[0] == ["Documents"]
 assert editor.get("/trash").status_code == 200 and reader.get("/trash").status_code == 403
 assert editor.get("/guide").status_code == 200 and reader.get("/guide").status_code == 403
 for path in ("/auth/account", "/auth/admin"):
     who = admin if path == "/auth/admin" else editor
     assert "<header class='tsbar tsside'>" in who.get(path, headers={"Accept": "text/html"}).text, path
-ok("7. shell at the side on the application's pages and on TinySesam's account page and panel; the editor sees "
-   "Editing guide (role) and Trash (permission), the reader neither — and the routes agree; strict CSP with a nonce")
+ok(
+    "7. shell at the side on the application's pages and on TinySesam's account page and panel; the editor sees "
+    "Editing guide (role) and Trash (permission), the reader neither — and the routes agree; strict CSP with a nonce"
+)
 
 # 8. T-162: the optional provider of `--demo` (`provider_from_env`). The browser suite's cell A4 signs in through a real
 # provider with exactly these overrides.
@@ -157,15 +171,29 @@ except SystemExit as e:
     assert "EX2_OIDC_CLIENT_SECRET" in str(e) and "EX2_OIDC_CLIENT_ID as well" not in str(e), str(e)
 else:
     raise AssertionError("Ex2 started with an incomplete provider")
-_provider = example.provider_from_env({"EX2_OIDC_ISSUER": "https://idp.example.com", "EX2_OIDC_CLIENT_ID": "ex2",
-                                       "EX2_OIDC_CLIENT_SECRET": "probe-secret"})
+_provider = example.provider_from_env(
+    {
+        "EX2_OIDC_ISSUER": "https://idp.example.com",
+        "EX2_OIDC_CLIENT_ID": "ex2",
+        "EX2_OIDC_CLIENT_SECRET": "probe-secret",
+    }
+)
 assert _provider["oidc_enabled"] and _provider["oidc_issuer"] == "https://idp.example.com", _provider
 assert _provider["base_url"] == example.DEMO_URL and "groups" in _provider["oidc_scopes"].split(), _provider
 assert _provider["oidc_group_role_map"] == {"readers": "docs-reader"}, _provider
 # The configuration holds together (the router itself needs the extra [oidc]: the browser suite builds it).
-_mixed = example.TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "ex2-idp.db"), password_enabled=True,
-                                 available_roles=["docs-reader", "docs-editor"], **_provider)
-assert _mixed.oidc_enabled and _mixed.password_enabled and set(_mixed.oidc_group_role_map.values()) <= set(
-    _mixed.available_roles), _mixed.oidc_group_role_map
-ok("8. --demo with an identity provider (T-162): none of EX2_OIDC_* = local only, an incomplete set = a start error "
-   "naming what is missing, all three = the provider beside the local accounts, its group readers → docs-reader")
+_mixed = example.TinySesamConfig(
+    db_path=os.path.join(tempfile.mkdtemp(), "ex2-idp.db"),
+    password_enabled=True,
+    available_roles=["docs-reader", "docs-editor"],
+    **_provider,
+)
+assert (
+    _mixed.oidc_enabled
+    and _mixed.password_enabled
+    and set(_mixed.oidc_group_role_map.values()) <= set(_mixed.available_roles)
+), _mixed.oidc_group_role_map
+ok(
+    "8. --demo with an identity provider (T-162): none of EX2_OIDC_* = local only, an incomplete set = a start error "
+    "naming what is missing, all three = the provider beside the local accounts, its group readers → docs-reader"
+)

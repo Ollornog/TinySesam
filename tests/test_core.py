@@ -1,4 +1,5 @@
 """End-to-end test of the password + TOTP core via FastAPI TestClient (without browser)."""
+
 import os
 import tempfile
 from fastapi import FastAPI, Depends
@@ -8,8 +9,17 @@ from _totp_clock import previous_code  # noqa: E402
 from tinysesam import TinySesam, TinySesamConfig
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False,
-                                 oidc_enabled=False, cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+    )
+)
 assert auth.ensure_admin("admin", "dummy123"), "admin should be created"
 assert not auth.ensure_admin("x", "y"), "second ensure_admin must do nothing"
 
@@ -86,8 +96,11 @@ ok("roles + admin override")
 # in for the setup, still signed in for up to 90 seconds afterwards. (Mutation probe: in `totp_confirm`
 # `_totp.verify(...)` instead of `matching_step` + `consume_totp_step` → red.)
 db_b = os.path.join(tempfile.mkdtemp(), "b.db")
-auth_b = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db_b, passkey_enabled=False,
-                                   oidc_enabled=False, cookie_secure=False))
+auth_b = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False, lang="de", db_path=db_b, passkey_enabled=False, oidc_enabled=False, cookie_secure=False
+    )
+)
 uid_b = auth_b.create_user("berta", "berta-secret-1")
 _event = []
 auth_b.on_security_event = lambda e, k, d: _event.append(e)
@@ -106,8 +119,10 @@ auth_b.totp_disable(uid_b)
 app_b = FastAPI()
 app_b.include_router(auth_b.router())
 cb = TestClient(app_b)
-assert cb.post("/auth/login", data={"username": "berta", "password": "berta-secret-1"},
-               follow_redirects=False).status_code == 303
+assert (
+    cb.post("/auth/login", data={"username": "berta", "password": "berta-secret-1"}, follow_redirects=False).status_code
+    == 303
+)
 secret_text_b = auth_b.totp_begin(uid_b)["secret"]
 limit = auth_b._sec("totp_setup_max_attempts")
 responses = [cb.post("/auth/totp/setup", data={"code": "000000"}).json().get("ok") for _ in range(limit)]
@@ -119,8 +134,12 @@ fail = [z for z in auth_b.store.recent_audit(50) if z["event"] == "login_fail" a
 assert len(fail) >= limit, "every failed attempt is in the audit log"
 # Own bucket: the sign-in of the same account stays open.
 assert not auth_b._is_locked("berta", "testclient")
-assert TestClient(app_b).post("/auth/login", data={"username": "berta", "password": "berta-secret-1"},
-                              follow_redirects=False).status_code == 303
+assert (
+    TestClient(app_b)
+    .post("/auth/login", data={"username": "berta", "password": "berta-secret-1"}, follow_redirects=False)
+    .status_code
+    == 303
+)
 ok("B2-12/R3-6: setup confirmation throttled, locked, logged — login stays open")
 os.remove(db_b)
 

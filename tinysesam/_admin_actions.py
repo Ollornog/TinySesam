@@ -27,6 +27,7 @@ whose `auth_time`/`AuthnInstant` is not older than the ticket — the callback l
 and the POST consumes it. Each is consumed once and counts for this ticket only, never for another action, account or
 person, and never as the session's freshness window.
 """
+
 from __future__ import annotations
 
 import base64
@@ -41,8 +42,12 @@ from fastapi import HTTPException, Request
 TICKET_TTL = 600
 FLOW = "actadm:"
 #: action → the delegate action word (`admin_delegates[...]["can"]`) that lets a delegate do it; None = admins only.
-DELEGATE_WORD = {"admin_lock": "disable", "admin_unlock": "disable", "admin_roles": "roles",
-                 "admin_signin_link": "signin_link"}
+DELEGATE_WORD = {
+    "admin_lock": "disable",
+    "admin_unlock": "disable",
+    "admin_roles": "roles",
+    "admin_signin_link": "signin_link",
+}
 #: The actions that act on one object of the account, chosen on the page (`item`).
 ITEMS = ("admin_key_revoke", "admin_program_revoke", "admin_session_end")
 #: The passkey challenge of one ticket: SHA-256(prefix ‖ nonce ‖ ticket ‖ person ‖ action ‖ account) (T-156).
@@ -70,7 +75,7 @@ def actor(auth, request: Request):
 
 
 def _panel(auth):
-    return auth._panel_actions()       # the manager's factory: this module imports neither the panel nor the router
+    return auth._panel_actions()  # the manager's factory: this module imports neither the panel nor the router
 
 
 def account_for(auth, me, scopes, name: str, uid, row=None) -> Optional[dict]:
@@ -98,16 +103,26 @@ class Batch:
     def __init__(self, auth):
         cfg, store, now = auth.cfg, auth.store, _now()
         self.totp = store.confirmed_totp_users() if cfg.totp_enabled else set()
-        self.keys = _by_user(k for k in store.list_api_keys(None)
-                             if not k["revoked"] and not (k["expires_at"] and k["expires_at"] <= now))
+        self.keys = _by_user(
+            k
+            for k in store.list_api_keys(None)
+            if not k["revoked"] and not (k["expires_at"] and k["expires_at"] <= now)
+        )
         self.grants = _by_user(auth._oauth_server().devices(None)) if cfg.oauth_enabled else {}
-        self.services = (_by_user(store.oauth_services(user_id=None))
-                         if cfg.oauth_enabled and cfg.oauth_service_clients else {})
-        self.app_passwords = (_by_user(p for p in store.app_passwords(None) if p["revoked_at"] is None
-                                       and not (p["expires_at"] and p["expires_at"] <= now))
-                              if auth.app_password_hosts() else {})
+        self.services = (
+            _by_user(store.oauth_services(user_id=None)) if cfg.oauth_enabled and cfg.oauth_service_clients else {}
+        )
+        self.app_passwords = (
+            _by_user(
+                p
+                for p in store.app_passwords(None)
+                if p["revoked_at"] is None and not (p["expires_at"] and p["expires_at"] <= now)
+            )
+            if auth.app_password_hosts()
+            else {}
+        )
         self.sessions = _by_user(store.list_sessions(None))
-        self.known_roles = None        # `roles_offered` of an administrator: read on first use
+        self.known_roles = None  # `roles_offered` of an administrator: read on first use
 
 
 def _by_user(rows) -> dict:
@@ -130,10 +145,12 @@ def items(auth, name: str, uid: int, batch: Optional[Batch] = None) -> list:
                 out.append((f"key:{int(k['id'])}", f"{k['name'] or '—'} · {_when(k['created_at'])}"))
     elif name == "admin_program_revoke":
         if cfg.oauth_enabled:
-            for g in (batch.grants.get(int(uid), []) if batch else auth._oauth_server().devices(uid)):
-                out.append((f"grant:{int(g['id'])}", f"{g['client_name'] or g['client_id']} · {_when(g['created_at'])}"))
+            for g in batch.grants.get(int(uid), []) if batch else auth._oauth_server().devices(uid):
+                out.append(
+                    (f"grant:{int(g['id'])}", f"{g['client_name'] or g['client_id']} · {_when(g['created_at'])}")
+                )
             if cfg.oauth_service_clients:
-                for s in (batch.services.get(int(uid), []) if batch else auth.list_service_clients(uid)):
+                for s in batch.services.get(int(uid), []) if batch else auth.list_service_clients(uid):
                     out.append((f"service:{s['client_id']}", f"{s['name'] or s['client_id']}"))
         if batch:
             for p in batch.app_passwords.get(int(uid), []):
@@ -143,10 +160,14 @@ def items(auth, name: str, uid: int, batch: Optional[Batch] = None) -> list:
                 if not p["revoked"] and not p["expired"]:
                     out.append((f"app_password:{int(p['id'])}", f"{p['name'] or '—'} · {_when(p['created_at'])}"))
     elif name == "admin_session_end":
-        for s in (batch.sessions.get(int(uid), []) if batch else auth.store.list_sessions(uid)):
+        for s in batch.sessions.get(int(uid), []) if batch else auth.store.list_sessions(uid):
             if s["public_handle"]:
-                out.append((f"session:{s['public_handle']}",
-                            f"{s['method'] or '—'} · {_device(s['user_agent'])} · {_when(s['created_at'])}"))
+                out.append(
+                    (
+                        f"session:{s['public_handle']}",
+                        f"{s['method'] or '—'} · {_device(s['user_agent'])} · {_when(s['created_at'])}",
+                    )
+                )
     return out
 
 
@@ -242,8 +263,16 @@ def execute(auth, request: Request, me, scopes, name: str, account: dict, form: 
 
 
 #: The administration actions in the order of the register — the members of `actions` per account in `overview`.
-NAMES = ("admin_totp_reset", "admin_lock", "admin_unlock", "admin_roles", "admin_key_revoke", "admin_program_revoke",
-         "admin_session_end", "admin_signin_link")
+NAMES = (
+    "admin_totp_reset",
+    "admin_lock",
+    "admin_unlock",
+    "admin_roles",
+    "admin_key_revoke",
+    "admin_program_revoke",
+    "admin_session_end",
+    "admin_signin_link",
+)
 
 
 def area_actor(auth, viewer, app: str):
@@ -260,8 +289,7 @@ def area_actor(auth, viewer, app: str):
     if me["is_admin"]:
         return me, None
     delegates = getattr(auth.cfg, "admin_delegates", None) or {}
-    scopes = [s for s in (auth._delegate_scopes(me) or [])
-              if app in ((delegates.get(s[0]) or {}).get("apps") or [])]
+    scopes = [s for s in (auth._delegate_scopes(me) or []) if app in ((delegates.get(s[0]) or {}).get("apps") or [])]
     return (me, scopes) if scopes else None
 
 
@@ -298,6 +326,7 @@ def overview(auth, viewer, app_host: str, base: str, limit=None, after=None) -> 
     username `after`; `links.next` is the address of the next page on the application's host, None on the last. The
     number of database queries does not grow with the accounts: every row of a kind is read once (`Batch`)."""
     from urllib.parse import quote
+
     cfg = auth.cfg
     app = auth._app_of_host(app_host)
     if not app or not cfg.admin_enabled:
@@ -311,9 +340,13 @@ def overview(auth, viewer, app_host: str, base: str, limit=None, after=None) -> 
     pa = _panel(auth)
     frame = auth._frame_of(app_host)
     query = f"app={quote(frame['host'], safe='')}&" if frame else ""
-    rows = [row for row in auth.store.list_users()
-            if not row["is_service"] and (scopes is None or pa.visible(row, me, scopes))
-            and (after is None or row["username"] > after)]
+    rows = [
+        row
+        for row in auth.store.list_users()
+        if not row["is_service"]
+        and (scopes is None or pa.visible(row, me, scopes))
+        and (after is None or row["username"] > after)
+    ]
     page = rows[:limit]
     sources = auth.store.account_sources([int(r["id"]) for r in page]) if page else {}
     batch = Batch(auth) if page else None
@@ -325,17 +358,26 @@ def overview(auth, viewer, app_host: str, base: str, limit=None, after=None) -> 
         acts = {}
         for name in NAMES:
             account = account_for(auth, me, scopes, name, uid, row) if cfg.account_enabled else None
-            acts[name] = (f"{base}/auth/act/{name}?{query}target={uid}"
-                          if account is not None and offered(auth, me, scopes, name, account, batch) else None)
-        accounts.append({"id": str(uid), "username": row["username"],
-                         "display_name": row["display_name"] or row["username"],
-                         "source": sources.get(uid, ["local"]), "roles": [str(r) for r in auth.user_roles(row)],
-                         "disabled": bool(row["disabled"]),
-                         "totp": uid in totp_ids if cfg.totp_enabled else None,
-                         "permissions": permissions(row), "actions": acts})
+            acts[name] = (
+                f"{base}/auth/act/{name}?{query}target={uid}"
+                if account is not None and offered(auth, me, scopes, name, account, batch)
+                else None
+            )
+        accounts.append(
+            {
+                "id": str(uid),
+                "username": row["username"],
+                "display_name": row["display_name"] or row["username"],
+                "source": sources.get(uid, ["local"]),
+                "roles": [str(r) for r in auth.user_roles(row)],
+                "disabled": bool(row["disabled"]),
+                "totp": uid in totp_ids if cfg.totp_enabled else None,
+                "permissions": permissions(row),
+                "actions": acts,
+            }
+        )
     panel = f"{base}{cfg.admin_path}" if cfg.admin_ui_enabled else None
-    following = (f"{DATA_PATH}?limit={limit}&after={quote(page[-1]['username'], safe='')}"
-                 if len(rows) > limit else None)
+    following = f"{DATA_PATH}?limit={limit}&after={quote(page[-1]['username'], safe='')}" if len(rows) > limit else None
     return {"app": app, "accounts": accounts, "links": {"panel": panel, "next": following}}
 
 
@@ -353,13 +395,15 @@ def _permissions(auth, app: str):
             return list(implied[0])
         roles = [r for r in auth.user_roles(row) if r in known]
         return sorted(set().union(*(held.get(r, ()) for r in roles if isinstance(r, str))))
+
     return of
 
 
 def issue(auth, me, name: str, uid: int, ctx_args: dict) -> str:
     ticket = secrets.token_urlsafe(18)
-    auth.store.put_flow(FLOW + ticket, {"actor": int(me["id"]), "name": name, "uid": int(uid), "at": _now(),
-                                        **ctx_args}, ttl=TICKET_TTL)
+    auth.store.put_flow(
+        FLOW + ticket, {"actor": int(me["id"]), "name": name, "uid": int(uid), "at": _now(), **ctx_args}, ttl=TICKET_TTL
+    )
     return ticket
 
 
@@ -394,8 +438,9 @@ def bound(auth, request: Request, ticket) -> str:
 
 def grant(auth, method: str, ticket: str, uid, authenticated) -> None:
     """The provider's callback: a fresh sign-in of `uid` confirmed THIS ticket — once, for `STEPUP_TTL`."""
-    auth.store.put_flow(PROVIDERS[method] + ticket, {"user_id": int(uid), "auth_time": int(authenticated)},
-                        ttl=STEPUP_TTL)
+    auth.store.put_flow(
+        PROVIDERS[method] + ticket, {"user_id": int(uid), "auth_time": int(authenticated)}, ttl=STEPUP_TTL
+    )
 
 
 def provider_ready(auth, me, ticket: str, method: str) -> bool:
@@ -405,8 +450,16 @@ def provider_ready(auth, me, ticket: str, method: str) -> bool:
 
 
 def challenge(nonce: bytes, ticket: str, flow: dict) -> bytes:
-    return hashlib.sha256(CHALLENGE_PREFIX + nonce + ticket.encode() + str(int(flow["actor"])).encode() + b"|"
-                          + str(flow["name"]).encode() + b"|" + str(int(flow["uid"])).encode()).digest()
+    return hashlib.sha256(
+        CHALLENGE_PREFIX
+        + nonce
+        + ticket.encode()
+        + str(int(flow["actor"])).encode()
+        + b"|"
+        + str(flow["name"]).encode()
+        + b"|"
+        + str(int(flow["uid"])).encode()
+    ).digest()
 
 
 def _b64u(data: bytes) -> str:
@@ -426,6 +479,7 @@ def passkey_options(auth, me, name: str, ticket: str) -> Optional[str]:
     nonce = secrets.token_bytes(32)
     auth.store.put_flow(PASSKEY_FLOW + ticket, {"nonce": _b64u(nonce), "user_id": int(me["id"])}, ttl=STEPUP_TTL)
     from .webauthn_ import approval_options
+
     return approval_options(auth, me, challenge(nonce, ticket, flow))
 
 
@@ -435,19 +489,29 @@ def confirmation(auth, request: Request, me, ticket: str, flow: dict, fields: di
     offered = auth._confirm_options(me)
     if fields.get("webauthn"):
         nonce = auth.store.pop_flow(PASSKEY_FLOW + ticket)
-        if ("passkey" not in offered or not nonce or nonce.get("user_id") != int(me["id"])
-                or auth.webauthn is None):
+        if "passkey" not in offered or not nonce or nonce.get("user_id") != int(me["id"]) or auth.webauthn is None:
             return None, None
         from .webauthn_ import approval_verify
-        ok = approval_verify(auth, me, str(fields["webauthn"]), challenge(_unb64u(str(nonce["nonce"])), ticket, flow),
-                             context="admin_action")
+
+        ok = approval_verify(
+            auth,
+            me,
+            str(fields["webauthn"]),
+            challenge(_unb64u(str(nonce["nonce"])), ticket, flow),
+            context="admin_action",
+        )
         return ("passkey", None) if ok else (None, None)
     method = str(fields.get("method") or "")
     if method in PROVIDERS:
         g = auth.store.pop_flow(PROVIDERS[method] + ticket)
         at = (g or {}).get("auth_time")
-        if (method not in offered or not g or g.get("user_id") != int(me["id"]) or not isinstance(at, int)
-                or at < int(flow.get("at") or 0) - CLOCK_TOLERANCE):
+        if (
+            method not in offered
+            or not g
+            or g.get("user_id") != int(me["id"])
+            or not isinstance(at, int)
+            or at < int(flow.get("at") or 0) - CLOCK_TOLERANCE
+        ):
             return None, None
         return method, None
     procedure = "totp" if fields.get("code") else "pin" if fields.get("pin") else "password"

@@ -17,6 +17,7 @@ import itself for the cases every source shares:
     goes, the permission is gone.
  8. Configuration findings (English and German) and the start hint for stale imported roles.
 """
+
 from __future__ import annotations
 
 import io
@@ -68,18 +69,33 @@ class SecLog:
 
 def oidc_app(**cfg):
     """OIDC without network: discovery prefilled, the token exchange returns `state["claims"]` and a refresh token."""
-    values = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False, oidc_enabled=True,
-                  oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret", base_url="http://testserver",
-                  csrf_enabled=False, oidc_group_import=True)
+    values = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        oidc_enabled=True,
+        oidc_issuer=IDP,
+        oidc_client_id="probe",
+        oidc_client_secret="secret",
+        base_url="http://testserver",
+        csrf_enabled=False,
+        oidc_group_import=True,
+    )
     values.update(cfg)
     auth = TinySesam(TinySesamConfig(**values))
     app = FastAPI()
     app.include_router(auth.router())
-    auth.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
-                       "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+    auth.oidc._meta = {
+        "issuer": IDP,
+        "authorization_endpoint": IDP + "/authorize",
+        "token_endpoint": IDP + "/token",
+        "userinfo_endpoint": IDP + "/userinfo",
+        "jwks_uri": IDP + "/jwks",
+    }
     state = {"claims": {}}
     auth.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-        _Claims({**state["claims"], "nonce": nonce}), {"access_token": "at", "refresh_token": "rt"})
+        _Claims({**state["claims"], "nonce": nonce}),
+        {"access_token": "at", "refresh_token": "rt"},
+    )
     auth.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo({}, expected_sub)
     return auth, app, state
 
@@ -122,15 +138,19 @@ assert "team-ops" in catalog(auth), "the catalog row stays (the role may come ba
 ok("2. a group the provider no longer delivers takes its role at the next sign-in; a role set by hand stays")
 
 # The account held an IdP role by hand before the provider delivered it to this account: the withdrawal leaves it.
-sign_in(app, auth, state, ["team-x"], sub="ida-1", name="ida")         # another account brings `team-x` in
+sign_in(app, auth, state, ["team-x"], sub="ida-1", name="ida")  # another account brings `team-x` in
 auth.set_roles(kim, auth.user_roles(auth.get_user(kim)) + ["team-x"])  # an administrator gives it to kim by hand
 sign_in(app, auth, state, ["team-docs", "team-x"])
 sign_in(app, auth, state, ["team-docs"])
 assert "team-x" in roles(auth), "a role held by hand before the provider delivered it was withdrawn with the group"
 sign_in(app, auth, state, ["team-docs", "team-x"])
 assert auth.store.idp_role_deliveries()[int(kim)]["team-x"] == [
-    {"source": "oidc", "seen_at": auth.store.idp_role_deliveries()[int(kim)]["team-x"][0]["seen_at"],
-     "held_before": True}], "the panel would not say the role was given by hand first"
+    {
+        "source": "oidc",
+        "seen_at": auth.store.idp_role_deliveries()[int(kim)]["team-x"][0]["seen_at"],
+        "held_before": True,
+    }
+], "the panel would not say the role was given by hand first"
 sign_in(app, auth, state, ["team-docs"])
 ok("2. a role the account held by hand before the provider delivered it stays when the group goes")
 
@@ -179,27 +199,60 @@ ok("3. a sign-in without the claim withdraws nothing (logged, hinted); an empty 
 
 # 4 ──────────────────────────────────────────────────────────────────────────────────────────────────
 auth4, app4, state4 = oidc_app(
-    available_roles=["editor"], oidc_group_role_map={"staff": "mapped-role"},
-    role_levels=[{"name": "coll", "label": "Collections",
-                  "levels": [{"name": "read", "role": "coll:{1}-read"}, {"name": "write", "role": "coll:{1}"}]}])
-auth4.create_role("finance")                                  # a local catalog role
+    available_roles=["editor"],
+    oidc_group_role_map={"staff": "mapped-role"},
+    role_levels=[
+        {
+            "name": "coll",
+            "label": "Collections",
+            "levels": [{"name": "read", "role": "coll:{1}-read"}, {"name": "write", "role": "coll:{1}"}],
+        }
+    ],
+)
+auth4.create_role("finance")  # a local catalog role
 other = auth4.create_user("olga", password=PW)
-auth4.set_roles(other, ["payroll"])                           # typed in by hand, no catalog row
-evil = ["editor", "Editor", "mapped-role", "admin", "__admin__", "finance", "FINANCE", "payroll", "coll:a-read-read",
-        "bad,name", "x" * 65, "zero\u200bwidth", "team-docs"]
+auth4.set_roles(other, ["payroll"])  # typed in by hand, no catalog row
+evil = [
+    "editor",
+    "Editor",
+    "mapped-role",
+    "admin",
+    "__admin__",
+    "finance",
+    "FINANCE",
+    "payroll",
+    "coll:a-read-read",
+    "bad,name",
+    "x" * 65,
+    "zero\u200bwidth",
+    "team-docs",
+]
 with SecLog() as log:
     sign_in(app4, auth4, state4, evil)
 assert roles(auth4) == ["team-docs"], roles(auth4)
 notes = auth4.store.idp_group_notes()["skipped"]
-want = {"editor": "config", "Editor": "config", "mapped-role": "config", "admin": "config", "__admin__": "config",
-        "finance": "catalog", "FINANCE": "catalog", "payroll": "accounts", "coll:a-read-read": "ladder",
-        "bad,name": "invalid", "x" * 65: "invalid", "zero\u200bwidth": "invalid"}
+want = {
+    "editor": "config",
+    "Editor": "config",
+    "mapped-role": "config",
+    "admin": "config",
+    "__admin__": "config",
+    "finance": "catalog",
+    "FINANCE": "catalog",
+    "payroll": "accounts",
+    "coll:a-read-read": "ladder",
+    "bad,name": "invalid",
+    "x" * 65: "invalid",
+    "zero\u200bwidth": "invalid",
+}
 assert {k: v["reason"] for k, v in notes.items()} == want, notes
 assert catalog(auth4)["finance"]["source"] is None, "the local catalog role was turned into an IdP role"
 assert auth4.store.get_user_by_name("kim")["is_admin"] == 0, "the group admin made an administrator"
 assert all(f"'{k}' skipped" in log.text or repr(k) in log.text for k in ("editor", "finance", "payroll")), log.text
-ok("4. collisions are skipped and noted: configuration, map target, admin, local catalog, other case, hand-typed role, "
-   "role level entry, invalid names")
+ok(
+    "4. collisions are skipped and noted: configuration, map target, admin, local catalog, other case, hand-typed role, "
+    "role level entry, invalid names"
+)
 
 # The provider's case variant of an IdP role it delivered before: the existing spelling wins, the variant is skipped.
 sign_in(app4, auth4, state4, ["Team-Docs"])
@@ -216,13 +269,24 @@ auth4.cfg.available_roles = ["editor"]
 sign_in(app4, auth4, state4, ["team-docs"])
 assert roles(auth4) == ["team-docs"] and "team-docs" not in auth4.store.idp_group_notes()["skipped"]
 # A hint nothing resolves (the provider stopped sending the name) fades after 30 days.
-auth4.store._exec("UPDATE setting SET value=? WHERE key='idp_group_notes'", (
-    __import__("json").dumps({"skipped": {k: dict(v, at=1) for k, v in auth4.store.idp_group_notes()["skipped"].items()},
-                              "missing": {}, "over_limit": {}}),))
+auth4.store._exec(
+    "UPDATE setting SET value=? WHERE key='idp_group_notes'",
+    (
+        __import__("json").dumps(
+            {
+                "skipped": {k: dict(v, at=1) for k, v in auth4.store.idp_group_notes()["skipped"].items()},
+                "missing": {},
+                "over_limit": {},
+            }
+        ),
+    ),
+)
 sign_in(app4, auth4, state4, ["team-docs"])
 assert auth4.store.idp_group_notes()["skipped"] == {}, auth4.store.idp_group_notes()
-ok("4. once the configuration names the role, the provider no longer grants it; resolved, the hint goes; an "
-   "unresolved one fades after 30 days")
+ok(
+    "4. once the configuration names the role, the provider no longer grants it; resolved, the hint goes; an "
+    "unresolved one fades after 30 days"
+)
 
 # 5 ──────────────────────────────────────────────────────────────────────────────────────────────────
 auth5, app5, state5 = oidc_app()
@@ -231,7 +295,9 @@ many = [f"g{i:03d}" for i in range(101)]
 with SecLog() as log:
     sign_in(app5, auth5, state5, many)
 assert roles(auth5) == ["team-docs"], "over the limit: something was withdrawn or granted"
-assert "more than 100 without a filter" in log.text and auth5.store.idp_group_notes()["over_limit"]["oidc"]["count"] == 101
+assert (
+    "more than 100 without a filter" in log.text and auth5.store.idp_group_notes()["over_limit"]["oidc"]["count"] == 101
+)
 assert not any(n.startswith("g0") for n in catalog(auth5))
 sign_in(app5, auth5, state5, many[:100])
 assert len(roles(auth5)) == 100 and not auth5.store.idp_group_notes()["over_limit"]
@@ -247,8 +313,10 @@ ok("5. the catalog limit holds for imported roles: past it a new group is skippe
 auth6, app6, state6 = oidc_app(oidc_group_import_filter=["team-*", "staff"])
 sign_in(app6, auth6, state6, many + ["team-docs", "team-", "team", "xteam-a", "TEAM-ops", "staffx", "staff", "Staff"])
 assert roles(auth6) == ["staff", "team-docs"], roles(auth6)
-ok("5. a filter narrows (also past 100 raw groups); a prefix is no substring and no case-folding: team-, team, "
-   "xteam-a, TEAM-ops, staffx, Staff stay out")
+ok(
+    "5. a filter narrows (also past 100 raw groups); a prefix is no substring and no case-folding: team-, team, "
+    "xteam-a, TEAM-ops, staffx, Staff stay out"
+)
 
 # 6 ──────────────────────────────────────────────────────────────────────────────────────────────────
 auth7, app7, state7 = oidc_app(saml_group_import=True, ldap_group_import=True)
@@ -266,8 +334,10 @@ sign_in(app7, auth7, state7, [])
 assert roles(auth7) == ["ops", "staff"], "OIDC withdrew a role LDAP still delivers"
 auth7._import_idp_groups(uid7, "ldap", [])
 assert roles(auth7) == [], roles(auth7)
-ok("6. LDAP: the DN's first value is the name (an escaped comma is refused); a role two sources deliver goes only "
-   "when both stopped")
+ok(
+    "6. LDAP: the DN's first value is the name (an escaped comma is refused); a role two sources deliver goes only "
+    "when both stopped"
+)
 
 # A role removed by hand returns at the next sign-in: what the provider delivers is the truth for its roles.
 sign_in(app7, auth7, state7, ["staff"])
@@ -289,9 +359,18 @@ class FakeLDAP:
         return {"username": username, "email": None, "name": username, "groups": list(self.groups), "id": "u-1"}
 
 
-ldap_auth = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "l.db"), cookie_secure=False,
-                                      csrf_enabled=False, passkey_enabled=False, ldap_enabled=True,
-                                      ldap_url="ldap://dummy", ldap_allow_plaintext=True, ldap_group_import=True))
+ldap_auth = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "l.db"),
+        cookie_secure=False,
+        csrf_enabled=False,
+        passkey_enabled=False,
+        ldap_enabled=True,
+        ldap_url="ldap://dummy",
+        ldap_allow_plaintext=True,
+        ldap_group_import=True,
+    )
+)
 ldap_auth.ldap = FakeLDAP()
 lapp = FastAPI()
 lapp.include_router(ldap_auth.router())
@@ -331,36 +410,70 @@ def findings(**kw):
     return ""
 
 
-text = findings(oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="x", oidc_client_secret="y", base_url="http://t",
-                oidc_group_import=True, oidc_group_import_filter=["*", "a*b", " team-*", ""],
-                idp_group_labels={"g": "bad\nlabel"})
-for part in ('\'*\' — "*" alone imports everything', "'a*b' — a \"*\" only at the end", "' team-*' — a non-empty",
-             "'' — a non-empty", "idp_group_labels: 'g'"):
+text = findings(
+    oidc_enabled=True,
+    oidc_issuer=IDP,
+    oidc_client_id="x",
+    oidc_client_secret="y",
+    base_url="http://t",
+    oidc_group_import=True,
+    oidc_group_import_filter=["*", "a*b", " team-*", ""],
+    idp_group_labels={"g": "bad\nlabel"},
+)
+for part in (
+    "'*' — \"*\" alone imports everything",
+    "'a*b' — a \"*\" only at the end",
+    "' team-*' — a non-empty",
+    "'' — a non-empty",
+    "idp_group_labels: 'g'",
+):
     assert part in text, (part, text)
 assert "oidc_group_import='yes' — True or False" in findings(oidc_group_import="yes")
 de = findings(lang="de", saml_group_import_filter="team-*")
 assert "saml_group_import_filter" in de and "eine Liste von Gruppennamen" in de, de
-ok("8. configuration errors: '*' alone, a '*' inside, spaces, empty, a label with a control character, a non-bool "
-   "switch, a filter that is no list (German too)")
+ok(
+    "8. configuration errors: '*' alone, a '*' inside, spaces, empty, a label with a control character, a non-bool "
+    "switch, a filter that is no list (German too)"
+)
 
 logbuf = io.StringIO()
 lh = logging.StreamHandler(logbuf)
 logging.getLogger("tinysesam").addHandler(lh)
 try:
-    TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "w.db"), available_roles=["staff"],
-                              ldap_group_import=True, saml_group_import_filter=["team-*"]))
-    TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "w2.db"), oidc_enabled=True, oidc_issuer=IDP,
-                              oidc_client_id="x", oidc_client_secret="y", oidc_group_import=True,
-                              base_url="http://testserver",
-                              oidc_group_import_filter=["staff"], available_roles=["staff"]))
+    TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "w.db"),
+            available_roles=["staff"],
+            ldap_group_import=True,
+            saml_group_import_filter=["team-*"],
+        )
+    )
+    TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "w2.db"),
+            oidc_enabled=True,
+            oidc_issuer=IDP,
+            oidc_client_id="x",
+            oidc_client_secret="y",
+            oidc_group_import=True,
+            base_url="http://testserver",
+            oidc_group_import_filter=["staff"],
+            available_roles=["staff"],
+        )
+    )
 finally:
     logging.getLogger("tinysesam").removeHandler(lh)
 warned = logbuf.getvalue()
-for part in ("ldap_group_import=True, but ldap_enabled is off", "saml_group_import_filter is set, but "
-             "saml_group_import is off", "oidc_group_import_filter names 'staff', a role of the configuration"):
+for part in (
+    "ldap_group_import=True, but ldap_enabled is off",
+    "saml_group_import_filter is set, but saml_group_import is off",
+    "oidc_group_import_filter names 'staff', a role of the configuration",
+):
     assert part in warned, (part, warned)
-ok("8. configuration warnings: a switch without its source, a filter without its switch, a filter naming a "
-   "configured role")
+ok(
+    "8. configuration warnings: a switch without its source, a filter without its switch, a filter naming a "
+    "configured role"
+)
 
 # The start names imported roles no sign-in delivered for 90 days, and those of a source switched off.
 db = auth3.cfg.db_path
@@ -369,8 +482,16 @@ logbuf = io.StringIO()
 lh = logging.StreamHandler(logbuf)
 logging.getLogger("tinysesam").addHandler(lh)
 try:
-    TinySesam(TinySesamConfig(db_path=db, oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe",
-                              oidc_client_secret="secret", base_url="http://testserver"))
+    TinySesam(
+        TinySesamConfig(
+            db_path=db,
+            oidc_enabled=True,
+            oidc_issuer=IDP,
+            oidc_client_id="probe",
+            oidc_client_secret="secret",
+            base_url="http://testserver",
+        )
+    )
 finally:
     logging.getLogger("tinysesam").removeHandler(lh)
 assert "no sign-in delivered for 90 days: team-docs" in logbuf.getvalue(), logbuf.getvalue()

@@ -21,6 +21,7 @@ put into a URL, `localStorage` or the console.
 An own template (`auth.set_template`) gets the same building block as `ctx["dialog"]` (an HTML string with a
 `<style>` and a `<script>`; `render_page` gives both the response's nonce).
 """
+
 from __future__ import annotations
 
 import json

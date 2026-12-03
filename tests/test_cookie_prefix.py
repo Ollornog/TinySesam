@@ -12,6 +12,7 @@ arrived without it and was rejected ("without a matching flow cookie"), and the 
       Signed in with a prefix; rejected without one (control: exactly the error seen in operation)
   (e) config check: broken prefix -> error; a gateway (forward_auth_enabled) with a foreign prefix -> error
 """
+
 import re
 import sys
 import tempfile
@@ -36,8 +37,13 @@ def ok(text):
 
 
 def _cfg(**k):
-    reason = dict(db_path=str(Path(tempfile.mkdtemp()) / "t.db"), cookie_secure=False, base_url="http://testserver",
-                 csrf_enabled=False, passkey_enabled=False)
+    reason = dict(
+        db_path=str(Path(tempfile.mkdtemp()) / "t.db"),
+        cookie_secure=False,
+        base_url="http://testserver",
+        csrf_enabled=False,
+        passkey_enabled=False,
+    )
     reason.update(k)
     return TinySesamConfig(**reason)
 
@@ -49,11 +55,26 @@ class _Claims(dict):
 
 def _oidc_app(**k):
     auth = TinySesam(_cfg(oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret", **k))
-    auth.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
-                       "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+    auth.oidc._meta = {
+        "issuer": IDP,
+        "authorization_endpoint": IDP + "/authorize",
+        "token_endpoint": IDP + "/token",
+        "userinfo_endpoint": IDP + "/userinfo",
+        "jwks_uri": IDP + "/jwks",
+    }
     auth.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-        _Claims({"sub": "anna-1", "preferred_username": "anna", "email": "anna@example.com", "email_verified": True,
-                 "iss": IDP, "nonce": nonce}), {"access_token": "at"})
+        _Claims(
+            {
+                "sub": "anna-1",
+                "preferred_username": "anna",
+                "email": "anna@example.com",
+                "email_verified": True,
+                "iss": IDP,
+                "nonce": nonce,
+            }
+        ),
+        {"access_token": "at"},
+    )
     auth.oidc.userinfo = lambda at, expected_sub="": {}
     app = FastAPI()
     app.include_router(auth.router())
@@ -76,16 +97,25 @@ print("cookie_prefix")
 # (a)
 a = TinySesam(_cfg())
 assert (a.session_cookie_name, a.csrf_cookie_name, a.resource_cookie_name) == (
-    "tinysesam_session", "tinysesam_csrf", "tinysesam_runlock")
+    "tinysesam_session",
+    "tinysesam_csrf",
+    "tinysesam_runlock",
+)
 assert a.flow_cookie_name("tinysesam_oidc_flow") == "tinysesam_oidc_flow"
 ok("default: names unchanged")
 
 # (b)
 b = TinySesam(_cfg(cookie_prefix="meineapp_"))
 assert (b.session_cookie_name, b.csrf_cookie_name, b.resource_cookie_name) == (
-    "meineapp_session", "meineapp_csrf", "meineapp_runlock"), (b.session_cookie_name, b.csrf_cookie_name)
-for base, new in (("tinysesam_oidc_flow", "meineapp_oidc_flow"), ("tinysesam_saml_flow", "meineapp_saml_flow"),
-                   ("tinysesam_waflow", "meineapp_waflow")):
+    "meineapp_session",
+    "meineapp_csrf",
+    "meineapp_runlock",
+), (b.session_cookie_name, b.csrf_cookie_name)
+for base, new in (
+    ("tinysesam_oidc_flow", "meineapp_oidc_flow"),
+    ("tinysesam_saml_flow", "meineapp_saml_flow"),
+    ("tinysesam_waflow", "meineapp_waflow"),
+):
     assert b.flow_cookie_name(base) == new, b.flow_cookie_name(base)
 hb = TinySesam(_cfg(cookie_prefix="meineapp_", cookie_secure=True))
 assert hb.session_cookie_name == "__Host-meineapp_session", hb.session_cookie_name
@@ -104,19 +134,24 @@ def _expiry(prefix):
     assert start.status_code in (302, 303), start.status_code
     state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
     head = "; ".join(f"{n}={v}" for n, v in start.cookies.items())
-    back = TestClient(app).get(f"/auth/oidc/callback?code=x&state={state}", follow_redirects=False,
-                                headers={"Cookie": _through_proxy(head)})
+    back = TestClient(app).get(
+        f"/auth/oidc/callback?code=x&state={state}", follow_redirects=False, headers={"Cookie": _through_proxy(head)}
+    )
     return head, back, auth
 
 
 head, back, auth = _expiry("meineapp_")
 assert "meineapp_oidc_flow=" in head, head
 assert back.status_code in (302, 303) and auth.session_cookie_name in back.headers.get("set-cookie", ""), (
-    back.status_code, back.text[:200])
+    back.status_code,
+    back.text[:200],
+)
 ok("with prefix: flow cookie survives the proxy, return trip signs in (session cookie meineapp_session)")
 head, back, _ = _expiry(None)
 assert "tinysesam_oidc_flow=" in head and _through_proxy(head) == ""
-assert back.status_code == 400 and "set-cookie" not in {k.lower() for k in back.headers if "session" in back.headers[k]}, back.status_code
+assert back.status_code == 400 and "set-cookie" not in {
+    k.lower() for k in back.headers if "session" in back.headers[k]
+}, back.status_code
 ok("control without prefix: the proxy strips the flow cookie, return trip 400 (the error seen in operation)")
 
 # (e)
@@ -125,9 +160,13 @@ for evil in ("", "__Host-x_", "a b", "x" * 40, "-x"):
     assert any("cookie_prefix" in z for z in f), (evil, f)
 f, _ = check_config(_cfg(cookie_prefix="meineapp_"))
 assert not any("cookie_prefix" in z for z in f), f
-f, _ = check_config(_cfg(cookie_prefix="meineapp_", forward_auth_enabled=True, trusted_redirect_hosts=["app.example.com"]))
+f, _ = check_config(
+    _cfg(cookie_prefix="meineapp_", forward_auth_enabled=True, trusted_redirect_hosts=["app.example.com"])
+)
 assert any("cookie_prefix" in z and "forward_auth_enabled" in z for z in f), f
-f, _ = check_config(_cfg(cookie_prefix="tinysesam_two_", forward_auth_enabled=True, trusted_redirect_hosts=["app.example.com"]))
+f, _ = check_config(
+    _cfg(cookie_prefix="tinysesam_two_", forward_auth_enabled=True, trusted_redirect_hosts=["app.example.com"])
+)
 assert not any("cookie_prefix" in z for z in f), f
 ok("config check: broken prefix and gateway with a foreign prefix -> error; valid cases pass")
 

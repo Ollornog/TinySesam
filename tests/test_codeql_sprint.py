@@ -11,6 +11,7 @@ Checked here:
   (c) the workflow: the job `sprint` runs only on a pull request into a sprint branch, never uploads, holds no write
       permission and analyses what the main jobs analyse; every other job skips there
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -29,8 +30,11 @@ import _codeql_sprint as cs  # noqa: E402
 
 
 def finding(rule, path, line, line_hash, text="message"):
-    r = {"ruleId": rule, "message": {"text": text},
-         "locations": [{"physicalLocation": {"artifactLocation": {"uri": path}, "region": {"startLine": line}}}]}
+    r = {
+        "ruleId": rule,
+        "message": {"text": text},
+        "locations": [{"physicalLocation": {"artifactLocation": {"uri": path}, "region": {"startLine": line}}}],
+    }
     if line_hash:
         r["partialFingerprints"] = {"primaryLocationLineHash": line_hash}
     return r
@@ -98,13 +102,21 @@ assert code == 2, "without anything to compare with the script must be red, not 
 print("  ✓ script: exit 1 with annotation on a new finding, 0 on known ones, 2 without a base")
 
 # A taint finding names its source only as a related location (T-210): printed under the finding, not in the annotation.
-TAINT = finding("py/clear-text-logging-sensitive-data", "tinysesam/x.py", 50, "dddd:1", "This expression logs sensitive data")
+TAINT = finding(
+    "py/clear-text-logging-sensitive-data", "tinysesam/x.py", 50, "dddd:1", "This expression logs sensitive data"
+)
 TAINT["relatedLocations"] = [
-    {"id": 1, "physicalLocation": {"artifactLocation": {"uri": "tinysesam/oauth.py"}, "region": {"startLine": 12}},
-     "message": {"text": "Sensitive data  returned by\n an access to oauth_client"}},
-    {"id": 2, "physicalLocation": {"artifactLocation": {"uri": "tinysesam/y.py"}}}]
-assert cs.related(TAINT) == ["tinysesam/oauth.py:12 Sensitive data returned by an access to oauth_client",
-                             "tinysesam/y.py:0"], cs.related(TAINT)
+    {
+        "id": 1,
+        "physicalLocation": {"artifactLocation": {"uri": "tinysesam/oauth.py"}, "region": {"startLine": 12}},
+        "message": {"text": "Sensitive data  returned by\n an access to oauth_client"},
+    },
+    {"id": 2, "physicalLocation": {"artifactLocation": {"uri": "tinysesam/y.py"}}},
+]
+assert cs.related(TAINT) == [
+    "tinysesam/oauth.py:12 Sensitive data returned by an access to oauth_client",
+    "tinysesam/y.py:0",
+], cs.related(TAINT)
 assert cs.related(KNOWN) == [], "a finding without related locations lists none"
 code, out = run([TAINT], [])
 assert code == 1, code
@@ -131,8 +143,9 @@ WF = (ROOT / ".github/workflows/codeql.yml").read_text(encoding="utf-8")
 body = WF.split("\njobs:\n", 1)[1]
 parts = re.split(r"^  ([A-Za-z0-9_-]+):\s*$", body, flags=re.M)
 JOBS = dict(zip(parts[1::2], parts[2::2]))
-assert re.search(r"^  pull_request:\n(?:\s+#.*\n)*    branches: \[main, \"sprint/\*\"\]$", WF, re.M), \
+assert re.search(r"^  pull_request:\n(?:\s+#.*\n)*    branches: \[main, \"sprint/\*\"\]$", WF, re.M), (
     "codeql.yml: no pull_request trigger for main and sprint/*"
+)
 SPRINT_IF = "    if: ${{ startsWith(github.base_ref, 'sprint/') }}"
 NOT_SPRINT_IF = "    if: ${{ !startsWith(github.base_ref, 'sprint/') }}"
 sprint = JOBS["sprint"]
@@ -150,6 +163,6 @@ for name, text in JOBS.items():
     if name == "sprint":
         continue
     if "\n    needs:" in text:
-        continue   # skips with the job it needs
+        continue  # skips with the job it needs
     assert NOT_SPRINT_IF in text.splitlines(), f"codeql.yml job `{name}` runs in the sprint lane too"
 print(f"  ✓ codeql.yml: `sprint` only in the sprint lane, no upload, read only; {len(JOBS) - 1} other jobs skip there")

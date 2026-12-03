@@ -9,6 +9,7 @@ Checked here:
 * wiring — `c22_stylesheet` puts the adapter between TOKENS and brand_css, the stylesheet and the
   light/dark restore carry the nonce, the CSP stays strict, a foreign address is refused.
 """
+
 import os
 import re
 import sys
@@ -79,14 +80,15 @@ for name, value in entries.items():
         continue
     source, fallback = parts
     assert fallback is not None, f"{name}: {value!r} has no fallback — without C22 it would be empty"
-    assert nows(fallback) == nows(tokens[name]), \
-        f"{name}: fallback {fallback!r} ≠ TinySesam default {tokens[name]!r}"
+    assert nows(fallback) == nows(tokens[name]), f"{name}: fallback {fallback!r} ≠ TinySesam default {tokens[name]!r}"
     if source.startswith("--ts-c22-"):
         assert source in helpers, f"{name}: helper {source} is not defined"
     else:
         assert source in c22_names, f"{name}: {source} is no C22 token (tests/fixtures/c22_tokens.txt)"
-ok(f"every entry falls back to TinySesam's own default ({len(literal)} without C22 counterpart: "
-   f"{', '.join(sorted(literal))})")
+ok(
+    f"every entry falls back to TinySesam's own default ({len(literal)} without C22 counterpart: "
+    f"{', '.join(sorted(literal))})"
+)
 
 # Helpers read only C22 tokens and never with a fallback: only then do they turn invalid without C22,
 # and the entry reading them takes TinySesam's default.
@@ -102,8 +104,11 @@ ok(f"{len(helpers)} helpers read only listed C22 tokens, without a fallback, and
 
 # --- wiring ---------------------------------------------------------------------------------------
 def auth_with(**kw):
-    return TinySesam(TinySesamConfig(csrf_enabled=False, passkey_enabled=False,
-                                     db_path=os.path.join(tempfile.mkdtemp(), "t.db"), **kw))
+    return TinySesam(
+        TinySesamConfig(
+            csrf_enabled=False, passkey_enabled=False, db_path=os.path.join(tempfile.mkdtemp(), "t.db"), **kw
+        )
+    )
 
 
 plain = auth_with(brand_css=":root{--ts-accent:#123456}")
@@ -118,17 +123,21 @@ resp = c22.render_page("login", next="/")
 page = resp.body.decode()
 nonce = re.search(r"nonce=\"([^\"]+)\"", page).group(1)
 assert f'<link nonce="{nonce}" rel=stylesheet href="/static/c22-vega.css">' in page, page[:2000]
-assert page.index("--ts-bg:#0f1115") < page.index("--ts-bg:var(--background") < page.index("--ts-accent:#123456"), \
+assert page.index("--ts-bg:#0f1115") < page.index("--ts-bg:var(--background") < page.index("--ts-accent:#123456"), (
     "order must be TOKENS → adapter → brand_css (the app's own overrides still win)"
-assert re.search(rf'<script nonce="{nonce}">\(function\(\)\{{var m=null;try\{{m=localStorage.getItem\(\'themeMode\'\)',
-                 page), "light/dark restore missing or without nonce"
+)
+assert re.search(
+    rf'<script nonce="{nonce}">\(function\(\)\{{var m=null;try\{{m=localStorage.getItem\(\'themeMode\'\)', page
+), "light/dark restore missing or without nonce"
 csp = resp.headers["content-security-policy"]
 assert f"style-src 'nonce-{nonce}';" in csp and "'self'" not in csp.split("style-src")[1].split(";")[0], csp
-assert ".tsadmin .tabs{flex-direction:row}" in page and ".tsmain a{text-decoration:underline}" in page, \
+assert ".tsadmin .tabs{flex-direction:row}" in page and ".tsmain a{text-decoration:underline}" in page, (
     "layout repairs against C22's global .card/.tabs rules and its link reset are missing"
+)
 ok("with c22_stylesheet: TOKENS → adapter → brand_css; stylesheet + restore carry the nonce; CSP unchanged")
 
 from tinysesam.admin import render_panel  # noqa: E402  (the one place that fills the panel)
+
 panel = render_panel(c22, "/auth/admin/api")
 assert 'rel=stylesheet href="/static/c22-vega.css"' in panel and "themeMode" in panel
 assert panel.index("--ts-bg:#0f1115") < panel.index("--ts-bg:var(--background") < panel.index("--ts-accent:#123456")

@@ -1,6 +1,7 @@
 """Permission pitfalls that showed up while building a real app:
 Admin satisfies every role · bootstrap token without local admins · group match by substring.
 """
+
 import os
 import sys
 import tempfile
@@ -89,8 +90,7 @@ def from_items(u=Depends(auth.require_role(["editors", "lektorat"]))):
     return {"ok": True}
 
 
-@app.get("/both", dependencies=[Depends(auth.require_role("lektorat")),
-                                 Depends(auth.require_role("sales"))])
+@app.get("/both", dependencies=[Depends(auth.require_role("lektorat")), Depends(auth.require_role("sales"))])
 def both():
     return {"ok": True}
 
@@ -123,11 +123,11 @@ print("  require_role: several roles = one suffices; stacking requires all ok")
 
 
 # ---------- 2) Bootstrap token only if local admins are intended ----------
-auth, db = build()                       # admin_enabled default True
+auth, db = build()  # admin_enabled default True
 assert auth.admin_claim_token(), "with panel: token exists"
 os.unlink(db)
 
-auth, db = build(admin_enabled=False)    # pure OIDC app without panel
+auth, db = build(admin_enabled=False)  # pure OIDC app without panel
 assert auth.admin_claim_token() is None, "without panel: no token"
 uid = auth.create_user("wer", password="dummy12345")
 assert not auth._consume_admin_claim("whatever", auth.store.get_user(uid)), "and nothing to redeem"

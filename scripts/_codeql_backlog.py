@@ -13,6 +13,7 @@ everything outside the markers stays as it is. Needs a signed-in `gh`.
 Assessed alerts are dismissed in GitHub with a reason (`gh api -X PATCH …/alerts/N`), not
 struck out here — otherwise they would come back on the next run.
 """
+
 from __future__ import annotations
 
 import json
@@ -24,17 +25,27 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DESTINATION = os.path.join(ROOT, "backlog", "T-12-codeql-backlog.md")
 START, ENDE = "<!-- CODEQL:START -->", "<!-- CODEQL:END -->"
 RANK = {"error": 0, "warning": 1, "note": 2}
-JQ = (".[] | {n:.number, rule:.rule.id, sev:.rule.severity, path:.most_recent_instance.location.path,"
-      " line:.most_recent_instance.location.start_line, url:.html_url}")
+JQ = (
+    ".[] | {n:.number, rule:.rule.id, sev:.rule.severity, path:.most_recent_instance.location.path,"
+    " line:.most_recent_instance.location.start_line, url:.html_url}"
+)
 
 
 def hole_alerts() -> list[dict]:
-    repo = subprocess.run(["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"],
-                          capture_output=True, text=True, check=True, cwd=ROOT).stdout.strip()
+    repo = subprocess.run(
+        ["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    ).stdout.strip()
     raw = subprocess.run(
-        ["gh", "api", "--paginate", f"repos/{repo}/code-scanning/alerts?state=open&per_page=100",
-         "--jq", JQ],
-        capture_output=True, text=True, check=True, cwd=ROOT).stdout
+        ["gh", "api", "--paginate", f"repos/{repo}/code-scanning/alerts?state=open&per_page=100", "--jq", JQ],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    ).stdout
     alerts = [json.loads(z) for z in raw.splitlines() if z.strip()]
     return sorted(alerts, key=lambda a: (RANK.get(a["sev"], 9), a["path"], a["line"]))
 

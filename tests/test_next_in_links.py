@@ -8,6 +8,7 @@ and `&amp;` in a file name went through the escaping twice. The person landed on
 Every target below must come out of the link exactly as it went in. The open-redirect check stays where it was:
 a foreign host is still `/` after decoding.
 """
+
 import os
 import re
 import tempfile
@@ -25,11 +26,23 @@ def ok(name):
 
 
 APP = "https://app.example.com"
-auth = TinySesam(TinySesamConfig(
-    csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), rp_name="Test",
-    passkey_enabled=False, oidc_enabled=False, cookie_secure=False, magiclink_enabled=True, allow_signup=True,
-    forward_auth_enabled=True, base_url="https://auth.example.com", cookie_domain=".example.com",
-    trusted_redirect_hosts=["app.example.com"]))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        magiclink_enabled=True,
+        allow_signup=True,
+        forward_auth_enabled=True,
+        base_url="https://auth.example.com",
+        cookie_domain=".example.com",
+        trusted_redirect_hosts=["app.example.com"],
+    )
+)
 fa = FastAPI()
 fa.include_router(auth.router())
 c = TestClient(fa)
@@ -42,15 +55,24 @@ DESTINATIONS = [
     APP + "/a+b.pdf",
     APP + "/a%2Fb%25c.pdf",
     APP + "/x?k=%3B&m=a;b#frag",
-    APP + "/d/it's \"quoted\" <b>.pdf",
+    APP + '/d/it\'s "quoted" <b>.pdf',
 ]
 
 
 # The passkey script needs the passkey method switched on but not its routes: render the page directly, without a router
 # (the router would need the `webauthn` extra, which the narrow CI run does not have).
-auth_pk = TinySesam(TinySesamConfig(
-    csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "pk.db"), rp_name="Test",
-    passkey_enabled=True, oidc_enabled=False, cookie_secure=False, base_url="https://auth.example.com"))
+auth_pk = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "pk.db"),
+        rp_name="Test",
+        passkey_enabled=True,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url="https://auth.example.com",
+    )
+)
 
 
 def page_html_pk(destination):
@@ -71,12 +93,16 @@ for destination in DESTINATIONS:
     assert all(g == destination for g in found), (destination, found)
     script = links(page_html_pk(destination))
     assert len(script) == 1 and script[0] == destination, (destination, script)
-ok(f"{len(DESTINATIONS)} targets with ; %3B &amp; & + % # quotes: every link and the passkey script carry them unchanged")
+ok(
+    f"{len(DESTINATIONS)} targets with ; %3B &amp; & + % # quotes: every link and the passkey script carry them unchanged"
+)
 
 # The way the browser goes: take the link from the page, follow it, read the target the next page puts into its form.
 for destination in DESTINATIONS[:5]:
     page_html = c.get("/auth/login", params={"next": destination}).text
-    href = unescape(re.search(r"href='(__TS_P__)?(/auth/register\?next=[^']*)'", page_html.replace("__TS_P__", "")).group(2))
+    href = unescape(
+        re.search(r"href='(__TS_P__)?(/auth/register\?next=[^']*)'", page_html.replace("__TS_P__", "")).group(2)
+    )
     sequence = c.get(href).text
     value = unescape(re.search(r"name=next value='([^']*)'", sequence).group(1))
     assert value == destination, (destination, value)

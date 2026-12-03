@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 from . import security
@@ -27,13 +28,12 @@ def _forward_response_headers(self, user, host: str = "") -> dict:
         # foreign identity. Exactly the characters that `_header_value` removes (C0, DEL) — a
         # ZWNJ in a Persian existing name passes through losslessly and does not collide
         # (counter-check). `create_user` no longer permits new names like that at all.
-        security.seclog.warning("forward-auth rejected: account name with control characters (user_id=%s)",
-                                user["id"])
+        security.seclog.warning("forward-auth rejected: account name with control characters (user_id=%s)", user["id"])
         raise HTTPException(403, self.t("api.name_invalid"))
     values = self._forward_values(user, host)
     out = {}
     for slot, names in self._forward_header_map().items():
-        for name in ([names] if isinstance(names, str) else names):
+        for name in [names] if isinstance(names, str) else names:
             out[name] = self._header_value(values[slot])
     return out
 
@@ -65,8 +65,9 @@ def _account_kind(self, user) -> str:
         raw = None
     if type(raw) in (int, bool) and raw in self._ACCOUNT_KINDS:
         return self._ACCOUNT_KINDS[int(raw)]
-    security.seclog.warning("forward-auth rejected: unexpected account kind (user_id=%s)",
-                            user["id"] if isinstance(user, dict) else "?")
+    security.seclog.warning(
+        "forward-auth rejected: unexpected account kind (user_id=%s)", user["id"] if isinstance(user, dict) else "?"
+    )
     raise HTTPException(403, self.t("api.kind_invalid"))
 
 
@@ -93,8 +94,10 @@ def _forward_values(self, user, host: str = "") -> dict:
     would turn `ad\\x01min` into `admin`, and a comma would split one role into two."""
     bad = [r for r in self.user_roles(user) if role_invalid(r)]
     if bad:
-        security.seclog.warning("forward-auth rejected: role name with a comma, a control character or surrounding "
-                                "spaces (user_id=%s)", user["id"])
+        security.seclog.warning(
+            "forward-auth rejected: role name with a comma, a control character or surrounding spaces (user_id=%s)",
+            user["id"],
+        )
         raise HTTPException(403, self.t("api.role_invalid"))
     return {
         "id": str(user["id"]),
@@ -118,8 +121,13 @@ def _forward_permissions(self, user, host: str) -> str:
         return ""
     value = ",".join(self.permissions_of(user, app=app))
     if len(value.encode("utf-8")) > self.PERMISSIONS_VALUE_MAX:
-        security.seclog.warning("forward-auth rejected: %d bytes of permissions for app=%s exceed %d — assign fewer "
-                                "(user_id=%s)", len(value.encode("utf-8")), app, self.PERMISSIONS_VALUE_MAX, user["id"])
+        security.seclog.warning(
+            "forward-auth rejected: %d bytes of permissions for app=%s exceed %d — assign fewer (user_id=%s)",
+            len(value.encode("utf-8")),
+            app,
+            self.PERMISSIONS_VALUE_MAX,
+            user["id"],
+        )
         raise HTTPException(403, self.t("api.permissions_too_large"))
     return value
 
@@ -132,6 +140,7 @@ def gate_public_key(self) -> str:
     database); `tinysesam keys rotate --purpose gate` changes it. A proxy with `jwk_url` follows by itself
     (`gate_jwks`); one with `sign_key` needs this value anew after a rotation."""
     from . import gate as _gate
+
     return _gate.public_b64(self._gate_key_name)
 
 
@@ -141,21 +150,25 @@ def gate_jwks(self) -> dict:
     `/auth/gate/jwks.json` for caddy-jwt's `jwk_url`: a rotation then needs no change at the proxy, and tokens
     signed before it stay valid until they expire. Public, no secret."""
     from . import keys as _keys
+
     return _keys.jwks(self._gate_keyring, _manager._wall_now())
 
 
 def _approval_ring(self):
     """The keyring of purpose `approval` (`TINYSESAM_APPROVAL_KEY`, `approval_key_file`, else the database)."""
     from . import keys as _keys
+
     if self._approval_keyring is None:
-        self._approval_keyring = _keys.load_stored(_keys.APPROVAL, self.store,
-                                                   str(getattr(self.cfg, "approval_key_file", "") or ""))
+        self._approval_keyring = _keys.load_stored(
+            _keys.APPROVAL, self.store, str(getattr(self.cfg, "approval_key_file", "") or "")
+        )
     return self._approval_keyring
 
 
 def _approval_private(self):
     """The active approval signing key (Ed25519) — only `Approvals._confirmation` signs with it."""
     from . import keys as _keys
+
     return _keys.gate_private(self._approval_ring().active.material)
 
 
@@ -165,6 +178,7 @@ def approval_jwks(self) -> dict:
     that check confirmations (`tinysesam.approval_token.verify`). A set of its own — never the gate keys. Public,
     no secret."""
     from . import keys as _keys
+
     return _keys.jwks(self._approval_ring(), _manager._wall_now())
 
 
@@ -184,6 +198,7 @@ def _gate_hosts(self) -> set:
     else — the configured lists are the installation's, i.e. `main`'s, and a token of tenant B for a host of `main`
     would carry B's identity there."""
     from urllib.parse import urlsplit
+
     tenant_hosts = self.__dict__.get("_tenant_hosts")
     if tenant_hosts is not None and self.__dict__.get("_tenant") != "main":
         return {str(h).strip().lower().rstrip(".") for h in tenant_hosts if h}
@@ -224,13 +239,15 @@ def _gate_session(self, request, host: str = ""):
 def _gate_set_cookie(self, response, name: str, value: str, max_age: int) -> None:
     """A host-only cookie under `__Host-` — Secure, Path=/, without Domain (otherwise the
     browser discards it). With `max_age=0` it deletes."""
-    response.headers.append("set-cookie", f"{name}={value}; Path=/; Max-Age={int(max_age)}; "
-                                          "Secure; HttpOnly; SameSite=Lax")
+    response.headers.append(
+        "set-cookie", f"{name}={value}; Path=/; Max-Age={int(max_age)}; Secure; HttpOnly; SameSite=Lax"
+    )
 
 
 def _gate_link_url(self, host: str, orig_url: str, request=None) -> str:
     """Where an app host without a connection is sent: to ITS `/.tinysesam/start` (T-26)."""
     from urllib.parse import quote, urlsplit
+
     o = urlsplit(orig_url or "")
     schema = o.scheme if o.scheme in ("http", "https") else "https"
     netloc = o.netloc or host
@@ -244,6 +261,7 @@ def _gate_cookie(self, request, user, orig_url: str, roles_groups, session=None)
     if not token:
         return None
     from . import gate as _gate
+
     return _gate.set_cookie(self.cfg.gate_cookie_name, token, int(self.cfg.gate_token_ttl_sec))
 
 
@@ -259,6 +277,7 @@ def _gate_token(self, request, user, orig_url: str, roles_groups, session=None) 
         return None
     from urllib.parse import urlsplit
     from . import gate as _gate
+
     host = (urlsplit(orig_url or "").hostname or "").lower().rstrip(".")
     if not host or host not in self._gate_hosts():
         return None
@@ -279,9 +298,15 @@ def _gate_token(self, request, user, orig_url: str, roles_groups, session=None) 
     ttl = int(self.cfg.gate_token_ttl_sec)
     # The wall clock, not `_manager._now()`: the proxy checks iat/nbf/exp against its own system clock,
     # and after a backward NTP step `_manager._now()` stays ahead for the process lifetime (B-7).
-    token = _gate.issue(self._gate_key_name, iss=self.gate_issuer(),
-                             aud=_gate.audience(host, roles_groups), sub=str(user["id"]),
-                             claims=claims, ttl=ttl, now=_manager._wall_now())
+    token = _gate.issue(
+        self._gate_key_name,
+        iss=self.gate_issuer(),
+        aud=_gate.audience(host, roles_groups),
+        sub=str(user["id"]),
+        claims=claims,
+        ttl=ttl,
+        now=_manager._wall_now(),
+    )
     return token
 
 
@@ -301,7 +326,7 @@ def _forwarded_url(self, request: Request) -> str:
     two apart: the peer of `/auth/forward` is always the proxy, and it forwards the browser's headers
     verbatim."""
     h = request.headers
-    orig = (h.get("x-original-url") or "").strip()     # nginx auth_request
+    orig = (h.get("x-original-url") or "").strip()  # nginx auth_request
     absolute = "://" in orig
     host = (h.get("x-forwarded-host") or "").split(",")[0].strip()
     if absolute and not host:
@@ -310,8 +335,7 @@ def _forwarded_url(self, request: Request) -> str:
     host = host or (h.get("host") or "").split(",")[0].strip()
     # The path of an absolute X-Original-URL only when X-Forwarded-Uri is missing — and only after
     # `_forwarded_conflict` has found its host equal to X-Forwarded-Host.
-    uri = (h.get("x-forwarded-uri") or (self._url_rest(orig) if absolute else orig)
-           or h.get("x-original-uri") or "/")
+    uri = h.get("x-forwarded-uri") or (self._url_rest(orig) if absolute else orig) or h.get("x-original-uri") or "/"
     if host:
         return f"{proto}://{host}{uri}"
     return h.get("referer") or "/"
@@ -326,6 +350,7 @@ def _forwarded_conflict(self, request: Request) -> bool:
     Caddy and Traefik set no `X-Original-URL`, so there it can only be the browser's own. A malformed
     value counts as a conflict (fail closed)."""
     from urllib.parse import urlsplit
+
     h = request.headers
     orig = (h.get("x-original-url") or "").strip()
     fhost = (h.get("x-forwarded-host") or "").split(",")[0].strip()
@@ -357,6 +382,7 @@ def _forward_app(self, url_or_host: str) -> dict:
     (`apps[id].icon` of the application whose `hosts` name the host, T-104; None without one), from
     `forward_apps[host]` with `forward_login`/`forward_logout` as fallback. The host without port, lowercase."""
     from urllib.parse import urlsplit
+
     raw = str(url_or_host or "")
     host = ((urlsplit(raw).hostname if "://" in raw else raw.split(":", 1)[0]) or "").lower().rstrip(".")
     e = {}
@@ -370,12 +396,19 @@ def _forward_app(self, url_or_host: str) -> dict:
     if not name:
         # T-101: a host of `apps[id].hosts` without its own name in `forward_apps` takes the application's.
         label = (self.cfg.apps or {}).get(owner, {}).get("name") if owner else None
-        name = (label.get(self.cfg.lang) or label.get("en") or next(iter(label.values()), "")
-                if isinstance(label, dict) else label)
-    return {"name": str(name or ""), "login": str(e.get("login") or self.cfg.forward_login),
-            "logout": str(e.get("logout") or self.cfg.forward_logout),
-            # T-66: only the literal True switches Basic auth on (config_check refuses anything else).
-            "app_passwords": e.get("app_passwords") is True, "icon": icon if isinstance(icon, str) else None}
+        name = (
+            label.get(self.cfg.lang) or label.get("en") or next(iter(label.values()), "")
+            if isinstance(label, dict)
+            else label
+        )
+    return {
+        "name": str(name or ""),
+        "login": str(e.get("login") or self.cfg.forward_login),
+        "logout": str(e.get("logout") or self.cfg.forward_logout),
+        # T-66: only the literal True switches Basic auth on (config_check refuses anything else).
+        "app_passwords": e.get("app_passwords") is True,
+        "icon": icon if isinstance(icon, str) else None,
+    }
 
 
 def _gate_host(self, request) -> str:
@@ -391,12 +424,12 @@ def _gate_host(self, request) -> str:
 
 def _delete_gate_cookie(self, response) -> None:
     """Delete this host's gate cookie (attributes as when setting it, otherwise it does not apply)."""
-    response.headers.append("set-cookie", f"{self.cfg.gate_cookie_name}=; Path=/; Max-Age=0; "
-                                          "Secure; HttpOnly; SameSite=Lax")
+    response.headers.append(
+        "set-cookie", f"{self.cfg.gate_cookie_name}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+    )
 
 
-def _forward_login_url(self, orig_url: str, request: Optional[Request] = None,
-                       direct: bool = False) -> str:
+def _forward_login_url(self, orig_url: str, request: Optional[Request] = None, direct: bool = False) -> str:
     """Central login URL (on base_url resp. derived) with next=<orig_url>.
 
     Exception against a silent endless loop: **without `cookie_domain` the session cookie applies
@@ -418,6 +451,7 @@ def _forward_login_url(self, orig_url: str, request: Optional[Request] = None,
     goes round in circles. `config_check` announces this case at startup.
     """
     from urllib.parse import quote, urlsplit
+
     candidate = ""
     if not self.cfg.base_url and request is not None:
         h = request.headers
@@ -435,14 +469,16 @@ def _forward_login_url(self, orig_url: str, request: Optional[Request] = None,
         # at the same time the protection — a forged X-Forwarded-Host cannot bend the login URL
         # to a foreign host.
         o = urlsplit(orig_url or "")
-        if (o.scheme in ("http", "https") and o.hostname
-                and o.hostname != (urlsplit(base).hostname or "")
-                and o.hostname in {security.host_name(h) for h in (self.cfg.trusted_redirect_hosts or [])}):
+        if (
+            o.scheme in ("http", "https")
+            and o.hostname
+            and o.hostname != (urlsplit(base).hostname or "")
+            and o.hostname in {security.host_name(h) for h in (self.cfg.trusted_redirect_hosts or [])}
+        ):
             # Through the same form check as every other base (R5-1): `o.netloc` is raw and
             # carried a user part (`https://foreign.example@app.example.com`) unchanged
             # into the login URL; the scheme came unchecked from X-Forwarded-Proto/X-Original-URL.
-            base = security.normalize_base(
-                f"{self._login_schema(o.scheme, o.hostname)}://{o.netloc}") or base
+            base = security.normalize_base(f"{self._login_schema(o.scheme, o.hostname)}://{o.netloc}") or base
     # Origin of the base + path of the login page WITH prefix (T-15): the base may already
     # carry the prefix (base_url) or not at all (derived, rebuilt for the requested host) —
     # `browser_path()` sets it from the one source, so only scheme and host count from the base.
@@ -476,11 +512,12 @@ def _login_schema(self, schema: str, host: str) -> str:
         schema = "https"
     if schema == "http" and self.cfg.cookie_secure:
         from urllib.parse import urlsplit
+
         try:
             name = urlsplit("//" + (host or "")).hostname or ""
         except ValueError:
             name = ""
-        if not security.own_host(name):      # without a list: only loopback counts
+        if not security.own_host(name):  # without a list: only loopback counts
             schema = "https"
     return schema
 
@@ -491,6 +528,7 @@ def _oidc_application(self, url_or_host: str) -> str:
     application. The empty return value is intentional: it keeps every call site
     word-for-word at the behaviour of 0.18.0 as long as `oidc_clients` is empty."""
     from urllib.parse import urlsplit
+
     registry = getattr(self, "oidc_clients", None)
     if not registry or not registry.several:
         return ""
@@ -501,8 +539,7 @@ def _oidc_application(self, url_or_host: str) -> str:
 
 def _record_oidc_approval(self, token: str, client: str, roles=None) -> None:
     """The provider has approved for this application — note it on the session."""
-    self.store.put_oidc_grant(self.store.session_hash(token), client or "*",
-                              _manager._now(), roles)
+    self.store.put_oidc_grant(self.store.session_hash(token), client or "*", _manager._now(), roles)
 
 
 def _oidc_approval_valid(self, token_hash: str, client: str) -> tuple:

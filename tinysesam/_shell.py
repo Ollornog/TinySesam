@@ -20,6 +20,7 @@ form would need TinySesam's CSRF token, which the application's page does not ho
 page's own origin. Strict CSP: no inline handler, no `style=`, every element it adds carries the script's nonce; the
 answer's texts are escaped, and a link that does not pass the rule of spec §8 is dropped.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -33,8 +34,23 @@ from . import topbar as _topbar
 from .theme import THEME_JS, TOKENS, c22_css
 
 #: The texts the element shows — taken from `auth.t` when the script is served (the instance's language).
-_TEXTS = ("bar.links", "bar.menu", "bar.signed_in_as", "bar.account", "bar.theme", "bar.light", "bar.dark",
-          "bar.system", "bar.back", "bar.via", "bar.security", "bar.approvals", "bar.approvals_n", "acc.admin", "logout")
+_TEXTS = (
+    "bar.links",
+    "bar.menu",
+    "bar.signed_in_as",
+    "bar.account",
+    "bar.theme",
+    "bar.light",
+    "bar.dark",
+    "bar.system",
+    "bar.back",
+    "bar.via",
+    "bar.security",
+    "bar.approvals",
+    "bar.approvals_n",
+    "acc.admin",
+    "logout",
+)
 
 # The element. `T` (texts), `LOGO` and `ICON` (markup of `topbar.logo` / `topbar._svg`) are put in by `script()`.
 _JS = r"""
@@ -164,16 +180,23 @@ customElements.define('ts-shell',TsShell);
 def script(auth) -> str:
     """The text of `shell.js` for this instance: the element with the texts in `lang`, the logo and the icons."""
     texts = {k: auth.t(k) for k in _TEXTS}
-    icons = {name: _topbar._svg(name, "tsbar-chev" if name == "chev" else "")
-             for name in ("chev", "user", "admin", "light", "dark", "system", "out", "link", "approve", "back", "shield")}
+    icons = {
+        name: _topbar._svg(name, "tsbar-chev" if name == "chev" else "")
+        for name in ("chev", "user", "admin", "light", "dark", "system", "out", "link", "approve", "back", "shield")
+    }
     # B-21: the logo of a path `brand_icon` as an address on TinySesam's origin — the component runs on the
     # application's page, where the bare path would load from the application's host.
     from urllib.parse import urlsplit
+
     base = security.normalize_base(str(auth.cfg.base_url or "").strip()) or ""
     parts = urlsplit(base) if base else None
     origin = f"{parts.scheme}://{parts.netloc}" if parts and parts.scheme and parts.netloc else ""
-    return (_JS.replace("__THEME__", THEME_JS).replace("__TEXTS__", json.dumps(texts))
-            .replace("__LOGO__", json.dumps(_topbar.logo(auth.cfg, origin))).replace("__ICONS__", json.dumps(icons)))
+    return (
+        _JS.replace("__THEME__", THEME_JS)
+        .replace("__TEXTS__", json.dumps(texts))
+        .replace("__LOGO__", json.dumps(_topbar.logo(auth.cfg, origin)))
+        .replace("__ICONS__", json.dumps(icons))
+    )
 
 
 def css(auth) -> str:

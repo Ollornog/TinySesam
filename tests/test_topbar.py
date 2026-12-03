@@ -11,6 +11,7 @@ Checked here:
   favicon is the same mark;
 * building blocks — `auth.topbar_head()` / `auth.topbar(request)` for an app's own pages: nonce, mount prefix, menu.
 """
+
 import base64
 import os
 import re
@@ -37,8 +38,7 @@ def ok(name):
 def make(**kw):
     d = tempfile.mkdtemp()
     kw.setdefault("lang", "en")
-    a = TinySesam(TinySesamConfig(db_path=os.path.join(d, "t.db"), passkey_enabled=False, cookie_secure=False,
-                                  **kw))
+    a = TinySesam(TinySesamConfig(db_path=os.path.join(d, "t.db"), passkey_enabled=False, cookie_secure=False, **kw))
     a.set_security("password_min_length_single_factor", 8)
     return a
 
@@ -46,10 +46,19 @@ def make(**kw):
 # --- links: config check ----------------------------------------------------------------------------
 good = [("Wiki", "/wiki"), ("Files", "https://files.example.com/x"), ("Home", "https://auth.example.com/")]
 make(topbar_links=good, trusted_redirect_hosts=["files.example.com"], base_url="https://auth.example.com")
-for bad in ([("Evil", "https://evil.example/")], [("JS", "javascript:alert(1)")], [("Slash", "//evil.example/")],
-            [("Data", "data:text/html,x")], [("Quote", "/a'onmouseover=x")], [("Space", "/a b")],
-            [("Plain", "http://files.example.com/")], [("", "/x")], ["/x"], [("A", "/x", "extra")],
-            [("T" * 61, "/x")]):
+for bad in (
+    [("Evil", "https://evil.example/")],
+    [("JS", "javascript:alert(1)")],
+    [("Slash", "//evil.example/")],
+    [("Data", "data:text/html,x")],
+    [("Quote", "/a'onmouseover=x")],
+    [("Space", "/a b")],
+    [("Plain", "http://files.example.com/")],
+    [("", "/x")],
+    ["/x"],
+    [("A", "/x", "extra")],
+    [("T" * 61, "/x")],
+):
     try:
         make(topbar_links=bad, trusted_redirect_hosts=["files.example.com"])
     except ConfigError as e:
@@ -70,15 +79,20 @@ app.include_router(auth.router())
 def own(request: Request):
     """An app's own page with the bar (README "Look & feel")."""
     nonce = "n0nce"
-    return (f"<!doctype html><html><head>{auth.topbar_head(nonce=nonce)}</head><body>"
-            f"{auth.topbar(request, nonce=nonce, current='/docs')}<p>own</p></body></html>")
+    return (
+        f"<!doctype html><html><head>{auth.topbar_head(nonce=nonce)}</head><body>"
+        f"{auth.topbar(request, nonce=nonce, current='/docs')}<p>own</p></body></html>"
+    )
 
 
 def client(name):
     c = TestClient(app)
     tok = re.search(r"name=_csrf value='([^']+)'", c.get("/auth/login", headers=HTML).text).group(1)
-    r = c.post("/auth/login", data={"username": name, "password": f"{name}-pw-12345", "next": "/", "_csrf": tok},
-               follow_redirects=False)
+    r = c.post(
+        "/auth/login",
+        data={"username": name, "password": f"{name}-pw-12345", "next": "/", "_csrf": tok},
+        follow_redirects=False,
+    )
     assert r.status_code == 303, r.text[:300]
     return c
 
@@ -89,8 +103,9 @@ bar = re.search(r"<header class=tsbar>.*?</header>", page, re.S).group(0)
 assert "tsbar-btn" in bar and "aria-expanded=false" in bar, "no menu button on the account page"
 assert "/auth/admin" not in bar, "admin entry for a non-admin"
 csrf = carol.cookies.get(auth.csrf_cookie_name)
-assert f"<form method=post action='/auth/logout'><input type=hidden name=_csrf value='{csrf}'>" in bar, \
+assert f"<form method=post action='/auth/logout'><input type=hidden name=_csrf value='{csrf}'>" in bar, (
     "sign-out is not a POST with the CSRF field"
+)
 assert "href='/auth/account' aria-current=page" in bar, "the account entry does not mark the page"
 assert ">Docs</a>" in bar and "data-theme-mode=light" in bar and "data-theme-mode=system" in bar
 assert "href='/auth/logout'" not in page, "the account page still carries its own sign-out link"
@@ -104,8 +119,9 @@ assert panel.status_code == 200, panel.status_code
 pbar = re.search(r"<header class=tsbar>.*?</header>", panel.text, re.S).group(0)
 assert "href='/auth/admin' aria-current=page" in pbar and "action='/auth/logout'" in pbar
 assert f"name=_csrf value='{boss.cookies.get(auth.csrf_cookie_name)}'" in pbar, "panel sign-out without CSRF token"
-assert panel.text.index("<header class=tsbar>") < panel.text.index("<div class=tsadmin>"), \
+assert panel.text.index("<header class=tsbar>") < panel.text.index("<div class=tsadmin>"), (
     "the bar must sit outside .tsadmin (its rules would bleed into it)"
+)
 ok("admin: entry in the menu, the panel carries the same bar (marked, CSRF), outside .tsadmin")
 
 # Sign-out through the bar's form ends the session.
@@ -136,8 +152,12 @@ ok("topbar_enabled=False: no bar; the account page carries admin and sign-out li
 # --- logo and favicon ------------------------------------------------------------------------------------------
 fav = base64.b64decode(STANDARD_FAVICON.split(",", 1)[1]).decode()
 assert "rx='8'" in fav and "circle cx='16' cy='13'" in fav and "prefers-color-scheme:dark" in fav, fav
-for icon, want in (("/logo.svg", "<img class=tsbar-logo src='/logo.svg'"), ("none", None),
-                   ("", "<svg class=tsbar-logo"), ("https://cdn.example.com/x.png", "<svg class=tsbar-logo")):
+for icon, want in (
+    ("/logo.svg", "<img class=tsbar-logo src='/logo.svg'"),
+    ("none", None),
+    ("", "<svg class=tsbar-logo"),
+    ("https://cdn.example.com/x.png", "<svg class=tsbar-logo"),
+):
     a = make(brand_icon=icon)
     logo_app = FastAPI()
     logo_app.include_router(a.router())
@@ -162,6 +182,7 @@ mounted = make()
 mounted.ensure_admin("boss", "boss-pw-12345")
 from starlette.applications import Starlette  # noqa: E402
 from starlette.routing import Mount  # noqa: E402
+
 inner = FastAPI()
 inner.include_router(mounted.router())
 

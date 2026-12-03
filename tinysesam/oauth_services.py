@@ -21,6 +21,7 @@ The rules and their sources are in `backlog/ADR-13-oauth-for-services-private-ke
 * **Tokens** are the opaque access tokens of ADR-11, short-lived, without refresh token, bound to one resource;
   forward auth reads account, service and roles on every request and never sets the admin flag.
 """
+
 from __future__ import annotations
 
 import base64
@@ -32,6 +33,7 @@ import warnings
 from typing import Optional
 
 from .oauth import ACCESS_PREFIX, DEFAULT_SCOPE, MAX_NAME_LEN, OAuthError, _detail, new_token, normalize_resource
+
 # The one-time code is shared with the pairing consent of people's programs (ADR-14): one format, one digest.
 from .oauth import code_digest, new_pairing_code, normalize_code
 from .store import now as _now
@@ -66,6 +68,7 @@ _JTI = re.compile(r"[\x21-\x7e]{8,200}")
 
 # ---------- pairing code ----------
 
+
 def code_binding(code: str) -> str:
     """The value the pairing proof carries as `nonce`: binds the proof to this one code."""
     return base64.urlsafe_b64encode(hashlib.sha256(code.encode("ascii")).digest()).decode("ascii").rstrip("=")
@@ -73,11 +76,12 @@ def code_binding(code: str) -> str:
 
 # ---------- keys and JWS (joserfc) ----------
 
+
 def _lib():
     try:
         from joserfc import jws
         from joserfc.jwk import ECKey, OKPKey
-    except ImportError as e:      # pragma: no cover - the constructor refuses the switch without the extra
+    except ImportError as e:  # pragma: no cover - the constructor refuses the switch without the extra
         raise OAuthError("server_error", "the extra [services] (joserfc) is not installed", 500) from e
     return jws, OKPKey, ECKey
 
@@ -112,7 +116,7 @@ def public_jwk(raw) -> tuple[dict, str]:
         jwk[m] = v
     jws, OKPKey, ECKey = _lib()
     try:
-        key = (OKPKey if kty == "OKP" else ECKey).import_key(jwk)     # an EC point off the curve fails here
+        key = (OKPKey if kty == "OKP" else ECKey).import_key(jwk)  # an EC point off the curve fails here
     except Exception:
         raise OAuthError("invalid_request", "jwk is no valid public key") from None
     return jwk, key.thumbprint()
@@ -143,7 +147,7 @@ def _typ_ok(header: dict, wanted: str, plain_ok: bool) -> bool:
         return False
     t = typ.lower()
     if t.startswith("application/"):
-        t = t[len("application/"):]
+        t = t[len("application/") :]
     return t == wanted or (plain_ok and t == "jwt")
 
 
@@ -213,6 +217,7 @@ def audience_ok(aud, issuer: str) -> bool:
 
 # ---------- the services ----------
 
+
 class ServiceClients:
     """Pairing, client authentication, tokens and keys of services. One instance per `OAuthServer` (`srv.services`)."""
 
@@ -240,14 +245,16 @@ class ServiceClients:
         session for the own account, an admin for any). Returns `{"code", "expires_at", "resources", "roles",
         "dropped_roles", "pair_url", "issuer"}` — the code only this once."""
         from .errors import ConfigError
+
         u = self.store.get_user(user_id)
         if u is None or u["disabled"]:
             raise ConfigError("The account does not exist or is locked.")
         configured = self.srv.resources()
         if resources is None or resources == []:
             if len(configured) != 1:
-                raise ConfigError("Name the resources the service may use — oauth_resources has "
-                                  f"{len(configured)} entries.")
+                raise ConfigError(
+                    f"Name the resources the service may use — oauth_resources has {len(configured)} entries."
+                )
             wanted = list(configured)
         else:
             if not isinstance(resources, list) or not all(isinstance(r, str) for r in resources):
@@ -269,21 +276,37 @@ class ServiceClients:
             scope = sorted(set(roles) & have)
             # As with an API key: an empty scope would mean "all the account's roles" — refuse instead.
             if not scope:
-                raise ConfigError(f"Role scope {sorted(set(roles))} contains no role of the account "
-                                  f"({sorted(have) or 'none'}). Leave roles out to inherit the account's roles.")
+                raise ConfigError(
+                    f"Role scope {sorted(set(roles))} contains no role of the account "
+                    f"({sorted(have) or 'none'}). Leave roles out to inherit the account's roles."
+                )
         label = _clean_name(name) or "service"
         code = new_pairing_code()
         ttl = int(self.cfg.oauth_pairing_minutes) * 60
         expires = _now() + ttl
-        self.store.add_magic_token(self.store.token_digest(code_digest(normalize_code(code) or ""), "magic"), "oauth_pairing", expires, int(u["id"]),
-                                   None, {"name": label, "resources": wanted, "roles": scope,
-                                          "created_by": actor or u["username"]})
-        detail = (f"user={u['id']} name={_detail(label)} resources={_detail(','.join(wanted))}"
-                  + (f" roles={_detail(','.join(scope))}" if scope is not None else "")
-                  + (f" dropped_roles={_detail(','.join(dropped))}" if dropped else ""))
+        self.store.add_magic_token(
+            self.store.token_digest(code_digest(normalize_code(code) or ""), "magic"),
+            "oauth_pairing",
+            expires,
+            int(u["id"]),
+            None,
+            {"name": label, "resources": wanted, "roles": scope, "created_by": actor or u["username"]},
+        )
+        detail = (
+            f"user={u['id']} name={_detail(label)} resources={_detail(','.join(wanted))}"
+            + (f" roles={_detail(','.join(scope))}" if scope is not None else "")
+            + (f" dropped_roles={_detail(','.join(dropped))}" if dropped else "")
+        )
         self._audit("oauth_pairing_issued", u["username"], ip, detail)
-        return {"code": code, "expires_at": expires, "resources": wanted, "roles": scope, "dropped_roles": dropped,
-                "pair_url": self.srv.endpoint("/auth/oauth/pair"), "issuer": self.srv.issuer()}
+        return {
+            "code": code,
+            "expires_at": expires,
+            "resources": wanted,
+            "roles": scope,
+            "dropped_roles": dropped,
+            "pair_url": self.srv.endpoint("/auth/oauth/pair"),
+            "issuer": self.srv.issuer(),
+        }
 
     def pair(self, body, ip) -> dict:
         """`_pair` with every refusal in the audit log (`oauth_pair_denied reason=…`)."""
@@ -291,8 +314,7 @@ class ServiceClients:
             return self._pair(body, ip)
         except OAuthError as e:
             if e.status != 429:
-                self._audit("oauth_pair_denied", None, ip,
-                            f"reason={getattr(e, 'reason', e.error)} error={e.error}")
+                self._audit("oauth_pair_denied", None, ip, f"reason={getattr(e, 'reason', e.error)} error={e.error}")
             raise
 
     def _pair(self, body, ip) -> dict:
@@ -300,7 +322,8 @@ class ServiceClients:
         the private half of `jwk` — `typ` `tinysesam-pairing+jwt`, `aud` the issuer, `nonce` bound to the code,
         short `exp`. Only then is the code consumed and the service created, in one transaction."""
         from .security import ip_bucket
-        if not self.auth.rl.allow(("oauth_pair", ip_bucket(ip)), PAIR_PER_IP_HOUR, 3600):   # IPv6 per /64
+
+        if not self.auth.rl.allow(("oauth_pair", ip_bucket(ip)), PAIR_PER_IP_HOUR, 3600):  # IPv6 per /64
             raise OAuthError("temporarily_unavailable", "too many pairing attempts from this address", 429)
         if not isinstance(body, dict):
             raise OAuthError("invalid_request", "a JSON object is expected")
@@ -310,8 +333,9 @@ class ServiceClients:
         jwk, kid = public_jwk(body.get("jwk"))
         now = _now()
         try:
-            header, claims = verify(str(body.get("proof") or ""), jwk, typ=PAIRING_TYP, plain_ok=False,
-                                    error="invalid_request")
+            header, claims = verify(
+                str(body.get("proof") or ""), jwk, typ=PAIRING_TYP, plain_ok=False, error="invalid_request"
+            )
             check_times(claims, now, error="invalid_request")
         except OAuthError as e:
             raise _pair_refused("proof", e.description) from None
@@ -320,8 +344,13 @@ class ServiceClients:
         if claims.get("nonce") != code_binding(code):
             raise _pair_refused("proof", "the proof belongs to another code")
         row = self.store.get_magic_token(self.store.token_digest(code_digest(code), "magic"))
-        if (row is None or row["purpose"] != "oauth_pairing" or row["used_at"] is not None
-                or row["expires_at"] < now or row["user_id"] is None):
+        if (
+            row is None
+            or row["purpose"] != "oauth_pairing"
+            or row["used_at"] is not None
+            or row["expires_at"] < now
+            or row["user_id"] is None
+        ):
             raise _pair_refused("code")
         u = self.store.get_user(row["user_id"])
         if u is None or u["disabled"]:
@@ -334,18 +363,43 @@ class ServiceClients:
         client_id = CLIENT_PREFIX + secrets.token_urlsafe(18)
         lifetime = self.key_lifetime()
         key = {"kid": kid, "jwk": jwk, "expires_at": now + lifetime if lifetime else None}
-        if not self.store.oauth_pair_service(self.store.token_digest(code_digest(code), "magic"), now, client_id, payload.get("name") or "service",
-                                             int(u["id"]), payload.get("roles"), resources,
-                                             payload.get("created_by"), ip, key):
+        if not self.store.oauth_pair_service(
+            self.store.token_digest(code_digest(code), "magic"),
+            now,
+            client_id,
+            payload.get("name") or "service",
+            int(u["id"]),
+            payload.get("roles"),
+            resources,
+            payload.get("created_by"),
+            ip,
+            key,
+        ):
             raise _pair_refused("code")
-        self._audit("oauth_service_paired", u["username"], ip,
-                    f"client={client_id} name={_detail(payload.get('name'))} kid={kid} alg={header.get('alg')}")
-        self.auth._security_event("oauth_service_paired", u["id"], client_id=client_id,
-                                  client_name=payload.get("name") or "service", resources=list(resources))
-        return {"client_id": client_id, "issuer": self.srv.issuer(), "token_endpoint": self.srv.endpoint(
-            "/auth/oauth/token"), "key_endpoint": self.srv.endpoint("/auth/oauth/service/keys"),
-            "resources": resources, "kid": kid, "key_expires_at": key["expires_at"],
-            "token_endpoint_auth_method": "private_key_jwt", "grant_types": ["client_credentials"]}
+        self._audit(
+            "oauth_service_paired",
+            u["username"],
+            ip,
+            f"client={client_id} name={_detail(payload.get('name'))} kid={kid} alg={header.get('alg')}",
+        )
+        self.auth._security_event(
+            "oauth_service_paired",
+            u["id"],
+            client_id=client_id,
+            client_name=payload.get("name") or "service",
+            resources=list(resources),
+        )
+        return {
+            "client_id": client_id,
+            "issuer": self.srv.issuer(),
+            "token_endpoint": self.srv.endpoint("/auth/oauth/token"),
+            "key_endpoint": self.srv.endpoint("/auth/oauth/service/keys"),
+            "resources": resources,
+            "kid": kid,
+            "key_expires_at": key["expires_at"],
+            "token_endpoint_auth_method": "private_key_jwt",
+            "grant_types": ["client_credentials"],
+        }
 
     # --- client authentication (RFC 7523 §2.2) ---
     def authenticate(self, form: dict, ip) -> tuple[dict, dict]:
@@ -356,13 +410,16 @@ class ServiceClients:
         except OAuthError as e:
             reason = e.description or e.error
             if self.auth._once_per(("oauth_client_auth", ip or "?", reason), 60):
-                self._audit("oauth_client_auth_failed", None, ip,
-                            f"client={_detail(form.get('client_id') or _claimed_client(form))} "
-                            f"reason={_detail(reason)}")
+                self._audit(
+                    "oauth_client_auth_failed",
+                    None,
+                    ip,
+                    f"client={_detail(form.get('client_id') or _claimed_client(form))} reason={_detail(reason)}",
+                )
             if e.error != "invalid_client":
                 raise
             err = OAuthError("invalid_client", "client authentication failed", 401)
-            err.reason = reason   # type: ignore[attr-defined]
+            err.reason = reason  # type: ignore[attr-defined]
             raise err from None
 
     def _authenticate(self, form: dict) -> tuple[dict, dict]:
@@ -372,7 +429,7 @@ class ServiceClients:
             raise OAuthError("invalid_client", "client_assertion_type must be jwt-bearer")
         assertion = form.get("client_assertion") or ""
         _, peek = _segments(assertion)
-        client_id = peek.get("iss")      # only to find the client — checked again after the signature
+        client_id = peek.get("iss")  # only to find the client — checked again after the signature
         if not isinstance(client_id, str) or not client_id.startswith(CLIENT_PREFIX):
             raise OAuthError("invalid_client", "iss and sub must both be the client_id")
         if form.get("client_id") and form.get("client_id") != client_id:
@@ -384,8 +441,11 @@ class ServiceClients:
             raise OAuthError("invalid_client", "client revoked")
         now = _now()
         # The key is ours, found by the client ID — never one the token brings along (jwk/jku/x5u/x5c).
-        keys = [k for k in self.store.oauth_client_keys(client_id)
-                if (k["retire_at"] is None or k["retire_at"] > now) and (k["expires_at"] is None or k["expires_at"] > now)]
+        keys = [
+            k
+            for k in self.store.oauth_client_keys(client_id)
+            if (k["retire_at"] is None or k["retire_at"] > now) and (k["expires_at"] is None or k["expires_at"] > now)
+        ]
         if not keys:
             raise OAuthError("invalid_client", "no valid key — the key expired or the client was rotated away")
         header, _ = _segments(assertion)
@@ -439,10 +499,22 @@ class ServiceClients:
         ttl = int(self.cfg.oauth_service_token_ttl_sec)
         now = _now()
         at = new_token(ACCESS_PREFIX)
-        grant_id = self.store.oauth_service_token(svc["client_id"], int(u["id"]), resource, DEFAULT_SCOPE, now, ip,
-                                                  key["kid"], (self.srv.digest(at), "access", DEFAULT_SCOPE, now + ttl))
-        self._audit("oauth_service_token", u["username"], ip,
-                    f"client={svc['client_id']} grant={grant_id} kid={key['kid']} resource={_detail(resource)}")
+        grant_id = self.store.oauth_service_token(
+            svc["client_id"],
+            int(u["id"]),
+            resource,
+            DEFAULT_SCOPE,
+            now,
+            ip,
+            key["kid"],
+            (self.srv.digest(at), "access", DEFAULT_SCOPE, now + ttl),
+        )
+        self._audit(
+            "oauth_service_token",
+            u["username"],
+            ip,
+            f"client={svc['client_id']} grant={grant_id} kid={key['kid']} resource={_detail(resource)}",
+        )
         out = {"access_token": at, "token_type": "Bearer", "expires_in": ttl, "scope": DEFAULT_SCOPE}
         if key["expires_at"]:
             # Not a standard field: tells the reference client when to rotate.
@@ -477,8 +549,12 @@ class ServiceClients:
                 return self._key_answer(svc, same[0], keys)
             raise OAuthError("invalid_request", "this key was already replaced — create a new one")
         if used["retire_at"] is not None:
-            self._audit("oauth_service_key_rotate_refused", svc["username"], ip,
-                        f"client={svc['client_id']} kid={used['kid']} reason=key_in_overlap")
+            self._audit(
+                "oauth_service_key_rotate_refused",
+                svc["username"],
+                ip,
+                f"client={svc['client_id']} kid={used['kid']} reason=key_in_overlap",
+            )
             raise OAuthError("invalid_client", "only the current key may rotate — this key was already replaced", 401)
         live = [k for k in keys if k["retire_at"] is None or k["retire_at"] > now]
         if len(live) >= MAX_KEYS:
@@ -487,15 +563,23 @@ class ServiceClients:
         new = {"kid": kid, "jwk": jwk, "expires_at": now + lifetime if lifetime else None}
         if not self.store.oauth_add_client_key(svc["client_id"], new, now, ip, now + KEY_OVERLAP_SEC):
             raise OAuthError("invalid_client", "client revoked", 401)
-        self._audit("oauth_service_key_rotated", svc["username"], ip,
-                    f"client={svc['client_id']} kid={kid} previous_until={now + KEY_OVERLAP_SEC}")
+        self._audit(
+            "oauth_service_key_rotated",
+            svc["username"],
+            ip,
+            f"client={svc['client_id']} kid={kid} previous_until={now + KEY_OVERLAP_SEC}",
+        )
         return self._key_answer(svc, dict(new, retire_at=None), self.store.oauth_client_keys(svc["client_id"]))
 
     @staticmethod
     def _key_answer(svc: dict, key: dict, keys: list) -> dict:
         until = [int(k["retire_at"]) for k in keys if k["kid"] != key["kid"] and k["retire_at"]]
-        return {"client_id": svc["client_id"], "kid": key["kid"], "key_expires_at": key["expires_at"],
-                "previous_valid_until": max(until) if until else None}
+        return {
+            "client_id": svc["client_id"],
+            "kid": key["kid"],
+            "key_expires_at": key["expires_at"],
+            "previous_valid_until": max(until) if until else None,
+        }
 
     # --- revocation and lists ---
     def revoke(self, client_id: str, reason: str, ip=None) -> bool:
@@ -503,8 +587,9 @@ class ServiceClients:
         if svc is None or not self.store.oauth_revoke_service(client_id, reason, _now()):
             return False
         self._audit("oauth_service_revoked", svc["username"], ip, f"client={client_id} reason={reason}")
-        self.auth._security_event("oauth_service_revoked", svc["user_id"], client_id=client_id,
-                                  client_name=svc["name"], reason=reason)
+        self.auth._security_event(
+            "oauth_service_revoked", svc["user_id"], client_id=client_id, client_name=svc["name"], reason=reason
+        )
         return True
 
     def revoke_user(self, user_id: int, reason: str) -> int:
@@ -515,15 +600,33 @@ class ServiceClients:
         out = []
         for s in self.store.oauth_services(user_id=user_id):
             keys = self.store.oauth_client_keys(s["client_id"])
-            out.append({
-                "client_id": s["client_id"], "name": s["name"], "user_id": int(s["user_id"]),
-                "username": s["username"], "roles": s["roles"], "resources": s["resources"],
-                "created_at": s["created_at"], "created_by": s["created_by"] or "", "last_used": s["last_used"],
-                "last_ip": s["last_ip"] or s["created_ip"] or "",
-                "keys": [{"kid": k["kid"], "alg_family": k["jwk"]["crv"], "created_at": k["created_at"],
-                          "expires_at": k["expires_at"], "retire_at": k["retire_at"], "last_used": k["last_used"],
-                          "valid": (k["retire_at"] is None or k["retire_at"] > now)
-                                   and (k["expires_at"] is None or k["expires_at"] > now)} for k in keys]})
+            out.append(
+                {
+                    "client_id": s["client_id"],
+                    "name": s["name"],
+                    "user_id": int(s["user_id"]),
+                    "username": s["username"],
+                    "roles": s["roles"],
+                    "resources": s["resources"],
+                    "created_at": s["created_at"],
+                    "created_by": s["created_by"] or "",
+                    "last_used": s["last_used"],
+                    "last_ip": s["last_ip"] or s["created_ip"] or "",
+                    "keys": [
+                        {
+                            "kid": k["kid"],
+                            "alg_family": k["jwk"]["crv"],
+                            "created_at": k["created_at"],
+                            "expires_at": k["expires_at"],
+                            "retire_at": k["retire_at"],
+                            "last_used": k["last_used"],
+                            "valid": (k["retire_at"] is None or k["retire_at"] > now)
+                            and (k["expires_at"] is None or k["expires_at"] > now),
+                        }
+                        for k in keys
+                    ],
+                }
+            )
         return out
 
 
@@ -538,15 +641,23 @@ def _claimed_client(form: dict) -> str:
 def _clean_name(name) -> str:
     if name is not None and not isinstance(name, str):
         return ""
-    return "".join(z for z in (name or "") if z >= " " and z != "\x7f" and not 0x202a <= ord(z) <= 0x202e
-                   and not 0x2066 <= ord(z) <= 0x2069).strip()[:MAX_NAME_LEN]
+    return "".join(
+        z
+        for z in (name or "")
+        if z >= " " and z != "\x7f" and not 0x202A <= ord(z) <= 0x202E and not 0x2066 <= ord(z) <= 0x2069
+    ).strip()[:MAX_NAME_LEN]
 
 
 def _pair_refused(reason: str, description: str = "") -> OAuthError:
     """One answer for every refused code: unknown, used, expired, another account's — the caller learns nothing."""
-    text = {"code": "unknown, used or expired pairing code", "malformed_code": "unknown, used or expired pairing code",
-            "account": "unknown, used or expired pairing code"}.get(reason, "proof of possession failed")
-    e = OAuthError("invalid_grant" if reason != "proof" else "invalid_request",
-                   text + (f": {description}" if description and reason == "proof" else ""))
-    e.reason = reason   # type: ignore[attr-defined]
+    text = {
+        "code": "unknown, used or expired pairing code",
+        "malformed_code": "unknown, used or expired pairing code",
+        "account": "unknown, used or expired pairing code",
+    }.get(reason, "proof of possession failed")
+    e = OAuthError(
+        "invalid_grant" if reason != "proof" else "invalid_request",
+        text + (f": {description}" if description and reason == "proof" else ""),
+    )
+    e.reason = reason  # type: ignore[attr-defined]
     return e

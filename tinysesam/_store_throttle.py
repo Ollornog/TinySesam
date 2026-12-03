@@ -14,12 +14,23 @@ from typing import Optional
 
 # ---------- Brute-force regulation ----------
 def record_attempt(self, username, ip, success, method):
-    self._exec("INSERT INTO login_attempt(ts, username, ip, success, method) VALUES (?,?,?,?,?)",
-               (_store._now(), username, ip, 1 if success else 0, method))
+    self._exec(
+        "INSERT INTO login_attempt(ts, username, ip, success, method) VALUES (?,?,?,?,?)",
+        (_store._now(), username, ip, 1 if success else 0, method),
+    )
 
 
-def _fails_query(self, since, username=None, ip=None, method=None, exclude_methods=None,
-                   from_id=None, only_confirmed=False, except_username=None):
+def _fails_query(
+    self,
+    since,
+    username=None,
+    ip=None,
+    method=None,
+    exclude_methods=None,
+    from_id=None,
+    only_confirmed=False,
+    except_username=None,
+):
     """The counting query for `count_fails` and `reserve_attempt` — one rule, two callers.
     `from_id`: only rows with a larger id (watermark of an identifier, G2).
     `only_confirmed`: without the pending pre-bookings (G9, `PREBOOKING_PENDING_SEC`)."""
@@ -50,8 +61,17 @@ def _fails_query(self, since, username=None, ip=None, method=None, exclude_metho
     return q, args
 
 
-def count_fails(self, since, username=None, ip=None, method=None, exclude_methods=None,
-                from_id=None, only_confirmed=False, except_username=None) -> int:
+def count_fails(
+    self,
+    since,
+    username=None,
+    ip=None,
+    method=None,
+    exclude_methods=None,
+    from_id=None,
+    only_confirmed=False,
+    except_username=None,
+) -> int:
     """Count failed attempts in the window — optionally only ONE method, or all EXCEPT some.
 
     `exclude_methods` is the counterpart of `method`: the login lockout wants to count everything
@@ -64,8 +84,7 @@ def count_fails(self, since, username=None, ip=None, method=None, exclude_method
     """
     if not username and not ip:
         return 0
-    q, args = self._fails_query(since, username, ip, method, exclude_methods, from_id,
-                                  only_confirmed, except_username)
+    q, args = self._fails_query(since, username, ip, method, exclude_methods, from_id, only_confirmed, except_username)
     return self._one(q, args)["c"]
 
 
@@ -135,7 +154,8 @@ def reserve_attempt(self, username, ip, method, rules, series=None, as_pending=F
                 return None, "pending"
             cur = self.db.execute(
                 "INSERT INTO login_attempt(ts, username, ip, success, method, pending) VALUES (?,?,?,0,?,?)",
-                (_store._now(), username, ip, method, 1 if as_pending else 0))
+                (_store._now(), username, ip, method, 1 if as_pending else 0),
+            )
             if bucket_s:
                 self._series_plus(bucket_s, kind_s)
                 state = self._series_confirmed(bucket_s)
@@ -167,8 +187,7 @@ def finish_attempt(self, attempt_id, success: bool, series=None) -> Optional[tup
         if series:
             self._begin_immediate()
             before = self._series_confirmed(series[0])
-        self.db.execute("UPDATE login_attempt SET success=?, pending=0 WHERE id=?",
-                        (1 if success else 0, attempt_id))
+        self.db.execute("UPDATE login_attempt SET success=?, pending=0 WHERE id=?", (1 if success else 0, attempt_id))
         if success and series:
             self._series_minus(*series)
         state = (before, self._series_confirmed(series[0])) if series else None
@@ -192,8 +211,7 @@ def cancel_attempt(self, attempt_id, series=None):
         self._clock_record()
 
 
-def clear_fails(self, username=None, ip=None, method=None, exclude_methods=None, since=None,
-                from_id=None):
+def clear_fails(self, username=None, ip=None, method=None, exclude_methods=None, since=None, from_id=None):
     """Delete failed attempts — optionally only those of ONE method, or all EXCEPT some.
 
     `method` is not a nicety but the core: without it a successful
@@ -226,8 +244,7 @@ def clear_fails(self, username=None, ip=None, method=None, exclude_methods=None,
         # the exact row, also in the second of joining.
         where, args_m = where + " AND id > ?", args_m + (int(from_id),)
     if username:
-        self._exec("DELETE FROM login_attempt WHERE username=? COLLATE NOCASE" + where,
-                   (username,) + args_m)
+        self._exec("DELETE FROM login_attempt WHERE username=? COLLATE NOCASE" + where, (username,) + args_m)
     if ip:
         self._exec("DELETE FROM login_attempt WHERE ip=?" + where, (ip,) + args_m)
 
@@ -244,8 +261,9 @@ def gc_attempts(self, older_than) -> int:
 # what gets cleared is what the way back proves (a self-service reset only the password part,
 # R4-13). The booking lies in `reserve_attempt`, atomic with the attempt itself.
 def _series_sum(self, bucket) -> int:
-    line = self.db.execute("SELECT COALESCE(SUM(count), 0) AS n FROM failure_series WHERE folded=?",
-                            (bucket,)).fetchone()
+    line = self.db.execute(
+        "SELECT COALESCE(SUM(count), 0) AS n FROM failure_series WHERE folded=?", (bucket,)
+    ).fetchone()
     return int(line["n"])
 
 
@@ -256,21 +274,26 @@ def _series_confirmed(self, bucket) -> int:
     bucket (`reserve_attempt(as_pending=True)` books both in one transaction); a row that is
     older than `PREBOOKING_PENDING_SEC` counts as a failed attempt and is not subtracted."""
     unclosed = self.db.execute(
-        "SELECT COUNT(*) AS n FROM login_attempt WHERE username=? COLLATE NOCASE AND pending=1 "
-        "AND ts>=?", (bucket, _store._now() - self.PREBOOKING_PENDING_SEC)).fetchone()
+        "SELECT COUNT(*) AS n FROM login_attempt WHERE username=? COLLATE NOCASE AND pending=1 AND ts>=?",
+        (bucket, _store._now() - self.PREBOOKING_PENDING_SEC),
+    ).fetchone()
     return max(0, self._series_sum(bucket) - int(unclosed["n"]))
 
 
 def _series_minus(self, bucket, kind):
-    self.db.execute("UPDATE failure_series SET count = count - 1 WHERE folded=? AND kind=? AND count > 0",
-                    (bucket, kind or ""))
+    self.db.execute(
+        "UPDATE failure_series SET count = count - 1 WHERE folded=? AND kind=? AND count > 0", (bucket, kind or "")
+    )
 
 
 def _series_plus(self, bucket, kind):
     now = _store._now()
-    self.db.execute("INSERT INTO failure_series(folded, kind, count, since, last_seen) VALUES (?, ?, 1, ?, ?) "
-                    "ON CONFLICT(folded, kind) DO UPDATE SET count = count + 1, "
-                    "last_seen = excluded.last_seen", (bucket, kind or "", now, now))
+    self.db.execute(
+        "INSERT INTO failure_series(folded, kind, count, since, last_seen) VALUES (?, ?, 1, ?, ?) "
+        "ON CONFLICT(folded, kind) DO UPDATE SET count = count + 1, "
+        "last_seen = excluded.last_seen",
+        (bucket, kind or "", now, now),
+    )
 
 
 def failure_series(self, bucket) -> int:
@@ -298,8 +321,10 @@ def failure_series_without(self, bucket, kinds) -> int:
     kinds = [str(a) for a in kinds]
     place = ",".join("?" for _ in kinds)
     with self._lock:
-        line = self.db.execute(f"SELECT COALESCE(SUM(count), 0) AS n FROM failure_series "
-                                f"WHERE folded=? AND kind NOT IN ({place})", [bucket, *kinds]).fetchone()
+        line = self.db.execute(
+            f"SELECT COALESCE(SUM(count), 0) AS n FROM failure_series WHERE folded=? AND kind NOT IN ({place})",
+            [bucket, *kinds],
+        ).fetchone()
     return int(line["n"])
 
 
@@ -308,9 +333,11 @@ def increase_failure_series(self, bucket, kind="password") -> int:
     if not bucket:
         return 0
     now = _store._now()
-    self._exec("INSERT INTO failure_series(folded, kind, count, since, last_seen) VALUES (?, ?, 1, ?, ?) "
-               "ON CONFLICT(folded, kind) DO UPDATE SET count = count + 1, last_seen = excluded.last_seen",
-               (bucket, kind or "", now, now))
+    self._exec(
+        "INSERT INTO failure_series(folded, kind, count, since, last_seen) VALUES (?, ?, 1, ?, ?) "
+        "ON CONFLICT(folded, kind) DO UPDATE SET count = count + 1, last_seen = excluded.last_seen",
+        (bucket, kind or "", now, now),
+    )
     return self.failure_series(bucket)
 
 
@@ -321,8 +348,9 @@ def lower_failure_series(self, bucket, kind) -> None:
     sign-in. The series before it stays, only this attempt does not count."""
     if not bucket:
         return
-    self._exec("UPDATE failure_series SET count = count - 1 WHERE folded=? AND kind=? AND count > 0",
-               (bucket, kind or ""))
+    self._exec(
+        "UPDATE failure_series SET count = count - 1 WHERE folded=? AND kind=? AND count > 0", (bucket, kind or "")
+    )
 
 
 def delete_failure_series(self, bucket, kinds=None) -> int:
@@ -335,8 +363,10 @@ def delete_failure_series(self, bucket, kinds=None) -> int:
         return away
     kinds = [str(a) for a in kinds]
     place = ",".join("?" for _ in kinds)
-    line = self._one(f"SELECT COALESCE(SUM(count), 0) AS n FROM failure_series WHERE folded=? AND kind IN ({place})",
-                      [bucket, *kinds])
+    line = self._one(
+        f"SELECT COALESCE(SUM(count), 0) AS n FROM failure_series WHERE folded=? AND kind IN ({place})",
+        [bucket, *kinds],
+    )
     self._exec(f"DELETE FROM failure_series WHERE folded=? AND kind IN ({place})", [bucket, *kinds])
     return int(line["n"])
 
@@ -350,7 +380,9 @@ def gc_failure_series(self, older_than, limit) -> int:
     failed attempts, each slowed down by the window thresholds."""
     return self._exec(
         "DELETE FROM failure_series WHERE folded IN (SELECT folded FROM failure_series GROUP BY folded "
-        "HAVING MAX(last_seen) < ? AND SUM(count) < ?)", (int(older_than), int(limit))).rowcount
+        "HAVING MAX(last_seen) < ? AND SUM(count) < ?)",
+        (int(older_than), int(limit)),
+    ).rowcount
 
 
 def delete_attempts_for(self, username, additional=(), after=None, unlimited=(), from_ids=None) -> int:
@@ -392,8 +424,10 @@ def delete_attempts_for(self, username, additional=(), after=None, unlimited=(),
         else:
             limit, start_from = "ts > ?", (-1 if after is None else int(after))
         raw = str(value)
-        n += self._exec(f"DELETE FROM login_attempt WHERE {limit} "
-                        "AND (username = ? OR lower(username) = lower(?) "
-                        "OR lower(username) = lower(?))",
-                        (start_from, bucket, raw, raw.strip())).rowcount
+        n += self._exec(
+            f"DELETE FROM login_attempt WHERE {limit} "
+            "AND (username = ? OR lower(username) = lower(?) "
+            "OR lower(username) = lower(?))",
+            (start_from, bucket, raw, raw.strip()),
+        ).rowcount
     return n

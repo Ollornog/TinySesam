@@ -8,6 +8,7 @@ outage that nobody could recognize as a configuration error.
 
 This suite runs without a network: discovery, token endpoint and JWKS are stand-ins.
 """
+
 from __future__ import annotations
 
 import importlib
@@ -36,9 +37,12 @@ for _module in ("joserfc.jwk", "joserfc.jws", "joserfc.jwt", "joserfc.errors"):
 
 r = Report("OIDC — JWKS and key rotation")
 
-META = {"issuer": "https://id.example.com", "jwks_uri": "https://id.example.com/jwks",
-        "token_endpoint": "https://id.example.com/token",
-        "authorization_endpoint": "https://id.example.com/auth"}
+META = {
+    "issuer": "https://id.example.com",
+    "jwks_uri": "https://id.example.com/jwks",
+    "token_endpoint": "https://id.example.com/token",
+    "authorization_endpoint": "https://id.example.com/auth",
+}
 
 
 def fresh_client():
@@ -85,17 +89,22 @@ counting_fetching(c)
 try:
     first = c._jwkset()
     second = c._jwkset()
-    r.check("the set is cached (one fetch for two calls)",
-            first == second and len(fetches) == 1, f"{len(fetches)} fetches")
+    r.check(
+        "the set is cached (one fetch for two calls)", first == second and len(fetches) == 1, f"{len(fetches)} fetches"
+    )
 
     third = c._jwkset(enforce=True)
-    r.check("a forced fetch fetches anew", third != first and len(fetches) == 2,
-            f"{len(fetches)} fetches, result {third!r}")
+    r.check(
+        "a forced fetch fetches anew", third != first and len(fetches) == 2, f"{len(fetches)} fetches, result {third!r}"
+    )
 
     c._jwks_when -= c.JWKS_TTL + 1
     fourth = c._jwkset()
-    r.check("after the lifetime has expired it is fetched anew on its own",
-            fourth != third and len(fetches) == 3, f"{len(fetches)} fetches")
+    r.check(
+        "after the lifetime has expired it is fetched anew on its own",
+        fourth != third and len(fetches) == 3,
+        f"{len(fetches)} fetches",
+    )
 finally:
     if real_httpx is not None:
         sys.modules["httpx"] = real_httpx
@@ -107,11 +116,17 @@ finally:
 # ---------- 2) The throttle against foreign load ----------
 c2 = fresh_client()
 c2._jwks, c2._jwks_when = "something", time.time()
-r.check("directly after a fetch the refresh is blocked", not c2._jwks_refreshable(),
-        "every broken id_token could trigger a fetch at the provider")
+r.check(
+    "directly after a fetch the refresh is blocked",
+    not c2._jwks_refreshable(),
+    "every broken id_token could trigger a fetch at the provider",
+)
 c2._jwks_when -= c2.JWKS_MIN_GAP + 1
-r.check("after the minimum interval it is allowed again", c2._jwks_refreshable(),
-        "the throttle never opens — then it does not help with a rotation either")
+r.check(
+    "after the minimum interval it is allowed again",
+    c2._jwks_refreshable(),
+    "the throttle never opens — then it does not help with a rotation either",
+)
 
 
 # ---------- 3) The actual case: rotation in the middle of operation ----------
@@ -136,6 +151,7 @@ def make_exchange_environment(c, attempts):
             @staticmethod
             def json():
                 return {"set": state["current_set"]}
+
         return A()
 
     def fake_verify(token, key_name, registry=None):
@@ -160,26 +176,34 @@ real_jwk = sys.modules.get("joserfc.jwk")
 state = make_exchange_environment(c3, attempts)
 try:
     c3._jwks, c3._jwks_when = "alt", time.time() - c3.JWKS_MIN_GAP - 1
-    state["current_set"] = "new"          # the provider has rotated
+    state["current_set"] = "new"  # the provider has rotated
     claims, tok = c3.exchange("code", "https://app.example.com/cb", None)
-    r.check("after a key rotation the login succeeds on the second attempt",
-            claims.get("sub") == "u1", f"claims={dict(claims) if claims else None}")
-    r.check("and indeed through exactly ONE re-fetch, not through guessing",
-            attempts == ["alt", "new"], f"attempts: {attempts}")
+    r.check(
+        "after a key rotation the login succeeds on the second attempt",
+        claims.get("sub") == "u1",
+        f"claims={dict(claims) if claims else None}",
+    )
+    r.check(
+        "and indeed through exactly ONE re-fetch, not through guessing",
+        attempts == ["alt", "new"],
+        f"attempts: {attempts}",
+    )
 
     # The throttle may close the emergency exit: freshly fetched → no second attempt.
     c4 = fresh_client()
     attempts2 = []
     make_exchange_environment(c4, attempts2)
-    c4._jwks, c4._jwks_when = "alt", time.time()      # just fetched
+    c4._jwks, c4._jwks_when = "alt", time.time()  # just fetched
     try:
         c4.exchange("code", "https://app.example.com/cb", None)
         slipped_through = True
     except Exception:
         slipped_through = False
-    r.check("a stream of broken tokens triggers no fetch storm",
-            not slipped_through and attempts2 == ["alt"],
-            f"attempts: {attempts2} — the throttle does not take effect")
+    r.check(
+        "a stream of broken tokens triggers no fetch storm",
+        not slipped_through and attempts2 == ["alt"],
+        f"attempts: {attempts2} — the throttle does not take effect",
+    )
 finally:
     if real_httpx is not None:
         sys.modules["httpx"] = real_httpx
@@ -204,9 +228,11 @@ from joserfc.jwk import KeySet as _KeySet, RSAKey as _RSAKey  # noqa: E402
 from joserfc.jws import JWSRegistry as _JWSRegistry  # noqa: E402
 from tinysesam import errors as _err4  # noqa: E402
 
-r.check("the list names no symmetric method and no 'none'",
-        all(a.startswith(("RS", "PS", "ES", "Ed")) for a in OIDCClient.ID_TOKEN_ALGS),
-        f"ID_TOKEN_ALGS={OIDCClient.ID_TOKEN_ALGS}")
+r.check(
+    "the list names no symmetric method and no 'none'",
+    all(a.startswith(("RS", "PS", "ES", "Ed")) for a in OIDCClient.ID_TOKEN_ALGS),
+    f"ID_TOKEN_ALGS={OIDCClient.ID_TOKEN_ALGS}",
+)
 
 c6 = fresh_client()
 try:
@@ -215,8 +241,9 @@ try:
     watched = False
 except _err4.ConfigError:
     watched = True
-r.check("HS256 in the list is rejected, not passed through", watched,
-        "a later extension could tear the hole open again")
+r.check(
+    "HS256 in the list is rejected, not passed through", watched, "a later extension could tear the hole open again"
+)
 
 
 def _b64(raw_data: bytes) -> bytes:
@@ -233,6 +260,7 @@ def _hs256(secret: bytes, payload: dict, kid: str = "k1") -> str:
 
 def _oidc_environment(jwks_document, id_token):
     """httpx stand-in: the token endpoint returns `id_token`, the JWKS endpoint the set."""
+
     class Response:
         def __init__(self, payload):
             self._n = payload
@@ -242,13 +270,20 @@ def _oidc_environment(jwks_document, id_token):
 
     sys.modules["httpx"] = types.SimpleNamespace(
         post=lambda *a, **k: Response({"id_token": id_token, "access_token": "at"}),
-        get=lambda *a, **k: Response(jwks_document))
+        get=lambda *a, **k: Response(jwks_document),
+    )
 
 
 private = _RSAKey.generate_key(2048, {"kid": "k1"})
 JWKS_RSA = {"keys": [private.as_dict(private=False)]}
-PAYLOAD = {"iss": META["issuer"], "aud": "cid", "sub": "u1", "nonce": "n1",
-            "iat": int(time.time()), "exp": int(time.time()) + 600}
+PAYLOAD = {
+    "iss": META["issuer"],
+    "aud": "cid",
+    "sub": "u1",
+    "nonce": "n1",
+    "iat": int(time.time()),
+    "exp": int(time.time()) + 600,
+}
 
 
 #: Only to BUILD a token with `crit` (joserfc refuses to sign a header it would not accept itself).
@@ -260,6 +295,7 @@ def _rs256(payload: dict, key=None, kid: str = "k1") -> str:
     """A real RS256 token — what the provider sends (or, with a foreign key, an impostor)."""
     return _jwt.encode({"alg": "RS256", "kid": kid}, payload, key or private)
 
+
 real_httpx4 = sys.modules.get("httpx")
 try:
     # a) The legitimate path stays open: a real RS256 token goes through `exchange`.
@@ -267,8 +303,11 @@ try:
     c7 = fresh_client()
     _oidc_environment(JWKS_RSA, real)
     claims, _tok = c7.exchange("code", "https://app.example.com/cb", "n1")
-    r.check("the legitimate path stays open: RS256 against the JWKS is accepted",
-            claims.get("sub") == "u1", f"claims={dict(claims) if claims else None}")
+    r.check(
+        "the legitimate path stays open: RS256 against the JWKS is accepted",
+        claims.get("sub") == "u1",
+        f"claims={dict(claims) if claims else None}",
+    )
 
     # b) The attack: same JWKS, but `alg: HS256` with the public key as
     #    HMAC secret. The attacker knows the JWKS — it is publicly retrievable.
@@ -281,8 +320,11 @@ try:
         through = True
     except Exception:
         through = False
-    r.check("an HS256 token against the RSA JWKS is rejected", not through,
-            "the public key would then be the signing secret")
+    r.check(
+        "an HS256 token against the RSA JWKS is rejected",
+        not through,
+        "the public key would then be the signing secret",
+    )
 
     # c) Precondition — and at the same time the proof that the list WORKS and does not just stand there:
     #    the same attack against a key set in which joserfc's default decoder actually
@@ -296,9 +338,11 @@ try:
         default_took_an = _jwt.decode(tok_oct, sentence).claims.get("sub") == "attacker"
     except Exception:
         default_took_an = False
-    r.check("precondition: joserfc's default decoder accepts exactly this HS256 token",
-            default_took_an,
-            "without this precondition the next test measures nothing — then it would be down to joserfc")
+    r.check(
+        "precondition: joserfc's default decoder accepts exactly this HS256 token",
+        default_took_an,
+        "without this precondition the next test measures nothing — then it would be down to joserfc",
+    )
 
     c9 = fresh_client()
     try:
@@ -306,8 +350,11 @@ try:
         own_took_an = True
     except Exception:
         own_took_an = False
-    r.check("TinySesam's verification rejects the same token", not own_took_an,
-            "the algorithm list has no effect — `alg` in the header decides again")
+    r.check(
+        "TinySesam's verification rejects the same token",
+        not own_took_an,
+        "the algorithm list has no effect — `alg` in the header decides again",
+    )
 finally:
     if real_httpx4 is not None:
         sys.modules["httpx"] = real_httpx4
@@ -352,22 +399,24 @@ real_httpx5 = sys.modules.get("httpx")
 try:
     c5, on = discovery_client(200, dict(META))
     r.check("matching document is accepted", meta_error(c5) is None and c5.meta()["issuer"] == META["issuer"])
-    r.check("discovery is fetched WITHOUT redirect",
-            on and on[0][1].get("follow_redirects") is False, f"call: {on}")
+    r.check("discovery is fetched WITHOUT redirect", on and on[0][1].get("follow_redirects") is False, f"call: {on}")
 
     c5b, _ = discovery_client(200, {**META, "issuer": "https://id.example.com/"})
     r.check("trailing slash on the issuer does not count as a deviation", meta_error(c5b) is None)
 
     c5c, _ = discovery_client(200, {**META, "issuer": "https://attacker.example"})
     f = meta_error(c5c)
-    r.check("foreign issuer in the document → ConfigError, both values in the message",
-            f is not None and re.search(r"attacker\.example", f) and re.search(r"oidc_issuer=https://id\.example\.com\b", f),
-            f"error: {f}")
+    r.check(
+        "foreign issuer in the document → ConfigError, both values in the message",
+        f is not None
+        and re.search(r"attacker\.example", f)
+        and re.search(r"oidc_issuer=https://id\.example\.com\b", f),
+        f"error: {f}",
+    )
 
     c5d, _ = discovery_client(302, {})
     f = meta_error(c5d)
-    r.check("302 on the well-known path is not followed but rejected",
-            f is not None and "302" in f, f"error: {f}")
+    r.check("302 on the well-known path is not followed but rejected", f is not None and "302" in f, f"error: {f}")
 
     # Precondition, so that the check above is not green by accident: without the comparison
     # the foreign document would go through — exactly that was the finding.
@@ -385,33 +434,46 @@ finally:
 # individually, an installation with three applications would fetch the same document three times — and a
 # key rotation would have to be noticed three times instead of once. The flow part (which client for
 # which host) is in tests/test_forward_auth.py, where the TestClient is at home.
-from tinysesam import TinySesamConfig                                    # noqa: E402
-from tinysesam.oidc import OIDCClients, DEFAULT_CLIENT                   # noqa: E402
+from tinysesam import TinySesamConfig  # noqa: E402
+from tinysesam.oidc import OIDCClients, DEFAULT_CLIENT  # noqa: E402
 
 _cfg14 = TinySesamConfig(
-    db_path="/dev/null", passkey_enabled=False,
-    oidc_enabled=True, oidc_issuer="https://id.example.com",
-    oidc_client_id="main", oidc_client_secret="s-main",
-    oidc_clients={"app-a.example.com": {"client_id": "a", "client_secret": "s-a"},
-                  "app-b.example.com": {"client_id": "b", "client_secret": "s-b",
-                                        "scopes": "openid profile email groups"}})
+    db_path="/dev/null",
+    passkey_enabled=False,
+    oidc_enabled=True,
+    oidc_issuer="https://id.example.com",
+    oidc_client_id="main",
+    oidc_client_secret="s-main",
+    oidc_clients={
+        "app-a.example.com": {"client_id": "a", "client_secret": "s-a"},
+        "app-b.example.com": {"client_id": "b", "client_secret": "s-b", "scopes": "openid profile email groups"},
+    },
+)
 _reg = OIDCClients(_cfg14)
 _reg[DEFAULT_CLIENT]._meta, _reg[DEFAULT_CLIENT]._meta_when = dict(META), time.time()
 _reg._parts_meta()
 
-r.check("each application has its own client at the same provider",
-        [_reg.for_host(h).client_id for h in ("app-a.example.com", "app-b.example.com")] == ["a", "b"])
-r.check("an unknown host gets the default client, the flow does not abort",
-        _reg.for_host("foreign.example.com").client_id == "main")
-r.check("the port is not part of the application name",
-        _reg.for_host("app-b.example.com:8443").client_id == "b")
-r.check("an own scope per application is adopted",
-        "groups" in _reg["app-b.example.com"].scopes
-        and _reg["app-a.example.com"].scopes == _cfg14.oidc_scopes)
-r.check("all clients share the metadata of the one provider",
-        all(_reg[k]._meta is _reg[DEFAULT_CLIENT]._meta for k in _reg.names()))
-r.check("and the same issuer — a second provider is not intended",
-        {_reg[k].issuer for k in _reg.names()} == {"https://id.example.com"})
+r.check(
+    "each application has its own client at the same provider",
+    [_reg.for_host(h).client_id for h in ("app-a.example.com", "app-b.example.com")] == ["a", "b"],
+)
+r.check(
+    "an unknown host gets the default client, the flow does not abort",
+    _reg.for_host("foreign.example.com").client_id == "main",
+)
+r.check("the port is not part of the application name", _reg.for_host("app-b.example.com:8443").client_id == "b")
+r.check(
+    "an own scope per application is adopted",
+    "groups" in _reg["app-b.example.com"].scopes and _reg["app-a.example.com"].scopes == _cfg14.oidc_scopes,
+)
+r.check(
+    "all clients share the metadata of the one provider",
+    all(_reg[k]._meta is _reg[DEFAULT_CLIENT]._meta for k in _reg.names()),
+)
+r.check(
+    "and the same issuer — a second provider is not intended",
+    {_reg[k].issuer for k in _reg.names()} == {"https://id.example.com"},
+)
 
 # ---------- 7) F-15: aud and azp according to OIDC Core 3.1.3.7 ----------
 # `_verify` only checks that the own client_id OCCURS in `aud`. A token may name several
@@ -419,7 +481,7 @@ r.check("and the same issuer — a second provider is not intended",
 # accepts a token issued for ANOTHER application of the same provider
 # that merely names us as well (token substitution). Since T-14 this weighs double: with several clients
 # of the same installation the token of app A would also be good for app B.
-from fastapi import HTTPException as _HTTPException                      # noqa: E402
+from fastapi import HTTPException as _HTTPException  # noqa: E402
 
 _c15 = fresh_client()
 
@@ -433,17 +495,17 @@ def _audience_error(**claims):
 
 
 r.check("a token only for us goes through", _audience_error(aud="cid") is None)
-r.check("several recipients WITH matching azp go through",
-        _audience_error(aud=["cid", "other"], azp="cid") is None)
-r.check("several recipients WITHOUT azp are rejected",
-        _audience_error(aud=["cid", "other"]) == "api.oidc_audience")
-r.check("a foreign azp is rejected, even if we are in aud",
-        _audience_error(aud=["cid", "other"], azp="other") == "api.oidc_audience")
-r.check("a token entirely without us is rejected",
-        _audience_error(aud=["other"]) == "api.oidc_audience")
+r.check("several recipients WITH matching azp go through", _audience_error(aud=["cid", "other"], azp="cid") is None)
+r.check("several recipients WITHOUT azp are rejected", _audience_error(aud=["cid", "other"]) == "api.oidc_audience")
+r.check(
+    "a foreign azp is rejected, even if we are in aud",
+    _audience_error(aud=["cid", "other"], azp="other") == "api.oidc_audience",
+)
+r.check("a token entirely without us is rejected", _audience_error(aud=["other"]) == "api.oidc_audience")
 r.check("a token without aud is rejected", _audience_error() == "api.oidc_audience")
-r.check("a single foreign azp alone suffices for rejection",
-        _audience_error(aud="cid", azp="other") == "api.oidc_audience")
+r.check(
+    "a single foreign azp alone suffices for rejection", _audience_error(aud="cid", azp="other") == "api.oidc_audience"
+)
 
 # ---------- 8) F-18: the UserInfo response must match the ID token ----------
 # The response is NOT signed and is laid over the claims in the callback — it supplies
@@ -458,6 +520,7 @@ def _userinfo_with(response, expected):
         @staticmethod
         def json():
             return response
+
     sys.modules["httpx"] = types.SimpleNamespace(get=lambda *a, **k: A())
     try:
         return _c18.userinfo("at", expected_sub=expected)
@@ -470,16 +533,19 @@ def _userinfo_with(response, expected):
 
 _c18._meta = {**META, "userinfo_endpoint": "https://id.example.com/userinfo"}
 _c18._meta_when = time.time()
-r.check("matching sub → the response is used",
-        _userinfo_with({"sub": "u1", "groups": ["a"]}, "u1").get("groups") == ["a"])
-r.check("foreign sub → the response is discarded, not partly adopted",
-        _userinfo_with({"sub": "u2", "groups": ["admins"], "email": "wer@example.com"}, "u1") == {})
-r.check("response without sub → discarded (fail-closed instead of partly adopting)",
-        _userinfo_with({"groups": ["admins"]}, "u1") == {})
-r.check("without an expected sub the caller gets nothing",
-        _userinfo_with({"sub": "u1", "groups": ["a"]}, "") == {})
-r.check("a response that is not an object is discarded",
-        _userinfo_with(["no", "object"], "u1") == {})
+r.check(
+    "matching sub → the response is used", _userinfo_with({"sub": "u1", "groups": ["a"]}, "u1").get("groups") == ["a"]
+)
+r.check(
+    "foreign sub → the response is discarded, not partly adopted",
+    _userinfo_with({"sub": "u2", "groups": ["admins"], "email": "wer@example.com"}, "u1") == {},
+)
+r.check(
+    "response without sub → discarded (fail-closed instead of partly adopting)",
+    _userinfo_with({"groups": ["admins"]}, "u1") == {},
+)
+r.check("without an expected sub the caller gets nothing", _userinfo_with({"sub": "u1", "groups": ["a"]}, "") == {})
+r.check("a response that is not an object is discarded", _userinfo_with(["no", "object"], "u1") == {})
 
 # ---------- 9) F-20/H-12: PKCE with S256 ----------
 # Without PKCE an intercepted authorization code (referer, proxy log, browser history) was
@@ -490,15 +556,23 @@ from tinysesam.oidc import pkce_pair  # noqa: E402
 
 _v, _ch = pkce_pair()
 _expected = base64.urlsafe_b64encode(hashlib.sha256(_v.encode()).digest()).rstrip(b"=").decode()
-r.check("pkce_pair: challenge = BASE64URL(SHA256(verifier)) without padding (RFC 7636 4.2)",
-        _ch == _expected and "=" not in _ch, f"{_ch} ≠ {_expected}")
-r.check("pkce_pair: verifier 43–128 characters from the permitted alphabet",
-        43 <= len(_v) <= 128 and re.fullmatch(r"[A-Za-z0-9\-._~]+", _v) is not None, _v)
+r.check(
+    "pkce_pair: challenge = BASE64URL(SHA256(verifier)) without padding (RFC 7636 4.2)",
+    _ch == _expected and "=" not in _ch,
+    f"{_ch} ≠ {_expected}",
+)
+r.check(
+    "pkce_pair: verifier 43–128 characters from the permitted alphabet",
+    43 <= len(_v) <= 128 and re.fullmatch(r"[A-Za-z0-9\-._~]+", _v) is not None,
+    _v,
+)
 r.check("pkce_pair: every call a new pair", pkce_pair()[0] != _v)
-_q = _pqs(_up(fresh_client().auth_url("https://app.example.com/cb", "st", "no",
-                                         code_challenge=_ch)).query)
-r.check("auth_url carries code_challenge and code_challenge_method=S256",
-        _q.get("code_challenge") == [_ch] and _q.get("code_challenge_method") == ["S256"], _q)
+_q = _pqs(_up(fresh_client().auth_url("https://app.example.com/cb", "st", "no", code_challenge=_ch)).query)
+r.check(
+    "auth_url carries code_challenge and code_challenge_method=S256",
+    _q.get("code_challenge") == [_ch] and _q.get("code_challenge_method") == ["S256"],
+    _q,
+)
 
 _posts = []
 
@@ -523,8 +597,11 @@ try:
     _tok9 = _rs256(dict(PAYLOAD))
     _pkce_environment(_tok9)
     fresh_client().exchange("code", "https://app.example.com/cb", "n1", code_verifier=_v)
-    r.check("exchange sends the code_verifier to the token endpoint",
-            _posts and _posts[-1].get("code_verifier") == _v, _posts)
+    r.check(
+        "exchange sends the code_verifier to the token endpoint",
+        _posts and _posts[-1].get("code_verifier") == _v,
+        _posts,
+    )
 
     # ---------- 10) F-25: an ID token without `exp` does not hold forever ----------
     def _swap(payload, key=None, token=None, nonce="n1"):
@@ -532,28 +609,38 @@ try:
         try:
             fresh_client().exchange("code", "https://app.example.com/cb", nonce)
             return None
-        except Exception as e:           # noqa: BLE001 — every rejection counts as "no" here
+        except Exception as e:  # noqa: BLE001 — every rejection counts as "no" here
             return type(e).__name__
 
     _without_exp = {k: v for k, v in PAYLOAD.items() if k != "exp"}
-    r.check("F-25: an ID token WITHOUT exp is rejected", _swap(_without_exp) is not None,
-            "a JWT library checks exp only if the claim is present — the token would hold forever")
+    r.check(
+        "F-25: an ID token WITHOUT exp is rejected",
+        _swap(_without_exp) is not None,
+        "a JWT library checks exp only if the claim is present — the token would hold forever",
+    )
     r.check("F-25: control — with exp the same token goes through", _swap(dict(PAYLOAD)) is None)
 
     # ---------- 11) F-26: a few seconds of clock skew at the provider do not block a login ----------
     _t = int(time.time())
-    r.check("F-26: iat 30 s in the future (provider clock runs ahead) is accepted",
-            _swap({**PAYLOAD, "iat": _t + 30, "nbf": _t + 30}) is None,
-            "without leeway every login fails as soon as the IdP's clock runs ahead")
-    r.check("F-26: …but the tolerance is limited: iat far in the future stays rejected",
-            _swap({**PAYLOAD, "iat": _t + 3600, "nbf": _t + 3600}) is not None)
-    r.check("F-26: an expired token (exp beyond the tolerance) stays rejected",
-            _swap({**PAYLOAD, "iat": _t - 600, "exp": _t - OIDCClient.CLOCK_TOLERANCE - 30}) is not None)
-    r.check("F-26: …and a token expired a moment ago is still within the tolerance",
-            _swap({**PAYLOAD, "iat": _t - 600, "exp": _t - 20}) is None,
-            "without leeway a provider clock running behind ends sign-ins")
-    r.check("F-26: nbf alone far in the future stays rejected",
-            _swap({**PAYLOAD, "nbf": _t + 3600}) is not None)
+    r.check(
+        "F-26: iat 30 s in the future (provider clock runs ahead) is accepted",
+        _swap({**PAYLOAD, "iat": _t + 30, "nbf": _t + 30}) is None,
+        "without leeway every login fails as soon as the IdP's clock runs ahead",
+    )
+    r.check(
+        "F-26: …but the tolerance is limited: iat far in the future stays rejected",
+        _swap({**PAYLOAD, "iat": _t + 3600, "nbf": _t + 3600}) is not None,
+    )
+    r.check(
+        "F-26: an expired token (exp beyond the tolerance) stays rejected",
+        _swap({**PAYLOAD, "iat": _t - 600, "exp": _t - OIDCClient.CLOCK_TOLERANCE - 30}) is not None,
+    )
+    r.check(
+        "F-26: …and a token expired a moment ago is still within the tolerance",
+        _swap({**PAYLOAD, "iat": _t - 600, "exp": _t - 20}) is None,
+        "without leeway a provider clock running behind ends sign-ins",
+    )
+    r.check("F-26: nbf alone far in the future stays rejected", _swap({**PAYLOAD, "nbf": _t + 3600}) is not None)
 
     # ---------- 13) T-110: every rule of the ID token check, one at a time ----------
     # The verification moved from authlib to joserfc (T-110). Each line below breaks exactly one rule on an
@@ -561,32 +648,56 @@ try:
     # shows the token is valid without the break. Mutation proof: remove the rule in tinysesam/oidc.py and the
     # matching line turns red.
     _other_key = _RSAKey.generate_key(2048, {"kid": "k1"})
-    r.check("T-110: a token signed with a foreign key under the known kid is rejected (signature)",
-            _swap(dict(PAYLOAD), key=_other_key) is not None)
-    r.check("T-110: a foreign issuer is rejected (iss)",
-            _swap({**PAYLOAD, "iss": "https://attacker.example"}) is not None)
-    r.check("T-110: a token without iss is rejected (iss is essential)",
-            _swap({k: v for k, v in PAYLOAD.items() if k != "iss"}) is not None)
-    r.check("T-110: a token for another client is rejected (aud)",
-            _swap({**PAYLOAD, "aud": "other-client"}) is not None)
-    r.check("T-110: several audiences with a foreign azp are rejected (azp)",
-            _swap({**PAYLOAD, "aud": ["cid", "other"], "azp": "other"}) is not None)
-    r.check("T-110: several audiences with our azp go through (control for azp)",
-            _swap({**PAYLOAD, "aud": ["cid", "other"], "azp": "cid"}) is None)
-    r.check("T-110: a foreign nonce is rejected (nonce)",
-            _swap(dict(PAYLOAD), nonce="another-nonce") is not None)
+    r.check(
+        "T-110: a token signed with a foreign key under the known kid is rejected (signature)",
+        _swap(dict(PAYLOAD), key=_other_key) is not None,
+    )
+    r.check(
+        "T-110: a foreign issuer is rejected (iss)", _swap({**PAYLOAD, "iss": "https://attacker.example"}) is not None
+    )
+    r.check(
+        "T-110: a token without iss is rejected (iss is essential)",
+        _swap({k: v for k, v in PAYLOAD.items() if k != "iss"}) is not None,
+    )
+    r.check(
+        "T-110: a token for another client is rejected (aud)", _swap({**PAYLOAD, "aud": "other-client"}) is not None
+    )
+    r.check(
+        "T-110: several audiences with a foreign azp are rejected (azp)",
+        _swap({**PAYLOAD, "aud": ["cid", "other"], "azp": "other"}) is not None,
+    )
+    r.check(
+        "T-110: several audiences with our azp go through (control for azp)",
+        _swap({**PAYLOAD, "aud": ["cid", "other"], "azp": "cid"}) is None,
+    )
+    r.check("T-110: a foreign nonce is rejected (nonce)", _swap(dict(PAYLOAD), nonce="another-nonce") is not None)
     _none_head = _b64(json.dumps({"alg": "none", "kid": "k1"}).encode())
     _none_body = _b64(json.dumps(PAYLOAD).encode())
-    r.check("T-110: alg=none without a signature is rejected (algorithm list)",
-            _swap({}, token=(_none_head + b"." + _none_body + b".").decode()) is not None)
-    r.check("T-110: a header field joserfc does not know does not break a valid sign-in",
-            _swap({}, token=_jwt.encode({"alg": "RS256", "kid": "k1", "x-vendor": "1"}, dict(PAYLOAD), private,
-                                          registry=_JWSRegistry(strict_check_header=False)))
-            is None, "strict header check would refuse tokens of providers that worked with authlib")
-    _crit = _jwt.encode({"alg": "RS256", "kid": "k1", "crit": ["x-vendor"], "x-vendor": "1"}, dict(PAYLOAD), private,
-                        registry=_jws_lenient)
-    r.check("T-110: crit naming an unknown extension is still rejected",
-            _swap({}, token=_crit) is not None)
+    r.check(
+        "T-110: alg=none without a signature is rejected (algorithm list)",
+        _swap({}, token=(_none_head + b"." + _none_body + b".").decode()) is not None,
+    )
+    r.check(
+        "T-110: a header field joserfc does not know does not break a valid sign-in",
+        _swap(
+            {},
+            token=_jwt.encode(
+                {"alg": "RS256", "kid": "k1", "x-vendor": "1"},
+                dict(PAYLOAD),
+                private,
+                registry=_JWSRegistry(strict_check_header=False),
+            ),
+        )
+        is None,
+        "strict header check would refuse tokens of providers that worked with authlib",
+    )
+    _crit = _jwt.encode(
+        {"alg": "RS256", "kid": "k1", "crit": ["x-vendor"], "x-vendor": "1"},
+        dict(PAYLOAD),
+        private,
+        registry=_jws_lenient,
+    )
+    r.check("T-110: crit naming an unknown extension is still rejected", _swap({}, token=_crit) is not None)
 
     # The same rules directly on `_verify` (the refresh path uses it without `exchange`).
     _c13 = fresh_client()
@@ -596,16 +707,22 @@ try:
         try:
             _c13._verify(_rs256(payload), _keys13)
             return None
-        except Exception as e:           # noqa: BLE001 — every rejection counts as "no" here
+        except Exception as e:  # noqa: BLE001 — every rejection counts as "no" here
             return type(e).__name__
 
     r.check("T-110: _verify accepts the valid token", _verify_error(dict(PAYLOAD)) is None)
-    r.check("T-110: _verify rejects a foreign aud on its own (not only through _check_audience)",
-            _verify_error({**PAYLOAD, "aud": "other-client"}) is not None)
-    r.check("T-110: _verify rejects a missing exp", _verify_error({k: v for k, v in PAYLOAD.items() if k != "exp"})
-            is not None)
-    r.check("T-110: _verify rejects a foreign iss", _verify_error({**PAYLOAD, "iss": "https://attacker.example"})
-            is not None)
+    r.check(
+        "T-110: _verify rejects a foreign aud on its own (not only through _check_audience)",
+        _verify_error({**PAYLOAD, "aud": "other-client"}) is not None,
+    )
+    r.check(
+        "T-110: _verify rejects a missing exp",
+        _verify_error({k: v for k, v in PAYLOAD.items() if k != "exp"}) is not None,
+    )
+    r.check(
+        "T-110: _verify rejects a foreign iss",
+        _verify_error({**PAYLOAD, "iss": "https://attacker.example"}) is not None,
+    )
 finally:
     if real_httpx9 is not None:
         sys.modules["httpx"] = real_httpx9
@@ -629,11 +746,15 @@ try:
     sys.modules["httpx"] = types.SimpleNamespace(get=_get12)
     c12 = OIDCClient("https://id.example.com", "cid", "secret", "openid")
     _f1, _f2 = meta_error(c12), meta_error(c12)
-    r.check("F-24: 503 and a 200 with an error document are rejected and NOT remembered",
-            _f1 is not None and _f2 is not None and c12._meta is None and len(_fetches12) == 2,
-            f"_meta={c12._meta!r}, fetches={len(_fetches12)}")
-    r.check("F-24: the next fetch after the end of the disruption gets the real document",
-            meta_error(c12) is None and c12.meta()["issuer"] == META["issuer"] and len(_fetches12) == 3)
+    r.check(
+        "F-24: 503 and a 200 with an error document are rejected and NOT remembered",
+        _f1 is not None and _f2 is not None and c12._meta is None and len(_fetches12) == 2,
+        f"_meta={c12._meta!r}, fetches={len(_fetches12)}",
+    )
+    r.check(
+        "F-24: the next fetch after the end of the disruption gets the real document",
+        meta_error(c12) is None and c12.meta()["issuer"] == META["issuer"] and len(_fetches12) == 3,
+    )
 
     # JWKS: an error response (here 500 with an empty set) does not get into the cache.
     _jwks_sequence = [(500, {"keys": []}), (200, JWKS_RSA)]
@@ -651,11 +772,12 @@ try:
         _jwks_error = None
     except _errors.ConfigError as e:
         _jwks_error = str(e)
-    r.check("F-24: JWKS with 500 is rejected and not remembered",
-            _jwks_error is not None and "500" in _jwks_error and c12b._jwks is None,
-            f"error={_jwks_error!r}, cache={c12b._jwks!r}")
-    r.check("F-24: …the next fetch gets the real set", c12b._jwkset() is not None
-            and len(_jwks_fetches) == 2)
+    r.check(
+        "F-24: JWKS with 500 is rejected and not remembered",
+        _jwks_error is not None and "500" in _jwks_error and c12b._jwks is None,
+        f"error={_jwks_error!r}, cache={c12b._jwks!r}",
+    )
+    r.check("F-24: …the next fetch gets the real set", c12b._jwkset() is not None and len(_jwks_fetches) == 2)
 finally:
     if real_httpx12 is not None:
         sys.modules["httpx"] = real_httpx12
@@ -705,18 +827,29 @@ try:
         _whole = "loaded"
     except Exception as e:  # noqa: BLE001
         _whole = type(e).__name__
-    r.check("T-220: precondition — joserfc fails a whole set on one entry with an unknown crv", _whole != "loaded",
-            f"joserfc now loads it ({_whole}): the fallback is no longer needed, the test no longer measures it")
-    r.check("T-220: an unknown crv next to the RSA key — the RS256 sign-in goes through",
-            _login14({"keys": [_UNKNOWN_CRV, *JWKS_RSA["keys"]]}, _rs256(dict(PAYLOAD))) is None)
+    r.check(
+        "T-220: precondition — joserfc fails a whole set on one entry with an unknown crv",
+        _whole != "loaded",
+        f"joserfc now loads it ({_whole}): the fallback is no longer needed, the test no longer measures it",
+    )
+    r.check(
+        "T-220: an unknown crv next to the RSA key — the RS256 sign-in goes through",
+        _login14({"keys": [_UNKNOWN_CRV, *JWKS_RSA["keys"]]}, _rs256(dict(PAYLOAD))) is None,
+    )
     _es256 = _jwt.encode({"alg": "ES256", "kid": "e1"}, dict(PAYLOAD), _ec14)
-    r.check("T-220: unknown curves and a broken RSA entry next to the EC key — the ES256 sign-in goes through",
-            _login14({"keys": [_UNKNOWN_CRV, _UNKNOWN_EC, _BROKEN_RSA, _ec14.as_dict(private=False)]}, _es256) is None)
-    r.check("T-220: each skipped entry is logged with its kid",
-            all(any(f"kid={k} " in line for line in _lines14.lines) for k in ("future", "future-ec", "broken")),
-            str(_lines14.lines))
-    r.check("T-220: the key of a skipped entry is not usable — a token under that kid is refused",
-            _login14({"keys": [_UNKNOWN_CRV, *JWKS_RSA["keys"]]}, _rs256(dict(PAYLOAD), kid="future")) is not None)
+    r.check(
+        "T-220: unknown curves and a broken RSA entry next to the EC key — the ES256 sign-in goes through",
+        _login14({"keys": [_UNKNOWN_CRV, _UNKNOWN_EC, _BROKEN_RSA, _ec14.as_dict(private=False)]}, _es256) is None,
+    )
+    r.check(
+        "T-220: each skipped entry is logged with its kid",
+        all(any(f"kid={k} " in line for line in _lines14.lines) for k in ("future", "future-ec", "broken")),
+        str(_lines14.lines),
+    )
+    r.check(
+        "T-220: the key of a skipped entry is not usable — a token under that kid is refused",
+        _login14({"keys": [_UNKNOWN_CRV, *JWKS_RSA["keys"]]}, _rs256(dict(PAYLOAD), kid="future")) is not None,
+    )
     _c14 = fresh_client()
     _oidc_environment({"keys": [_UNKNOWN_CRV, _UNKNOWN_EC]}, "unused")
     try:
@@ -724,24 +857,32 @@ try:
         _none_error = None
     except _errors.ConfigError as e:
         _none_error = str(e)
-    r.check("T-220: a set with no usable key is a clear error and not cached",
-            _none_error is not None and "no key" in _none_error and _c14._jwks is None, f"{_none_error!r}")
+    r.check(
+        "T-220: a set with no usable key is a clear error and not cached",
+        _none_error is not None and "no key" in _none_error and _c14._jwks is None,
+        f"{_none_error!r}",
+    )
     _oidc_environment({"keys": []}, "unused")
     try:
         _c14._jwkset()
         _empty_error = None
     except _errors.ConfigError as e:
         _empty_error = str(e)
-    r.check("T-220: an empty set from a 200 is the same error (it used to be cached and failed every sign-in)",
-            _empty_error is not None and _c14._jwks is None)
+    r.check(
+        "T-220: an empty set from a 200 is the same error (it used to be cached and failed every sign-in)",
+        _empty_error is not None and _c14._jwks is None,
+    )
     _oidc_environment({"key": []}, "unused")
     try:
         _c14._jwkset()
         _shape_error = None
     except _errors.ConfigError as e:
         _shape_error = str(e)
-    r.check("T-220: a document without a keys list is an error, not a crash",
-            _shape_error is not None and "not a key set" in _shape_error, f"{_shape_error!r}")
+    r.check(
+        "T-220: a document without a keys list is an error, not a crash",
+        _shape_error is not None and "not a key set" in _shape_error,
+        f"{_shape_error!r}",
+    )
 finally:
     _logging.getLogger("tinysesam").removeHandler(_lines14)
     if real_httpx14 is not None:

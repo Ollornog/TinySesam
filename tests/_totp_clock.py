@@ -12,6 +12,7 @@ boundary otherwise) and derives the code from exactly that moment. The library k
 product is loosened for the tests. `tests/test_totp_clock.py` replays the race with a fake clock and keeps every
 suite on this helper.
 """
+
 from __future__ import annotations
 
 import time

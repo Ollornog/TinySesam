@@ -6,6 +6,7 @@
 * data: the internal app hands a frontend the bar of the account behind `Remote-Id` — the same as `auth.topbar_data`,
   and it is a separate app (never routed by the proxy), not a route of the public one.
 """
+
 import importlib
 import os
 import re

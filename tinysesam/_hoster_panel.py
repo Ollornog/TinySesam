@@ -22,6 +22,7 @@ unknown in every other tenant's database.
 Who may: a signed-in **administrator of the tenant `hoster`** with a session (an API key is no panel caller — the hoster
 API is the way for keys), CSRF on every change, the step-up of `admin_require_mfa` as in the admin panel.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -106,8 +107,11 @@ def build(tenants, auth) -> FastAPI:
             except KeyError:
                 raise HosterApiError("not_found", 404, auth.t("api.not_found")) from None
         except HosterApiError as e:
-            return JSONResponse({"error": e.code, "detail": e.detail or auth.t("hoster.err")}, status_code=e.status,
-                                headers={"Cache-Control": "no-store"})
+            return JSONResponse(
+                {"error": e.code, "detail": e.detail or auth.t("hoster.err")},
+                status_code=e.status,
+                headers={"Cache-Control": "no-store"},
+            )
         return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
     def actor(u) -> str:
@@ -120,16 +124,20 @@ def build(tenants, auth) -> FastAPI:
 
         def work():
             every = tenants.list_tenants()
-            page = every[offset:offset + limit]
+            page = every[offset : offset + limit]
             return {"tenants": [{**t, **tenants._numbers(t["id"])} for t in page], "total": len(every)}
+
         return await run(work)
 
     @router.post(PANEL_PATH + "/panel/tenants")
     async def panel_create(request: Request):
         u = hoster_admin(request)
         b = await body_of(request)
-        return await run(lambda: tenants.create_tenant(b.get("id"), b.get("hosts"), name=b.get("name") or "",
-                                                       quotas=b.get("quotas"), actor=actor(u)))
+        return await run(
+            lambda: tenants.create_tenant(
+                b.get("id"), b.get("hosts"), name=b.get("name") or "", quotas=b.get("quotas"), actor=actor(u)
+            )
+        )
 
     def setter(field: str, method):
         async def route(request: Request, tenant_id: str):
@@ -138,6 +146,7 @@ def build(tenants, auth) -> FastAPI:
             if field not in b:
                 raise HTTPException(400, auth.t("hoster.err"))
             return await run(lambda: method(tenant_id, b[field], actor=actor(u)))
+
         route.__name__ = f"panel_set_{field}"
         return route
 
@@ -153,6 +162,7 @@ def build(tenants, auth) -> FastAPI:
         def work():
             tenants.delete_tenant(tenant_id, confirm=confirm, actor=actor(u))
             return {"deleted": tenant_id}
+
         return await run(work)
 
     @router.get(PANEL_PATH, response_class=HTMLResponse)
@@ -175,23 +185,35 @@ def render(auth, *, viewer=None, csrf: str = "", prefix: str = "") -> str:
     cfg = auth.cfg
     bar = ""
     if getattr(cfg, "topbar_enabled", True):
-        bar = (_topbar.render(auth, viewer=viewer, csrf=csrf, current="hoster", layout=_topbar.layout_for(auth))
-               .replace("__TS_P__", prefix) + _topbar.assets())
+        bar = (
+            _topbar.render(auth, viewer=viewer, csrf=csrf, current="hoster", layout=_topbar.layout_for(auth)).replace(
+                "__TS_P__", prefix
+            )
+            + _topbar.assets()
+        )
 
     def js(value) -> str:
         return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
-    return (_PAGE.replace("__TOKENS__", TOKENS).replace("__THEMEHEAD__", theme_head())
-            .replace("__BRANDHEAD__", c22_head(cfg) + (getattr(cfg, "brand_head", "") or ""))
-            .replace("__ICON__", favicon_link(getattr(cfg, "brand_icon", "")))
-            .replace("__RP__", html.escape(cfg.rp_name)).replace("__TITLE__", html.escape(auth.t("hoster.title")))
-            .replace("__NOTE__", html.escape(auth.t("hoster.note"))).replace("__LANG__", cfg.lang)
-            .replace("__BASE__", js(prefix + PANEL_PATH + "/panel")).replace("__CSRFCK__", auth.csrf_cookie_name)
-            .replace("__I18N__", js(texts(auth)))
-            .replace("__BRANDCSS__", c22_css(cfg) + (getattr(cfg, "brand_css", "") or ""))
-            .replace("__HEADER__", brand(getattr(cfg, "brand_header", ""), auth))
-            .replace("__FOOTER__", brand(getattr(cfg, "brand_footer", ""), auth))
-            # Last: the top bar and the dialog building block carry texts of their own; no later replace touches them.
-            .replace("__BAR__", bar).replace("__DIALOG__", _dialog.assets(auth)))
+
+    return (
+        _PAGE.replace("__TOKENS__", TOKENS)
+        .replace("__THEMEHEAD__", theme_head())
+        .replace("__BRANDHEAD__", c22_head(cfg) + (getattr(cfg, "brand_head", "") or ""))
+        .replace("__ICON__", favicon_link(getattr(cfg, "brand_icon", "")))
+        .replace("__RP__", html.escape(cfg.rp_name))
+        .replace("__TITLE__", html.escape(auth.t("hoster.title")))
+        .replace("__NOTE__", html.escape(auth.t("hoster.note")))
+        .replace("__LANG__", cfg.lang)
+        .replace("__BASE__", js(prefix + PANEL_PATH + "/panel"))
+        .replace("__CSRFCK__", auth.csrf_cookie_name)
+        .replace("__I18N__", js(texts(auth)))
+        .replace("__BRANDCSS__", c22_css(cfg) + (getattr(cfg, "brand_css", "") or ""))
+        .replace("__HEADER__", brand(getattr(cfg, "brand_header", ""), auth))
+        .replace("__FOOTER__", brand(getattr(cfg, "brand_footer", ""), auth))
+        # Last: the top bar and the dialog building block carry texts of their own; no later replace touches them.
+        .replace("__BAR__", bar)
+        .replace("__DIALOG__", _dialog.assets(auth))
+    )
 
 
 _PAGE = r"""<!doctype html><html lang=__LANG__><head><meta charset=utf-8>

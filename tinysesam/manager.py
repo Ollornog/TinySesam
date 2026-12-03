@@ -9,6 +9,7 @@ Integration:
     def secret(user = Depends(auth.require_user)):  # protected
         return {"hi": user["username"]}
 """
+
 from __future__ import annotations
 import re
 import sys
@@ -54,6 +55,7 @@ def _host_from(value: str) -> str:
     is back.
     """
     from urllib.parse import urlsplit
+
     try:
         return urlsplit(str(value or "")).hostname or ""
     except ValueError:
@@ -66,6 +68,7 @@ class _DictHeaderLines:
     Lookup is case-insensitive; writes go to the key that already exists — otherwise under the
     spelling passed in. That way `exc.headers["Location"]` stays readable.
     """
+
     def __init__(self, d: dict):
         self.d = d
 
@@ -105,6 +108,7 @@ class _HSTSMiddleware:
         async def send_with_hsts(message):
             if message.get("type") == "http.response.start":
                 from starlette.datastructures import MutableHeaders
+
                 MutableHeaders(scope=message).setdefault("Strict-Transport-Security", self.value)
             await send(message)
 
@@ -162,7 +166,7 @@ def group_fits(key_name, group, substring: bool = False, dn: bool = False) -> bo
         # covered that; without this branch a key written that way silently dropped out after the
         # update — admin mapping gone, or, as ldap_allowed_groups, every user rejected.
         s_parts = [t.lower() for t in _dn_parts(s)]
-        return g_parts[:len(s_parts)] == s_parts
+        return g_parts[: len(s_parts)] == s_parts
     _, _, value = g_parts[0].partition("=")
     return s.strip().lower() == value.strip()
 
@@ -184,8 +188,11 @@ def _substring_notice(key_name, groups, slot: str) -> None:
             "LDAP: the key %r in %s only matches as a substring (%s) and has no effect since "
             "0.20.0 — comparison is by DN components. Change the spelling "
             "(whole DN, partial DN from the front like 'cn=admins,ou=groups', or just the CN) or "
-            "set group_match='substring'.", security.for_log(s), slot,
-            security.for_log(next(str(g) for g in groups if s in str(g)))[:200])
+            "set group_match='substring'.",
+            security.for_log(s),
+            slot,
+            security.for_log(next(str(g) for g in groups if s in str(g)))[:200],
+        )
 
 
 def _on_stderr(line: str) -> None:
@@ -200,7 +207,7 @@ def _on_stderr(line: str) -> None:
         sys.stderr.write(line.rstrip("\n") + "\n")
         sys.stderr.flush()
     except Exception:
-        pass            # no stderr (pythonw, closed descriptor) — no reason to abort
+        pass  # no stderr (pythonw, closed descriptor) — no reason to abort
 
 
 def _stderr_is_console() -> bool:
@@ -277,156 +284,521 @@ def _valid_rules(rules) -> list:
 
     A rule "per account" without an account would otherwise silently become one "per address"
     with the wrong boundary (`count_fails` simply drops an empty filter)."""
-    return [r for r in rules
-            if all(r[2].get(k) for k in ("username", "ip") if k in r[2])]
+    return [r for r in rules if all(r[2].get(k) for k in ("username", "ip") if k in r[2])]
+
 
 def _messages_of_language(auth) -> dict:
     from .messages import MESSAGES
+
     return MESSAGES.get(auth.cfg.lang) or MESSAGES["en"]
 
 
 #: What other modules take from here although this file does not use it: the building blocks read the clock and these
 #: constants through `manager` (tests and the vector generator replace `_now`/`_wall_now` here), and the templates the
 #: prefix placeholder (T-112).
-__all__ = ["TinySesam", "_now", "_wall_now", "_PREFIX_PLACEHOLDER", "_HSTS_RE", "_CSRF_FORM", "_FRESH_MAX",
-           "SWITCH_REQUIRES_EXTRA"]
+__all__ = [
+    "TinySesam",
+    "_now",
+    "_wall_now",
+    "_PREFIX_PLACEHOLDER",
+    "_HSTS_RE",
+    "_CSRF_FORM",
+    "_FRESH_MAX",
+    "SWITCH_REQUIRES_EXTRA",
+]
 
 #: Where each method of `TinySesam` that is not in this file lives: building block -> method names (T-112). A building
 #: block is the module `tinysesam/_manager_<part>.py`, imported on the first use of one of its methods — a feature that
 #: is switched off never calls them and never loads its code. `tests/test_store_parts.py` pins index and modules.
 _PART_METHODS = {
     "account": (
-        "_allowlist_address", "_change_request_notice", "_checked_base",         "_csp_report_line", "_frame_app",         "_header_lines_error", "_own_session_rows",         "_request_change", "_send_signup_notice", "account_overview", "admin_overview",         "change_username", "confirm_email_change", "public_base", "request_email_change", "require_public_base",
+        "_allowlist_address",
+        "_change_request_notice",
+        "_checked_base",
+        "_csp_report_line",
+        "_frame_app",
+        "_header_lines_error",
+        "_own_session_rows",
+        "_request_change",
+        "_send_signup_notice",
+        "account_overview",
+        "admin_overview",
+        "change_username",
+        "confirm_email_change",
+        "public_base",
+        "request_email_change",
+        "require_public_base",
         "send_login_link",
     ),
     "apikeys": (
-        "_app_password_log", "_app_password_user", "_app_passwords_revoked", "_idp_no",
-        "_is_app_password_locked", "_key_log", "_key_rests", "_keys_revoked", "_once_per",
-        "_password_alone_possible", "_password_min_length", "_services", "_services_revoked", "api_key_kind",
-        "create_api_key", "create_app_password", "create_service",
-        "create_service_pairing", "list_api_keys", "list_app_passwords", "list_service_clients",
-        "password_policy_error", "revoke_api_key", "revoke_app_password", "revoke_service_client",
-        "set_password", "verify_api_key",
+        "_app_password_log",
+        "_app_password_user",
+        "_app_passwords_revoked",
+        "_idp_no",
+        "_is_app_password_locked",
+        "_key_log",
+        "_key_rests",
+        "_keys_revoked",
+        "_once_per",
+        "_password_alone_possible",
+        "_password_min_length",
+        "_services",
+        "_services_revoked",
+        "api_key_kind",
+        "create_api_key",
+        "create_app_password",
+        "create_service",
+        "create_service_pairing",
+        "list_api_keys",
+        "list_app_passwords",
+        "list_service_clients",
+        "password_policy_error",
+        "revoke_api_key",
+        "revoke_app_password",
+        "revoke_service_client",
+        "set_password",
+        "verify_api_key",
     ),
     "cookies": (
-        "_cookie_name", "_csrf_dispensable", "_csrf_in_response", "_csrf_of_request", "_delete_cookie",
-        "_delete_csrf_cookie", "_delete_flow_cookie", "_delete_old_names", "_old_names", "_origin_ok",
-        "_own_hosts", "_set_csrf_cookie", "_set_flow_cookie", "_verify_csrf", "count_other_sessions",
-        "ensure_csrf", "flow_cookie_name", "issue_csrf", "logout", "require_csrf", "rotate_session",
+        "_cookie_name",
+        "_csrf_dispensable",
+        "_csrf_in_response",
+        "_csrf_of_request",
+        "_delete_cookie",
+        "_delete_csrf_cookie",
+        "_delete_flow_cookie",
+        "_delete_old_names",
+        "_old_names",
+        "_origin_ok",
+        "_own_hosts",
+        "_set_csrf_cookie",
+        "_set_flow_cookie",
+        "_verify_csrf",
+        "count_other_sessions",
+        "ensure_csrf",
+        "flow_cookie_name",
+        "issue_csrf",
+        "logout",
+        "require_csrf",
+        "rotate_session",
         "set_cookie",
     ),
     "factors": (
-        "_account_factors", "_attempt_failed", "_begin_attempt", "_begin_setup", "_chain_satisfied",
-        "_check_lock", "_check_password", "_check_pin", "_default_satisfied", "_deferred", "_directory_password",
+        "_account_factors",
+        "_attempt_failed",
+        "_begin_attempt",
+        "_begin_setup",
+        "_chain_satisfied",
+        "_check_lock",
+        "_check_password",
+        "_check_pin",
+        "_default_satisfied",
+        "_deferred",
+        "_directory_password",
         "_factor_entry",
-        "_global_chain", "_global_done", "_is_password_change_locked", "_is_pin_locked", "_is_reauth_locked",
-        "_is_resource_locked", "_is_totp_setup_locked", "_link_allowed", "_link_requires", "_mfa_pending",
-        "_next_factor", "_next_login_step", "_next_login_step_factors", "_password_change_owed",
-        "_password_repeated", "_rc_hash", "_revert_attempt", "_rules", "_rules_pin", "_series_full",
-        "_series_reset_helps", "_series_way_out", "_session_ok", "_settable_factors", "_setup_blocker",
-        "_setup_complete", "_setup_finished", "_setup_missing", "_setup_offer", "_setup_ok", "_setup_owed",
-        "_setup_record", "_setup_session", "_setup_step", "_setup_user", "_setup_window", "_sign_in_complete",
-        "_totp_step", "_verify_directory_password", "_verify_recovery_code", "_verify_totp", "_verify_user_password",
+        "_global_chain",
+        "_global_done",
+        "_is_password_change_locked",
+        "_is_pin_locked",
+        "_is_reauth_locked",
+        "_is_resource_locked",
+        "_is_totp_setup_locked",
+        "_link_allowed",
+        "_link_requires",
+        "_mfa_pending",
+        "_next_factor",
+        "_next_login_step",
+        "_next_login_step_factors",
+        "_password_change_owed",
+        "_password_repeated",
+        "_rc_hash",
+        "_revert_attempt",
+        "_rules",
+        "_rules_pin",
+        "_series_full",
+        "_series_reset_helps",
+        "_series_way_out",
+        "_session_ok",
+        "_settable_factors",
+        "_setup_blocker",
+        "_setup_complete",
+        "_setup_finished",
+        "_setup_missing",
+        "_setup_offer",
+        "_setup_ok",
+        "_setup_owed",
+        "_setup_record",
+        "_setup_session",
+        "_setup_step",
+        "_setup_user",
+        "_setup_window",
+        "_sign_in_complete",
+        "_totp_step",
+        "_verify_directory_password",
+        "_verify_recovery_code",
+        "_verify_totp",
+        "_verify_user_password",
         "_verify_user_pin",
-        "_wait_pending", "_webauthn_user_handle", "_window_start", "disable_pin", "federated_only", "find_user",
-        "generate_recovery_codes", "has_pin", "json_body", "recovery_codes_remaining", "remove_passkey",
-        "send_password_reset", "set_pin", "stepup_options", "totp_begin", "totp_confirm", "totp_disable",
+        "_wait_pending",
+        "_webauthn_user_handle",
+        "_window_start",
+        "disable_pin",
+        "federated_only",
+        "find_user",
+        "generate_recovery_codes",
+        "has_pin",
+        "json_body",
+        "recovery_codes_remaining",
+        "remove_passkey",
+        "send_password_reset",
+        "set_pin",
+        "stepup_options",
+        "totp_begin",
+        "totp_confirm",
+        "totp_disable",
     ),
     "fastapi": (
-        "_bolt", "_install_hsts", "_is_secure", "_oauth_revoke_user", "_oauth_server",
-        "_recheck", "admin_router", "close", "install_error_pages", "install_https", "router",
+        "_bolt",
+        "_install_hsts",
+        "_is_secure",
+        "_oauth_revoke_user",
+        "_oauth_server",
+        "_recheck",
+        "admin_router",
+        "close",
+        "install_error_pages",
+        "install_https",
+        "router",
     ),
     "forward": (
-        "_account_kind", "_app_of_host", "_approval_private", "_approval_ring", "_delete_gate_cookie", "_forward_app",
-        "_forward_header_map", "_forward_login_url", "_forward_permissions",
-        "_forward_response_headers", "_forward_values",
-        "_forwarded_conflict", "_forwarded_url", "_gate_cookie", "_gate_host", "_gate_hosts", "_gate_token",
-        "_gate_link_session", "_gate_link_url", "_gate_session", "_gate_set_cookie", "_login_schema",
-        "_oidc_application", "_oidc_approval_valid", "_record_oidc_approval",         "approval_jwks", "gate_issuer", "gate_jwks", "gate_public_key",
+        "_account_kind",
+        "_app_of_host",
+        "_approval_private",
+        "_approval_ring",
+        "_delete_gate_cookie",
+        "_forward_app",
+        "_forward_header_map",
+        "_forward_login_url",
+        "_forward_permissions",
+        "_forward_response_headers",
+        "_forward_values",
+        "_forwarded_conflict",
+        "_forwarded_url",
+        "_gate_cookie",
+        "_gate_host",
+        "_gate_hosts",
+        "_gate_token",
+        "_gate_link_session",
+        "_gate_link_url",
+        "_gate_session",
+        "_gate_set_cookie",
+        "_login_schema",
+        "_oidc_application",
+        "_oidc_approval_valid",
+        "_record_oidc_approval",
+        "approval_jwks",
+        "gate_issuer",
+        "gate_jwks",
+        "gate_public_key",
     ),
     "hardening": (
-        "_check_secure_flag", "_csp_header", "_csp_reporting", "_form_destinations", "_frame", "_frame_of", "_frame_host", "_page_layout", "_header_lines", "_header_lines_in", "_prefix", "_set_csp", "browser_path", "safe_next",
-        "_account_name", "_approvals", "_approvals_pending", "_check_app_accounts",
-        "_check_orphaned_app_accounts", "_check_role_catalog", "_claim_for_audit", "_cleanup_limit",
-        "_end_series", "_fail_reason", "_is_locked", "_lift_after_sign_in", "_lockout_notice", "_panel_actions",
-        "_provisioning", "_rate_ok", "_record_login", "_rejected", "_remember_request", "_sec", "add_messages",
-        "all_security", "audit", "client_ip", "csrf_token", "gc", "lift_lockout", "render_page",
-        "set_rate_limiter", "set_security", "set_template", "t", "topbar", "topbar_data", "topbar_head",
+        "_check_secure_flag",
+        "_csp_header",
+        "_csp_reporting",
+        "_form_destinations",
+        "_frame",
+        "_frame_of",
+        "_frame_host",
+        "_page_layout",
+        "_header_lines",
+        "_header_lines_in",
+        "_prefix",
+        "_set_csp",
+        "browser_path",
+        "safe_next",
+        "_account_name",
+        "_approvals",
+        "_approvals_pending",
+        "_check_app_accounts",
+        "_check_orphaned_app_accounts",
+        "_check_role_catalog",
+        "_claim_for_audit",
+        "_cleanup_limit",
+        "_end_series",
+        "_fail_reason",
+        "_is_locked",
+        "_lift_after_sign_in",
+        "_lockout_notice",
+        "_panel_actions",
+        "_provisioning",
+        "_rate_ok",
+        "_record_login",
+        "_rejected",
+        "_remember_request",
+        "_sec",
+        "add_messages",
+        "all_security",
+        "audit",
+        "client_ip",
+        "csrf_token",
+        "gc",
+        "lift_lockout",
+        "render_page",
+        "set_rate_limiter",
+        "set_security",
+        "set_template",
+        "t",
+        "topbar",
+        "topbar_data",
+        "topbar_head",
         "version",
     ),
     "ldap": (
-        "_check_ldap", "_federation_since", "_identifier_two_accounts", "_ldap_bind", "_ldap_name_proven",
+        "_check_ldap",
+        "_federation_since",
+        "_identifier_two_accounts",
+        "_ldap_bind",
+        "_ldap_name_proven",
         "_ldap_trusted",
-        "_name_binding_permitted", "_name_deadline_unclosed", "_rebinding_reason",
-        "_report_name_binding_inventory", "_resolve_foreign_identity", "federation_bind_existing",
+        "_name_binding_permitted",
+        "_name_deadline_unclosed",
+        "_rebinding_reason",
+        "_report_name_binding_inventory",
+        "_resolve_foreign_identity",
+        "federation_bind_existing",
         "federation_unbind",
     ),
     "federated_link": (
-        "_bind_identity", "_finish_saml_link", "_identities_view", "_link_directory", "_linked_sources",
-        "_other_way_in", "_unlink_identity",
+        "_bind_identity",
+        "_finish_saml_link",
+        "_identities_view",
+        "_link_directory",
+        "_linked_sources",
+        "_other_way_in",
+        "_unlink_identity",
     ),
     "permissions": (
-        "_known_roles", "_roles_seen_check", "_permission_app", "_register_config_permissions", "_suspend_removed_role_permissions",
-        "_sync_permissions", "app_permissions", "delete_permission", "grant_permission", "has_permission",
-        "permissions_of", "register_permissions", "require_permission", "revoke_permission",
+        "_known_roles",
+        "_roles_seen_check",
+        "_permission_app",
+        "_register_config_permissions",
+        "_suspend_removed_role_permissions",
+        "_sync_permissions",
+        "app_permissions",
+        "delete_permission",
+        "grant_permission",
+        "has_permission",
+        "permissions_of",
+        "register_permissions",
+        "require_permission",
+        "revoke_permission",
     ),
     "links": (
-        "_app_link_refused", "_duration", "_signin_link", "_verify_mail", "create_invite", "create_magic_token",
-        "create_signin_link", "magic_url", "peek_magic", "redeem_magic", "send_verify_email",
+        "_app_link_refused",
+        "_duration",
+        "_signin_link",
+        "_verify_mail",
+        "create_invite",
+        "create_magic_token",
+        "create_signin_link",
+        "magic_url",
+        "peek_magic",
+        "redeem_magic",
+        "send_verify_email",
     ),
     "mail": (
-        "_access_notice", "_mail_destination_ok", "_security_event", "_token_hash", "_token_mail",
-        "_token_rejected", "after_response", "ensure_admin", "mail_configured", "send_mail", "set_mailer",
+        "_access_notice",
+        "_mail_destination_ok",
+        "_security_event",
+        "_token_hash",
+        "_token_mail",
+        "_token_rejected",
+        "after_response",
+        "ensure_admin",
+        "mail_configured",
+        "send_mail",
+        "set_mailer",
     ),
     "qr": (
-        "_qr_approve", "_qr_deny", "_qr_hash", "_qr_links", "_qr_may_approve", "_qr_own", "_qr_peek",
-        "_qr_redeem", "_qr_start",
+        "_qr_approve",
+        "_qr_deny",
+        "_qr_hash",
+        "_qr_links",
+        "_qr_may_approve",
+        "_qr_own",
+        "_qr_peek",
+        "_qr_redeem",
+        "_qr_start",
     ),
     "resource": (
-        "_check_resource", "_unlock_resource", "list_resource_secrets", "remove_resource_secret",
-        "require_resource", "resource_unlocked", "set_resource_secret",
+        "_check_resource",
+        "_unlock_resource",
+        "list_resource_secrets",
+        "remove_resource_secret",
+        "require_resource",
+        "resource_unlocked",
+        "set_resource_secret",
     ),
     "saml": (
-        "_address_proven_by_source", "_check_saml", "_saml_identifier",
+        "_address_proven_by_source",
+        "_check_saml",
+        "_saml_identifier",
     ),
     "signin": (
-        "_extract_api_key", "app_password_hosts",
-        "_after_the_factor", "_complete_step", "_confirm", "_confirm_options", "_confirms_at_oidc", "_confirms_at_provider", "_confirms_at_saml",
-        "_counts_as_stepup", "_create_session",
-        "_enforce", "_enforce_route_chain", "_first_password", "_fresh_enough", "_login_redirect_after",
-        "_note_login", "_only_with_session", "_other_after_completion", "_reauth_target", "_redeem_sign_in",
-        "_redirect_factor", "_require_fresh", "_reserve_sign_in", "_setup_password", "_sign_in_locked",
-        "_sign_in_no", "_signed_in", "_stay_chosen", "_stepup_secret", "_successor", "_ttl", "apply_factor",
-        "change_password", "complete_totp", "confirm_password", "confirm_pin", "confirm_totp", "login_fresh",
-        "login_password", "login_pin", "login_totp", "require", "require_admin", "require_mfa", "require_role",
-        "require_session", "require_user", "set_initial_password", "start_session", "stepup_fresh",
+        "_extract_api_key",
+        "app_password_hosts",
+        "_after_the_factor",
+        "_complete_step",
+        "_confirm",
+        "_confirm_options",
+        "_confirms_at_oidc",
+        "_confirms_at_provider",
+        "_confirms_at_saml",
+        "_counts_as_stepup",
+        "_create_session",
+        "_enforce",
+        "_enforce_route_chain",
+        "_first_password",
+        "_fresh_enough",
+        "_login_redirect_after",
+        "_note_login",
+        "_only_with_session",
+        "_other_after_completion",
+        "_reauth_target",
+        "_redeem_sign_in",
+        "_redirect_factor",
+        "_require_fresh",
+        "_reserve_sign_in",
+        "_setup_password",
+        "_sign_in_locked",
+        "_sign_in_no",
+        "_signed_in",
+        "_stay_chosen",
+        "_stepup_secret",
+        "_successor",
+        "_ttl",
+        "apply_factor",
+        "change_password",
+        "complete_totp",
+        "confirm_password",
+        "confirm_pin",
+        "confirm_totp",
+        "login_fresh",
+        "login_password",
+        "login_pin",
+        "login_totp",
+        "require",
+        "require_admin",
+        "require_mfa",
+        "require_role",
+        "require_session",
+        "require_user",
+        "set_initial_password",
+        "start_session",
+        "stepup_fresh",
     ),
     "group_import": ("_check_idp_catalog", "_import_idp_groups"),
     "trust": (
-        "_administers", "_trust_challenge", "_trust_cookie", "_trust_fill", "_trust_issue", "_trust_key",
-        "_trust_label", "_trust_script_file", "_trust_set_cookie",
-        "_trust_offered", "_trust_proof_cookie", "_trust_proven", "_trust_revoke", "_trust_script", "_trust_section",
+        "_administers",
+        "_trust_challenge",
+        "_trust_cookie",
+        "_trust_fill",
+        "_trust_issue",
+        "_trust_key",
+        "_trust_label",
+        "_trust_script_file",
+        "_trust_set_cookie",
+        "_trust_offered",
+        "_trust_proof_cookie",
+        "_trust_proven",
+        "_trust_revoke",
+        "_trust_script",
+        "_trust_section",
         "_trust_spki",
-        "_trust_cookie_here", "_trust_skip", "_trusted_row", "_trusted_view",
+        "_trust_cookie_here",
+        "_trust_skip",
+        "_trusted_row",
+        "_trusted_view",
     ),
     "selfservice": (
-        "_forgot_outcome", "_magic_request_outcome", "_register_outcome", "_reset_outcome", "_self_outcome",
-        "_self_public", "_send_after", "_totp_setup_check", "magic_link_request", "qr_start", "register",
-        "request_password_reset", "reset_password", "setup_status", "totp_confirm_setup", "totp_start",
+        "_forgot_outcome",
+        "_magic_request_outcome",
+        "_register_outcome",
+        "_reset_outcome",
+        "_self_outcome",
+        "_self_public",
+        "_send_after",
+        "_totp_setup_check",
+        "magic_link_request",
+        "qr_start",
+        "register",
+        "request_password_reset",
+        "reset_password",
+        "setup_status",
+        "totp_confirm_setup",
+        "totp_start",
     ),
     "startup": ("_start_checks", "_start_clients"),
     "users": (
-        "_account_of_session", "_admin_claim_announce", "_admin_claim_failure", "_admin_panel_visible",
-        "_catalog_actor", "_claim_file_auto", "_claim_file_away", "_consume_admin_claim", "_create_account",
-        "_delegate_scopes", "_delegation", "_determine_current_user", "_first_owner", "_lock_audit",
-        "_lock_effects", "_maybe_promote_admin", "_mercy", "_oidc_recheck", "_oidc_swap", "_pin_chain_step",
-        "_purge_demo", "_precreated_by_mail", "_quota_error", "_remember_oidc_session", "_renew_password", "_renew_session", "_renew_user",
-        "_refuse_over_quota", "_reset_access", "_rotate_csrf", "_seed_demo", "_session_from_request", "_strip_delegate_roles",
-        "admin_claim_token", "admin_exists", "apply_idp_groups", "create_role", "create_user", "current_user",
-        "delete_role", "delete_user", "get_user", "grant_mfa_enrollment", "has_role", "identifier_taken",
-        "is_admin", "known_roles", "mfa_enrollment_allowed", "own_events", "pending_user",
-        "revoke_mfa_enrollment", "role_catalog", "role_usage", "session_user", "set_disabled", "set_owner",
-        "set_roles", "totp_enrollment_user", "user_roles",
+        "_account_of_session",
+        "_admin_claim_announce",
+        "_admin_claim_failure",
+        "_admin_panel_visible",
+        "_catalog_actor",
+        "_claim_file_auto",
+        "_claim_file_away",
+        "_consume_admin_claim",
+        "_create_account",
+        "_delegate_scopes",
+        "_delegation",
+        "_determine_current_user",
+        "_first_owner",
+        "_lock_audit",
+        "_lock_effects",
+        "_maybe_promote_admin",
+        "_mercy",
+        "_oidc_recheck",
+        "_oidc_swap",
+        "_pin_chain_step",
+        "_purge_demo",
+        "_precreated_by_mail",
+        "_quota_error",
+        "_remember_oidc_session",
+        "_renew_password",
+        "_renew_session",
+        "_renew_user",
+        "_refuse_over_quota",
+        "_reset_access",
+        "_rotate_csrf",
+        "_seed_demo",
+        "_session_from_request",
+        "_strip_delegate_roles",
+        "admin_claim_token",
+        "admin_exists",
+        "apply_idp_groups",
+        "create_role",
+        "create_user",
+        "current_user",
+        "delete_role",
+        "delete_user",
+        "get_user",
+        "grant_mfa_enrollment",
+        "has_role",
+        "identifier_taken",
+        "is_admin",
+        "known_roles",
+        "mfa_enrollment_allowed",
+        "own_events",
+        "pending_user",
+        "revoke_mfa_enrollment",
+        "role_catalog",
+        "role_usage",
+        "session_user",
+        "set_disabled",
+        "set_owner",
+        "set_roles",
+        "totp_enrollment_user",
+        "user_roles",
     ),
 }
 _PARTS = {name: part for part, names in _PART_METHODS.items() for name in names}
@@ -441,6 +813,7 @@ class _BuildingBlocks(type):
         if part is None:
             raise AttributeError(f"type object {cls.__name__!r} has no attribute {name!r}")
         import importlib
+
         setattr(cls, name, getattr(importlib.import_module(f"{__package__}._manager_{part}"), name))
         return getattr(cls, name)
 
@@ -454,18 +827,23 @@ class TinySesam(metaclass=_BuildingBlocks):
         # HTML browser → redirect to login; otherwise (API/JSON) → 401
         if "text/html" in request.headers.get("accept", ""):
             from urllib.parse import quote
+
             nxt = quote(request.url.path, safe="/")
-            raise HTTPException(307, headers={"Location": f"{self.browser_path(request, self.cfg.login_path)}?next={nxt}"})
+            raise HTTPException(
+                307, headers={"Location": f"{self.browser_path(request, self.cfg.login_path)}?next={nxt}"}
+            )
         raise HTTPException(401, self.t("api.not_signed_in"))
 
     def _deny_stepup(self, request: Request) -> NoReturn:
         # signed in, but factor not fresh. Browser → redirect to /auth/reauth; otherwise 403 + hint header.
         if "text/html" in request.headers.get("accept", ""):
             from urllib.parse import quote
+
             nxt = quote(request.url.path, safe="/")
             raise HTTPException(307, headers={"Location": f"{self.browser_path(request, '/auth/reauth')}?next={nxt}"})
-        raise HTTPException(403, self.t("api.stepup"),
-                            headers={"X-TinySesam-Reauth": self.browser_path(request, "/auth/reauth")})
+        raise HTTPException(
+            403, self.t("api.stepup"), headers={"X-TinySesam-Reauth": self.browser_path(request, "/auth/reauth")}
+        )
 
     def _refuse_derived_keys(self) -> None:
         """Refuse to start while a gate key or pepper derived from the vault key (≤ 0.25.x) is still in a keyring.
@@ -477,22 +855,29 @@ class TinySesam(metaclass=_BuildingBlocks):
         "Updating")."""
         from .errors import ConfigError
         from . import keys as _keys
+
         found = []
         for ring in (self._gate_keyring, self._pepper_keyring):
             for k in ring.keys:
                 if k.note != self._BASE_KEY_NOTE:
                     continue
                 if ring.origin in ("environment", "file"):
-                    where = (f"remove it from {_keys.ENV[ring.purpose]}_PREVIOUS" if ring.origin == "environment"
-                             else f"remove its line from {ring.path}")
+                    where = (
+                        f"remove it from {_keys.ENV[ring.purpose]}_PREVIOUS"
+                        if ring.origin == "environment"
+                        else f"remove its line from {ring.path}"
+                    )
                 else:
-                    where = (f"tinysesam keys retire --db {self.cfg.db_path} --purpose {ring.purpose} --kid {k.kid}"
-                             + (" --force" if ring.purpose == _keys.PEPPER else ""))
+                    where = f"tinysesam keys retire --db {self.cfg.db_path} --purpose {ring.purpose} --kid {k.kid}" + (
+                        " --force" if ring.purpose == _keys.PEPPER else ""
+                    )
                 found.append(f"{ring.purpose} {k.kid}: {where}")
         if found:
-            raise ConfigError("A key derived from the vault key by a version up to 0.25.x is still in a keyring (note "
-                              f"{self._BASE_KEY_NOTE}); this version no longer starts with it. Remove it, then start "
-                              "again — `tinysesam keys list` shows the keys:\n  " + "\n  ".join(found))
+            raise ConfigError(
+                "A key derived from the vault key by a version up to 0.25.x is still in a keyring (note "
+                f"{self._BASE_KEY_NOTE}); this version no longer starts with it. Remove it, then start "
+                "again — `tinysesam keys list` shows the keys:\n  " + "\n  ".join(found)
+            )
 
     def __getattr__(self, name) -> Any:
         """A method of a building block (`_PARTS`): the class loads it, the instance gets it bound (T-112)."""
@@ -523,13 +908,16 @@ class TinySesam(metaclass=_BuildingBlocks):
         # and marks it (`_tenant`). Without tenants a database that was the tenant `main` checks that it may go back.
         tenant = self.__dict__.get("_tenant")
         if config.tenants and tenant is None:
-            raise ConfigError("TinySesamConfig.tenants is set: build tinysesam.Tenants(config), which opens the "
-                              "database of each tenant — one TinySesam serves one database.")
+            raise ConfigError(
+                "TinySesamConfig.tenants is set: build tinysesam.Tenants(config), which opens the "
+                "database of each tenant — one TinySesam serves one database."
+            )
         self.cfg = config
-        config._watch(self)        # B-22: a role field set later is compared at once (`_roles_seen_check`)
+        config._watch(self)  # B-22: a role field set later is compared at once (`_roles_seen_check`)
         self.store = Store(config.db_path)
         if tenant is None and self.store.get_setting("tenants_hoster_db"):
             from ._hoster_store import refuse_switch_off
+
             try:
                 refuse_switch_off(str(self.store.get_setting("tenants_hoster_db")), config.db_path)
             except ConfigError:
@@ -537,25 +925,31 @@ class TinySesam(metaclass=_BuildingBlocks):
                 raise
         # The building blocks of the features this configuration switches on (T-112); the others never load.
         _features.load_enabled(config)
-        self.store.idle_sec = (max(0, int(config.session_idle_minutes or 0)) * 60,
-                                   max(0, int(config.session_idle_minutes_remember or 0)) * 60)
+        self.store.idle_sec = (
+            max(0, int(config.session_idle_minutes or 0)) * 60,
+            max(0, int(config.session_idle_minutes_remember or 0)) * 60,
+        )
         # Secrets at rest only encrypted (H-14/H-15, mandatory). The vault keyring comes from the environment, the
         # configuration or next to the database; a wrong one aborts startup (`extract_secrets`, BEFORE anything else
         # reads or writes an encrypted value).
         from . import keys as _keys
         from . import vault as _vault
+
         tenant_ring = self.__dict__.get("_tenant_keyring")
         self._vault_keyring = tenant_ring or _keys.load_vault(config.db_path, config.secrets_key_file)
         self._key_name_origin = self._vault_keyring.origin
-        self.store.vault = _vault.Vault(self._vault_keyring, reload=None if tenant_ring
-                                        else _keys.reloader(config.db_path, config.secrets_key_file),
-                                        watch=self.__dict__.get("_tenant_watch") if tenant_ring else None)
+        self.store.vault = _vault.Vault(
+            self._vault_keyring,
+            reload=None if tenant_ring else _keys.reloader(config.db_path, config.secrets_key_file),
+            watch=self.__dict__.get("_tenant_watch") if tenant_ring else None,
+        )
         self.store.extract_secrets()
         # Gate token (ADR-9, T-19) — since T-48 a random key of its own, never derived from the vault key: whoever
         # reads the vault key alone mints no gate token. Always loaded, even when the gate is off: `tinysesam
         # gate-key` should be able to prepare the proxy before the switch is flipped.
-        self._gate_keyring = (self.__dict__.get("_tenant_gate_keyring")
-                              or _keys.load_stored(_keys.GATE, self.store, str(config.gate_key_file or "")))
+        self._gate_keyring = self.__dict__.get("_tenant_gate_keyring") or _keys.load_stored(
+            _keys.GATE, self.store, str(config.gate_key_file or "")
+        )
         self._gate_key_name = _keys.gate_private(self._gate_keyring.active.material)
         # Approvals of application actions (stage B): the confirmations get a key of their OWN (purpose `approval`,
         # ADR-12) — never the gate key, which the proxy trusts without checking `typ`. Loaded (and on the first start
@@ -586,17 +980,19 @@ class TinySesam(metaclass=_BuildingBlocks):
             if affected:
                 security.seclog.error("%s (%d affected hashes)", _passwords.ARGON2_MISSING, affected)
         self.store.audit_ip_pseudonym = bool(config.audit_ip_pseudonymize)
-        self._log_throttle: dict = {}   # see `_once_per`
+        self._log_throttle: dict = {}  # see `_once_per`
         # Just fully signed-in sessions (handle) whose cookie is not set yet — see
         # `_create_session` and `set_cookie` (CSRF rotation at sign-in, 0.20.1).
         from collections import OrderedDict
         import threading
+
         self._fresh_sign_ins: "OrderedDict[str, None]" = OrderedDict()
         self._fresh_lock = threading.Lock()
         self.templates = Templates()
         self._messages: dict = {}
         self._mailer_override = None
         from .mailer import Outbox
+
         self._outbox = Outbox()
         # Own small outbox for lockout notices (ASVS 6.3.5): it is filled by whoever sends
         # failed attempts — a flood must not displace sign-in links and resets in the main outbox.
@@ -605,7 +1001,7 @@ class TinySesam(metaclass=_BuildingBlocks):
         # would otherwise hold every due request until the timeout — from `async` routes including the event loop
         # (attack on the second round, finding 6, same class as B6-6).
         self._oidc_outcome = Outbox(worker=2, max_unclosed=200)
-        self._closed = False          # `close()` (T-67)
+        self._closed = False  # `close()` (T-67)
         #: Opt-in notification for security events on one's own account (finding B2-2,
         #: recommendation H-6) — see `SECURITY_EVENTS`. Call `hook(event, account,
         #: details)`; `account` has `id`, `username`, `email`, `display_name`. TinySesam
@@ -629,6 +1025,7 @@ class TinySesam(metaclass=_BuildingBlocks):
         # The failure marker hangs on the manager, not on the client: it also applies to a client
         # set by hand (`auth.ldap = own_client`) — rationale at `FailureMarker`.
         from .ldap_ import FailureMarker
+
         self._ldap_failure = FailureMarker()
         self.saml = None
         if config.security_log:
@@ -650,14 +1047,16 @@ class TinySesam(metaclass=_BuildingBlocks):
         (`store.role_invalid`, T-85) — the one check of every path that stores roles on an account or a key."""
         for role in roles or []:
             if role_invalid(role):
-                error = ConfigError(f"Role name not allowed (comma, control character, surrounding spaces or empty): "
-                                    f"{role!r}")
+                error = ConfigError(
+                    f"Role name not allowed (comma, control character, surrounding spaces or empty): {role!r}"
+                )
                 error.field = "roles"
                 raise error
 
     #: The kinds of an API key (R6-5), English since 0.22.0: `automation` works alone and
     #: never carries the admin flag, `human` applies only together with a session of the same account.
     _KEY_KINDS = ("automation", "human")
+
     @staticmethod
     def _key_kind(row) -> str:
         """The kind of a key row: `automation` or `human`. Empty means `automation`; anything else stays as it is,
@@ -674,8 +1073,13 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: Why all keys of an account were revoked — `reason` in the event `api_keys_revoked`
     #: (`on_security_event`). Up to 0.21.x German (`lock`, `admin_passwort`, `passwort_reset`,
     #: `sitzungen_beendet`), with the keys `anzahl`/`reason` instead of `count`/`reason`.
-    _KEYS_REVOKED_REASONS = ("account_disabled", "admin_password_reset", "password_reset",
-                                "sessions_revoked", "access_reset")
+    _KEYS_REVOKED_REASONS = (
+        "account_disabled",
+        "admin_password_reset",
+        "password_reset",
+        "sessions_revoked",
+        "access_reset",
+    )
 
     #: How long the same app-password use or refusal (row, IP, outcome) is not written to the audit log again —
     #: a WebDAV client sends the password with every request (like `_APIKEY_AUDIT_WINDOW`).
@@ -732,14 +1136,30 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: with `notify_new_access` (a reset the holder did not ask for is how a misused approver right shows).
     #: `api_keys_revoked` and the others then carry the reason `access_reset`.
     SECURITY_EVENTS = (
-        "password_changed", "pin_set", "pin_disabled", "totp_enabled", "totp_disabled",
-        "recovery_codes_generated", "recovery_code_used", "passkey_added", "passkey_removed",
-        "api_key_created", "api_key_revoked", "api_keys_revoked",
-        "email_changed", "username_changed",
-        "oauth_device_connected", "oauth_device_revoked", "oauth_token_reuse",
-        "signin_link_issued", "device_signed_in",
-        "app_password_created", "app_password_revoked", "app_passwords_revoked",
-        "oauth_service_paired", "oauth_service_revoked",
+        "password_changed",
+        "pin_set",
+        "pin_disabled",
+        "totp_enabled",
+        "totp_disabled",
+        "recovery_codes_generated",
+        "recovery_code_used",
+        "passkey_added",
+        "passkey_removed",
+        "api_key_created",
+        "api_key_revoked",
+        "api_keys_revoked",
+        "email_changed",
+        "username_changed",
+        "oauth_device_connected",
+        "oauth_device_revoked",
+        "oauth_token_reuse",
+        "signin_link_issued",
+        "device_signed_in",
+        "app_password_created",
+        "app_password_revoked",
+        "app_passwords_revoked",
+        "oauth_service_paired",
+        "oauth_service_revoked",
         "signed_in_after_failures",
         "approval_approved",
         "access_reset",
@@ -748,10 +1168,20 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: The events that mean NEW access to the account — they go to the owner by mail as well
     #: (`notify_new_access`, T-47), if delivery is configured. A password change counts only when an
     #: administrator made it (`by_operator`): the holder's own change is no news to the holder.
-    _ACCESS_MAIL_EVENTS = ("passkey_added", "totp_enabled", "pin_set", "api_key_created",
-                           "device_signed_in", "signin_link_issued", "password_changed",
-                           "oauth_device_connected", "oauth_token_reuse", "app_password_created",
-                           "oauth_service_paired", "access_reset")
+    _ACCESS_MAIL_EVENTS = (
+        "passkey_added",
+        "totp_enabled",
+        "pin_set",
+        "api_key_created",
+        "device_signed_in",
+        "signin_link_issued",
+        "password_changed",
+        "oauth_device_connected",
+        "oauth_token_reuse",
+        "app_password_created",
+        "oauth_service_paired",
+        "access_reset",
+    )
 
     #: Events mailed under `notify_login_failures` instead of `notify_new_access` (T-63).
     _FAILURE_MAIL_EVENTS = ("signed_in_after_failures",)
@@ -771,10 +1201,12 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: is under the typed-in identifier and arises only if the LDAP password of the OTHER entry was right — on the
     #: local owner's account page it would be exactly the oracle that the rejection closes. The
     #: operator's audit log keeps the real names.
-    _OWN_VIEW = {"email_change_taken": "email_change_requested",
-                       "email_change_reserved": "email_change_requested",
-                       "federation_email_confirm": None,
-                       "ldap_identifier_rejected": None}
+    _OWN_VIEW = {
+        "email_change_taken": "email_change_requested",
+        "email_change_reserved": "email_change_requested",
+        "federation_email_confirm": None,
+        "ldap_identifier_rejected": None,
+    }
 
     #: Factors through which the identity comes from a FOREIGN provider. For them `_maybe_promote_admin`
     #: applies fail-closed: without explicit evidence an allowlist address there
@@ -798,9 +1230,21 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: public surface is English (PO decision 2026-09-27), and internals do not belong in
     #: its guarantee. A list of the allowed rather than the forbidden columns: a new column of the
     #: store does not silently become part of the guarantee. Depending on the path, `_via` and `_key_kind` are added.
-    _ACCOUNT_FIELDS = ("id", "username", "display_name", "email", "email_verified", "is_admin",
-                     "is_owner", "roles", "is_service", "disabled", "first_login_at",
-                     "mfa_enroll_until", "created_at")
+    _ACCOUNT_FIELDS = (
+        "id",
+        "username",
+        "display_name",
+        "email",
+        "email_verified",
+        "is_admin",
+        "is_owner",
+        "roles",
+        "is_service",
+        "disabled",
+        "first_login_at",
+        "mfa_enroll_until",
+        "created_at",
+    )
 
     @classmethod
     def _as_dict(cls, line) -> Optional[dict]:
@@ -854,37 +1298,34 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: (PO decision 2026-09-27); the codes up to 0.21.x remain in audit and security log.
     NAME_BINDING_REFUSALS = {
         "address_as_name": "the name says nothing about the person (control characters, or the "
-                           "unverified mail value of a source that is not trusted)",
+        "unverified mail value of a source that is not trusted)",
         "invalid_identifier": "the identifier is unusable (leading/trailing or control characters, "
-                              "or placeholder form)",
+        "or placeholder form)",
         "conflict": "the identifier already belongs to another account",
         "bound_elsewhere": "the account already carries a different identifier",
         "self_chosen_name": "the name was chosen by the person (sign-up or rename) and says nothing "
-                            "about who has that name in the directory",
+        "about who has that name in the directory",
         "name_from_other_source": "the name comes from another source that created the account "
-                                  "(OIDC, SAML or LDAP) and says nothing about who has that name "
-                                  "in this one",
-        "binding_window_expired": "the window for binding by name has passed "
-                                  "(federation_name_binding_days)",
+        "(OIDC, SAML or LDAP) and says nothing about who has that name "
+        "in this one",
+        "binding_window_expired": "the window for binding by name has passed (federation_name_binding_days)",
         "unlinked_by_holder": "the person unlinked this source's identity from the account themselves",
     }
     #: The same reasons in the security log (the audit line `<source>_name_binding_closed … reason=` carries
     #: the code itself).
     _REBINDING_LOG = {
         "address_as_name": "the name says nothing about the person "
-                           "(control characters, or the unverified mail value of a source that "
-                           "is not trusted)",
-        "invalid_identifier": "the identifier is unusable (edge/control characters "
-                              "or placeholder form)",
+        "(control characters, or the unverified mail value of a source that "
+        "is not trusted)",
+        "invalid_identifier": "the identifier is unusable (edge/control characters or placeholder form)",
         "conflict": "the identifier already belongs to another account",
         "bound_elsewhere": "the account already carries a different identifier",
         "self_chosen_name": "the name was chosen by the user (registration "
-                            "or rename) and says nothing about who has that name in the directory",
+        "or rename) and says nothing about who has that name in the directory",
         "name_from_other_source": "the name comes from another source that created the "
-                                  "account (OIDC, SAML or LDAP) and says nothing about who has "
-                                  "that name in this one",
-        "binding_window_expired": "the window for binding by name has "
-                                  "passed (federation_name_binding_days)",
+        "account (OIDC, SAML or LDAP) and says nothing about who has "
+        "that name in this one",
+        "binding_window_expired": "the window for binding by name has passed (federation_name_binding_days)",
         "unlinked_by_holder": "the person unlinked this source's identity from the account themselves",
     }
 
@@ -1012,7 +1453,7 @@ class TinySesam(metaclass=_BuildingBlocks):
     # additionally holds a long secret (in its page, never on screen); only its hash is in the
     # payload. Whoever sees the code on the screen can approve it for their own account at most,
     # never take over the session that the approval creates.
-    _QR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no I/L/O/0/1 — read off a screen
+    _QR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no I/L/O/0/1 — read off a screen
     _QR_LENGTH = 8
 
     @classmethod
@@ -1130,9 +1571,16 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: always sent (see `FORWARD_HEADERS_MANDATORY`): a gate client after spec v2 refuses a request without it.
     #: `Remote-Permissions` (T-101, ADR-17) carries the account's permissions for the application of the request's host
     #: (`apps[id].hosts`), joined with `,` like the groups; empty (not set) for a host of no application. Claim `ts_perms`.
-    FORWARD_HEADERS_DEFAULT = {"user": "Remote-User", "name": "Remote-Name",
-                               "email": "Remote-Email", "groups": "Remote-Groups", "id": "Remote-Id",
-                               "auth": "Remote-Auth", "kind": "Remote-Kind", "perms": "Remote-Permissions"}
+    FORWARD_HEADERS_DEFAULT = {
+        "user": "Remote-User",
+        "name": "Remote-Name",
+        "email": "Remote-Email",
+        "groups": "Remote-Groups",
+        "id": "Remote-Id",
+        "auth": "Remote-Auth",
+        "kind": "Remote-Kind",
+        "perms": "Remote-Permissions",
+    }
     #: The longest `Remote-Permissions` value (bytes): a larger set is refused with 403, never cut — a cut list would
     #: be a different set of rights. 2048 keeps the gate token below the 4096 bytes a client accepts (spec §4.4).
     PERMISSIONS_VALUE_MAX = 2048
@@ -1181,11 +1629,12 @@ class TinySesam(metaclass=_BuildingBlocks):
     def _url_rest(url: str) -> str:
         """Path and query of an absolute URL exactly as written (no fragment), "" when there is none."""
         from urllib.parse import urlsplit
+
         try:
             parts = urlsplit(url)
         except ValueError:
             return ""
-        rest = url.split("://", 1)[1][len(parts.netloc):].split("#", 1)[0]
+        rest = url.split("://", 1)[1][len(parts.netloc) :].split("#", 1)[0]
         return rest if rest.startswith(("/", "?")) else ""
 
     @staticmethod
@@ -1210,10 +1659,30 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: The docstring used to name 'magic_sent' and 'resource_pin', neither of which ever existed, and
     #: left out seven real ones. A typo thereby remained silently without consequence: the own page
     #: was registered and never called.
-    PAGES = ("account", "account_setup", "area", "error", "forgot", "gate_logged_out", "gate_logout", "gateway_home", "login", "logout",
-             "magic_confirm", "magic_invalid",
-              "magic_request", "pin", "qr_approve", "qr_login", "reauth", "register", "reset",
-              "resource_unlock", "totp", "totp_setup")
+    PAGES = (
+        "account",
+        "account_setup",
+        "area",
+        "error",
+        "forgot",
+        "gate_logged_out",
+        "gate_logout",
+        "gateway_home",
+        "login",
+        "logout",
+        "magic_confirm",
+        "magic_invalid",
+        "magic_request",
+        "pin",
+        "qr_approve",
+        "qr_login",
+        "reauth",
+        "register",
+        "reset",
+        "resource_unlock",
+        "totp",
+        "totp_setup",
+    )
 
     # ---------- The app frame (T-91) ----------
     #: The query members that may name the application a person comes from: `app=<host>` directly, or the target
@@ -1224,8 +1693,15 @@ class TinySesam(metaclass=_BuildingBlocks):
     #: The rate of `GET /auth/account.json` and `/.tinysesam/account.json`: reads per account and minute.
     _ACCOUNT_JSON_PER_MINUTE = 60
     #: The sections of the account page an application can link to (`#…`), as named in `account_overview()["links"]`.
-    _ACCOUNT_ANCHORS = {"sessions": "sessions", "totp": "totp", "passkeys": "passkeys", "devices": "devices",
-                       "app_passwords": "app-passwords", "services": "services", "trusted_browsers": "trusted"}
+    _ACCOUNT_ANCHORS = {
+        "sessions": "sessions",
+        "totp": "totp",
+        "passkeys": "passkeys",
+        "devices": "devices",
+        "app_passwords": "app-passwords",
+        "services": "services",
+        "trusted_browsers": "trusted",
+    }
 
     @staticmethod
     def _coarse_agent(agent) -> Optional[str]:
@@ -1234,12 +1710,38 @@ class TinySesam(metaclass=_BuildingBlocks):
         ua = str(agent or "")
         if not ua:
             return None
-        browser = next((name for needle, name in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"),
-                                                  ("Chrome/", "Chrome"), ("Chromium/", "Chromium"),
-                                                  ("Safari/", "Safari"), ("curl/", "curl")) if needle in ua), None)
-        system = next((name for needle, name in (("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iPadOS"),
-                                                 ("Windows", "Windows"), ("Mac OS X", "macOS"), ("CrOS", "ChromeOS"),
-                                                 ("Linux", "Linux")) if needle in ua), None)
+        browser = next(
+            (
+                name
+                for needle, name in (
+                    ("Edg/", "Edge"),
+                    ("OPR/", "Opera"),
+                    ("Firefox/", "Firefox"),
+                    ("Chrome/", "Chrome"),
+                    ("Chromium/", "Chromium"),
+                    ("Safari/", "Safari"),
+                    ("curl/", "curl"),
+                )
+                if needle in ua
+            ),
+            None,
+        )
+        system = next(
+            (
+                name
+                for needle, name in (
+                    ("Android", "Android"),
+                    ("iPhone", "iOS"),
+                    ("iPad", "iPadOS"),
+                    ("Windows", "Windows"),
+                    ("Mac OS X", "macOS"),
+                    ("CrOS", "ChromeOS"),
+                    ("Linux", "Linux"),
+                )
+                if needle in ua
+            ),
+            None,
+        )
         if browser and system:
             return f"{browser} · {system}"
         return browser or system
@@ -1270,6 +1772,7 @@ class TinySesam(metaclass=_BuildingBlocks):
             yield
         finally:
             import asyncio
+
             await asyncio.to_thread(self.close)
 
     def __enter__(self):
@@ -1277,32 +1780,3 @@ class TinySesam(metaclass=_BuildingBlocks):
 
     def __exit__(self, *exc) -> None:
         self.close()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

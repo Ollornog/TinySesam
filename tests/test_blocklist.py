@@ -9,6 +9,7 @@ Until H1 the built-in blocklist held 128 entries, 86 of them long enough to be c
   (c) through the library: registration-style policy check rejects an entry, accepts a long passphrase
   (d) the generator's selection rule on a small input (`scripts/_blocklist.py`)
 """
+
 from __future__ import annotations
 
 import os
@@ -40,16 +41,20 @@ assert all(8 <= len(e) <= pw.PASSWORD_MAX_LENGTH for e in entries)
 assert all(e == e.lower() and e == e.strip() for e in entries)
 assert not any(c < " " or c == "\x7f" for e in entries for c in e)
 head = "\n".join(header)
-for must in ("MIT License", "Copyright (c) 2018 Daniel Miessler", "public domain",
-             "xato-net-10-million-passwords-100000.txt", "sha256 "):
+for must in (
+    "MIT License",
+    "Copyright (c) 2018 Daniel Miessler",
+    "public domain",
+    "xato-net-10-million-passwords-100000.txt",
+    "sha256 ",
+):
     assert must in head, f"header without {must!r}"
-assert entries[:3] == ["password", "12345678", "123456789"], entries[:3]   # frequency order
+assert entries[:3] == ["password", "12345678", "123456789"], entries[:3]  # frequency order
 ok("common_passwords.txt: 10,000 entries of 8–256 characters, lower case, unique; source and MIT notice in the header")
 
 # ---------- (b) every entry is rejected, and the file is what does it ----------
 hand_only = pw.with_cores(pw.BLOCKLIST)
-passed_before = [e for e in entries
-                 if e not in hand_only and pw._core(e) not in hand_only and not pw._trivial(e)]
+passed_before = [e for e in entries if e not in hand_only and pw._core(e) not in hand_only and not pw._trivial(e)]
 assert len(passed_before) > 5000, len(passed_before)
 rejected = [e for e in entries if pw.password_defect(e, 8) == ("weak", {})]
 assert len(rejected) == len(entries), [e for e in entries if e not in set(rejected)][:5]
@@ -68,8 +73,12 @@ ok(f"password_policy_error: {probe!r} rejected, a long passphrase accepted")
 # ---------- (d) the generator's selection rule ----------
 import _blocklist  # noqa: E402
 
-raw = "\n".join(["short", "Password1", "password1", "  spaced-out  ", "ctrl\x01char1", "# comment line",
-                 "x" * 300, "ÄÖÜäöüßxx"]).encode() + b"\n\xff\xfebadutf8\n"
+raw = (
+    "\n".join(
+        ["short", "Password1", "password1", "  spaced-out  ", "ctrl\x01char1", "# comment line", "x" * 300, "ÄÖÜäöüßxx"]
+    ).encode()
+    + b"\n\xff\xfebadutf8\n"
+)
 old = _blocklist.ENTRIES
 try:
     _blocklist.ENTRIES = 3

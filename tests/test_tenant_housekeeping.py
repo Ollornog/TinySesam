@@ -8,6 +8,7 @@ What it proves, with 1,000 tenants and `open_max` 50 after a restart:
 - a day of hourly runs reaches every tenant, and a tenant cleaned within the day is not opened again until it is due
   or used; an archived tenant is never cleaned; one tenant's failure does not stop the others.
 """
+
 from __future__ import annotations
 
 import math
@@ -29,9 +30,13 @@ def ok(name):
 
 
 def config(folder):
-    return TinySesamConfig(db_path=os.path.join(folder, "main.db"), base_url="https://auth.example.com",
-                           passkey_enabled=False, lang="en",
-                           tenants={"hoster_db": os.path.join(folder, "hoster.db"), "open_max": OPEN_MAX})
+    return TinySesamConfig(
+        db_path=os.path.join(folder, "main.db"),
+        base_url="https://auth.example.com",
+        passkey_enabled=False,
+        lang="en",
+        tenants={"hoster_db": os.path.join(folder, "hoster.db"), "open_max": OPEN_MAX},
+    )
 
 
 D = tempfile.mkdtemp()
@@ -68,7 +73,7 @@ for tid in active:
         pass
 assert built == active, built
 built.clear()
-in_service = N - 1 + 1                     # 999 customer tenants in service (one archived) + main
+in_service = N - 1 + 1  # 999 customer tenants in service (one archived) + main
 per_run = math.ceil(in_service / T.SWEEP_RUNS)
 
 NOW = 1_800_000_000.0
@@ -79,8 +84,10 @@ assert len(due) == len(active) + per_run, (len(due), per_run)
 assert not set(built) & set(active), "a tenant in use was opened again"
 assert len(built) == per_run - ("main" in due and "main" not in built), (len(built), per_run)
 assert len(tenants._cache) <= OPEN_MAX and set(active) <= set(tenants._cache), sorted(tenants._cache)
-ok(f"one run after a restart: the {len(active)} tenants in use plus {per_run} of the others ({len(built)} opened), "
-   f"the tenants in use stay open, at most {OPEN_MAX} open")
+ok(
+    f"one run after a restart: the {len(active)} tenants in use plus {per_run} of the others ({len(built)} opened), "
+    f"the tenants in use stay open, at most {OPEN_MAX} open"
+)
 
 for hour in range(1, T.SWEEP_RUNS):
     built.clear()
@@ -89,8 +96,10 @@ for hour in range(1, T.SWEEP_RUNS):
 assert set(cleaned) >= {f"t{i:04d}" for i in range(N - 1)} | {"main"}, "a day of runs missed a tenant"
 assert "t0999" not in cleaned, "an archived tenant was cleaned"
 assert cleaned.count("t0500") >= 1 and cleaned.count("t0501") >= 1, "a failure stopped the run"
-ok(f"a day of {T.SWEEP_RUNS} hourly runs reaches every tenant in service, never more than {per_run} opened per run; "
-   "the archived one never; a failing tenant stops nobody")
+ok(
+    f"a day of {T.SWEEP_RUNS} hourly runs reaches every tenant in service, never more than {per_run} opened per run; "
+    "the archived one never; a failing tenant stops nobody"
+)
 
 cleaned.clear()
 built.clear()
@@ -100,8 +109,10 @@ built.clear()
 tenants._gc_all(now=NOW + T.SWEEP_RUNS * 3600 - 1)
 # t0500 failed every time, so it is due again in every run — the next round retries it.
 assert cleaned == ["t0001", "t0500"] and built == ["t0500"], (cleaned, built)
-ok("within the day only a tenant used since the last run is cleaned (it was open, not opened again) and the one whose "
-   "housekeeping failed (retried every run)")
+ok(
+    "within the day only a tenant used since the last run is cleaned (it was open, not opened again) and the one whose "
+    "housekeeping failed (retried every run)"
+)
 
 TinySesam.gc = real_gc
 tenants.close()

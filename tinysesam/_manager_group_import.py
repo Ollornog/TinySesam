@@ -14,6 +14,7 @@ The rules, in the order they apply:
    or an account's hand-typed role already uses (`Store.import_idp_roles`).
 4. What is left replaces the source's last delivery (`idp_role_membership`).
 """
+
 from __future__ import annotations
 
 import logging
@@ -35,12 +36,16 @@ def _import_idp_groups(self, user_id, source: str, groups) -> Optional[dict]:
     None = the claim was missing. Returns the store's outcome (`granted`, `withdrawn`, `accepted`, `skipped`) or None
     when nothing was imported (switched off, missing claim, over the limit)."""
     from . import _role_catalog
+
     cfg = self.cfg
     if source not in SOURCES or not getattr(cfg, f"{source}_group_import", False):
         return None
     if groups is None:
-        security.seclog.warning("Group import (%s): the sign-in carried no group claim — the imported roles stay as they "
-                                "were (user_id=%s)", source, user_id)
+        security.seclog.warning(
+            "Group import (%s): the sign-in carried no group claim — the imported roles stay as they were (user_id=%s)",
+            source,
+            user_id,
+        )
         self.store.note_idp_groups(source, missing=True)
         return None
     names = group_names(source, groups)
@@ -49,9 +54,16 @@ def _import_idp_groups(self, user_id, source: str, groups) -> Optional[dict]:
         names = [n for n in names if any(filter_matches(p, n) for p in patterns)]
     limit = LIMIT_FILTERED if patterns else LIMIT_UNFILTERED
     if len(names) > limit:
-        security.seclog.warning("Group import (%s): %d groups at one sign-in, more than %d%s — nothing imported, nothing "
-                                "withdrawn (user_id=%s). Set %s_group_import_filter.", source, len(names), limit,
-                                "" if patterns else " without a filter", user_id, source)
+        security.seclog.warning(
+            "Group import (%s): %d groups at one sign-in, more than %d%s — nothing imported, nothing "
+            "withdrawn (user_id=%s). Set %s_group_import_filter.",
+            source,
+            len(names),
+            limit,
+            "" if patterns else " without a filter",
+            user_id,
+            source,
+        )
         self.store.note_idp_groups(source, over=len(names))
         return None
     owned = {r.casefold() for r in _role_catalog.config_names(cfg)}
@@ -73,14 +85,21 @@ def _import_idp_groups(self, user_id, source: str, groups) -> Optional[dict]:
     skipped.update(out["skipped"])
     out["skipped"] = skipped
     for name, reason in sorted(skipped.items()):
-        security.seclog.warning("Group import (%s): group %s skipped (%s) — it collides with a role of this installation "
-                                "or cannot be a role name (user_id=%s)", source, security.for_log(repr(name)), reason,
-                                user_id)
+        security.seclog.warning(
+            "Group import (%s): group %s skipped (%s) — it collides with a role of this installation "
+            "or cannot be a role name (user_id=%s)",
+            source,
+            security.for_log(repr(name)),
+            reason,
+            user_id,
+        )
     self.store.note_idp_groups(source, skipped=skipped, accepted=out["accepted"])
     if out["granted"] or out["withdrawn"]:
         u = self.store.get_user(user_id)
-        detail = (f"source={source} granted={','.join(_role_catalog.detail(r) for r in out['granted'])} "
-                  f"withdrawn={','.join(_role_catalog.detail(r) for r in out['withdrawn'])}")
+        detail = (
+            f"source={source} granted={','.join(_role_catalog.detail(r) for r in out['granted'])} "
+            f"withdrawn={','.join(_role_catalog.detail(r) for r in out['withdrawn'])}"
+        )
         self.audit("idp_roles_synced", str(u["username"]) if u else None, None, detail)
     return out
 
@@ -89,6 +108,7 @@ def _check_idp_catalog(self) -> list:
     """At start: IdP catalog rows no sign-in delivered for `STALE_DAYS` days, and rows of a source whose import is off —
     one log line naming them (they stay; an unused one may be deleted in the panel). Returns the stale names."""
     from .store import now as _now
+
     rows = [r for r in self.store.catalog_roles() if r.get("source")]
     if not rows:
         return []
@@ -97,9 +117,16 @@ def _check_idp_catalog(self) -> list:
     off = sorted(r["name"] for r in rows if not getattr(self.cfg, f"{r['source']}_group_import", False))
     log = logging.getLogger("tinysesam")
     if stale:
-        log.warning("Imported roles no sign-in delivered for %d days: %s. The groups may be gone at the provider; an "
-                    "unused role may be deleted in the panel (Roles).", STALE_DAYS, security.for_log(", ".join(stale)))
+        log.warning(
+            "Imported roles no sign-in delivered for %d days: %s. The groups may be gone at the provider; an "
+            "unused role may be deleted in the panel (Roles).",
+            STALE_DAYS,
+            security.for_log(", ".join(stale)),
+        )
     if off:
-        log.warning("Imported roles of a source whose group import is off: %s. They stay on the accounts and are no "
-                    "longer synchronised.", security.for_log(", ".join(off)))
+        log.warning(
+            "Imported roles of a source whose group import is off: %s. They stay on the accounts and are no "
+            "longer synchronised.",
+            security.for_log(", ".join(off)),
+        )
     return stale

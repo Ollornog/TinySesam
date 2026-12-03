@@ -1,4 +1,5 @@
 """E2: CSRF protection (double-submit). CSRF is ON here (default)."""
+
 import os
 import tempfile
 import re
@@ -12,8 +13,9 @@ def ok(name):
 
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False,
-                                 cookie_secure=False))   # csrf_enabled default True
+auth = TinySesam(
+    TinySesamConfig(db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False, cookie_secure=False)
+)  # csrf_enabled default True
 auth.ensure_admin("admin", "dummy123-long-enough")
 uid = auth.store.get_user_by_name("admin")["id"]
 app = FastAPI()
@@ -42,23 +44,36 @@ assert field and cookie and field == cookie
 ok("login page: CSRF cookie == hidden _csrf field (double-submit)")
 
 # ---------- POST WITHOUT token → 403 ----------
-r = c.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/"}, follow_redirects=False)
+r = c.post(
+    "/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/"}, follow_redirects=False
+)
 assert r.status_code == 403, r.status_code
 ok("login POST without CSRF token → 403")
 
 # ---------- POST WITH token → ok ----------
 field, cookie = csrf_token(c)
-r = c.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/", "_csrf": field},
-           follow_redirects=False)
+r = c.post(
+    "/auth/login",
+    data={"username": "admin", "password": "dummy123-long-enough", "next": "/", "_csrf": field},
+    follow_redirects=False,
+)
 assert r.status_code == 303 and c.get("/secret", headers=JSON).json() == {"u": "admin"}
 ok("login POST with valid CSRF token → 303")
 
 # ---------- R4-02: the one-time link redeems via POST — and that needs the CSRF token ----------
 _m_db = os.path.join(tempfile.mkdtemp(), "t.db")
-_m = TinySesam(TinySesamConfig(db_path=_m_db, passkey_enabled=False, cookie_secure=False,
-                               magiclink_enabled=True, base_url="https://auth.example.com"))
+_m = TinySesam(
+    TinySesamConfig(
+        db_path=_m_db,
+        passkey_enabled=False,
+        cookie_secure=False,
+        magiclink_enabled=True,
+        base_url="https://auth.example.com",
+    )
+)
 _m_uid = _m.create_user("mia", password="dummy12345-long-enough", email="mia@example.com")
-_m_app = FastAPI(); _m_app.include_router(_m.router())
+_m_app = FastAPI()
+_m_app.include_router(_m.router())
 _mc = TestClient(_m_app)
 _m_tok = _m.create_magic_token("login", user_id=_m_uid, email="mia@example.com", payload={"next": "/"})
 assert _mc.post(f"/auth/magic/{_m_tok}", follow_redirects=False).status_code == 403, "without token"
@@ -69,16 +84,21 @@ os.remove(_m_db)
 ok("R4-02: confirmation page carries the CSRF field; POST without token 403, with token redeemed")
 
 # ---------- JSON endpoint without header → 403, with header → ok ----------
-assert c.post("/auth/password", json={"current": "dummy123-long-enough", "new": "newpasswort-longxx"}).status_code == 403
+assert (
+    c.post("/auth/password", json={"current": "dummy123-long-enough", "new": "newpasswort-longxx"}).status_code == 403
+)
 tok = c.cookies.get("tinysesam_csrf")
-r = c.post("/auth/password", json={"current": "dummy123-long-enough", "new": "newpasswort-longxx"},
-           headers={"X-CSRF-Token": tok})
+r = c.post(
+    "/auth/password",
+    json={"current": "dummy123-long-enough", "new": "newpasswort-longxx"},
+    headers={"X-CSRF-Token": tok},
+)
 assert r.status_code == 200, r.status_code
 ok("JSON POST: without X-CSRF-Token → 403, with → 200")
 
 # ---------- wrong token → 403 ----------
-c.get("/auth/logout")                 # log out so the login page shows a form again
-csrf_token(c)                          # fetch a fresh CSRF cookie
+c.get("/auth/logout")  # log out so the login page shows a form again
+csrf_token(c)  # fetch a fresh CSRF cookie
 r = c.post("/auth/login", data={"username": "admin", "password": "newpasswort-longxx", "_csrf": "wrong"})
 assert r.status_code == 403
 ok("wrong CSRF token → 403")
@@ -99,9 +119,17 @@ print("\nCSRF OK ✅")
 import re as _re
 
 _db = os.path.join(tempfile.mkdtemp(), "t.db")
-_a = TinySesam(TinySesamConfig(db_path=_db, lang="de", passkey_enabled=False, cookie_secure=False,
-                               allow_signup=True, signup_require_email=False,
-                               login_identifier="username"))
+_a = TinySesam(
+    TinySesamConfig(
+        db_path=_db,
+        lang="de",
+        passkey_enabled=False,
+        cookie_secure=False,
+        allow_signup=True,
+        signup_require_email=False,
+        login_identifier="username",
+    )
+)
 _a.create_user("max", password="dummy12345-long-enough")
 _app = FastAPI()
 _app.include_router(_a.router())
@@ -116,12 +144,18 @@ assert "tinysesam_csrf" in _r1.headers.get("set-cookie", ""), "first render sets
 for _p in ("/auth/login", "/auth/register", "/gibtsnicht"):
     assert "tinysesam_csrf" not in _c.get(_p).headers.get("set-cookie", ""), _p
 
-_r = _c.post("/auth/login", data={"username": "max", "password": "dummy12345-long-enough", "next": "/", "_csrf": _tok},
-             follow_redirects=False)
+_r = _c.post(
+    "/auth/login",
+    data={"username": "max", "password": "dummy12345-long-enough", "next": "/", "_csrf": _tok},
+    follow_redirects=False,
+)
 assert _r.status_code == 303, f"token of the open page must stay valid, was {_r.status_code}"
 
 # Protection stays sharp
-assert _c.post("/auth/login", data={"username": "max", "password": "dummy12345-long-enough", "_csrf": "wrong"}).status_code == 403
+assert (
+    _c.post("/auth/login", data={"username": "max", "password": "dummy12345-long-enough", "_csrf": "wrong"}).status_code
+    == 403
+)
 assert _c.post("/auth/login", data={"username": "max", "password": "dummy12345-long-enough"}).status_code == 403
 os.remove(_db)
 print("  CSRF token stays valid across page changes; wrong/missing token still 403")
@@ -137,8 +171,9 @@ _db = os.path.join(tempfile.mkdtemp(), "t.db")
 
 
 def _instance(**kw):
-    a = TinySesam(TinySesamConfig(db_path=_db, lang="de", passkey_enabled=False, cookie_secure=False,
-                                  apikey_enabled=True, **kw))
+    a = TinySesam(
+        TinySesamConfig(db_path=_db, lang="de", passkey_enabled=False, cookie_secure=False, apikey_enabled=True, **kw)
+    )
     a.ensure_admin("admin", "dummy123-long-enough")
     ap = FastAPI()
     ap.include_router(a.router())
@@ -151,8 +186,12 @@ _a, _app = _instance(trusted_redirect_hosts=["portal.example.com"])
 def _login(head, app=None):
     cl = TestClient(app or _app)
     slot = re.search(r"name=_csrf value='([^']+)'", cl.get("/auth/login").text).group(1)
-    return cl.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/",
-                                        "_csrf": slot}, headers=head, follow_redirects=False).status_code
+    return cl.post(
+        "/auth/login",
+        data={"username": "admin", "password": "dummy123-long-enough", "next": "/", "_csrf": slot},
+        headers=head,
+        follow_redirects=False,
+    ).status_code
 
 
 class _Trap(logging.Handler):
@@ -167,8 +206,9 @@ _trap = _Trap()
 _log.addHandler(_trap)
 try:
     assert _login({"Origin": "https://attacker.example"}) == 403, "foreign origin with a valid pair"
-    assert _login({"Origin": "https://neighbor.example.com", "Sec-Fetch-Site": "same-site"}) == 403, \
+    assert _login({"Origin": "https://neighbor.example.com", "Sec-Fetch-Site": "same-site"}) == 403, (
         "neighbouring subdomain (cookie tossing) must fail"
+    )
     assert _login({"Sec-Fetch-Site": "cross-site"}) == 403, "cross-site without origin"
     assert any("csrf origin rejected" in z for z in _Trap.lines), "rejection must appear in the log"
     ok("H-2: foreign origin, neighbouring subdomain and cross-site → 403, although the token pair matches")
@@ -183,8 +223,9 @@ try:
     # these hosts would otherwise send forms with a valid origin to TinySesam (login CSRF,
     # ending the victim's sessions). Until the follow-up they counted as own here.
     # (Mutation probe: put `trusted_redirect_hosts` back into `_own_hosts` → red.)
-    assert _login({"Origin": "https://portal.example.com"}) == 403, \
+    assert _login({"Origin": "https://portal.example.com"}) == 403, (
         "a host from trusted_redirect_hosts counts as own origin"
+    )
     assert _login({"Origin": "https://portal.example.com", "Sec-Fetch-Site": "same-site"}) == 403
     ok("H-2: trusted_redirect_hosts are redirect targets, not an own origin → 403")
 
@@ -194,8 +235,9 @@ try:
     # and where the CSRF cookie cannot carry `__Host-`, the token alone decided again.
     # (Mutation probe: in `_origin_ok` reset the rejection for `same-site` without own origin to
     # `cross-site` only → red.)
-    assert _login({"Origin": "null", "Sec-Fetch-Site": "same-site"}) == 403, \
+    assert _login({"Origin": "null", "Sec-Fetch-Site": "same-site"}) == 403, (
         "Origin null from a neighbouring subdomain (no-referrer) passes the origin check"
+    )
     assert _login({"Sec-Fetch-Site": "same-site"}) == 403, "same-site without origin"
     assert _login({"Origin": "null", "Sec-Fetch-Site": "cross-site"}) == 403
     ok("H-2: same-site or cross-site without a usable origin (null, missing) → 403")
@@ -203,8 +245,13 @@ try:
     # Proxy rewrites the host (upstream name), without X-Forwarded-Host — base_url saves it.
     _a2, _app2 = _instance(base_url="https://auth.example.com")
     assert _login({"Origin": "https://auth.example.com", "Host": "127.0.0.1:8000"}, _app2) == 303
-    assert _login({"Origin": "https://auth.example.com", "Host": "127.0.0.1:8000",
-                   "X-Forwarded-Host": "auth.example.com"}, _app) == 303, "X-Forwarded-Host counts"
+    assert (
+        _login(
+            {"Origin": "https://auth.example.com", "Host": "127.0.0.1:8000", "X-Forwarded-Host": "auth.example.com"},
+            _app,
+        )
+        == 303
+    ), "X-Forwarded-Host counts"
     assert _login({"Origin": "https://auth.example.com", "Host": "127.0.0.1:8000"}, _app) == 403
     ok("H-2: proxy with rewritten host — base_url or X-Forwarded-Host make the origin own")
 
@@ -212,25 +259,34 @@ try:
     # update every POST. A current browser says `Sec-Fetch-Site: same-origin` — measured
     # against the address IT sees — and that holds. A neighbouring subdomain gets `same-site`.
     _proxy = {"Origin": "https://auth.example.com", "Host": "127.0.0.1:8000"}
-    assert _login({**_proxy, "Sec-Fetch-Site": "same-origin"}, _app) == 303, \
+    assert _login({**_proxy, "Sec-Fetch-Site": "same-origin"}, _app) == 303, (
         "proxy without base_url/X-Forwarded-Host locks out the own login"
-    assert _login({"Origin": "https://neighbor.example.com", "Host": "127.0.0.1:8000",
-                   "Sec-Fetch-Site": "same-site"}, _app) == 403, "neighbouring subdomain stays out"
+    )
+    assert (
+        _login(
+            {"Origin": "https://neighbor.example.com", "Host": "127.0.0.1:8000", "Sec-Fetch-Site": "same-site"}, _app
+        )
+        == 403
+    ), "neighbouring subdomain stays out"
     ok("A-3: proxy with rewritten host without base_url — Sec-Fetch-Site: same-origin carries the login")
 
     # The JSON route (json_body) checks the same way.
     cl = TestClient(_app)
     slot = re.search(r"name=_csrf value='([^']+)'", cl.get("/auth/login").text).group(1)
     cl.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "_csrf": slot})
-    r = cl.post("/auth/password", json={"current": "dummy123-long-enough", "new": "otherpasswort1xx"},
-                headers={"X-CSRF-Token": slot, "Origin": "https://attacker.example"})
+    r = cl.post(
+        "/auth/password",
+        json={"current": "dummy123-long-enough", "new": "otherpasswort1xx"},
+        headers={"X-CSRF-Token": slot, "Origin": "https://attacker.example"},
+    )
     assert r.status_code == 403, r.status_code
     ok("H-2: the JSON route (X-CSRF-Token) also rejects a foreign origin")
 
     # A real API key stays exempt — a daemon has no browser.
     _key = _a.create_api_key(_a.store.get_user_by_name("admin")["id"], name="k")["key"]
-    r = TestClient(_app).get("/auth/apikeys", headers={"Authorization": f"Bearer {_key}",
-                                                       "Origin": "https://attacker.example"})
+    r = TestClient(_app).get(
+        "/auth/apikeys", headers={"Authorization": f"Bearer {_key}", "Origin": "https://attacker.example"}
+    )
     assert r.status_code == 200
     ok("H-2: API key requests stay exempt from the CSRF layer")
 
@@ -247,10 +303,19 @@ finally:
 # `tinysesam_csrf=BEKANNT; Domain=.example.com`, and double-submit passed with its value.
 # (Mutation probe: remove host_only=True in `csrf_cookie_name` → red.)
 _fa_db = os.path.join(tempfile.mkdtemp(), "t.db")
-_fa = TinySesam(TinySesamConfig(db_path=_fa_db, lang="de", passkey_enabled=False, oidc_enabled=False,
-                                cookie_secure=True, base_url="https://auth.example.com",
-                                cookie_domain=".example.com", forward_auth_enabled=True,
-                                trusted_redirect_hosts=["app.example.com"]))
+_fa = TinySesam(
+    TinySesamConfig(
+        db_path=_fa_db,
+        lang="de",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=True,
+        base_url="https://auth.example.com",
+        cookie_domain=".example.com",
+        forward_auth_enabled=True,
+        trusted_redirect_hosts=["app.example.com"],
+    )
+)
 _fa.ensure_admin("admin", "dummy123-long-enough")
 _fa.create_user("mallory", password="attacker-pw-15x")
 _fa_app = FastAPI()
@@ -260,11 +325,21 @@ assert _fa.csrf_cookie_name == "__Host-tinysesam_csrf", _fa.csrf_cookie_name
 _fa_c = TestClient(_fa_app, base_url="https://auth.example.com")
 _page_html = _fa_c.get("/auth/login")
 _line = [z for z in _page_html.headers.get_list("set-cookie") if z.startswith("__Host-tinysesam_csrf=")]
-assert len(_line) == 1 and "domain" not in _line[0].lower() and "secure" in _line[0].lower() \
-    and "path=/" in _line[0].lower(), _page_html.headers.get_list("set-cookie")
+assert (
+    len(_line) == 1
+    and "domain" not in _line[0].lower()
+    and "secure" in _line[0].lower()
+    and "path=/" in _line[0].lower()
+), _page_html.headers.get_list("set-cookie")
 _slot = re.search(r"name=_csrf value='([^']+)'", _page_html.text).group(1)
-assert _fa_c.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/",
-                                       "_csrf": _slot}, follow_redirects=False).status_code == 303
+assert (
+    _fa_c.post(
+        "/auth/login",
+        data={"username": "admin", "password": "dummy123-long-enough", "next": "/", "_csrf": _slot},
+        follow_redirects=False,
+    ).status_code
+    == 303
+)
 ok("H-1: with cookie_domain the CSRF cookie is named __Host-…, without Domain; login works")
 
 
@@ -272,23 +347,32 @@ def _thrown(head):
     """Login CSRF with a planted domain cookie `tinysesam_csrf=BEKANNT`."""
     cl = TestClient(_fa_app, base_url="https://auth.example.com")
     cl.cookies.set("tinysesam_csrf", "KNOWN", domain=".example.com", path="/")
-    return cl.post("/auth/login", data={"username": "mallory", "password": "attacker-pw-15x",
-                                        "next": "/", "_csrf": "KNOWN"},
-                   headers=head, follow_redirects=False).status_code
+    return cl.post(
+        "/auth/login",
+        data={"username": "mallory", "password": "attacker-pw-15x", "next": "/", "_csrf": "KNOWN"},
+        headers=head,
+        follow_redirects=False,
+    ).status_code
 
 
 assert _thrown({}) == 403, "a planted tinysesam_csrf passes double-submit"
-assert _thrown({"Origin": "https://app.example.com", "Sec-Fetch-Site": "same-site"}) == 403, \
+assert _thrown({"Origin": "https://app.example.com", "Sec-Fetch-Site": "same-site"}) == 403, (
     "login CSRF from the protected app"
+)
 # And with the victim's session: the protected app does not end its other sessions.
 _victim = TestClient(_fa_app, base_url="https://auth.example.com")
 _f = re.search(r"name=_csrf value='([^']+)'", _victim.get("/auth/login").text).group(1)
-_victim.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/",
-                                 "_csrf": _f}, follow_redirects=False)
+_victim.post(
+    "/auth/login",
+    data={"username": "admin", "password": "dummy123-long-enough", "next": "/", "_csrf": _f},
+    follow_redirects=False,
+)
 _victim.cookies.set("tinysesam_csrf", "KNOWN", domain=".example.com", path="/")
-_r = _victim.post("/auth/sessions/revoke", content='{"scope":"others","_csrf":"KNOWN"}',
-                 headers={"Content-Type": "text/plain", "Origin": "https://app.example.com",
-                          "Sec-Fetch-Site": "same-site"})
+_r = _victim.post(
+    "/auth/sessions/revoke",
+    content='{"scope":"others","_csrf":"KNOWN"}',
+    headers={"Content-Type": "text/plain", "Origin": "https://app.example.com", "Sec-Fetch-Site": "same-site"},
+)
 assert _r.status_code == 403, (_r.status_code, _r.text[:120])
 ok("H-1/H-2: a CSRF cookie planted by an app carries neither login nor session action")
 os.remove(_fa_db)
@@ -299,10 +383,20 @@ os.remove(_fa_db)
 # `Origin: null` and `Sec-Fetch-Site: same-site`. Before: 303 and a session as mallory.
 # (Mutation probe: as above, let `same-site` without own origin through again → red.)
 _np_db = os.path.join(tempfile.mkdtemp(), "t.db")
-_np = TinySesam(TinySesamConfig(db_path=_np_db, lang="de", passkey_enabled=False, oidc_enabled=False,
-                                cookie_secure=True, base_url="https://auth.example.com",
-                                cookie_domain=".example.com", forward_auth_enabled=True,
-                                cookie_host_prefix=False, trusted_redirect_hosts=["app.example.com"]))
+_np = TinySesam(
+    TinySesamConfig(
+        db_path=_np_db,
+        lang="de",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=True,
+        base_url="https://auth.example.com",
+        cookie_domain=".example.com",
+        forward_auth_enabled=True,
+        cookie_host_prefix=False,
+        trusted_redirect_hosts=["app.example.com"],
+    )
+)
 _np.ensure_admin("admin", "dummy123-long-enough")
 _np.create_user("mallory", password="attacker-pw-15x")
 _np_app = FastAPI()
@@ -313,17 +407,22 @@ assert _np.csrf_cookie_name == "tinysesam_csrf"
 def _without_prefix(head):
     cl = TestClient(_np_app, base_url="https://auth.example.com")
     cl.cookies.set("tinysesam_csrf", "KNOWN", domain=".example.com", path="/")
-    r = cl.post("/auth/login", data={"username": "mallory", "password": "attacker-pw-15x",
-                                     "next": "/", "_csrf": "KNOWN"},
-                headers=head, follow_redirects=False)
+    r = cl.post(
+        "/auth/login",
+        data={"username": "mallory", "password": "attacker-pw-15x", "next": "/", "_csrf": "KNOWN"},
+        headers=head,
+        follow_redirects=False,
+    )
     return r.status_code, [z.split("=", 1)[0] for z in r.headers.get_list("set-cookie")]
 
 
-assert _without_prefix({"Origin": "null", "Sec-Fetch-Site": "same-site"}) == (403, []), \
+assert _without_prefix({"Origin": "null", "Sec-Fetch-Site": "same-site"}) == (403, []), (
     "login CSRF via Origin null + same-site without __Host- CSRF cookie"
+)
 assert _without_prefix({"Origin": "https://app.example.com", "Sec-Fetch-Site": "same-site"})[0] == 403
-assert _without_prefix({"Origin": "https://auth.example.com", "Sec-Fetch-Site": "same-origin"})[0] == 303, \
+assert _without_prefix({"Origin": "https://auth.example.com", "Sec-Fetch-Site": "same-origin"})[0] == 303, (
     "the own login must keep working without prefix"
+)
 ok("H-2: without the __Host- prefix the origin check alone stops Origin null + same-site")
 os.remove(_np_db)
 
@@ -331,8 +430,9 @@ os.remove(_np_db)
 # named differently from what the account page looks for, and every button there answered 403.
 _a4 = TinySesam(TinySesamConfig(db_path=_db, lang="de", passkey_enabled=False, pin_enabled=True))
 assert _a4.csrf_cookie_name == "__Host-tinysesam_csrf"
-_html = _a4.templates.render("account", _a4, {"user": {"username": "x", "display_name": "x"},
-                                              "methods": ["password", "pin"]})
+_html = _a4.templates.render(
+    "account", _a4, {"user": {"username": "x", "display_name": "x"}, "methods": ["password", "pin"]}
+)
 assert "__Host-tinysesam_csrf=" in _html and "; )tinysesam_csrf=" not in _html, "account page reads wrong name"
 ok("account page reads the CSRF cookie under its actual name (__Host-…)")
 os.remove(_db)
@@ -394,8 +494,13 @@ def _slot(html: str) -> str:
 
 def _instance(**kw):
     """Instance with `__Host-` cookies (Secure, host-only) and the routes of an embedding app."""
-    cfg = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), lang="de", passkey_enabled=False,
-               oidc_enabled=False, base_url=BASE)
+    cfg = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        lang="de",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        base_url=BASE,
+    )
     cfg.update(kw)
     a = TinySesam(TinySesamConfig(**cfg))
     ap = FastAPI()
@@ -405,8 +510,10 @@ def _instance(**kw):
     @ap.get("/app/form", response_class=HTMLResponse)
     def form(request: Request, response: Response):
         csrf = a.ensure_csrf(request, response)
-        return (f"<meta name=tinysesam-csrf-cookie content='{a.csrf_cookie_name}'>"
-                f"<form method=post action=/app/save><input name=_csrf value='{csrf}'></form>")
+        return (
+            f"<meta name=tinysesam-csrf-cookie content='{a.csrf_cookie_name}'>"
+            f"<form method=post action=/app/save><input name=_csrf value='{csrf}'></form>"
+        )
 
     # Way 2 of the docs: a finished response (Jinja `TemplateResponse` & co.) — first the token,
     # then the page, then the cookie onto the finished response.
@@ -519,8 +626,11 @@ ok("ensure_csrf: existing token stays (no Set-Cookie) — the forms of other tab
 # (Mutation probe: in `_csrf_of_request` do not remember the new token per request → red.)
 _c2 = _client(_ap)
 _r = _c2.get("/app/done")
-assert len(_lines(_r)) == 1 and _value(_lines(_r)[0]) == _slot(_r.text) == _r.headers["x-ensure"], \
-    (_set_cookies(_r), _slot(_r.text), _r.headers.get("x-ensure"))
+assert len(_lines(_r)) == 1 and _value(_lines(_r)[0]) == _slot(_r.text) == _r.headers["x-ensure"], (
+    _set_cookies(_r),
+    _slot(_r.text),
+    _r.headers.get("x-ensure"),
+)
 ok("csrf_token() + ensure_csrf(finished response): the same token in form and cookie")
 
 # Accept nothing arbitrary: a cookie that does not look like a token is replaced —
@@ -533,9 +643,8 @@ for _bad in ("short", "A" * 31, "A" * 129, "A" * 30 + "<>", "A" * 30 + "'x"):
         _r = _cs.get(_path)
         assert len(_lines(_r)) == 1, (_bad, _path, _set_cookies(_r))
         _new = _value(_lines(_r)[0])
-        assert _new != _bad and _FORM.fullmatch(_new) and _slot(_r.text) == _new, \
-            (_bad, _path, _new, _slot(_r.text))
-_good = "B" * 43                          # e.g. secrets.token_urlsafe(32) — valid, stays
+        assert _new != _bad and _FORM.fullmatch(_new) and _slot(_r.text) == _new, (_bad, _path, _new, _slot(_r.text))
+_good = "B" * 43  # e.g. secrets.token_urlsafe(32) — valid, stays
 _cs = _client(_ap)
 _cs.cookies.set(CK, _good)
 _r = _cs.get("/app/form")
@@ -581,8 +690,13 @@ for _away in ("signin", "signout"):
     _before = _slot(_cw.get("/app/form").text)
     _r = _cw.post(f"/app/{_away}-done")
     _afterwards = _cw.cookies.get(CK)
-    assert _slot(_r.text) == _before != _afterwards == _r.headers["x-ensure"], \
-        (_away, _before, _slot(_r.text), _afterwards, _r.headers.get("x-ensure"))
+    assert _slot(_r.text) == _before != _afterwards == _r.headers["x-ensure"], (
+        _away,
+        _before,
+        _slot(_r.text),
+        _afterwards,
+        _r.headers.get("x-ensure"),
+    )
     assert _cw.post("/app/save", data={"_csrf": _slot(_r.text)}).status_code == 403, _away
     # The documented way: redirect; the follow-up request renders with the new cookie.
     _cw = _client(_ap)
@@ -594,8 +708,7 @@ for _away in ("signin", "signout"):
     _r = _cw.get("/app/done")
     assert _slot(_r.text) == _cw.cookies.get(CK) != _before, (_away, _slot(_r.text), _before)
     assert _cw.post("/app/save", data={"_csrf": _slot(_r.text)}).status_code == 200, _away
-ok("way 2 + sign-in/sign-out in one response: form carries the old token (403, documented); "
-   "redirecting works")
+ok("way 2 + sign-in/sign-out in one response: form carries the old token (403, documented); redirecting works")
 
 
 # ---------- E2. Every sign-in route rotates the CSRF token (OWASP: "changes with each login") ----------
@@ -639,10 +752,11 @@ def _stays(name, cl, step, why="a step-up does not invalidate other tabs"):
 
 
 def _password(cl, user="erika", pw="dummy12345-long-enough"):
-    page_html = cl.get("/auth/login", follow_redirects=False)     # signed in: 303 instead of form
+    page_html = cl.get("/auth/login", follow_redirects=False)  # signed in: 303 instead of form
     f = _slot(page_html.text) if page_html.status_code == 200 else cl.cookies.get(CK)
-    return cl.post("/auth/login", data={"username": user, "password": pw, "next": "/", "_csrf": f},
-                   follow_redirects=False)
+    return cl.post(
+        "/auth/login", data={"username": user, "password": pw, "next": "/", "_csrf": f}, follow_redirects=False
+    )
 
 
 # Password
@@ -651,40 +765,67 @@ _c = _client(_ap)
 _c.get("/auth/login")
 _turns("Passwort", _c, _password)
 # Step-up by password (reauth) on the full session does not rotate.
-_stays("Step-up /auth/reauth", _c, lambda cl: cl.post(
-    "/auth/reauth", data={"password": "dummy12345-long-enough", "next": "/", "_csrf": cl.cookies.get(CK)},
-    follow_redirects=False))
+_stays(
+    "Step-up /auth/reauth",
+    _c,
+    lambda cl: cl.post(
+        "/auth/reauth",
+        data={"password": "dummy12345-long-enough", "next": "/", "_csrf": cl.cookies.get(CK)},
+        follow_redirects=False,
+    ),
+)
 # Signing in again as the same person with a full session is a step-up, as another person a login.
 _a.create_user("otto", password="dummy67890-long-enough")
-_turns("identity change (another person logs in)", _c,
-       lambda cl: _password(cl, "otto", "dummy67890-long-enough"))
+_turns("identity change (another person logs in)", _c, lambda cl: _password(cl, "otto", "dummy67890-long-enough"))
 
 # Registration with immediate sign-in
 _a, _ap = _instance(allow_signup=True, signup_require_email=False, login_identifier="username")
 _c = _client(_ap)
 _c.get("/auth/register")
-_turns("Registrierung", _c, lambda cl: cl.post(
-    "/auth/register", data={"username": "new1", "password": "long-password-1xx", "next": "/",
-                            "_csrf": _slot(cl.get("/auth/register").text)}, follow_redirects=False))
+_turns(
+    "Registrierung",
+    _c,
+    lambda cl: cl.post(
+        "/auth/register",
+        data={
+            "username": "new1",
+            "password": "long-password-1xx",
+            "next": "/",
+            "_csrf": _slot(cl.get("/auth/register").text),
+        },
+        follow_redirects=False,
+    ),
+)
 
 # PIN as first factor
 _a, _ap = _instance(pin_enabled=True, pin_login=True)
 _a.set_pin(_a.store.get_user_by_name("erika")["id"], "480915")
 _c = _client(_ap)
 _c.get("/auth/login")
-_turns("PIN", _c, lambda cl: cl.post(
-    "/auth/pin", data={"username": "erika", "pin": "480915", "next": "/",
-                       "_csrf": _slot(cl.get("/auth/pin").text)}, follow_redirects=False))
+_turns(
+    "PIN",
+    _c,
+    lambda cl: cl.post(
+        "/auth/pin",
+        data={"username": "erika", "pin": "480915", "next": "/", "_csrf": _slot(cl.get("/auth/pin").text)},
+        follow_redirects=False,
+    ),
+)
 
 # Sign-in link
 _a, _ap = _instance(magiclink_enabled=True)
-_tok = _a.create_magic_token("login", user_id=_a.store.get_user_by_name("erika")["id"],
-                             email="erika@example.com", payload={"next": "/"})
+_tok = _a.create_magic_token(
+    "login", user_id=_a.store.get_user_by_name("erika")["id"], email="erika@example.com", payload={"next": "/"}
+)
 _c = _client(_ap)
 _c.get("/auth/login")
-_turns("Signin-Link", _c, lambda cl: cl.post(
-    f"/auth/magic/{_tok}", data={"_csrf": _slot(cl.get(f"/auth/magic/{_tok}").text)},
-    follow_redirects=False))
+_turns(
+    "Signin-Link",
+    _c,
+    lambda cl: cl.post(
+        f"/auth/magic/{_tok}", data={"_csrf": _slot(cl.get(f"/auth/magic/{_tok}").text)}, follow_redirects=False
+    ),
+)
 
 # Chain password → TOTP: rotation happens where the session becomes full — not yet at the first
 # factor (the half session is no sign-in).
@@ -695,14 +836,26 @@ assert _a.totp_confirm(_uid, previous_code(_secret_text))
 _c = _client(_ap)
 _c.get("/auth/login")
 _stays("chain: first factor", _c, _password, "the half session is not yet a login")
-_turns("chain password → TOTP", _c, lambda cl: cl.post(
-    "/auth/totp", data={"code": pyotp.TOTP(_secret_text).now(), "next": "/",
-                        "_csrf": _slot(cl.get("/auth/totp").text)}, follow_redirects=False))
+_turns(
+    "chain password → TOTP",
+    _c,
+    lambda cl: cl.post(
+        "/auth/totp",
+        data={"code": pyotp.TOTP(_secret_text).now(), "next": "/", "_csrf": _slot(cl.get("/auth/totp").text)},
+        follow_redirects=False,
+    ),
+)
 # T-57: the default window no longer takes the NEXT step; this test signs in with it a second time in one step.
 _a.cfg.totp_window = "previous_and_next"
-_stays("Step-up per TOTP", _c, lambda cl: cl.post(
-    "/auth/totp", data={"code": next_code(_secret_text), "next": "/",
-                        "_csrf": cl.cookies.get(CK)}, follow_redirects=False))
+_stays(
+    "Step-up per TOTP",
+    _c,
+    lambda cl: cl.post(
+        "/auth/totp",
+        data={"code": next_code(_secret_text), "next": "/", "_csrf": cl.cookies.get(CK)},
+        follow_redirects=False,
+    ),
+)
 
 # Chain with mandatory setup: the confirmation code completes the sign-in (JSON response).
 _a, _ap = _instance(login_chain=["password", "totp"])
@@ -713,24 +866,42 @@ assert _password(_c).status_code == 303
 _start = _c.post("/auth/totp/setup/start", data={"next": "/", "_csrf": _c.cookies.get(CK)})
 assert _start.status_code == 200, _start.status_code
 _secret_text = _a.store.get_totp(_uid)["secret"]
-_turns("chain with TOTP setup", _c, lambda cl: cl.post(
-    "/auth/totp/setup", data={"code": pyotp.TOTP(_secret_text).now(), "next": "/"},
-    headers={"X-CSRF-Token": cl.cookies.get(CK)}))
+_turns(
+    "chain with TOTP setup",
+    _c,
+    lambda cl: cl.post(
+        "/auth/totp/setup",
+        data={"code": pyotp.TOTP(_secret_text).now(), "next": "/"},
+        headers={"X-CSRF-Token": cl.cookies.get(CK)},
+    ),
+)
 
 # OIDC return path (no network: discovery prefilled, token exchange as a dummy)
 if importlib.util.find_spec("joserfc") is None or importlib.util.find_spec("httpx") is None:
     print("  - OIDC skipped: extra [oidc] (joserfc, httpx) missing — guard E3 covers the route structurally")
 else:
     _idp = "https://idp.example.com"
-    _a, _ap = _instance(oidc_enabled=True, oidc_issuer=_idp, oidc_client_id="probe",
-                       oidc_client_secret="secret")
-    _a.oidc._meta = {"issuer": _idp, "authorization_endpoint": _idp + "/authorize",
-                     "token_endpoint": _idp + "/token", "userinfo_endpoint": _idp + "/userinfo",
-                     "jwks_uri": _idp + "/jwks"}
+    _a, _ap = _instance(oidc_enabled=True, oidc_issuer=_idp, oidc_client_id="probe", oidc_client_secret="secret")
+    _a.oidc._meta = {
+        "issuer": _idp,
+        "authorization_endpoint": _idp + "/authorize",
+        "token_endpoint": _idp + "/token",
+        "userinfo_endpoint": _idp + "/userinfo",
+        "jwks_uri": _idp + "/jwks",
+    }
     _a.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-        dict({"sub": "oidc-1", "preferred_username": "olga", "name": "Olga",
-                 "email": "olga@example.com", "email_verified": True, "nonce": nonce}),
-        {"access_token": "at"})
+        dict(
+            {
+                "sub": "oidc-1",
+                "preferred_username": "olga",
+                "name": "Olga",
+                "email": "olga@example.com",
+                "email_verified": True,
+                "nonce": nonce,
+            }
+        ),
+        {"access_token": "at"},
+    )
     _a.oidc.userinfo = lambda at, expected_sub="": {}
     _c = _client(_ap)
     _c.get("/auth/login")
@@ -739,12 +910,14 @@ else:
         start = cl.get("/auth/oidc/start", follow_redirects=False)
         state = _parse_qs(_urlparse(start.headers["location"]).query)["state"][0]
         return cl.get(f"/auth/oidc/callback?code=x&state={state}", follow_redirects=False)
+
     _turns("OIDC", _c, _oidc)
 
 # SAML ACS (assertion as a dummy — the signature check is tested by test_saml.py)
 if importlib.util.find_spec("onelogin") is None:
     print("  - SAML skipped: extra [saml] missing — guard E3 covers the route structurally")
 else:
+
     class _FakeSAML:
         def login_url(self, req, base, return_to="/"):
             return "https://idp.example.com/sso?SAMLRequest=abc", "_id-1"
@@ -756,10 +929,19 @@ else:
             return "<md:EntityDescriptor/>"
 
     _db_s = os.path.join(tempfile.mkdtemp(), "t.db")
-    _a = TinySesam(TinySesamConfig(db_path=_db_s, lang="de", passkey_enabled=False, oidc_enabled=False,
-                                   base_url=BASE, saml_enabled=True,
-                                   saml_idp_sso_url="https://idp.example.com/sso",
-                                   saml_idp_x509cert="MIID...dummy", saml_attr_email="email"))
+    _a = TinySesam(
+        TinySesamConfig(
+            db_path=_db_s,
+            lang="de",
+            passkey_enabled=False,
+            oidc_enabled=False,
+            base_url=BASE,
+            saml_enabled=True,
+            saml_idp_sso_url="https://idp.example.com/sso",
+            saml_idp_x509cert="MIID...dummy",
+            saml_attr_email="email",
+        )
+    )
     _a.saml = _FakeSAML()
     _ap = FastAPI()
     _ap.include_router(_a.router())
@@ -775,30 +957,33 @@ else:
 
     _c = _client(_ap)
     _c.get("/auth/login")
-    _turns("SAML", _c, lambda cl: cl.post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"},
-                                          follow_redirects=False))
+    _turns(
+        "SAML",
+        _c,
+        lambda cl: cl.post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"}, follow_redirects=False),
+    )
 
 # Passkey (signature check replaced — what is tested is the wiring, not WebAuthn)
 if importlib.util.find_spec("webauthn") is None:
     print("  - Passkey skipped: extra [passkey] missing — guard E3 covers the route structurally")
 else:
     import webauthn as _webauthn
+
     _real = _webauthn.verify_authentication_response
     _webauthn.verify_authentication_response = lambda **kw: _types.SimpleNamespace(new_sign_count=1)
     try:
         _a, _ap = _instance(passkey_enabled=True, rp_id="testserver", origin=BASE)
     finally:
         _webauthn.verify_authentication_response = _real
-    _a.store.add_webauthn(_a.store.get_user_by_name("erika")["id"], "Y3JlZC10ZXN0", "pk", 0,
-                          ["internal"], "Test")
+    _a.store.add_webauthn(_a.store.get_user_by_name("erika")["id"], "Y3JlZC10ZXN0", "pk", 0, ["internal"], "Test")
     _c = _client(_ap)
     _c.get("/auth/login")
 
     def _passkey(cl):
         head = {"X-CSRF-Token": cl.cookies.get(CK), "Content-Type": "application/json"}
         assert cl.post("/auth/passkey/login/begin", headers=head).status_code == 200
-        return cl.post("/auth/passkey/login/finish", content=_json.dumps({"id": "Y3JlZC10ZXN0"}),
-                       headers=head)
+        return cl.post("/auth/passkey/login/finish", content=_json.dumps({"id": "Y3JlZC10ZXN0"}), headers=head)
+
     _turns("Passkey", _c, _passkey)
 
 # Own sign-in route of the app (start_session + set_cookie, without a built-in route)
@@ -819,17 +1004,17 @@ def _sign_out_deletes(name, step):
     r = step(cl)
     lines = _lines(r)
     assert len(lines) == 1 and _deleted(lines[0]), f"{name}: {_set_cookies(r)}"
-    assert _attribute(lines[0]) == _ATTR, (name, lines[0])     # Secure + Path=/: otherwise the browser
-    assert cl.cookies.get(CK) is None                            # discards the __Host- deletion
+    assert _attribute(lines[0]) == _ATTR, (name, lines[0])  # Secure + Path=/: otherwise the browser
+    assert cl.cookies.get(CK) is None  # discards the __Host- deletion
     new = _slot(cl.get("/auth/login").text)
     assert new != old and cl.cookies.get(CK) == new, (name, old, new)
     ok(f"{name}: CSRF cookie deleted, the page afterwards gets a new token")
 
 
-_sign_out_deletes("POST /auth/logout", lambda cl: cl.post(
-    "/auth/logout", data={"_csrf": cl.cookies.get(CK)}, follow_redirects=False))
-_sign_out_deletes("GET /auth/logout (own page)",
-                  lambda cl: cl.get("/auth/logout", follow_redirects=False))
+_sign_out_deletes(
+    "POST /auth/logout", lambda cl: cl.post("/auth/logout", data={"_csrf": cl.cookies.get(CK)}, follow_redirects=False)
+)
+_sign_out_deletes("GET /auth/logout (own page)", lambda cl: cl.get("/auth/logout", follow_redirects=False))
 _sign_out_deletes("auth.logout() in a custom route", lambda cl: cl.post("/app/only-signout"))
 
 
@@ -856,8 +1041,7 @@ class _Calls(ast.NodeVisitor):
             first = node.args[0] if node.args else None
             if f.attr == "create_session" and isinstance(f.value, ast.Attribute) and f.value.attr == "store":
                 self.hits.append(("create_session", tuple(self.stack), node.lineno))
-            if (f.attr == "set_cookie" and isinstance(first, ast.Attribute)
-                    and first.attr == "session_cookie_name"):
+            if f.attr == "set_cookie" and isinstance(first, ast.Attribute) and first.attr == "session_cookie_name":
                 self.hits.append(("session_cookie", tuple(self.stack), node.lineno))
         self.generic_visit(node)
 
@@ -877,9 +1061,11 @@ def _of_tinysesam(file_name: str) -> bool:
 
 _setup = [f for f in _hits if f[1] == "create_session"]
 _cookie = [f for f in _hits if f[1] == "session_cookie"]
-assert _setup and all(_of_tinysesam(f[0]) and f[2][-1:] == ("_create_session",) for f in _setup), \
+assert _setup and all(_of_tinysesam(f[0]) and f[2][-1:] == ("_create_session",) for f in _setup), (
     f"a session is created bypassing `_create_session` (not flagged): {_setup}"
-assert _cookie and all(_of_tinysesam(f[0]) and f[2][-1:] == ("set_cookie",) for f in _cookie), \
+)
+assert _cookie and all(_of_tinysesam(f[0]) and f[2][-1:] == ("set_cookie",) for f in _cookie), (
     f"a session cookie is set bypassing `set_cookie` (rotates no CSRF token): {_cookie}"
+)
 ok(f"guard: {len(_setup)} session creation(s) only in _create_session, session cookie only in set_cookie")
 print("\nCSRF 0.20.1 (ensure_csrf, rotation, sign-out) OK ✅")

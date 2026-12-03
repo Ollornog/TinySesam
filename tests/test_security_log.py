@@ -3,6 +3,7 @@
 Without this field the handler had to be wired by hand — the jail in deploy/fail2ban/ pointed
 to a file that never came into existence, and silently ran into the void.
 """
+
 import contextlib
 import io
 import logging
@@ -34,7 +35,6 @@ def _read(path):
         return fh.read()
 
 
-
 def ok(name):
     print(f"  ✓ {name}")
 
@@ -51,8 +51,9 @@ tmp = tempfile.mkdtemp()
 log_file = os.path.join(tmp, "security.log")
 db = os.path.join(tempfile.mkdtemp(), "t.db")
 
-auth = TinySesam(TinySesamConfig(db_path=db, security_log=log_file, cookie_secure=False,
-                                 passkey_enabled=False, csrf_enabled=False))
+auth = TinySesam(
+    TinySesamConfig(db_path=db, security_log=log_file, cookie_secure=False, passkey_enabled=False, csrf_enabled=False)
+)
 auth.create_user("anna", "dummy123-long-enough")
 assert os.path.exists(log_file)
 ok("security_log set → file is created")
@@ -65,7 +66,7 @@ with open(log_file, encoding="utf-8") as fh:
 assert "failed login user=anna ip=203.0.113.7" in content, content
 ok("failed attempt ends up in the file")
 
-pattern = re.compile(r"failed login user=.* ip=(?P<host>\S+) method=.*")   # = failregex of the jail
+pattern = re.compile(r"failed login user=.* ip=(?P<host>\S+) method=.*")  # = failregex of the jail
 line = [z for z in content.splitlines() if "failed login" in z][0]
 assert pattern.search(line).group("host") == "203.0.113.7"
 assert re.match(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", line), line
@@ -81,8 +82,9 @@ ok("idempotent: the same path is not attached twice")
 # unwritable path: warn but keep running — a log file must not disable sign-in
 assert security.attach_security_log(os.path.join(tmp, "gibtsnicht", "x.log")) is False
 db2 = os.path.join(tempfile.mkdtemp(), "t.db")
-TinySesam(TinySesamConfig(db_path=db2, security_log="/proc/not/allowed/here.log",
-                          cookie_secure=False, passkey_enabled=False))
+TinySesam(
+    TinySesamConfig(db_path=db2, security_log="/proc/not/allowed/here.log", cookie_secure=False, passkey_enabled=False)
+)
 ok("unwritable path → False + warning, startup continues")
 
 # without security_log everything stays as before: no file handler
@@ -101,7 +103,7 @@ ok("no handler without security_log (whoever sets up their own logging keeps it)
 # instance thereby became admin.
 # ---------------------------------------------------------------------------
 _clean_up()
-old_mask = os.umask(0o000)          # the case in which the file used to be created world-readable
+old_mask = os.umask(0o000)  # the case in which the file used to be created world-readable
 try:
     tmp2 = tempfile.mkdtemp()
     log2 = os.path.join(tmp2, "security.log")
@@ -115,16 +117,23 @@ try:
 
     stderr = _Console()
     with contextlib.redirect_stderr(stderr):
-        auth2 = TinySesam(TinySesamConfig(db_path=db4, security_log=log2, cookie_secure=False,
-                                          passkey_enabled=False, allow_signup=True,
-                                          signup_require_email=False))
+        auth2 = TinySesam(
+            TinySesamConfig(
+                db_path=db4,
+                security_log=log2,
+                cookie_secure=False,
+                passkey_enabled=False,
+                allow_signup=True,
+                signup_require_email=False,
+            )
+        )
     content2 = _read(log2)
 
     # Precondition: there IS a token to leak. Without this check everything that follows would be green
     # even if the bootstrap path were simply switched off — the test would then measure nothing.
     token = auth2.admin_claim_token()
     assert token and len(token) >= 20, token
-    assert "No admin exists" in content2, content2      # the line is still written
+    assert "No admin exists" in content2, content2  # the line is still written
     ok("precondition: without an admin a one-time token is created and the log reports the situation")
 
     # The attack: the PoC read the value from the log file with exactly this pattern.
@@ -154,27 +163,36 @@ try:
     tmp3 = tempfile.mkdtemp()
     log3 = os.path.join(tmp3, "security.log")
     token_file = os.path.join(tmp3, "admin-claim.token")
-    open(token_file, "w").close()                    # already present and open: permissions must apply
+    open(token_file, "w").close()  # already present and open: permissions must apply
     os.chmod(token_file, 0o666)
     db5 = os.path.join(tmp3, "t.db")
     with contextlib.redirect_stderr(io.StringIO()):
-        auth3 = TinySesam(TinySesamConfig(db_path=db5, security_log=log3, cookie_secure=False,
-                                          passkey_enabled=False, csrf_enabled=False,
-                                          allow_signup=True, signup_require_email=False,
-                                          admin_claim_token_file=token_file))
+        auth3 = TinySesam(
+            TinySesamConfig(
+                db_path=db5,
+                security_log=log3,
+                cookie_secure=False,
+                passkey_enabled=False,
+                csrf_enabled=False,
+                allow_signup=True,
+                signup_require_email=False,
+                admin_claim_token_file=token_file,
+            )
+        )
     tok3 = _read(token_file).strip()
     assert tok3 == auth3.admin_claim_token(), tok3
     assert stat.S_IMODE(os.stat(token_file).st_mode) == 0o600, oct(stat.S_IMODE(os.stat(token_file).st_mode))
     _log3 = _read(log3)
     assert tok3 not in _log3
-    assert token_file in _log3                                   # the path may be named
+    assert token_file in _log3  # the path may be named
     ok("admin_claim_token_file: value in a dedicated file with 0600, log names only the path")
 
     app = FastAPI()
     app.include_router(auth3.router())
     c = TestClient(app)
-    r = c.post("/auth/register", data={"username": "operator", "password": "dummy123-long-enough"},
-               follow_redirects=False)
+    r = c.post(
+        "/auth/register", data={"username": "operator", "password": "dummy123-long-enough"}, follow_redirects=False
+    )
     assert r.status_code == 303, r.status_code
     r = c.get(f"/auth/claim-admin?token={tok3}", follow_redirects=False)
     assert r.status_code == 303, r.status_code
@@ -183,9 +201,15 @@ try:
 
     # And the file must not be the log again — otherwise the value would stand exactly there.
     try:
-        TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                  security_log=log3, admin_claim_token_file=log3,
-                                  cookie_secure=False, passkey_enabled=False))
+        TinySesam(
+            TinySesamConfig(
+                db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+                security_log=log3,
+                admin_claim_token_file=log3,
+                cookie_secure=False,
+                passkey_enabled=False,
+            )
+        )
         raise AssertionError("admin_claim_token_file == security_log was accepted")
     except ConfigError as e:
         assert "the same file" in str(e), str(e)
@@ -205,7 +229,7 @@ _clean_up()
 tmp5 = tempfile.mkdtemp()
 log5 = os.path.join(tmp5, "security.log")
 open(log5, "w").close()
-os.chmod(log5, 0o666)                       # how it was created before the fix: umask-dependent, world-readable
+os.chmod(log5, 0o666)  # how it was created before the fix: umask-dependent, world-readable
 buffer5 = io.StringIO()
 check5 = logging.StreamHandler(buffer5)
 security.seclog.addHandler(check5)
@@ -244,9 +268,15 @@ with open(token_file6, "w", encoding="utf-8") as fh:
     fh.write("OLD-TOKEN-FROM-AN-EARLIER-RUN-MUCH-LONGER-THAN-THE-NEW-0123456789\n")
 os.chmod(token_file6, 0o600)
 with contextlib.redirect_stderr(io.StringIO()):
-    auth6 = TinySesam(TinySesamConfig(db_path=os.path.join(tmp6, "t.db"), cookie_secure=False,
-                                      passkey_enabled=False, csrf_enabled=False,
-                                      admin_claim_token_file=token_file6))
+    auth6 = TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tmp6, "t.db"),
+            cookie_secure=False,
+            passkey_enabled=False,
+            csrf_enabled=False,
+            admin_claim_token_file=token_file6,
+        )
+    )
 content6 = _read(token_file6)
 assert content6 == auth6.admin_claim_token() + "\n", repr(content6)
 assert "ALTES-TOKEN" not in content6, f"remainder of the predecessor file: {content6!r}"
@@ -254,17 +284,21 @@ ok("the token file is truncated — no remainder of a longer predecessor")
 
 # (3) Token file set, token route off: the file is never created. Without a warning the
 #     operator waits for a token that never comes.
-from tinysesam.config_check import check_config                                    # noqa: E402
+from tinysesam.config_check import check_config  # noqa: E402
 
-_shared7 = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                   admin_claim_token_file=os.path.join(tmp6, "claim.token"))
-for _position, _cfg in (("admin_claim_ttl_min=0", TinySesamConfig(admin_claim_ttl_min=0, **_shared7)),
-                    ("admin_enabled=False", TinySesamConfig(admin_enabled=False, **_shared7))):
+_shared7 = dict(
+    db_path=os.path.join(tempfile.mkdtemp(), "t.db"), admin_claim_token_file=os.path.join(tmp6, "claim.token")
+)
+for _position, _cfg in (
+    ("admin_claim_ttl_min=0", TinySesamConfig(admin_claim_ttl_min=0, **_shared7)),
+    ("admin_enabled=False", TinySesamConfig(admin_enabled=False, **_shared7)),
+):
     _f7, _w7 = check_config(_cfg)
-    assert any("admin_claim_token_file is set" in w and "never written" in w for w in _w7), \
+    assert any("admin_claim_token_file is set" in w and "never written" in w for w in _w7), (
         f"{_position}: no warning — {_w7!r}"
+    )
     assert not _f7, _f7
-_f7, _w7 = check_config(TinySesamConfig(**_shared7))          # route on → silent
+_f7, _w7 = check_config(TinySesamConfig(**_shared7))  # route on → silent
 assert not any("admin_claim_token_file is set" in w for w in _w7), _w7
 ok("admin_claim_token_file without a token route is reported at setup (with a route: silent)")
 
@@ -274,10 +308,10 @@ ok("admin_claim_token_file without a token route is reported at setup (with a ro
 #      text that the operator gets to read. Whoever followed it searched for a command that does not exist.
 _f8, _w8 = check_config(TinySesamConfig(admin_claim_ttl_min=0, **_shared7))
 _line8 = next(w for w in _w8 if "admin_claim_token_file is set" in w)
-assert "ensure_admin" in _line8 and hasattr(TinySesam, "ensure_admin"), \
+assert "ensure_admin" in _line8 and hasattr(TinySesam, "ensure_admin"), (
     f"the warning names no route that exists: {_line8!r}"
-assert "or the CLI" not in _line8, \
-    f"the CLI creates no accounts — it must not appear here as a route: {_line8!r}"
+)
+assert "or the CLI" not in _line8, f"the CLI creates no accounts — it must not appear here as a route: {_line8!r}"
 # Control: the CLI really cannot do it. `main()` knows exactly these seven commands;
 # if one were added that creates accounts, the line above would have to be changed rather than kept.
 import inspect as _inspect  # noqa: E402
@@ -295,10 +329,26 @@ _command_list = set(re.findall(r'cmd == "([a-z]+)"', _inspect.getsource(_cli_mai
 # takes them back (`managed_by`) and cancels a deletion — it creates no account and changes no identifier. `tenants`
 # (T-177) lists tenants, exports one tenant's file with its key and restores a backup — like `backup`/`restore`, no
 # account comes into being and no identifier changes.
-assert _command_list == {"version", "passwd", "backup", "restore", "gc", "audit", "unlock", "owner",
-                      "rename", "delete", "keys", "diagnose", "accounts", "roles", "tenants"}, \
-    (f"CLI commands changed: {sorted(_command_list)} — if one of them can now create accounts "
-     "or change identifiers, the operator messages must be changed along")
+assert _command_list == {
+    "version",
+    "passwd",
+    "backup",
+    "restore",
+    "gc",
+    "audit",
+    "unlock",
+    "owner",
+    "rename",
+    "delete",
+    "keys",
+    "diagnose",
+    "accounts",
+    "roles",
+    "tenants",
+}, (
+    f"CLI commands changed: {sorted(_command_list)} — if one of them can now create accounts "
+    "or change identifiers, the operator messages must be changed along"
+)
 ok("first-admin warning names ensure_admin instead of the CLI (which creates no accounts)")
 
 # (4) Finding B-regression-6: the notice "no trusted public host" came with
@@ -308,12 +358,19 @@ ok("first-admin warning names ensure_admin instead of the CLI (which creates no 
 #     wrote twenty identical lines — into the file the fail2ban jail points to and which
 #     logrotate keeps for weeks. The line stays, the storm goes.
 _clean_up()
-security._REPORTED.clear()            # process-wide state: the run must be repeatable
+security._REPORTED.clear()  # process-wide state: the run must be repeatable
 tmp8 = tempfile.mkdtemp()
 log8 = os.path.join(tmp8, "security.log")
-auth8 = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                  security_log=log8, cookie_secure=False, passkey_enabled=False,
-                                  csrf_enabled=False, forward_auth_enabled=True))
+auth8 = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        security_log=log8,
+        cookie_secure=False,
+        passkey_enabled=False,
+        csrf_enabled=False,
+        forward_auth_enabled=True,
+    )
+)
 app8 = FastAPI()
 app8.include_router(auth8.router())
 c8 = TestClient(app8)
@@ -321,23 +378,28 @@ c8 = TestClient(app8)
 
 def _notice_lines(path, host=None) -> int:
     with open(path, encoding="utf-8") as fh:
-        return len([z for z in fh if "No trustworthy public host" in z
-                    and (host is None or host in z)])
+        return len([z for z in fh if "No trustworthy public host" in z and (host is None or host in z)])
 
 
 for _i in range(20):
-    c8.get("/auth/forward", headers={"x-forwarded-proto": "https",
-                                     "x-forwarded-host": "app.example.com",
-                                     "x-forwarded-uri": f"/asset{_i}.css"})
-assert _notice_lines(log8) == 1, \
-    f"{_notice_lines(log8)} lines after 20 requests — a crawler bloats the fail2ban file"
+    c8.get(
+        "/auth/forward",
+        headers={
+            "x-forwarded-proto": "https",
+            "x-forwarded-host": "app.example.com",
+            "x-forwarded-uri": f"/asset{_i}.css",
+        },
+    )
+assert _notice_lines(log8) == 1, f"{_notice_lines(log8)} lines after 20 requests — a crawler bloats the fail2ban file"
 ok("the notice about the missing base comes once, not per request")
 
-c8.get("/auth/forward", headers={"x-forwarded-proto": "https",
-                                 "x-forwarded-host": "second.example.com",
-                                 "x-forwarded-uri": "/"})
-assert _notice_lines(log8, "second.example.com") == 1, \
+c8.get(
+    "/auth/forward",
+    headers={"x-forwarded-proto": "https", "x-forwarded-host": "second.example.com", "x-forwarded-uri": "/"},
+)
+assert _notice_lines(log8, "second.example.com") == 1, (
     "a DIFFERENT host no longer gets a line of its own — then the spot falls silent on new cases"
+)
 ok("...another host is reported nonetheless (silent is not the same as mute)")
 
 # The cap: the key comes from the request. Whoever probes through the Host header must fill neither
@@ -354,10 +416,12 @@ ok("report_once() is capped (the key comes from the request)")
 # operational error was missing too. An attacker could thereby switch off a warning deliberately, not just make
 # noise. (Mutation probe: remove the window change in `report_once` → the next line
 # turns red, the rest of the suite stays green.)
-assert security.report_once("probe:after the window", now=T0 + security._REPORTED_WINDOW_SEC), \
+assert security.report_once("probe:after the window", now=T0 + security._REPORTED_WINDOW_SEC), (
     "after the window the spot must speak again"
-assert security.report_once("probe:0", now=T0 + security._REPORTED_WINDOW_SEC), \
+)
+assert security.report_once("probe:0", now=T0 + security._REPORTED_WINDOW_SEC), (
     "the memory of the old window is emptied"
+)
 assert len(security._REPORTED) == 2, "the new window starts at zero, not at 512"
 ok("...and the cap applies per time window, not for the lifetime of the process")
 
@@ -375,8 +439,9 @@ try:
 finally:
     security.seclog.removeHandler(_check_lid)
 _text_lid = _buffer_lid.getvalue()
-assert _text_lid.count("Notice cap reached") == 1, \
+assert _text_lid.count("Notice cap reached") == 1, (
     f"exactly one line per window, not {_text_lid.count('Notice cap reached')}: {_text_lid[:200]!r}"
+)
 assert str(security._REPORTED_MAX) in _text_lid, _text_lid[:200]
 security.once_report_reset()
 ok("...and reaching the cap is reported once (no invisible suppression)")
@@ -388,13 +453,20 @@ ok("...and reaching the cap is reported once (no invisible suppression)")
 _clean_up()
 tmp9 = tempfile.mkdtemp()
 log9 = os.path.join(tmp9, "security.log")
-auth9 = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                  security_log=log9, cookie_secure=False, passkey_enabled=False,
-                                  base_url="https://auth.example.com",
-                                  trusted_redirect_hosts=["app-b.example.com"]))
+auth9 = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        security_log=log9,
+        cookie_secure=False,
+        passkey_enabled=False,
+        base_url="https://auth.example.com",
+        trusted_redirect_hosts=["app-b.example.com"],
+    )
+)
 for _ in range(5):
     assert auth9.magic_url("tok", "https://app-b.example.com", "reset_password").startswith(
-        "https://auth.example.com/"), "base_url must win even against a second own name"
+        "https://auth.example.com/"
+    ), "base_url must win even against a second own name"
 with open(log9, encoding="utf-8") as fh:
     _replaced = [z for z in fh if "is replaced by base_url" in z]
 assert len(_replaced) == 1, f"{len(_replaced)} lines after 5 calls — once per address, not per request"
@@ -410,16 +482,21 @@ ok("a replaced base reports once per address (not silent, not as a storm)")
 _clean_up()
 tmp10 = tempfile.mkdtemp()
 log10 = os.path.join(tmp10, "security.log")
-auth10 = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                   security_log=log10, cookie_secure=False, passkey_enabled=False,
-                                   base_url="https://auth.example.com/sso"))
+auth10 = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        security_log=log10,
+        cookie_secure=False,
+        passkey_enabled=False,
+        base_url="https://auth.example.com/sso",
+    )
+)
 security.once_report_reset()
 for _ in range(4):
     _link = auth10.magic_url("tok", "https://auth.example.com/wrong", "reset_password")
     assert _link.startswith("https://auth.example.com/sso/"), _link
 _lines10 = [z for z in _read(log10).splitlines() if "is replaced by base_url" in z]
-assert len(_lines10) == 1, \
-    f"same host, different path: {len(_lines10)} lines — exactly one expected"
+assert len(_lines10) == 1, f"same host, different path: {len(_lines10)} lines — exactly one expected"
 assert "/wrong" in _lines10[0] and "/sso" in _lines10[0], _lines10[0][:200]
 
 # Control: the same address as base_url (just with a trailing slash) is no deviation
@@ -434,19 +511,36 @@ ok("...also with the same host and a deviating path (and silence for an identica
 # C-7: The CONFIGURED base goes through the same form check as the derived one. Before, it saw
 # only strip()/rstrip("/") — a user value in the host thus stood in every link, a
 # fragment would have cut off the appended token.
-for _broken in ("https://auth.example.com/x#y", "https://auth.example.com/x?y=1",
-                "https://auth.example.com/a/../b", "https://auth.example.com:99999", "auth.example.com"):
+for _broken in (
+    "https://auth.example.com/x#y",
+    "https://auth.example.com/x?y=1",
+    "https://auth.example.com/a/../b",
+    "https://auth.example.com:99999",
+    "auth.example.com",
+):
     try:
-        TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                  cookie_secure=False, passkey_enabled=False,
-                                  base_url=_broken, oidc_enabled=False))
+        TinySesam(
+            TinySesamConfig(
+                db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+                cookie_secure=False,
+                passkey_enabled=False,
+                base_url=_broken,
+                oidc_enabled=False,
+            )
+        )
         raise AssertionError(f"base_url={_broken!r} got through the configuration check")
     except ConfigError:
         pass
 # A user value is usable but gets removed — the check says so instead of doing it silently.
 try:
-    TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False,
-                              passkey_enabled=False, base_url="https://wer:was@auth.example.com"))
+    TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            cookie_secure=False,
+            passkey_enabled=False,
+            base_url="https://wer:was@auth.example.com",
+        )
+    )
     raise AssertionError("the changed address was not reported")
 except ConfigError as _e:
     # Checked against the canonical value in its quoted form, not by substring: otherwise
@@ -480,7 +574,7 @@ def _failregex(file):
     return re.compile(pattern)
 
 
-JAIL = _failregex("tinysesam-filter.conf")                 # bans: real sign-in attempts
+JAIL = _failregex("tinysesam-filter.conf")  # bans: real sign-in attempts
 JAIL_CHECK = _failregex("tinysesam-verify-filter.conf")  # the second, milder jail
 
 
@@ -507,8 +601,9 @@ class _Recording:
 
 
 dbf = os.path.join(tempfile.mkdtemp(), "t.db")
-authf = TinySesam(TinySesamConfig(db_path=dbf, cookie_secure=False, passkey_enabled=False,
-                                  csrf_enabled=False, lang="de"))
+authf = TinySesam(
+    TinySesamConfig(db_path=dbf, cookie_secure=False, passkey_enabled=False, csrf_enabled=False, lang="de")
+)
 uid_f = authf.create_user("anna", "Anna-Password-2026")
 
 # (1) Each method individually: sign-in attempts hit the jail, everything else does not.
@@ -556,9 +651,11 @@ cf = TestClient(appf)
 tok_f, _ = authf.start_session(uid_f, "password", remember=True)
 cf.cookies.set(authf.cfg.session_cookie, tok_f)
 with _Recording() as m:
-    codes = [cf.post("/auth/password", json={"current": f"mistyped{i}", "new": "new-long-passwordxxxx"}).status_code
-             for i in range(8)]
-assert 403 in codes and 429 in codes, codes          # guessing happened, and the app lock kicked in
+    codes = [
+        cf.post("/auth/password", json={"current": f"mistyped{i}", "new": "new-long-passwordxxxx"}).status_code
+        for i in range(8)
+    ]
+assert 403 in codes and 429 in codes, codes  # guessing happened, and the app lock kicked in
 lines_f = [z for z in m.lines() if "user=anna" in z]
 assert len(lines_f) == 8, f"{len(lines_f)} lines — the operation is no longer logged"
 hit = [z for z in lines_f if JAIL.search(z)]
@@ -581,8 +678,17 @@ os.remove(dbf)
 # the PIN is a sign-in attempt (`failed login`), on the step-up page it is not.
 # (Mutation probe: in `is_pin_locked` count only again, without `_check_lock` → red.)
 dbp = os.path.join(tempfile.mkdtemp(), "t.db")
-authp = TinySesam(TinySesamConfig(db_path=dbp, cookie_secure=False, passkey_enabled=False,
-                                  csrf_enabled=False, lang="de", pin_enabled=True, pin_login=True))
+authp = TinySesam(
+    TinySesamConfig(
+        db_path=dbp,
+        cookie_secure=False,
+        passkey_enabled=False,
+        csrf_enabled=False,
+        lang="de",
+        pin_enabled=True,
+        pin_login=True,
+    )
+)
 authp.create_user("paul", "Paul-Password-2026")
 for _ in range(authp._sec("pin_max_attempts")):
     authp._record_login("paul", "203.0.113.5", False, "pin")
@@ -592,8 +698,9 @@ lines_p = [z for z in m.lines() if "reason=lockout_pin" in z]
 assert lines_p and JAIL.search(lines_p[-1]), f"the PIN lock rejects silently: {m.lines()!r}"
 with _Recording() as m:
     assert authp._is_pin_locked("paul", "203.0.113.5", login=False)
-assert m.lines() and not JAIL.search(m.lines()[-1]) and JAIL_CHECK.search(m.lines()[-1]), \
+assert m.lines() and not JAIL.search(m.lines()[-1]) and JAIL_CHECK.search(m.lines()[-1]), (
     f"on the step-up page the PIN lock is not a sign-in: {m.lines()!r}"
+)
 ok("is_pin_locked reports the rejection (login: failed login, step-up: failed verification)")
 os.remove(dbp)
 
@@ -601,8 +708,9 @@ os.remove(dbp)
 # signed-in account could guess here as often as it liked, without a trace. (Mutation probe:
 # remove `admin_claim_failure` from the router → no line, no audit.)
 dbc = os.path.join(tempfile.mkdtemp(), "t.db")
-authc = TinySesam(TinySesamConfig(db_path=dbc, cookie_secure=False, passkey_enabled=False,
-                                  csrf_enabled=False, lang="de"))
+authc = TinySesam(
+    TinySesamConfig(db_path=dbc, cookie_secure=False, passkey_enabled=False, csrf_enabled=False, lang="de")
+)
 authc.admin_claim_token()
 authc.create_user("clara", "Clara-Password-2026")
 authc.set_security("rate_limit_max", 5)
@@ -624,8 +732,9 @@ os.remove(dbc)
 # (7) The resource PIN writes a reason that can be evaluated. `res:<name>` is never an
 # account — until T-13 every misstep had `reason=no_account`.
 dbr = os.path.join(tempfile.mkdtemp(), "t.db")
-authr = TinySesam(TinySesamConfig(db_path=dbr, cookie_secure=False, passkey_enabled=False,
-                                  csrf_enabled=False, lang="de"))
+authr = TinySesam(
+    TinySesamConfig(db_path=dbr, cookie_secure=False, passkey_enabled=False, csrf_enabled=False, lang="de")
+)
 authr._record_login("res:lager", "203.0.113.6", False, "resource")
 detail = [z["detail"] for z in authr.store.recent_audit(5) if z["event"] == "login_fail"][0]
 assert "reason=wrong_area_secret" in detail and "no_account" not in detail, detail

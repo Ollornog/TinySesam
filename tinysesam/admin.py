@@ -9,6 +9,7 @@ By default `auth.router()` additionally mounts it under `config.admin_path` (def
 existing panel. The built-in UI works out its own base URL → runs at any
 mount point. Admins only.
 """
+
 from __future__ import annotations
 import html
 import json
@@ -44,8 +45,9 @@ class PanelActions:
         account API applies to an application's whole-account actions."""
         if destination is None:
             return False
-        return config_check.may_manage(roles, me["id"], destination, self.auth.user_roles(destination),
-                                       delegate_roles=self.delegate_roles())
+        return config_check.may_manage(
+            roles, me["id"], destination, self.auth.user_roles(destination), delegate_roles=self.delegate_roles()
+        )
 
     def delegate_roles(self) -> frozenset:
         """The delegate roles of the running configuration (keys of `admin_delegates`)."""
@@ -76,8 +78,9 @@ class PanelActions:
         return destination
 
     def refused_roles(self, mine) -> HTTPException:
-        return HTTPException(400, self.auth.t("api.delegate_roles",
-                                              roles=", ".join(sorted({r for _, roles, _ in mine for r in roles}))))
+        return HTTPException(
+            400, self.auth.t("api.delegate_roles", roles=", ".join(sorted({r for _, roles, _ in mine for r in roles})))
+        )
 
     def delegate_roles_in(self, b: dict, scopes, action: str) -> list:
         """A delegate's `roles` from the body (create, invite): at least one, all from ONE delegate role that may do
@@ -120,9 +123,11 @@ class PanelActions:
 
         Counted are those who can really sign in as admin: not blocked, no
         service account (which has no session, and whose keys never carry the flag, R6-5)."""
-        return sum(1 for u in self.auth.store.list_users()
-                   if u["is_admin"] and not u["disabled"] and not u["is_service"]
-                   and int(u["id"]) != int(uid))
+        return sum(
+            1
+            for u in self.auth.store.list_users()
+            if u["is_admin"] and not u["disabled"] and not u["is_service"] and int(u["id"]) != int(uid)
+        )
 
     def roles_from(self, b: dict) -> list:
         """`roles` from the body: a list of strings — otherwise 400, and BEFORE any write.
@@ -150,7 +155,7 @@ class PanelActions:
         destination = self.target(me, scope, uid, "roles")
         if destination is None:
             raise HTTPException(404)
-        roles = self.roles_from(b)          # checked BEFORE any write, like R6-1 below
+        roles = self.roles_from(b)  # checked BEFORE any write, like R6-1 below
         if scope is not None:
             # A delegate (T-74) never touches the admin flag — not even to send it unchanged — and sets only roles of
             # ONE delegate role that may set roles and holds the account in its scope. The strict scope means the
@@ -166,7 +171,7 @@ class PanelActions:
             if not new and destination["is_owner"]:
                 raise HTTPException(400, self.auth.t("api.owner_protected"))
             if new and destination["is_service"]:
-                raise HTTPException(400, self.auth.t("api.service_admin"))      # R6-2, see user_create
+                raise HTTPException(400, self.auth.t("api.service_admin"))  # R6-2, see user_create
             # Do not strip the last admin (R6-1). Without an admin the first-admin
             # path opens again: a new one-time token is created, and whoever reads it — in the log,
             # in the console — becomes admin. The panel is then unreachable for anyone
@@ -197,8 +202,7 @@ class PanelActions:
         afterwards = self.auth.store.get_user(uid)
         roles_afterwards = sorted(map(str, self.auth.user_roles(afterwards))) if afterwards else []
         admin_afterwards = bool(afterwards["is_admin"]) if afterwards else False
-        detail = (f"uid={uid} roles={','.join(roles_before) or '-'}"
-                  f"->{','.join(roles_afterwards) or '-'}")
+        detail = f"uid={uid} roles={','.join(roles_before) or '-'}->{','.join(roles_afterwards) or '-'}"
         if admin_before != admin_afterwards:
             detail += f" admin={int(admin_before)}->{int(admin_afterwards)}"
         self.log(request, "user_roles", detail)
@@ -233,8 +237,12 @@ class PanelActions:
         if merged is None:
             raise HTTPException(404, self.auth.t("api.not_found"))
         before, after = merged
-        self.auth.audit("user_roles", None, None, f"uid={uid} roles={','.join(sorted(before)) or '-'}"
-                                                  f"->{','.join(sorted(after)) or '-'}")
+        self.auth.audit(
+            "user_roles",
+            None,
+            None,
+            f"uid={uid} roles={','.join(sorted(before)) or '-'}->{','.join(sorted(after)) or '-'}",
+        )
         return before, after
 
     def app_lock(self, uid: int, lock: bool) -> str:
@@ -277,10 +285,12 @@ class PanelActions:
         destination = self._app_target(uid)
         why = _provisioning.adopt_refusal(app, destination, self.auth.user_roles(destination), self.delegate_roles())
         if why is not None or not self.auth.store.adopt_account(uid, app["id"]):
-            raise HTTPException(409, self.auth.t("api.adopt_refused",
-                                                 reason=self.auth.t(f"api.adopt_why.{why or 'managed'}")))
-        self.auth.audit("account_adopted", str(destination["username"]), self.auth.client_ip(request),
-                        f"uid={uid} app={app['id']}")
+            raise HTTPException(
+                409, self.auth.t("api.adopt_refused", reason=self.auth.t(f"api.adopt_why.{why or 'managed'}"))
+            )
+        self.auth.audit(
+            "account_adopted", str(destination["username"]), self.auth.client_ip(request), f"uid={uid} app={app['id']}"
+        )
         return {"ok": True}
 
     def release(self, request: Request, uid: int) -> dict:
@@ -290,8 +300,9 @@ class PanelActions:
         app_id = destination["managed_by"]
         if not app_id or not self.auth.store.release_account(uid, app_id):
             raise HTTPException(409, self.auth.t("api.not_managed"))
-        self.auth.audit("account_released", str(destination["username"]), self.auth.client_ip(request),
-                        f"uid={uid} app={app_id}")
+        self.auth.audit(
+            "account_released", str(destination["username"]), self.auth.client_ip(request), f"uid={uid} app={app_id}"
+        )
         return {"ok": True}
 
     def restore(self, request: Request, uid: int) -> dict:
@@ -300,8 +311,9 @@ class PanelActions:
         destination = self._app_target(uid)
         if not destination["delete_after"] or not self.auth.store.cancel_deletion(uid):
             raise HTTPException(409, self.auth.t("api.not_deleting"))
-        self.auth.audit("provision_restore", str(destination["username"]), self.auth.client_ip(request),
-                        f"uid={uid} by=operator")
+        self.auth.audit(
+            "provision_restore", str(destination["username"]), self.auth.client_ip(request), f"uid={uid} by=operator"
+        )
         return {"ok": True}
 
     def reset_totp(self, request: Request, me, uid: int, confirmed: bool = False) -> dict:
@@ -333,7 +345,7 @@ class PanelActions:
         `tinysesam.apikey.revoke` for a key of another account (an own key the holder revokes without the panel)."""
         owner = self.auth.store.api_key_owner(kid)
         if owner is not None:
-            self.owner_protection(me, owner)     # an owner's keys are revoked only by an owner
+            self.owner_protection(me, owner)  # an owner's keys are revoked only by an owner
         # The audit line is written by `revoke_api_key` — with owner, IP and actor= (B5-04/R6-3).
         self.auth.revoke_api_key(kid)
         return {"ok": True}
@@ -391,38 +403,55 @@ def build_admin_router(auth) -> APIRouter:
     def uview(u, apps=None, hint=False, sources=None, deliveries=None):
         managed = u["managed_by"] or None
         app = (apps or {}).get(managed) if managed else None
-        return {"id": u["id"], "username": u["username"], "display_name": u["display_name"],
-                "email": u["email"], "is_admin": bool(u["is_admin"]), "is_owner": bool(u["is_owner"]),
-                "is_service": bool(u["is_service"]),
-                "roles": json.loads(u["roles"] or "[]"), "disabled": bool(u["disabled"]),
-                # Why blocked (boundary b): 1 = confirmation of the address is pending (lifted by
-                # the confirmation link), 2 = the operator (only they lift it). Previously both
-                # looked the same in the panel — and anyone who took an operator block for a pending
-                # confirmation waited for a link that never releases anything.
-                # 3 = the application that manages the account (account API, schema 23).
-                "disabled_by": {1: "confirmation", 2: "operator", 3: "app"}.get(int(u["disabled"] or 0)),
-                "created_at": u["created_at"],
-                # Where the account comes from (T-99, ADR-18): `local`, `oidc`, `saml`, `ldap`, two or more = mixed.
-                # Shown only; no decision reads it.
-                "source": (sources if sources is not None else auth.store.account_sources([u["id"]])).get(
-                    int(u["id"]), ["local"]),
-                # T-135: which identity source delivers which role, with its last delivery and whether the account held
-                # it by hand before; a held role missing here is assigned by hand. Shown only.
-                "role_sources": (deliveries or {}).get(int(u["id"]), {}),
-                # The account API (stage B): which application manages the account, whether that application is still
-                # configured, and the end of a pending deletion by it.
-                "managed_by": managed,
-                "managed_name": _provisioning.app_name(app, managed, cfg.lang) if managed else None,
-                "managed_known": app is not None, "delete_after": u["delete_after"],
-                # Panel hint, administrators only (a delegate gets no application data): no configured application
-                # could take this account over (`provisioning.no_app_can_adopt`, the rule of the Take-over action).
-                "no_app_fits": bool(hint and _provisioning.no_app_can_adopt(apps or {}, u, auth.user_roles(u),
-                                                                           pa.delegate_roles()))}
+        return {
+            "id": u["id"],
+            "username": u["username"],
+            "display_name": u["display_name"],
+            "email": u["email"],
+            "is_admin": bool(u["is_admin"]),
+            "is_owner": bool(u["is_owner"]),
+            "is_service": bool(u["is_service"]),
+            "roles": json.loads(u["roles"] or "[]"),
+            "disabled": bool(u["disabled"]),
+            # Why blocked (boundary b): 1 = confirmation of the address is pending (lifted by
+            # the confirmation link), 2 = the operator (only they lift it). Previously both
+            # looked the same in the panel — and anyone who took an operator block for a pending
+            # confirmation waited for a link that never releases anything.
+            # 3 = the application that manages the account (account API, schema 23).
+            "disabled_by": {1: "confirmation", 2: "operator", 3: "app"}.get(int(u["disabled"] or 0)),
+            "created_at": u["created_at"],
+            # Where the account comes from (T-99, ADR-18): `local`, `oidc`, `saml`, `ldap`, two or more = mixed.
+            # Shown only; no decision reads it.
+            "source": (sources if sources is not None else auth.store.account_sources([u["id"]])).get(
+                int(u["id"]), ["local"]
+            ),
+            # T-135: which identity source delivers which role, with its last delivery and whether the account held
+            # it by hand before; a held role missing here is assigned by hand. Shown only.
+            "role_sources": (deliveries or {}).get(int(u["id"]), {}),
+            # The account API (stage B): which application manages the account, whether that application is still
+            # configured, and the end of a pending deletion by it.
+            "managed_by": managed,
+            "managed_name": _provisioning.app_name(app, managed, cfg.lang) if managed else None,
+            "managed_known": app is not None,
+            "delete_after": u["delete_after"],
+            # Panel hint, administrators only (a delegate gets no application data): no configured application
+            # could take this account over (`provisioning.no_app_can_adopt`, the rule of the Take-over action).
+            "no_app_fits": bool(
+                hint and _provisioning.no_app_can_adopt(apps or {}, u, auth.user_roles(u), pa.delegate_roles())
+            ),
+        }
 
     def kview(k):
-        return {"id": k["id"], "name": k["name"], "prefix": k["prefix"], "created_at": k["created_at"],
-                "last_used": k["last_used"], "expires_at": k["expires_at"], "revoked": bool(k["revoked"]),
-                "kind": _key_kind(k)}
+        return {
+            "id": k["id"],
+            "name": k["name"],
+            "prefix": k["prefix"],
+            "created_at": k["created_at"],
+            "last_used": k["last_used"],
+            "expires_at": k["expires_at"],
+            "revoked": bool(k["revoked"]),
+            "kind": _key_kind(k),
+        }
 
     # ---------- Users / service accounts ----------
     @ar.get("/api/users")
@@ -431,10 +460,13 @@ def build_admin_router(auth) -> APIRouter:
         apps = auth._provisioning().apps()
         # A delegate sees only the accounts in scope — not the names and addresses of everyone else (T-74). An
         # application's account is no exception: in scope only when all its roles are (`may_manage`).
-        sources = auth.store.account_sources()   # one query for the list, not one per account
+        sources = auth.store.account_sources()  # one query for the list, not one per account
         deliveries = auth.store.idp_role_deliveries()
-        return [uview(u, apps, scopes is None, sources, deliveries) for u in auth.store.list_users()
-                if scopes is None or visible(u, me, scopes)]
+        return [
+            uview(u, apps, scopes is None, sources, deliveries)
+            for u in auth.store.list_users()
+            if scopes is None or visible(u, me, scopes)
+        ]
 
     @ar.post("/api/users")
     async def user_create(request: Request):
@@ -477,8 +509,12 @@ def build_admin_router(auth) -> APIRouter:
         display = b.get("display_name")
         if display in (None, ""):
             display = None
-        elif (not isinstance(display, str) or not display.strip() or len(display.strip()) > _provisioning.DISPLAY_MAX
-              or name_invalid(display.strip())):
+        elif (
+            not isinstance(display, str)
+            or not display.strip()
+            or len(display.strip()) > _provisioning.DISPLAY_MAX
+            or name_invalid(display.strip())
+        ):
             raise HTTPException(400, auth.t("api.invalid", reason="display_name"))
         else:
             display = display.strip()
@@ -500,14 +536,20 @@ def build_admin_router(auth) -> APIRouter:
             if b.get("is_service"):
                 uid = auth.create_service(username, roles=roles, display_name=display)
             else:
-                uid = auth.create_user(username, password=b.get("password") or None,
-                                       is_admin=bool(b.get("is_admin")), roles=roles,
-                                       display_name=display, email=email)
+                uid = auth.create_user(
+                    username,
+                    password=b.get("password") or None,
+                    is_admin=bool(b.get("is_admin")),
+                    roles=roles,
+                    display_name=display,
+                    email=email,
+                )
         except ConfigError as e:
             # Race (G12c): assigned between the checks above and the creation — same
             # reply as there, instead of a 500.
-            raise HTTPException(409, auth.t("api.email_taken" if getattr(e, "field", None) == "email"
-                                            else "api.user_exists"))
+            raise HTTPException(
+                409, auth.t("api.email_taken" if getattr(e, "field", None) == "email" else "api.user_exists")
+            )
         if b.get("password") and not b.get("is_service") and cfg.admin_password_must_change:
             # T-46 (ASVS 6.4.1): the admin chose this password, so it is a start secret — the first
             # password sign-in asks for an own one.
@@ -532,21 +574,25 @@ def build_admin_router(auth) -> APIRouter:
         if not b.get("password"):
             raise HTTPException(400, auth.t("api.password_req"))
         if not isinstance(b["password"], str):
-            raise HTTPException(400, auth.t("api.invalid", reason="password"))      # T-215: a flag there was a 500
+            raise HTTPException(400, auth.t("api.invalid", reason="password"))  # T-215: a flag there was a 500
         destination = auth.store.get_user(uid)
         if destination is None:
             # T-215: no account, no password — a 404 (until then the write failed further down, a 500).
             raise HTTPException(404, auth.t("api.not_found"))
-        defect = auth.password_policy_error(b["password"], username=destination["username"],
-                                            email=destination["email"], api=True)
+        defect = auth.password_policy_error(
+            b["password"], username=destination["username"], email=destination["email"], api=True
+        )
         if defect:
-            raise HTTPException(400, defect)   # B2-13: the admin reset obeys the rule as well
+            raise HTTPException(400, defect)  # B2-13: the admin reset obeys the rule as well
         # `by_operator`: a start secret (T-46) — the next password sign-in asks for an own password —
         # and the holder learns of it (T-47: event, mail, and the line below on the account page).
         auth.set_password(uid, b["password"], by_operator=True)
-        auth.audit("password_set_by_admin", destination["username"],
-                   detail=f"must_change={int(bool(cfg.admin_password_must_change))}")
-        auth.store.delete_user_sessions(uid)   # admin reset → end all sessions (force re-login)
+        auth.audit(
+            "password_set_by_admin",
+            destination["username"],
+            detail=f"must_change={int(bool(cfg.admin_password_must_change))}",
+        )
+        auth.store.delete_user_sessions(uid)  # admin reset → end all sessions (force re-login)
         # Newly bound: failed password attempts and the series block (B2-6) end here — the series
         # COMPLETELY, unlike the self-service reset: here the operator decides, not whoever
         # holds the mailbox. Otherwise the account would still stand at the door after the reset.
@@ -607,8 +653,11 @@ def build_admin_router(auth) -> APIRouter:
             res = _role_catalog.delete(cfg, auth.store, name)
         except RoleError as e:
             if e.code == "in_use":
-                log(request, "role_delete_refused", f"name={_role_catalog.detail(name)} "
-                                                    f"where={','.join(_role_catalog.usage_kinds(e.usage))}")
+                log(
+                    request,
+                    "role_delete_refused",
+                    f"name={_role_catalog.detail(name)} where={','.join(_role_catalog.usage_kinds(e.usage))}",
+                )
             raise role_refused(e) from None
         log(request, "role_deleted", f"name={_role_catalog.detail(name)} via=panel")
         return {"ok": True, **res}
@@ -623,8 +672,11 @@ def build_admin_router(auth) -> APIRouter:
         except RoleError as e:
             raise role_refused(e) from None
         for name in res["added"]:
-            log(request, "role_created",
-                f"name={_role_catalog.detail(name)} via=panel entry={_role_catalog.detail(key)}")
+            log(
+                request,
+                "role_created",
+                f"name={_role_catalog.detail(name)} via=panel entry={_role_catalog.detail(key)}",
+            )
         return {"ok": True, **res}
 
     @ar.post("/api/roles/entry/delete")
@@ -636,12 +688,18 @@ def build_admin_router(auth) -> APIRouter:
             res = _role_catalog.delete_entry(cfg, auth.store, ladder, key)
         except RoleError as e:
             if e.code == "in_use":
-                log(request, "role_delete_refused", f"entry={_role_catalog.detail(key)} "
-                                                    f"where={','.join(_role_catalog.usage_kinds(e.usage))}")
+                log(
+                    request,
+                    "role_delete_refused",
+                    f"entry={_role_catalog.detail(key)} where={','.join(_role_catalog.usage_kinds(e.usage))}",
+                )
             raise role_refused(e) from None
         for name in res["removed"]:
-            log(request, "role_deleted",
-                f"name={_role_catalog.detail(name)} via=panel entry={_role_catalog.detail(key)}")
+            log(
+                request,
+                "role_deleted",
+                f"name={_role_catalog.detail(name)} via=panel entry={_role_catalog.detail(key)}",
+            )
         return {"ok": True, **res}
 
     # ---------- Accounts of applications (account API, stage B): take over, release, cancel a deletion ----------
@@ -674,8 +732,10 @@ def build_admin_router(auth) -> APIRouter:
     @ar.get("/api/users/{uid}/passkeys")
     def user_passkeys(request: Request, uid: int):
         guard(request)
-        return [{"id": c["id"], "name": c["name"], "created_at": c["created_at"],
-                 "last_used": c["last_used"]} for c in auth.store.list_webauthn(uid)]
+        return [
+            {"id": c["id"], "name": c["name"], "created_at": c["created_at"], "last_used": c["last_used"]}
+            for c in auth.store.list_webauthn(uid)
+        ]
 
     @ar.post("/api/users/{uid}/passkeys/{cid}/delete")
     def user_passkey_delete(request: Request, uid: int, cid: int):
@@ -695,11 +755,13 @@ def build_admin_router(auth) -> APIRouter:
         if auth.store.get_user(uid) is None:
             raise HTTPException(404, auth.t("api.not_found"))
         window = auth.store.get_user(uid)["mfa_enroll_until"]
-        return {"enabled": auth.store.has_confirmed_totp(uid),
-                "recovery_left": auth.store.count_recovery_codes(uid),
-                "enrollment_until": int(window) if window and int(window) > int(time.time()) else None,
-                # T-209: how many browsers skip this account's TOTP step (None: the switch is off).
-                "trusted": len(auth.store.trust_list(uid)) if cfg.mfa_remember_days > 0 else None}
+        return {
+            "enabled": auth.store.has_confirmed_totp(uid),
+            "recovery_left": auth.store.count_recovery_codes(uid),
+            "enrollment_until": int(window) if window and int(window) > int(time.time()) else None,
+            # T-209: how many browsers skip this account's TOTP step (None: the switch is off).
+            "trusted": len(auth.store.trust_list(uid)) if cfg.mfa_remember_days > 0 else None,
+        }
 
     @ar.post("/api/users/{uid}/trusted-browsers/revoke")
     def user_trusted_revoke(request: Request, uid: int):
@@ -818,15 +880,16 @@ def build_admin_router(auth) -> APIRouter:
         # is only valid alongside the session); this line does not depend on that staying so.
         if person.get("_via") != "session":
             raise HTTPException(403, auth.t("api.key_needs_session"))
-        auth._require_fresh(request, person)       # a new lasting way in (B-12), whatever admin_require_mfa says
+        auth._require_fresh(request, person)  # a new lasting way in (B-12), whatever admin_require_mfa says
         b = await auth.json_body(request)
         # The audit line is written by `create_api_key` — with owner, IP and actor= (B5-04/R6-3).
         # `create_api_key` raises `ConfigError` for a scope without a valid role and for
         # "unlimited" without permission; an unusable number is a `ValueError`. Uncaught,
         # that was an HTTP 500 (R6-8) — the admin saw "internal server error" instead of the reason.
         try:
-            return auth.create_api_key(uid, name=b.get("name"), expires_days=b.get("expires_days"),
-                                       roles=b.get("roles"))
+            return auth.create_api_key(
+                uid, name=b.get("name"), expires_days=b.get("expires_days"), roles=b.get("roles")
+            )
         except (ConfigError, ValueError, TypeError) as e:
             raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
 
@@ -845,9 +908,17 @@ def build_admin_router(auth) -> APIRouter:
         # `full` is the HANDLE (sha256 of the token), not the token: it names the session for
         # ending it and is useless for signing in. Before, the real session token of every
         # user stood here — anyone who saw the panel reply could take over any other session.
-        return [{"full": s["token_hash"], "user": names.get(s["user_id"], s["user_id"]), "method": s["method"],
-                 "ip": s["ip"], "created_at": s["created_at"], "mfa_ok": bool(s["mfa_ok"])}
-                for s in auth.store.list_sessions()]
+        return [
+            {
+                "full": s["token_hash"],
+                "user": names.get(s["user_id"], s["user_id"]),
+                "method": s["method"],
+                "ip": s["ip"],
+                "created_at": s["created_at"],
+                "mfa_ok": bool(s["mfa_ok"]),
+            }
+            for s in auth.store.list_sessions()
+        ]
 
     @ar.post("/api/sessions/revoke")
     async def session_revoke(request: Request):
@@ -868,6 +939,7 @@ def build_admin_router(auth) -> APIRouter:
 
     # ---------- Connected programs (OAuth grants, T-36) ----------
     if cfg.oauth_enabled:
+
         @ar.get("/api/oauth/devices")
         def oauth_devices(request: Request):
             guard(request)
@@ -880,12 +952,13 @@ def build_admin_router(auth) -> APIRouter:
             g = auth.store.oauth_grant(grant_id)
             if g is None:
                 raise HTTPException(404, auth.t("api.not_found"))
-            owner_protection(me, int(g["user_id"]))   # an owner's devices are disconnected only by an owner
+            owner_protection(me, int(g["user_id"]))  # an owner's devices are disconnected only by an owner
             # The audit line (`oauth_revoked`, actor=) is written by `revoke_grant`.
             return {"ok": auth._oauth_server().revoke_grant(int(grant_id), "admin", auth.client_ip(request))}
 
     # ---------- Services: client_credentials + private_key_jwt (T-60, ADR-13) ----------
     if cfg.oauth_enabled and cfg.oauth_service_clients:
+
         @ar.get("/api/oauth/services")
         def oauth_services(request: Request):
             guard(request)
@@ -895,7 +968,7 @@ def build_admin_router(auth) -> APIRouter:
         @ar.post("/api/users/{uid}/service-pairing")
         async def service_pairing(request: Request, uid: int):
             person = guard(request)
-            owner_protection(person, uid)     # a service acting as an owner is paired only by an owner
+            owner_protection(person, uid)  # a service acting as an owner is paired only by an owner
             # Same rule as for an API key: issued by a person, never by a key — and, being a new lasting way in
             # (B-12), only from a fresh confirmation.
             if person.get("_via") != "session":
@@ -904,8 +977,9 @@ def build_admin_router(auth) -> APIRouter:
             b = await auth.json_body(request)
             # The audit line (`oauth_pairing_issued`, actor=) is written by `create_service_pairing`.
             try:
-                return auth.create_service_pairing(uid, name=b.get("name"), resources=b.get("resources"),
-                                                   roles=b.get("roles"))
+                return auth.create_service_pairing(
+                    uid, name=b.get("name"), resources=b.get("resources"), roles=b.get("roles")
+                )
             except (ConfigError, ValueError, TypeError) as e:
                 raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
 
@@ -921,6 +995,7 @@ def build_admin_router(auth) -> APIRouter:
 
     # ---------- App passwords of all accounts (T-66) ----------
     if auth.app_password_hosts():
+
         @ar.get("/api/app-passwords")
         def app_passwords(request: Request):
             guard(request)
@@ -933,12 +1008,13 @@ def build_admin_router(auth) -> APIRouter:
             row = auth.store.app_password(pw_id)
             if row is None:
                 raise HTTPException(404, auth.t("api.not_found"))
-            owner_protection(me, int(row["user_id"]))   # an owner's app passwords are revoked only by an owner
+            owner_protection(me, int(row["user_id"]))  # an owner's app passwords are revoked only by an owner
             # The audit line (`app_password_revoke`, actor=) is written by `revoke_app_password`.
             return {"ok": auth.revoke_app_password(pw_id, by_operator=True)}
 
     # ---------- Invitations (magic invite) ----------
     if cfg.magiclink_enabled:
+
         @ar.post("/api/invite")
         async def invite(request: Request):
             # An invitation creates an account — possibly an admin — for whoever holds the link: new access
@@ -946,7 +1022,7 @@ def build_admin_router(auth) -> APIRouter:
             person, scope = team(request)
             b = await auth.json_body(request)
             if scope is not None:
-                delegate_roles_in(b, scope, "invite")       # a delegate invites like they create (T-74)
+                delegate_roles_in(b, scope, "invite")  # a delegate invites like they create (T-74)
             auth._require_fresh(request, person)
             # T-223: an address that is no text (`1`) crashed `.strip()`, a 500.
             if b.get("email") is not None and not isinstance(b.get("email"), str):
@@ -959,11 +1035,16 @@ def build_admin_router(auth) -> APIRouter:
             # a broken role would then fall at the invitee's feet, not the admin's.
             try:
                 # `app` (T-152): an application id or host whose frame the registration page stands in.
-                res = auth.create_invite(email or None, base, roles=roles_from(b),
-                                         is_admin=bool(b.get("is_admin")), ttl_min=b.get("ttl_min"),
-                                         app=b.get("app") if isinstance(b.get("app"), str) else None)
+                res = auth.create_invite(
+                    email or None,
+                    base,
+                    roles=roles_from(b),
+                    is_admin=bool(b.get("is_admin")),
+                    ttl_min=b.get("ttl_min"),
+                    app=b.get("app") if isinstance(b.get("app"), str) else None,
+                )
             except ConfigError:
-                raise                     # a setup error (base address) stays what it was, not an input error
+                raise  # a setup error (base address) stays what it was, not an input error
             except ValueError as e:
                 # `ttl_min` outside 1…`signin_link_max_ttl_min` or not a number: the admin's input, not a 500.
                 raise HTTPException(400, str(e))
@@ -974,6 +1055,7 @@ def build_admin_router(auth) -> APIRouter:
     # the mailed link (purpose `login`), so the same rules: single use, second factor
     # (`magiclink_require_second_factor`), discarded on disable and on password reset.
     if cfg.magiclink_enabled:
+
         @ar.post("/api/users/{uid}/signin-link")
         async def user_signin_link(request: Request, uid: int):
             person, scope = team(request)
@@ -984,7 +1066,7 @@ def build_admin_router(auth) -> APIRouter:
             # never by a key (same rule as key creation above, R6-6).
             if person.get("_via") != "session":
                 raise HTTPException(403, auth.t("api.link_needs_session"))
-            auth._require_fresh(request, person)   # a credential for that account (B-12), even without admin MFA
+            auth._require_fresh(request, person)  # a credential for that account (B-12), even without admin MFA
             b = await auth.json_body(request)
             if auth.store.get_user(uid) is None:
                 raise HTTPException(404, auth.t("api.not_found"))
@@ -999,11 +1081,14 @@ def build_admin_router(auth) -> APIRouter:
 
     # ---------- Shared resource secrets ----------
     if cfg.resource_locks_enabled:
+
         @ar.get("/api/resources")
         def resources(request: Request):
             guard(request)
-            return [{"name": r["name"], "kind": r["kind"], "label": r["label"], "created_at": r["created_at"]}
-                    for r in auth.list_resource_secrets()]
+            return [
+                {"name": r["name"], "kind": r["kind"], "label": r["label"], "created_at": r["created_at"]}
+                for r in auth.list_resource_secrets()
+            ]
 
         @ar.post("/api/resources")
         async def resource_set(request: Request):
@@ -1035,6 +1120,7 @@ def build_admin_router(auth) -> APIRouter:
 
     # The permission matrix (T-100): administrators everywhere, an area administrator in its applications.
     from . import _admin_permissions
+
     _admin_permissions.register(ar, auth, team, auth.json_body)
 
     @ar.post("/api/security")
@@ -1062,8 +1148,7 @@ def build_admin_router(auth) -> APIRouter:
         for k, v in checked.items():
             auth.set_security(k, v)
         afterwards = auth.all_security()
-        changed = [f"{k}={before[k]}->{afterwards[k]}" for k in sorted(afterwards)
-                     if before.get(k) != afterwards[k]]
+        changed = [f"{k}={before[k]}->{afterwards[k]}" for k in sorted(afterwards) if before.get(k) != afterwards[k]]
         log(request, "security_update", " ".join(changed) or "unchanged")
         return afterwards
 
@@ -1075,12 +1160,15 @@ def build_admin_router(auth) -> APIRouter:
     @ar.get("/api/audit")
     def audit(request: Request, limit: int = 100):
         guard(request)
-        log(request, "audit_read", f"limit={limit}")    # B5-12, see sessions_read
-        return [{"ts": a["ts"], "event": a["event"], "username": a["username"], "ip": a["ip"], "detail": a["detail"]}
-                for a in auth.store.recent_audit(limit)]
+        log(request, "audit_read", f"limit={limit}")  # B5-12, see sessions_read
+        return [
+            {"ts": a["ts"], "event": a["event"], "username": a["username"], "ip": a["ip"], "detail": a["detail"]}
+            for a in auth.store.recent_audit(limit)
+        ]
 
     # ---------- built-in UI (optional) ----------
     if cfg.admin_ui_enabled:
+
         @ar.get("", response_class=HTMLResponse)
         def admin_page(request: Request):
             me, scope = team(request)
@@ -1095,9 +1183,15 @@ def build_admin_router(auth) -> APIRouter:
             # `__TS_P__` in the header (app, logout) becomes the mount prefix (T-15); the API base `B`
             # comes from the request path and already carries it.
             # The top bar's sign-out form needs the CSRF token now; `ensure_csrf` below sets the same one (T-64).
-            page_html = render_panel(auth, request.url.path.rstrip("/"), warn=warn, prefix=auth._prefix(request),
-                                     viewer=me, csrf=auth.csrf_token(request) if cfg.csrf_enabled else "",
-                                     scope=scope)
+            page_html = render_panel(
+                auth,
+                request.url.path.rstrip("/"),
+                warn=warn,
+                prefix=auth._prefix(request),
+                viewer=me,
+                csrf=auth.csrf_token(request) if cfg.csrf_enabled else "",
+                scope=scope,
+            )
             resp = HTMLResponse(_inject_nonce(page_html, nonce))
             auth._set_csp(resp, nonce, auth._prefix(request))
             # Adopt an EXISTING cookie, do not overwrite — same treatment as
@@ -1118,9 +1212,9 @@ def build_admin_router(auth) -> APIRouter:
 #: so the two languages live here; other `config.lang` values fall back to English.
 _WARN_HTTP = {
     "en": "⚠ Unencrypted (no HTTPS) — credentials are sent in clear text. "
-          "Only use on a trusted network or put HTTPS in front.",
+    "Only use on a trusted network or put HTTPS in front.",
     "de": "⚠ Unverschlüsselt (kein HTTPS) — Zugangsdaten gehen im Klartext. "
-          "Nur im vertrauenswürdigen Netz nutzen oder HTTPS davorschalten.",
+    "Nur im vertrauenswürdigen Netz nutzen oder HTTPS davorschalten.",
 }
 
 #: All panel texts. The panel builds its UI in the browser, so they travel as
@@ -1188,11 +1282,11 @@ def panel_texts(auth) -> dict:
 
 def _admin_permissions_area(auth, scope) -> tuple:
     from . import _admin_permissions
+
     return _admin_permissions.area(auth, scope)
 
 
-def render_panel(auth, base: str, warn: str = "", prefix: str = "", viewer=None, csrf: str = "",
-                 scope=None) -> str:
+def render_panel(auth, base: str, warn: str = "", prefix: str = "", viewer=None, csrf: str = "", scope=None) -> str:
     """Panel HTML for a given API base. The only place where `_PAGE` is filled —
     so that e.g. a demo/preview embedding shows the same UI as the real panel.
 
@@ -1204,10 +1298,16 @@ def render_panel(auth, base: str, warn: str = "", prefix: str = "", viewer=None,
     request (`?lang=`) gets the panel delivered translated.
     """
     cfg = auth.cfg
-    view = None if scope is None else {"roles": sorted({r for _, roles, _ in scope for r in roles}),
-                                       "can": sorted({a for _, _, can in scope for a in can}),
-                                       # T-100: the applications whose permissions it assigns (its area)
-                                       "apps": sorted(_admin_permissions_area(auth, scope)[0])}
+    view = (
+        None
+        if scope is None
+        else {
+            "roles": sorted({r for _, roles, _ in scope for r in roles}),
+            "can": sorted({a for _, _, can in scope for a in can}),
+            # T-100: the applications whose permissions it assigns (its area)
+            "apps": sorted(_admin_permissions_area(auth, scope)[0]),
+        }
+    )
     # The role levels over the roles THIS viewer may grant: a delegate is offered a level only when every role of it
     # lies in their scope (`_role_levels.entries`) — a view, the roles route checks the scope itself.
     # An administrator is offered `available_roles` ∪ the role catalog (`auth.known_roles`), a delegate their scope.
@@ -1217,54 +1317,67 @@ def render_panel(auth, base: str, warn: str = "", prefix: str = "", viewer=None,
     me = {"id": seen.get("id"), "owner": bool(seen.get("is_owner"))}
     bar = ""
     if getattr(cfg, "topbar_enabled", True):
-        bar = (_topbar.render(auth, viewer=viewer, csrf=csrf, current="admin", layout=_topbar.layout_for(auth))
-               .replace("__TS_P__", prefix)
-               + _topbar.assets())
+        bar = (
+            _topbar.render(auth, viewer=viewer, csrf=csrf, current="admin", layout=_topbar.layout_for(auth)).replace(
+                "__TS_P__", prefix
+            )
+            + _topbar.assets()
+        )
     # `__TS_P__` first and only in the scaffold — mark, warning and header/footer come after (T-15).
-    return (_PAGE.replace("__TS_P__", prefix).replace("__TOKENS__", TOKENS)
-            .replace("__THEMEHEAD__", theme_head())
-            .replace("__TITLE__", html.escape(auth.t("acc.admin")))
-            .replace("__BRANDHEAD__", c22_head(cfg) + (getattr(cfg, "brand_head", "") or ""))
-            .replace("__HEADER__", brand(getattr(cfg, "brand_header", ""), auth))
-            .replace("__FOOTER__", brand(getattr(cfg, "brand_footer", ""), auth))
-            # `rp_name` is text, not markup (R8-3) — the other pages have long escaped it.
-            # `base` comes from the request path and lands in a JS string; json.dumps plus
-            # `<` masking holds it there.
-            .replace("__RP__", html.escape(cfg.rp_name))
-            .replace('"__BASE__"', json.dumps(base).replace("<", "\\u003c"))
-            .replace("__ICON__", favicon_link(getattr(cfg, "brand_icon", "")))
-            .replace("__WARN__", warn).replace("__CSRFCK__", auth.csrf_cookie_name)
-            .replace("__ROLES__", json.dumps(list(offered))
-                     .replace("<", "\\u003c"))
-            .replace("__SCOPE__", "null" if view is None else json.dumps(view).replace("<", "\\u003c"))
-            .replace("__LADDERS__", json.dumps(ladders, ensure_ascii=False).replace("<", "\\u003c"))
-            .replace("__APPS__", json.dumps([] if view is not None else [
-                {"id": a, "name": _provisioning.app_name(e, a, cfg.lang)}
-                for a, e in sorted(auth._provisioning().apps().items())], ensure_ascii=False).replace("<", "\\u003c"))
-            .replace("__ME__", json.dumps(me).replace("<", "\\u003c"))
-            .replace("__REQMAIL__", "true" if (cfg.signup_require_email or
-                                              cfg.login_identifier == "email") else "false")
-            .replace("__LINKS__", "true" if cfg.magiclink_enabled else "false")
-            # T-157: invitations need the link (`magiclink_enabled`, the route) and a registration page to open
-            # (`allow_signup`); the frames an invitation's registration page can stand in (`create_invite(app=)`).
-            .replace("__INVITE__", "true" if (cfg.magiclink_enabled and cfg.allow_signup) else "false")
-            .replace("__FRAMES__", json.dumps(_invite_frames(auth), ensure_ascii=False).replace("<", "\\u003c"))
-            .replace("__LINKTTL__", str(int(cfg.magiclink_ttl_min)))
-            .replace("__OAUTH__", "true" if cfg.oauth_enabled else "false")
-            .replace("__APPPW__", "true" if auth.app_password_hosts() else "false")
-            .replace("__SVC__", "true" if (cfg.oauth_enabled and cfg.oauth_service_clients) else "false")
-            .replace("__RESOURCES__", json.dumps([r for r in (cfg.oauth_resources or [])]).replace("<", "\\u003c"))
-            .replace("__LANG__", cfg.lang)
-            # `ensure_ascii=False`: the page is UTF-8, „Härtung" belongs in as „Härtung",
-            # not as `Härtung`. Only `<` is masked — an own translation
-            # (`add_messages`) with "</script>" would otherwise end the script block.
-            .replace("__I18N__",
-                     json.dumps(panel_texts(auth), ensure_ascii=False).replace("<", "\\u003c"))
-            .replace("__BRANDCSS__", c22_css(cfg) + (getattr(cfg, "brand_css", "") or ""))
-            # Last: the top bar (account name) and the dialog building block (T-35) carry texts of their own; no
-            # later replace may touch them.
-            .replace("__BAR__", bar)
-            .replace("__DIALOG__", _dialog.assets(auth)))
+    return (
+        _PAGE.replace("__TS_P__", prefix)
+        .replace("__TOKENS__", TOKENS)
+        .replace("__THEMEHEAD__", theme_head())
+        .replace("__TITLE__", html.escape(auth.t("acc.admin")))
+        .replace("__BRANDHEAD__", c22_head(cfg) + (getattr(cfg, "brand_head", "") or ""))
+        .replace("__HEADER__", brand(getattr(cfg, "brand_header", ""), auth))
+        .replace("__FOOTER__", brand(getattr(cfg, "brand_footer", ""), auth))
+        # `rp_name` is text, not markup (R8-3) — the other pages have long escaped it.
+        # `base` comes from the request path and lands in a JS string; json.dumps plus
+        # `<` masking holds it there.
+        .replace("__RP__", html.escape(cfg.rp_name))
+        .replace('"__BASE__"', json.dumps(base).replace("<", "\\u003c"))
+        .replace("__ICON__", favicon_link(getattr(cfg, "brand_icon", "")))
+        .replace("__WARN__", warn)
+        .replace("__CSRFCK__", auth.csrf_cookie_name)
+        .replace("__ROLES__", json.dumps(list(offered)).replace("<", "\\u003c"))
+        .replace("__SCOPE__", "null" if view is None else json.dumps(view).replace("<", "\\u003c"))
+        .replace("__LADDERS__", json.dumps(ladders, ensure_ascii=False).replace("<", "\\u003c"))
+        .replace(
+            "__APPS__",
+            json.dumps(
+                []
+                if view is not None
+                else [
+                    {"id": a, "name": _provisioning.app_name(e, a, cfg.lang)}
+                    for a, e in sorted(auth._provisioning().apps().items())
+                ],
+                ensure_ascii=False,
+            ).replace("<", "\\u003c"),
+        )
+        .replace("__ME__", json.dumps(me).replace("<", "\\u003c"))
+        .replace("__REQMAIL__", "true" if (cfg.signup_require_email or cfg.login_identifier == "email") else "false")
+        .replace("__LINKS__", "true" if cfg.magiclink_enabled else "false")
+        # T-157: invitations need the link (`magiclink_enabled`, the route) and a registration page to open
+        # (`allow_signup`); the frames an invitation's registration page can stand in (`create_invite(app=)`).
+        .replace("__INVITE__", "true" if (cfg.magiclink_enabled and cfg.allow_signup) else "false")
+        .replace("__FRAMES__", json.dumps(_invite_frames(auth), ensure_ascii=False).replace("<", "\\u003c"))
+        .replace("__LINKTTL__", str(int(cfg.magiclink_ttl_min)))
+        .replace("__OAUTH__", "true" if cfg.oauth_enabled else "false")
+        .replace("__APPPW__", "true" if auth.app_password_hosts() else "false")
+        .replace("__SVC__", "true" if (cfg.oauth_enabled and cfg.oauth_service_clients) else "false")
+        .replace("__RESOURCES__", json.dumps([r for r in (cfg.oauth_resources or [])]).replace("<", "\\u003c"))
+        .replace("__LANG__", cfg.lang)
+        # `ensure_ascii=False`: the page is UTF-8, „Härtung" belongs in as „Härtung",
+        # not as `Härtung`. Only `<` is masked — an own translation
+        # (`add_messages`) with "</script>" would otherwise end the script block.
+        .replace("__I18N__", json.dumps(panel_texts(auth), ensure_ascii=False).replace("<", "\\u003c"))
+        .replace("__BRANDCSS__", c22_css(cfg) + (getattr(cfg, "brand_css", "") or ""))
+        # Last: the top bar (account name) and the dialog building block (T-35) carry texts of their own; no
+        # later replace may touch them.
+        .replace("__BAR__", bar)
+        .replace("__DIALOG__", _dialog.assets(auth))
+    )
 
 
 _PAGE = r"""<!doctype html><html lang=__LANG__><head><meta charset=utf-8>

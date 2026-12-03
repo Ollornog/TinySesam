@@ -18,9 +18,20 @@ from typing import Optional
 
 
 # ---------- Users ----------
-def create_user(self, username, display_name=None, email=None, is_admin=False, roles=None,
-                is_service=False, email_verified=True, name_itself_chosen=False,
-                name_source=None, managed_by=None, max_people=None) -> int:
+def create_user(
+    self,
+    username,
+    display_name=None,
+    email=None,
+    is_admin=False,
+    roles=None,
+    is_service=False,
+    email_verified=True,
+    name_itself_chosen=False,
+    name_source=None,
+    managed_by=None,
+    max_people=None,
+) -> int:
     """Create an account (raw building block; the checks are done by `TinySesam.create_user`).
 
     Raises `sqlite3.IntegrityError` if the name or address is already the identifier of another account
@@ -37,11 +48,21 @@ def create_user(self, username, display_name=None, email=None, is_admin=False, r
     exist — counted in the same statement, so two creations at once cannot both pass; `QuotaReached` otherwise."""
     mail = norm_email(email)
     guard = ""
-    params = [username, display_name or username, mail, 1 if email_verified else 0,
-              1 if is_admin else 0,
-              json.dumps(list(roles or [])), 1 if is_service else 0, _store._now(),
-              norm_identifier(username), norm_identifier(mail), 1 if name_itself_chosen else 0,
-              name_source or None, managed_by or None]
+    params = [
+        username,
+        display_name or username,
+        mail,
+        1 if email_verified else 0,
+        1 if is_admin else 0,
+        json.dumps(list(roles or [])),
+        1 if is_service else 0,
+        _store._now(),
+        norm_identifier(username),
+        norm_identifier(mail),
+        1 if name_itself_chosen else 0,
+        name_source or None,
+        managed_by or None,
+    ]
     if max_people is not None and not is_service:
         guard = " WHERE (SELECT COUNT(*) FROM users WHERE is_service=0) < ?"
         params.append(int(max_people))
@@ -49,7 +70,9 @@ def create_user(self, username, display_name=None, email=None, is_admin=False, r
         "INSERT INTO users(username, display_name, email, email_verified, is_admin, roles, "
         "is_service, created_at, folded_name, folded_mail, name_attempt_from, mail_attempt_from, "
         "name_audit_from, mail_audit_from, name_self_chosen, name_source, managed_by) SELECT ?,?,?,?,?,?,?,?,?,?,"
-        f"{self.WL_ATTEMPT},{self.WL_ATTEMPT},{self.WL_AUDIT},{self.WL_AUDIT},?,?,?" + guard, tuple(params))
+        f"{self.WL_ATTEMPT},{self.WL_ATTEMPT},{self.WL_AUDIT},{self.WL_AUDIT},?,?,?" + guard,
+        tuple(params),
+    )
     if not cur.rowcount:
         raise QuotaReached(int(max_people))
     return cur.lastrowid
@@ -88,16 +111,22 @@ def _set_identifier(self, user_id, column: str, value, bucket: str, proof=None) 
     identifier space on renaming, until the next successful LDAP sign-in."""
     bucket_column, kind = ("folded_name", "name") if column == "username" else ("folded_mail", "mail")
     same = f"CASE WHEN {bucket_column} IS ? THEN"
-    set_value = (f"{bucket_column} = {same} NULL ELSE ? END, "
-              f"{kind}_attempt_from = {same} {kind}_attempt_from ELSE {self.WL_ATTEMPT} END, "
-              f"{kind}_audit_from = {same} {kind}_audit_from ELSE {self.WL_AUDIT} END")
+    set_value = (
+        f"{bucket_column} = {same} NULL ELSE ? END, "
+        f"{kind}_attempt_from = {same} {kind}_attempt_from ELSE {self.WL_ATTEMPT} END, "
+        f"{kind}_audit_from = {same} {kind}_audit_from ELSE {self.WL_AUDIT} END"
+    )
     first: tuple
     if proof is None:
-        first = (f"UPDATE users SET {column}=?, {set_value} WHERE id=?",
-                 (value, bucket, bucket, bucket, bucket, user_id))
+        first = (
+            f"UPDATE users SET {column}=?, {set_value} WHERE id=?",
+            (value, bucket, bucket, bucket, bucket, user_id),
+        )
     else:
-        first = (f"UPDATE users SET {column}=?, email_verified=?, {set_value} WHERE id=?",
-                 (value, 1 if proof else 0, bucket, bucket, bucket, bucket, user_id))
+        first = (
+            f"UPDATE users SET {column}=?, email_verified=?, {set_value} WHERE id=?",
+            (value, 1 if proof else 0, bucket, bucket, bucket, bucket, user_id),
+        )
     beforehand = [self._remember_directory_name(user_id, bucket)] if column == "username" else []
     return beforehand + [first, (f"UPDATE users SET {bucket_column}=? WHERE id=?", (bucket, user_id))]
 
@@ -121,11 +150,12 @@ def _remember_directory_name(self, user_id, new_bucket) -> tuple:
     the younger one) and only if the bucket really changes. The old bucket is read in
     the same transaction, before the new name is written."""
     old = "(SELECT folded_name FROM users WHERE id = ?)"
-    return (f"UPDATE federated_identity SET directory_name_folded = {old} WHERE source = 'ldap' AND user_id = ? "
-            "AND directory_name_folded IS NULL AND substr(identifier, 1, length(?)) <> ? "
-            f"AND {old} IS NOT NULL AND {old} <> '' AND {old} IS NOT ?",
-            (user_id, user_id, self.WITHOUT_IDENTIFIER, self.WITHOUT_IDENTIFIER, user_id, user_id, user_id,
-             new_bucket))
+    return (
+        f"UPDATE federated_identity SET directory_name_folded = {old} WHERE source = 'ldap' AND user_id = ? "
+        "AND directory_name_folded IS NULL AND substr(identifier, 1, length(?)) <> ? "
+        f"AND {old} IS NOT NULL AND {old} <> '' AND {old} IS NOT ?",
+        (user_id, user_id, self.WITHOUT_IDENTIFIER, self.WITHOUT_IDENTIFIER, user_id, user_id, user_id, new_bucket),
+    )
 
 
 def _rewrite(self, steps) -> None:
@@ -153,8 +183,9 @@ def set_username(self, user_id, username, itself_chosen: Optional[bool] = None) 
     name = str(username or "").strip()
     steps = self._set_identifier(user_id, "username", name, norm_identifier(name))
     if itself_chosen is not None:
-        steps.append(("UPDATE users SET name_self_chosen=?, name_source=NULL WHERE id=?",
-                         (1 if itself_chosen else 0, user_id)))
+        steps.append(
+            ("UPDATE users SET name_self_chosen=?, name_source=NULL WHERE id=?", (1 if itself_chosen else 0, user_id))
+        )
     self._rewrite(steps)
 
 
@@ -206,8 +237,7 @@ def set_email_verified(self, user_id, verified: bool):
     every login, but the claim `email_verified` only sometimes. And the marker must stay
     in place, because a login that brings no proof itself (local password, magic link)
     is also decided by it — otherwise the protection would depend on the sign-in route."""
-    self._exec("UPDATE users SET email_verified=? WHERE id=?",
-               (1 if verified else 0, user_id))
+    self._exec("UPDATE users SET email_verified=? WHERE id=?", (1 if verified else 0, user_id))
 
 
 def get_roles(self, user_id) -> list:
@@ -242,8 +272,10 @@ def get_user_by_email(self, email) -> Optional[sqlite3.Row]:
     # mailbox.
     old = str(email or "").strip().lower()
     unicode_form = _email_unicode(canonical)
-    return self._one("SELECT * FROM users WHERE email COLLATE NOCASE IN (?, ?, ?) ORDER BY id LIMIT 1",
-                     (canonical, old, unicode_form))
+    return self._one(
+        "SELECT * FROM users WHERE email COLLATE NOCASE IN (?, ?, ?) ORDER BY id LIMIT 1",
+        (canonical, old, unicode_form),
+    )
 
 
 def deletion_guard(self, user) -> Optional[str]:
@@ -264,12 +296,16 @@ def deletion_guard(self, user) -> Optional[str]:
 def account_footprint(self, user_id) -> tuple[int, int, int]:
     """What hangs on an account, as counts only (for `tinysesam delete`):
     `(sessions, identity links, API keys)`."""
+
     def n(sql):
         return int(self._one(sql, (user_id,))["n"])
-    return (n("SELECT COUNT(*) AS n FROM session WHERE user_id=?"),
-            n("SELECT COUNT(*) AS n FROM oidc_identity WHERE user_id=?")
-            + n("SELECT COUNT(*) AS n FROM federated_identity WHERE user_id=?"),
-            n("SELECT COUNT(*) AS n FROM api_key WHERE user_id=?"))
+
+    return (
+        n("SELECT COUNT(*) AS n FROM session WHERE user_id=?"),
+        n("SELECT COUNT(*) AS n FROM oidc_identity WHERE user_id=?")
+        + n("SELECT COUNT(*) AS n FROM federated_identity WHERE user_id=?"),
+        n("SELECT COUNT(*) AS n FROM api_key WHERE user_id=?"),
+    )
 
 
 def remove_account(self, user_id, address_unlimited: bool = False) -> Optional[tuple[str, int]]:
@@ -329,12 +365,19 @@ def remove_account(self, user_id, address_unlimited: bool = False) -> Optional[t
     limits = self.identifier_limits(u)
     unlimited = (mail,) if (address_unlimited and self.address_proven(u)) else ()
     self.delete_user(user_id)
-    self.delete_attempts_for(name, (mail,), after=since, unlimited=unlimited,
-                             from_ids={t: g[0] for t, g in limits.items()})
+    self.delete_attempts_for(
+        name, (mail,), after=since, unlimited=unlimited, from_ids={t: g[0] for t, g in limits.items()}
+    )
     replacement = replacement_name(user_id)
-    return replacement, self.anonymize_audit(name, replacement, (mail,), since=since, since_id=since_id,
-                                            unlimited=unlimited,
-                                            from_ids={t: g[1] for t, g in limits.items()})
+    return replacement, self.anonymize_audit(
+        name,
+        replacement,
+        (mail,),
+        since=since,
+        since_id=since_id,
+        unlimited=unlimited,
+        from_ids={t: g[1] for t, g in limits.items()},
+    )
 
 
 def address_proven(self, user) -> bool:
@@ -354,7 +397,9 @@ def address_proven(self, user) -> bool:
         "SELECT 1 AS x FROM magic_token WHERE user_id=? AND purpose='verify_email' "
         "  AND used_at IS NULL "
         "  AND NOT EXISTS (SELECT 1 FROM magic_token WHERE user_id=? AND purpose='verify_email' "
-        "      AND used_at IS NOT NULL) LIMIT 1", (user["id"], user["id"]))
+        "      AND used_at IS NOT NULL) LIMIT 1",
+        (user["id"], user["id"]),
+    )
     return unclosed is None
 
 
@@ -389,11 +434,11 @@ def setup_limit(self, user) -> tuple[int, int]:
     since = int(user["created_at"] or 0)
     placeholder = not user["email"]
     for z in self._all(
-            "SELECT id, event, username, detail FROM audit WHERE event IN ('signup', 'signup_taken') "
-            "AND lower(username) = lower(?) AND ts BETWEEN ? AND ? ORDER BY id",
-            (str(user["username"]), since, since + 1)):
-        if z["event"] == "signup" or (
-                placeholder and norm_email(z["username"]) != norm_email(z["detail"])):
+        "SELECT id, event, username, detail FROM audit WHERE event IN ('signup', 'signup_taken') "
+        "AND lower(username) = lower(?) AND ts BETWEEN ? AND ? ORDER BY id",
+        (str(user["username"]), since, since + 1),
+    ):
+        if z["event"] == "signup" or (placeholder and norm_email(z["username"]) != norm_email(z["detail"])):
             return since, int(z["id"])
     return since, 0
 
@@ -418,10 +463,15 @@ def account_by_bucket(self, identifier, other_than=None) -> Optional[sqlite3.Row
         return None
     # Rows whose bucket could not be backfilled (database read-only) are checked by Python —
     # normally none.
-    hit = [z for z in self._backfill_pots()
-               if z["id"] != other_than and bucket in (norm_identifier(z["username"]), norm_identifier(z["email"]))]
-    z = self._one("SELECT * FROM users WHERE (folded_name = ? OR folded_mail = ?) AND id IS NOT ? "
-                  "ORDER BY id LIMIT 1", (bucket, bucket, other_than))
+    hit = [
+        z
+        for z in self._backfill_pots()
+        if z["id"] != other_than and bucket in (norm_identifier(z["username"]), norm_identifier(z["email"]))
+    ]
+    z = self._one(
+        "SELECT * FROM users WHERE (folded_name = ? OR folded_mail = ?) AND id IS NOT ? ORDER BY id LIMIT 1",
+        (bucket, bucket, other_than),
+    )
     if z is not None:
         hit.append(z)
     return min(hit, key=lambda t: t["id"]) if hit else None
@@ -462,8 +512,10 @@ def identifier_limits(self, user) -> dict:
         bucket = norm_identifier(self._slot(user, column))
         if not bucket:
             continue
-        values = tuple(None if w is None else int(w)
-                      for w in (self._slot(user, f"{kind}_attempt_from"), self._slot(user, f"{kind}_audit_from")))
+        values = tuple(
+            None if w is None else int(w)
+            for w in (self._slot(user, f"{kind}_attempt_from"), self._slot(user, f"{kind}_audit_from"))
+        )
         if bucket in from_:
             values = tuple(None if a is None or b is None else min(a, b) for a, b in zip(from_[bucket], values))
         from_[bucket] = values
@@ -478,8 +530,11 @@ def account_with_directory_name(self, identifier, other_than=None) -> Optional[s
     bucket = norm_identifier(identifier)
     if not bucket:
         return None
-    z = self._one("SELECT user_id FROM federated_identity WHERE directory_name_folded = ? AND user_id IS NOT ? "
-                  "ORDER BY user_id LIMIT 1", (bucket, other_than))
+    z = self._one(
+        "SELECT user_id FROM federated_identity WHERE directory_name_folded = ? AND user_id IS NOT ? "
+        "ORDER BY user_id LIMIT 1",
+        (bucket, other_than),
+    )
     return self.get_user(z["user_id"]) if z else None
 
 
@@ -504,11 +559,18 @@ def count_identifiers(self, user_id) -> set:
     if u is None:
         return set()
     identifiers = {norm_identifier(u["username"]), norm_identifier(u["email"])} - {""}
-    for z in self._all("SELECT DISTINCT directory_name_folded FROM federated_identity WHERE user_id=? "
-                       "AND directory_name_folded IS NOT NULL AND directory_name_folded <> ''", (user_id,)):
+    for z in self._all(
+        "SELECT DISTINCT directory_name_folded FROM federated_identity WHERE user_id=? "
+        "AND directory_name_folded IS NOT NULL AND directory_name_folded <> ''",
+        (user_id,),
+    ):
         bucket = norm_identifier(z["directory_name_folded"])
-        if (bucket and bucket not in identifiers and not self.bucket_of_another(bucket, user_id)
-                and self.account_with_directory_name(bucket, other_than=user_id) is None):
+        if (
+            bucket
+            and bucket not in identifiers
+            and not self.bucket_of_another(bucket, user_id)
+            and self.account_with_directory_name(bucket, other_than=user_id) is None
+        ):
             identifiers.add(bucket)
     return identifiers
 
@@ -535,14 +597,22 @@ def set_binding_name(self, source: str, user_id, name) -> bool:
         return False
     bucket = norm_identifier(name)
     if bucket and self.account_with_directory_name(bucket, other_than=user_id) is not None:
-        self._exec("UPDATE federated_identity SET directory_name_folded=NULL WHERE directory_name_folded=? AND user_id IS NOT ?",
-                   (bucket, user_id))
+        self._exec(
+            "UPDATE federated_identity SET directory_name_folded=NULL WHERE directory_name_folded=? AND user_id IS NOT ?",
+            (bucket, user_id),
+        )
     value = None if not bucket or bucket in {norm_identifier(u["username"]), norm_identifier(u["email"])} else bucket
-    if self._one("SELECT 1 AS x FROM federated_identity WHERE source=? AND user_id=? AND directory_name_folded IS NOT ?",
-                 (source, user_id, value)) is None:
+    if (
+        self._one(
+            "SELECT 1 AS x FROM federated_identity WHERE source=? AND user_id=? AND directory_name_folded IS NOT ?",
+            (source, user_id, value),
+        )
+        is None
+    ):
         return False
-    self._exec("UPDATE federated_identity SET directory_name_folded=? WHERE source=? AND user_id=?",
-               (value, source, user_id))
+    self._exec(
+        "UPDATE federated_identity SET directory_name_folded=? WHERE source=? AND user_id=?", (value, source, user_id)
+    )
     return True
 
 
@@ -555,7 +625,9 @@ def release_directory_name(self, name) -> int:
     bucket = norm_identifier(name)
     if not bucket or self.account_with_directory_name(bucket) is None:
         return 0
-    return self._exec("UPDATE federated_identity SET directory_name_folded=NULL WHERE directory_name_folded=?", (bucket,)).rowcount
+    return self._exec(
+        "UPDATE federated_identity SET directory_name_folded=NULL WHERE directory_name_folded=?", (bucket,)
+    ).rowcount
 
 
 def account_with_binding_name(self, identifier) -> Optional[sqlite3.Row]:
@@ -579,9 +651,20 @@ def delete_user(self, user_id):
     the name stays in the audit log, and the sign-in attempts stay in place. A test ensures
     that there is no other caller."""
     with self._writing():
-        for table in ("api_key", "app_password", "password_cred", "pin_cred", "totp_cred", "recovery_code",
-                      "webauthn_cred", "oidc_identity", "federated_identity", "name_binding",
-                      "session", "magic_token"):
+        for table in (
+            "api_key",
+            "app_password",
+            "password_cred",
+            "pin_cred",
+            "totp_cred",
+            "recovery_code",
+            "webauthn_cred",
+            "oidc_identity",
+            "federated_identity",
+            "name_binding",
+            "session",
+            "magic_token",
+        ):
             self.db.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
         self.db.execute("DELETE FROM users WHERE id=?", (user_id,))
         self.db.commit()
@@ -608,12 +691,14 @@ def identifier_collisions(self, limit: int = 50) -> list:
     Rows: `(name_id, kennung, mail_id, address)`. An account that carries the same string in
     BOTH its own columns is no collision (email mode, intended path).
     """
-    self._backfill_pots()     # rows of a foreign writer count too
+    self._backfill_pots()  # rows of a foreign writer count too
     return self._all(
         "SELECT n.id AS name_id, n.username AS identifier, e.id AS mail_id, e.email AS address "
         "FROM users n JOIN users e ON e.id <> n.id "
         "  AND e.folded_mail <> '' AND e.folded_mail = n.folded_name "
-        "ORDER BY n.id LIMIT ?", (int(limit),))
+        "ORDER BY n.id LIMIT ?",
+        (int(limit),),
+    )
 
 
 def bucket_collisions(self, limit: int = 50) -> list:
@@ -633,9 +718,10 @@ def bucket_collisions(self, limit: int = 50) -> list:
         "SELECT folded, group_concat(id) AS ids FROM ("
         "  SELECT id, folded_name AS folded FROM users WHERE folded_name <> ''"
         "  UNION SELECT id, folded_mail FROM users WHERE folded_mail <> '') "
-        "GROUP BY folded HAVING COUNT(*) > 1 ORDER BY MIN(id) LIMIT ?", (int(limit),))
-    return [{"identifier": z["folded"], "ids": sorted(int(i) for i in str(z["ids"]).split(","))}
-            for z in lines]
+        "GROUP BY folded HAVING COUNT(*) > 1 ORDER BY MIN(id) LIMIT ?",
+        (int(limit),),
+    )
+    return [{"identifier": z["folded"], "ids": sorted(int(i) for i in str(z["ids"]).split(","))} for z in lines]
 
 
 def list_users(self):
@@ -645,31 +731,42 @@ def list_users(self):
 def lock_by_app(self, user_id) -> bool:
     """Set the application's lock — only on an active account: `UPDATE … WHERE disabled=0`. A lock of the
     operator or of a pending confirmation stays what it is. True if this call locked."""
-    return self._exec("UPDATE users SET disabled=? WHERE id=? AND disabled=0",
-                      (self.LOCKED_APP, user_id)).rowcount == 1
+    return self._exec("UPDATE users SET disabled=? WHERE id=? AND disabled=0", (self.LOCKED_APP, user_id)).rowcount == 1
 
 
 def unlock_by_app(self, user_id) -> bool:
     """Lift the application's lock — and only that one: `UPDATE … WHERE disabled=3`, never during a deletion's
     grace period (`delete_after`: an unlocked account the cleanup deletes). True if this call unlocked."""
-    return self._exec("UPDATE users SET disabled=0 WHERE id=? AND disabled=? AND delete_after IS NULL",
-                      (user_id, self.LOCKED_APP)).rowcount == 1
+    return (
+        self._exec(
+            "UPDATE users SET disabled=0 WHERE id=? AND disabled=? AND delete_after IS NULL", (user_id, self.LOCKED_APP)
+        ).rowcount
+        == 1
+    )
 
 
 def schedule_deletion(self, user_id, until: int) -> bool:
     """Mark an account for deletion by its application (account API, stage B): `delete_after = until`, and the
     application's lock on an active account — a lock of the operator or of a pending confirmation stays what it
     is. Only once (`WHERE delete_after IS NULL`). True if this call marked it."""
-    return self._exec("UPDATE users SET delete_after=?, disabled=CASE WHEN disabled=0 THEN ? ELSE disabled END "
-                      "WHERE id=? AND delete_after IS NULL", (int(until), self.LOCKED_APP, user_id)).rowcount == 1
+    return (
+        self._exec(
+            "UPDATE users SET delete_after=?, disabled=CASE WHEN disabled=0 THEN ? ELSE disabled END "
+            "WHERE id=? AND delete_after IS NULL",
+            (int(until), self.LOCKED_APP, user_id),
+        ).rowcount
+        == 1
+    )
 
 
 def cancel_deletion(self, user_id, now: Optional[int] = None) -> bool:
     """Take a deletion back: `delete_after` goes and the application's lock (3) is lifted; another lock stays.
     With `now` (the application) only before the deadline; without (the operator: panel, CLI) also after it, as
     long as the cleanup has not run. True if this call took it back."""
-    sql = ("UPDATE users SET delete_after=NULL, disabled=CASE WHEN disabled=? THEN 0 ELSE disabled END "
-           "WHERE id=? AND delete_after IS NOT NULL")
+    sql = (
+        "UPDATE users SET delete_after=NULL, disabled=CASE WHEN disabled=? THEN 0 ELSE disabled END "
+        "WHERE id=? AND delete_after IS NOT NULL"
+    )
     args: tuple = (self.LOCKED_APP, user_id)
     if now is not None:
         sql += " AND delete_after > ?"
@@ -680,23 +777,32 @@ def cancel_deletion(self, user_id, now: Optional[int] = None) -> bool:
 def adopt_account(self, user_id, app_id: str) -> bool:
     """Hand an account to an application (`managed_by = app_id`) — only one no application manages yet. The caller
     has checked the rule (`provisioning.adopt_refusal`). True if this call handed it over."""
-    return self._exec("UPDATE users SET managed_by=? WHERE id=? AND managed_by IS NULL",
-                      (app_id, user_id)).rowcount == 1
+    return (
+        self._exec("UPDATE users SET managed_by=? WHERE id=? AND managed_by IS NULL", (app_id, user_id)).rowcount == 1
+    )
 
 
 def release_account(self, user_id, app_id: str) -> bool:
     """Take an account away from its application (`managed_by = NULL`); a pending deletion by the application ends
     with it (its lock stays until the operator lifts it). True if this call released it."""
-    return self._exec("UPDATE users SET managed_by=NULL, delete_after=NULL WHERE id=? AND managed_by=?",
-                      (user_id, app_id)).rowcount == 1
+    return (
+        self._exec(
+            "UPDATE users SET managed_by=NULL, delete_after=NULL WHERE id=? AND managed_by=?", (user_id, app_id)
+        ).rowcount
+        == 1
+    )
 
 
 def managed_counts(self) -> dict:
     """`{app_id: number of accounts}` for every value of `users.managed_by` — the start check names applications
     that hold accounts but are no longer configured."""
-    return {str(r["managed_by"]): int(r["n"]) for r in self._all(
-        "SELECT managed_by, COUNT(*) AS n FROM users WHERE managed_by IS NOT NULL AND managed_by <> '' "
-        "GROUP BY managed_by ORDER BY managed_by")}
+    return {
+        str(r["managed_by"]): int(r["n"])
+        for r in self._all(
+            "SELECT managed_by, COUNT(*) AS n FROM users WHERE managed_by IS NOT NULL AND managed_by <> '' "
+            "GROUP BY managed_by ORDER BY managed_by"
+        )
+    }
 
 
 def gc_provisioning(self, now: int) -> int:
@@ -706,15 +812,23 @@ def gc_provisioning(self, now: int) -> int:
     owner or service account meanwhile) is not deleted: its mark goes (audit `provision_delete_cancelled`), a lock
     stays. Shared by `TinySesam.gc()` and `tinysesam gc`. Returns the number deleted."""
     n = 0
-    for row in self._all("SELECT id, managed_by, is_admin, is_owner, is_service FROM users "
-                         "WHERE delete_after IS NOT NULL AND delete_after <= ? ORDER BY id", (int(now),)):
+    for row in self._all(
+        "SELECT id, managed_by, is_admin, is_owner, is_service FROM users "
+        "WHERE delete_after IS NOT NULL AND delete_after <= ? ORDER BY id",
+        (int(now),),
+    ):
         uid = int(row["id"])
         if not row["managed_by"] or row["is_admin"] or row["is_owner"] or row["is_service"]:
-            if self._exec("UPDATE users SET delete_after=NULL WHERE id=? AND delete_after IS NOT NULL",
-                          (uid,)).rowcount:
+            if self._exec(
+                "UPDATE users SET delete_after=NULL WHERE id=? AND delete_after IS NOT NULL", (uid,)
+            ).rowcount:
                 who = self._one("SELECT username FROM users WHERE id=?", (uid,))
-                self.audit_log("provision_delete_cancelled", who["username"] if who else None, None,
-                               f"uid={uid} reason=not_app_account")
+                self.audit_log(
+                    "provision_delete_cancelled",
+                    who["username"] if who else None,
+                    None,
+                    f"uid={uid} reason=not_app_account",
+                )
             continue
         app_id = str(row["managed_by"])
         # Not `address_unlimited`: the deletion came from an application key, not from the operator — a verified
@@ -723,8 +837,9 @@ def gc_provisioning(self, now: int) -> int:
         if removed is None:
             continue
         replacement, count = removed
-        self.audit_log("user_delete", replacement, None,
-                       f"uid={uid} audit_anonymized={count} reason=delete_after app={app_id}")
+        self.audit_log(
+            "user_delete", replacement, None, f"uid={uid} audit_anonymized={count} reason=delete_after app={app_id}"
+        )
         n += 1
     return n
 
@@ -771,8 +886,9 @@ def count_people(self) -> int:
 def list_managed(self, app_id: str, after: int = 0, limit: int = 100) -> list:
     """The accounts of an application in id order, from `after` on (exclusive) — the account API filters what
     the application may see."""
-    return self._all("SELECT * FROM users WHERE managed_by=? AND id>? ORDER BY id LIMIT ?",
-                     (app_id, int(after), int(limit)))
+    return self._all(
+        "SELECT * FROM users WHERE managed_by=? AND id>? ORDER BY id LIMIT ?", (app_id, int(after), int(limit))
+    )
 
 
 def count_up(self, key: str, limit: int, ttl: int) -> bool:
@@ -781,11 +897,17 @@ def count_up(self, key: str, limit: int, ttl: int) -> bool:
     limit). The row expires after `ttl` seconds and the flow cleanup removes it; the window is part of the key."""
     with self._writing():
         self._begin_immediate()
-        self.db.execute("INSERT OR IGNORE INTO flow(key, data, expires_at) VALUES (?, '0', ?)",
-                        (key, _store._now() + int(ttl)))
-        counted = self.db.execute(
-            "UPDATE flow SET data = CAST(CAST(data AS INTEGER) + 1 AS TEXT) "
-            "WHERE key=? AND CAST(data AS INTEGER) < ?", (key, int(limit))).rowcount == 1
+        self.db.execute(
+            "INSERT OR IGNORE INTO flow(key, data, expires_at) VALUES (?, '0', ?)", (key, _store._now() + int(ttl))
+        )
+        counted = (
+            self.db.execute(
+                "UPDATE flow SET data = CAST(CAST(data AS INTEGER) + 1 AS TEXT) "
+                "WHERE key=? AND CAST(data AS INTEGER) < ?",
+                (key, int(limit)),
+            ).rowcount
+            == 1
+        )
         self.db.commit()
     return counted
 
@@ -820,8 +942,8 @@ def set_disabled(self, user_id, disabled: bool, through_operator: bool = False):
         line = self._one("SELECT is_owner FROM users WHERE id=?", (user_id,))
         if line is not None and line["is_owner"]:
             from .errors import StateError
-            raise StateError(f"Account {user_id} is an owner and cannot be locked — hand over the "
-                             "owner role first.")
+
+            raise StateError(f"Account {user_id} is an owner and cannot be locked — hand over the owner role first.")
     if not disabled:
         # Unlocking by the operator also ends a deletion by the application (`delete_after`): otherwise the cleanup
         # would delete the account the operator has just opened again.
@@ -829,8 +951,7 @@ def set_disabled(self, user_id, disabled: bool, through_operator: bool = False):
     elif through_operator:
         self._exec("UPDATE users SET disabled=? WHERE id=?", (self.LOCKED_OPERATOR, user_id))
     else:
-        self._exec("UPDATE users SET disabled=max(disabled, ?) WHERE id=?",
-                   (self.LOCKED_CONFIRMATION, user_id))
+        self._exec("UPDATE users SET disabled=max(disabled, ?) WHERE id=?", (self.LOCKED_CONFIRMATION, user_id))
 
 
 def confirmation_enable(self, user_id) -> bool:
@@ -838,8 +959,7 @@ def confirmation_enable(self, user_id) -> bool:
 
     True if the account is active afterwards (also: it was not locked at all). False if
     a lock remains; then the operator locked it, and only the operator lifts it again."""
-    self._exec("UPDATE users SET disabled=0 WHERE id=? AND disabled=?",
-               (user_id, self.LOCKED_CONFIRMATION))
+    self._exec("UPDATE users SET disabled=0 WHERE id=? AND disabled=?", (user_id, self.LOCKED_CONFIRMATION))
     line = self._one("SELECT disabled FROM users WHERE id=?", (user_id,))
     return bool(line) and not line["disabled"]
 
@@ -860,8 +980,9 @@ def set_owner(self, user_id, owner: bool):
 
 def owner_count(self, without=None) -> int:
     """How many owners are there (excluding the account `without`)?"""
-    line = self._one("SELECT COUNT(*) AS n FROM users WHERE is_owner=1 AND id <> ?",
-                      (int(without) if without is not None else -1,))
+    line = self._one(
+        "SELECT COUNT(*) AS n FROM users WHERE is_owner=1 AND id <> ?", (int(without) if without is not None else -1,)
+    )
     return int(line["n"])
 
 

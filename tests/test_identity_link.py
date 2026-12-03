@@ -10,6 +10,7 @@ Unlinking (`POST /auth/identities/unlink`, OIDC, SAML and LDAP alike): CSRF, a f
 in. A directory identity the person released is never bound back by the name at the next sign-in
 (`unlinked_by_holder`) — until she links again.
 """
+
 from __future__ import annotations
 
 import os
@@ -49,21 +50,37 @@ class FakeLDAP:
         u = self.users.get(username)
         if not u or u["password"] != password:
             return None
-        return {"username": username, "email": None, "name": username, "groups": u.get("groups", []),
-                "id": u["id"]}
+        return {"username": username, "email": None, "name": username, "groups": u.get("groups", []), "id": u["id"]}
 
 
-auth = TinySesam(TinySesamConfig(
-    lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False, base_url=BASE,
-    passkey_enabled=False, ldap_enabled=True, ldap_url="ldap://dummy", ldap_allow_plaintext=True,
-    oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret", stepup_max_age_sec=900))
-directory = FakeLDAP({"lena.dir": {"password": "dir pw lena", "id": "uuid-lena"},
-                      "kim": {"password": "dir pw kim", "id": "uuid-kim"},
-                      "max": {"password": "dir pw max", "id": "uuid-max"},
-                      "ina": {"password": "dir pw ina", "id": "uuid-ina"},
-                      "solo": {"password": "dir pw solo", "id": "uuid-solo"}})
+auth = TinySesam(
+    TinySesamConfig(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        base_url=BASE,
+        passkey_enabled=False,
+        ldap_enabled=True,
+        ldap_url="ldap://dummy",
+        ldap_allow_plaintext=True,
+        oidc_enabled=True,
+        oidc_issuer=IDP,
+        oidc_client_id="probe",
+        oidc_client_secret="secret",
+        stepup_max_age_sec=900,
+    )
+)
+directory = FakeLDAP(
+    {
+        "lena.dir": {"password": "dir pw lena", "id": "uuid-lena"},
+        "kim": {"password": "dir pw kim", "id": "uuid-kim"},
+        "max": {"password": "dir pw max", "id": "uuid-max"},
+        "ina": {"password": "dir pw ina", "id": "uuid-ina"},
+        "solo": {"password": "dir pw solo", "id": "uuid-solo"},
+    }
+)
 auth.ldap = directory
-auth.set_security("rate_limit_max", 1000)      # this suite signs in often from one address; the throttle is not its topic
+auth.set_security("rate_limit_max", 1000)  # this suite signs in often from one address; the throttle is not its topic
 app = FastAPI()
 app.include_router(auth.router())
 
@@ -82,8 +99,10 @@ def browser(name, password):
 
 def make_stale(c):
     then = int(time.time()) - STALE
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(c.cookies.get(auth.session_cookie_name))))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
+        (then, then, auth.store.session_hash(c.cookies.get(auth.session_cookie_name))),
+    )
 
 
 def link(c, name, password, csrf=True):
@@ -105,16 +124,19 @@ def audited(event):
 
 
 def failed_attempts(name):
-    return auth.store._one("SELECT COUNT(*) AS n FROM login_attempt WHERE username=? AND method='password' "
-                           "AND success=0 AND pending=0", (name,))["n"]
+    return auth.store._one(
+        "SELECT COUNT(*) AS n FROM login_attempt WHERE username=? AND method='password' AND success=0 AND pending=0",
+        (name,),
+    )["n"]
 
 
 # ======================= linking a directory account =======================
 lena = int(auth.create_user("lena", password=PW))
 c = browser("lena", PW)
 page = c.get("/auth/account").text
-assert "action='/auth/ldap/link'" in page and "name=_csrf" in page and "name=password" in page, \
+assert "action='/auth/ldap/link'" in page and "name=_csrf" in page and "name=password" in page, (
     "the account page offers no directory link form"
+)
 assert link(c, "lena.dir", "dir pw lena", csrf=False).status_code == 403
 assert c.get("/auth/ldap/link").status_code in (404, 405)
 ok("the account page offers the directory link as a form with the CSRF token; without the token 403, no GET route")
@@ -142,17 +164,17 @@ directory.down = False
 auth._ldap_failure = FailureMarker()
 ok("a directory outage: 503, no attempt counted, nothing left pending")
 
-kim_c = browser("kim", "dir pw kim")                      # kim signs in by LDAP: the entry is kim's account's
+kim_c = browser("kim", "dir pw kim")  # kim signs in by LDAP: the entry is kim's account's
 kim = int(auth.store.get_federated_user("ldap", "uuid-kim"))
 r = link(c, "kim", "dir pw kim")
 assert r.status_code == 409 and auth.store.get_federated_user("ldap", "uuid-kim") == kim, r.status_code
-auth.store._exec("UPDATE users SET username='kimberly' WHERE id=?", (kim,))     # renamed here: the typed name is free
+auth.store._exec("UPDATE users SET username='kimberly' WHERE id=?", (kim,))  # renamed here: the typed name is free
 r = link(c, "kim", "dir pw kim")
 assert r.status_code == 409 and auth.store.get_federated_user("ldap", "uuid-kim") == kim, r.status_code
 assert [a for a in audited("ldap_link_refused") if "identity_taken" in (a["detail"] or "")]
 ok("attack: a directory entry another account holds is not moved (409 identity_taken), even with its password")
 
-maxi = int(auth.create_user("max", password=PW))         # a LOCAL account named like a directory entry
+maxi = int(auth.create_user("max", password=PW))  # a LOCAL account named like a directory entry
 r = link(c, "max", "dir pw max")
 assert r.status_code == 409 and auth.store.get_federated_user("ldap", "uuid-max") is None, r.status_code
 assert auth.store.get_federated_identifier("ldap", maxi) is None
@@ -168,7 +190,9 @@ assert link(c, "lena.dir", "dir pw lena").status_code == 409, "a second director
 ok("the link binds the entry's stable identifier; the directory sign-in lands in the account; a second link 409")
 
 # ======================= unlinking by the person =======================
-assert "action='/auth/identities/unlink'" in c.get("/auth/account").text and "id=idl_ldap" in c.get("/auth/account").text
+assert (
+    "action='/auth/identities/unlink'" in c.get("/auth/account").text and "id=idl_ldap" in c.get("/auth/account").text
+)
 assert unlink(c, "ldap", csrf=False).status_code == 403
 make_stale(c)
 r = unlink(c, "ldap")
@@ -188,8 +212,9 @@ ok("the person unlinks the directory identity (a password stays): 303, binding g
 solo_c = browser("solo", "dir pw solo")
 solo = int(auth.store.get_federated_user("ldap", "uuid-solo"))
 page = solo_c.get("/auth/account").text
-assert "id=idl_ldap" in page and auth.t("acc.identity_last") in page.replace("&#x27;", "'"), \
+assert "id=idl_ldap" in page and auth.t("acc.identity_last") in page.replace("&#x27;", "'"), (
     "the page does not say why the only way in cannot be unlinked"
+)
 assert not re.search(r"name=source value='ldap'", page), "an unlink button for the last way in"
 r = unlink(solo_c, "ldap")
 assert r.status_code == 409 and auth.store.get_federated_user("ldap", "uuid-solo") == solo, r.status_code
@@ -205,8 +230,9 @@ assert unlink(ina_c, "ldap").status_code == 303 and auth.store.get_federated_ide
 probe = TestClient(app, base_url=BASE, follow_redirects=False)
 probe.get("/auth/login")
 r = probe.post("/auth/login", data={"username": "ina", "password": "dir pw ina", "_csrf": tok(probe)})
-assert r.status_code != 303 and auth.store.get_federated_identifier("ldap", ina) is None, \
+assert r.status_code != 303 and auth.store.get_federated_identifier("ldap", ina) is None, (
     "the next directory sign-in bound the released identity back by the name"
+)
 assert [a for a in audited("ldap_name_binding_closed") if "unlinked_by_holder" in (a["detail"] or "")]
 r = link(ina_c, "ina", "dir pw ina")
 assert r.status_code == 303, (r.status_code, r.text[:300])
@@ -245,17 +271,35 @@ class _Claims(dict):
         pass
 
 
-rauth = TinySesam(TinySesamConfig(
-    lang="en", db_path=os.path.join(tempfile.mkdtemp(), "r.db"), cookie_secure=False, base_url="http://testserver",
-    csrf_enabled=False, passkey_enabled=False, oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe",
-    oidc_client_secret="secret", oidc_session_refresh_minutes=5))
+rauth = TinySesam(
+    TinySesamConfig(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "r.db"),
+        cookie_secure=False,
+        base_url="http://testserver",
+        csrf_enabled=False,
+        passkey_enabled=False,
+        oidc_enabled=True,
+        oidc_issuer=IDP,
+        oidc_client_id="probe",
+        oidc_client_secret="secret",
+        oidc_session_refresh_minutes=5,
+    )
+)
 rapp = FastAPI()
 rapp.include_router(rauth.router())
-rauth.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
-                    "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+rauth.oidc._meta = {
+    "issuer": IDP,
+    "authorization_endpoint": IDP + "/authorize",
+    "token_endpoint": IDP + "/token",
+    "userinfo_endpoint": IDP + "/userinfo",
+    "jwks_uri": IDP + "/jwks",
+}
 _rclaims = {"sub": "rhea-1", "preferred_username": "rhea", "email": "rhea@example.com", "email_verified": True}
 rauth.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-    _Claims({**_rclaims, "nonce": nonce}), {"access_token": "at", "refresh_token": "rt"})
+    _Claims({**_rclaims, "nonce": nonce}),
+    {"access_token": "at", "refresh_token": "rt"},
+)
 rauth.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo({}, expected_sub)
 
 
@@ -273,8 +317,9 @@ def recheck_rows(c):
 
 
 asked = []
-rauth.oidc_clients[DEFAULT_CLIENT].refresh = lambda rt, sub: (asked.append(sub)
-                                                              or ("ok", {"sub": sub}, {"refresh_token": "rt-new"}))
+rauth.oidc_clients[DEFAULT_CLIENT].refresh = lambda rt, sub: (
+    asked.append(sub) or ("ok", {"sub": sub}, {"refresh_token": "rt-new"})
+)
 
 
 def due_recheck(c):
@@ -295,7 +340,7 @@ buf = io.StringIO()
 handler = logging.StreamHandler(buf)
 security.seclog.addHandler(handler)
 level = security.seclog.level
-security.seclog.setLevel(logging.INFO)         # as with a security log file (`attach_security_log`)
+security.seclog.setLevel(logging.INFO)  # as with a security log file (`attach_security_log`)
 try:
     r = phone.post("/auth/identities/unlink", data={"source": "oidc"}, follow_redirects=False)
 finally:
@@ -306,12 +351,15 @@ assert not rauth.store.is_oidc_account(rhea)
 assert recheck_rows(phone) == [] and recheck_rows(laptop) == [], "a re-check row of the unlinked identity stayed"
 unlinked = [a for a in rauth.store.recent_audit(50) if a["event"] == "oidc_unlinked"]
 assert unlinked and "rechecks_dropped=2" in (unlinked[0]["detail"] or ""), unlinked
-assert "re-check row(s) of the running sessions dropped" in buf.getvalue() and "user=rhea" in buf.getvalue(), \
+assert "re-check row(s) of the running sessions dropped" in buf.getvalue() and "user=rhea" in buf.getvalue(), (
     buf.getvalue()
+)
 asked.clear()
 for device in (phone, laptop):
     me = due_recheck(device)
     assert me.status_code == 200 and me.json()["username"] == "rhea", (me.status_code, me.text[:200])
 assert asked == [], f"the re-check still asked the provider about the unlinked identity: {asked}"
-ok("B-18: unlinking OIDC drops the re-check rows of every session in one go (audit rechecks_dropped=2, security log); "
-   "the provider is no longer asked, both sessions stay valid")
+ok(
+    "B-18: unlinking OIDC drops the re-check rows of every session in one go (audit rechecks_dropped=2, security log); "
+    "the provider is no longer asked, both sessions stay valid"
+)

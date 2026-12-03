@@ -33,6 +33,7 @@ and `redirect()` set it correctly — including a new CSRF token on a fresh sign
 It hangs on the object, but outside the dataclass fields: `repr()`, `==` and
 `dataclasses.asdict()` do not see it.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -78,8 +79,17 @@ class LoginResult:
     #: shows an API key instead of a session). `locked` also covers the deferral behind a
     #: pending directory sign-in (G9) — otherwise the reason would reveal that someone
     #: else is currently signing in under the identifier.
-    REASONS: ClassVar[tuple] = ("ok", "missing", "invalid", "locked", "locked_series", "ratelimit",
-                                "directory_down", "method_disabled", "no_session")
+    REASONS: ClassVar[tuple] = (
+        "ok",
+        "missing",
+        "invalid",
+        "locked",
+        "locked_series",
+        "ratelimit",
+        "directory_down",
+        "method_disabled",
+        "no_session",
+    )
 
     def __post_init__(self) -> None:
         if self.reason not in self.REASONS:
@@ -89,7 +99,7 @@ class LoginResult:
         # Without a session: only `_with_session` attaches token and TinySesam — outside the fields.
         object.__setattr__(self, "_token", None)
         object.__setattr__(self, "_auth", None)
-        object.__setattr__(self, "_trust", None)       # T-213: the trust cookie of `login_totp(…, trust=…)`
+        object.__setattr__(self, "_trust", None)  # T-213: the trust cookie of `login_totp(…, trust=…)`
 
     @classmethod
     def _with_session(cls, auth: Any, token: Optional[str], **fields) -> "LoginResult":
@@ -110,10 +120,10 @@ class LoginResult:
         and a sign-in that has just come about gets a new CSRF token in the process. Without a new token
         (a chain step on a running session, every failure) it does nothing. For a
         custom response — JSON instead of a redirect —, otherwise `redirect()`."""
-        if self._token and self._auth is not None:     # type: ignore[attr-defined]
-            self._auth.set_cookie(response, self._token)   # type: ignore[attr-defined]
-        if self._trust and self._auth is not None:     # type: ignore[attr-defined]
-            self._auth._trust_set_cookie(response, self._trust)   # type: ignore[attr-defined]
+        if self._token and self._auth is not None:  # type: ignore[attr-defined]
+            self._auth.set_cookie(response, self._token)  # type: ignore[attr-defined]
+        if self._trust and self._auth is not None:  # type: ignore[attr-defined]
+            self._auth._trust_set_cookie(response, self._trust)  # type: ignore[attr-defined]
 
     def redirect(self):
         """A redirect (303) to `next_url`, with the session cookie set if there is one.
@@ -122,6 +132,7 @@ class LoginResult:
         For `no_session` it leads to the login page; on any other failure to `next`,
         without a session — from there the guard sends back to the sign-in."""
         from fastapi.responses import RedirectResponse
+
         response = RedirectResponse(self.next_url, 303)
         self.set_cookie(response)
         return response

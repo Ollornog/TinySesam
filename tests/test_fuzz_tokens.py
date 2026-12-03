@@ -15,6 +15,7 @@ The corpus is the language-neutral vectors in spec/vectors (every valid token an
 plus structure-aware inputs: the header and claims of a valid token changed member by member and signed again — with a
 configured key (the rules must hold) or with a foreign one (must never pass).
 """
+
 import base64
 import contextlib
 import json
@@ -47,18 +48,25 @@ def unb64u(text: str) -> bytes:
 
 def private_key(d: str):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     return Ed25519PrivateKey.from_private_bytes(unb64u(d))
 
 
 def as_json(value) -> str:
     """A member set as JSON text; a `str` is already JSON text (raw: repeated members, lone surrogate escapes)."""
-    return value if isinstance(value, str) else json.dumps(value, separators=(",", ":"), ensure_ascii=False,
-                                                           allow_nan=False)
+    return (
+        value
+        if isinstance(value, str)
+        else json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    )
 
 
 def sign(private, head, claims) -> str:
-    signing = (b64u(as_json(head).encode("utf-8", "surrogatepass")) + "."
-               + b64u(as_json(claims).encode("utf-8", "surrogatepass")))
+    signing = (
+        b64u(as_json(head).encode("utf-8", "surrogatepass"))
+        + "."
+        + b64u(as_json(claims).encode("utf-8", "surrogatepass"))
+    )
     return signing + "." + b64u(private.sign(signing.encode("ascii")))
 
 
@@ -67,7 +75,7 @@ def has_control(text: str) -> bool:
 
 
 def is_int(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 2 ** 53 - 1
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 2**53 - 1
 
 
 TOKEN = _fuzz.vectors("token")
@@ -85,29 +93,39 @@ SIGNED_BY = {v["input"]["jws"]: v for v in VALID}
 
 # ---------- inputs ----------
 
+
 def _resigned_gate():
     """(signer, leeway, header, claims): the valid header and claims changed member by member, signed again."""
     head = _fuzz.tweak_object(BASE_HEAD, keys=("crit", "jwk", "jku", "x5u", "b64", "cty", "zip"), max_changes=2)
     claims = _fuzz.tweak_object(BASE_CLAIMS, keys=("ts_tenant",), max_changes=3)
     # Raw JSON a dict cannot hold: repeated members, a lone surrogate, a constant, a number too big for a double.
     head_of = '{"iss":"https://auth.example.com","aud":"app.example.com",'
-    raw_claims = st.sampled_from([
-        head_of + '"sub":"1","sub":"2","iat":1767225600,"nbf":1767225600,"exp":1767225900,"ts_kind":"user"}',
-        head_of + '"sub":"\\ud800","iat":1767225600,"nbf":1767225600,"exp":1767225900,"ts_kind":"user",'
-        + '"ts_user":"\\udfff"}',
-        head_of + '"sub":"1","iat":NaN,"nbf":1767225600,"exp":1767225900,"ts_kind":"user"}',
-        head_of + '"sub":"1","iat":1767225600,"nbf":1767225600,"exp":1e400,"ts_kind":"user"}',
-    ])
-    return st.tuples(st.sampled_from(("A", "A", "A", "B", "X")), st.sampled_from((0, 0, 30, 60)), head,
-                     claims | raw_claims)
+    raw_claims = st.sampled_from(
+        [
+            head_of + '"sub":"1","sub":"2","iat":1767225600,"nbf":1767225600,"exp":1767225900,"ts_kind":"user"}',
+            head_of
+            + '"sub":"\\ud800","iat":1767225600,"nbf":1767225600,"exp":1767225900,"ts_kind":"user",'
+            + '"ts_user":"\\udfff"}',
+            head_of + '"sub":"1","iat":NaN,"nbf":1767225600,"exp":1767225900,"ts_kind":"user"}',
+            head_of + '"sub":"1","iat":1767225600,"nbf":1767225600,"exp":1e400,"ts_kind":"user"}',
+        ]
+    )
+    return st.tuples(
+        st.sampled_from(("A", "A", "A", "B", "X")), st.sampled_from((0, 0, 30, 60)), head, claims | raw_claims
+    )
 
 
 GATE_INPUTS = st.one_of(
     # Exactly one claim changed, the rest valid and signed by the active key: each check on its own.
-    st.tuples(st.just("resigned"), st.tuples(st.just("A"), st.just(0), st.just(BASE_HEAD),
-                                             _fuzz.tweak_object(BASE_CLAIMS, min_changes=1, max_changes=1))),
-    st.tuples(st.just("mutated"), st.sampled_from(range(len(TOKEN["vectors"]))),
-              st.lists(_fuzz._EDIT, min_size=1, max_size=3)),
+    st.tuples(
+        st.just("resigned"),
+        st.tuples(
+            st.just("A"), st.just(0), st.just(BASE_HEAD), _fuzz.tweak_object(BASE_CLAIMS, min_changes=1, max_changes=1)
+        ),
+    ),
+    st.tuples(
+        st.just("mutated"), st.sampled_from(range(len(TOKEN["vectors"]))), st.lists(_fuzz._EDIT, min_size=1, max_size=3)
+    ),
     st.tuples(st.just("resigned"), _resigned_gate()),
     st.tuples(st.just("text"), _fuzz.text(60)),
 )
@@ -127,6 +145,7 @@ def gate_case(drawn):
 
 
 # ---------- 1. the proxy-side check ----------
+
 
 def check_gate_server(drawn, check=gate.check):
     token, issuer, audience, now, _leeway, signer, original = gate_case(drawn)
@@ -150,6 +169,7 @@ def check_gate_server(drawn, check=gate.check):
 
 
 # ---------- 2. the gate client, token mode ----------
+
 
 def strict_part(segment: str):
     return json.loads(unb64u(segment).decode("utf-8"))
@@ -189,8 +209,19 @@ def check_gate_client(drawn):
     try:
         identity, claims = client.verify(token, now=now)
     except gc.GateError as e:
-        assert e.kind in ("malformed", "header", "kid", "signature", "claims", "issuer", "audience", "lifetime",
-                          "not_yet_valid", "expired", "key_unavailable"), e.kind
+        assert e.kind in (
+            "malformed",
+            "header",
+            "kid",
+            "signature",
+            "claims",
+            "issuer",
+            "audience",
+            "lifetime",
+            "not_yet_valid",
+            "expired",
+            "key_unavailable",
+        ), e.kind
         return
     if signer is None:
         assert token in SIGNED_BY, f"the client accepted an input nobody signed: {token!r} (from {original!r})"
@@ -229,13 +260,24 @@ def _approval_claims():
 
 
 APPROVAL_INPUTS = st.one_of(
-    st.tuples(st.just("mutated"), st.sampled_from(range(len(APPROVAL["vectors"]))),
-              st.lists(_fuzz._EDIT, min_size=1, max_size=3)),
-    st.tuples(st.just("resigned"), st.sampled_from(("P", "P", "P", "Q", "A", "X")),
-              _fuzz.tweak_object(APV_HEAD, keys=("crit", "jwk"), max_changes=1), _approval_claims()),
+    st.tuples(
+        st.just("mutated"),
+        st.sampled_from(range(len(APPROVAL["vectors"]))),
+        st.lists(_fuzz._EDIT, min_size=1, max_size=3),
+    ),
+    st.tuples(
+        st.just("resigned"),
+        st.sampled_from(("P", "P", "P", "Q", "A", "X")),
+        _fuzz.tweak_object(APV_HEAD, keys=("crit", "jwk"), max_changes=1),
+        _approval_claims(),
+    ),
     # Exactly one claim changed, the rest valid and signed by the active key: each check on its own.
-    st.tuples(st.just("resigned"), st.just("P"), st.just(APV_HEAD),
-              _fuzz.tweak_object(APV_CLAIMS, keys=("nonce",), min_changes=1, max_changes=1)),
+    st.tuples(
+        st.just("resigned"),
+        st.just("P"),
+        st.just(APV_HEAD),
+        _fuzz.tweak_object(APV_CLAIMS, keys=("nonce",), min_changes=1, max_changes=1),
+    ),
     st.tuples(st.just("text"), _fuzz.text(60)),
 )
 
@@ -254,8 +296,9 @@ def approval_rules(token: str, claims: dict, i: dict) -> None:
     assert entry.get("type") == i["expect"]["type"], entry
     fields = {k: v for k, v in entry.items() if k != "type"}
     want = i["expect"]["fields"]
-    assert set(fields) == set(want) and all(type(fields[k]) is type(want[k]) and fields[k] == want[k]
-                                            for k in fields), entry
+    assert set(fields) == set(want) and all(
+        type(fields[k]) is type(want[k]) and fields[k] == want[k] for k in fields
+    ), entry
     assert claims["ts_payload_sha256"] == apt.payload_digest(entry), claims
     for name in ("iat", "nbf", "exp", "auth_time"):
         assert is_int(claims[name]), (name, claims)
@@ -278,10 +321,19 @@ def check_approval(drawn, verify=apt.verify):
     i = v["input"]
     seen = set(i.get("seen") or ())
     try:
-        claims = verify(token, keys=i["jwks"], issuer=i["issuer"], app_id=i["app_id"],
-                        expect_type=i["expect"]["type"], expect_fields=i["expect"]["fields"],
-                        expect_sub=i["expect"]["sub"], expect_nonce=i["expect"].get("nonce"),
-                        jti_store=lambda jti, until: jti not in seen, now=i["now"], leeway=i["leeway"])
+        claims = verify(
+            token,
+            keys=i["jwks"],
+            issuer=i["issuer"],
+            app_id=i["app_id"],
+            expect_type=i["expect"]["type"],
+            expect_fields=i["expect"]["fields"],
+            expect_sub=i["expect"]["sub"],
+            expect_nonce=i["expect"].get("nonce"),
+            jti_store=lambda jti, until: jti not in seen,
+            now=i["now"],
+            leeway=i["leeway"],
+        )
     except gc.GateError as e:
         # HeaderError for the header (alg, typ, members), TokenError for the rest — never anything else.
         assert isinstance(e, (gc.TokenError, gc.HeaderError)), type(e).__name__
@@ -296,11 +348,23 @@ def check_approval(drawn, verify=apt.verify):
 # ---------- 4. the gate client, header mode ----------
 
 HEADERS = _fuzz.vectors("headers")
-NAMES = ("Remote-User", "Remote-Name", "Remote-Email", "Remote-Groups", "Remote-Id", "Remote-Auth", "Remote-Kind",
-         "Remote-Permissions")
+NAMES = (
+    "Remote-User",
+    "Remote-Name",
+    "Remote-Email",
+    "Remote-Groups",
+    "Remote-Id",
+    "Remote-Auth",
+    "Remote-Kind",
+    "Remote-Permissions",
+)
 _VALUE = _fuzz.text(30) | st.binary(max_size=12) | st.sampled_from(["anna", "1", "session", "user", "service", "a,b"])
-_NAME = st.sampled_from(NAMES) | st.sampled_from(NAMES).map(str.upper) | st.sampled_from(
-    [n.encode("latin-1") for n in NAMES]) | st.sampled_from(["Remote-Tenant", "X-Remote-User", "Remote_User"])
+_NAME = (
+    st.sampled_from(NAMES)
+    | st.sampled_from(NAMES).map(str.upper)
+    | st.sampled_from([n.encode("latin-1") for n in NAMES])
+    | st.sampled_from(["Remote-Tenant", "X-Remote-User", "Remote_User"])
+)
 _VALID_HEADERS = [v["input"]["headers"] for v in HEADERS["vectors"] if "headers" in v["input"] and v["expected"]["ok"]]
 
 
@@ -314,12 +378,18 @@ def _replaced(base: dict, changes) -> list:
 
 HEADER_INPUTS = st.one_of(
     st.lists(st.tuples(_NAME, _VALUE), max_size=10),
-    st.builds(_replaced, st.sampled_from(_VALID_HEADERS),
-              st.lists(st.tuples(st.sampled_from(NAMES) | st.sampled_from(NAMES).map(str.lower), _VALUE),
-                       min_size=1, max_size=3)),
-    st.builds(lambda base, extra: list(base.items()) + extra,
-              st.sampled_from([v["input"]["headers"] for v in HEADERS["vectors"] if "headers" in v["input"]]),
-              st.lists(st.tuples(_NAME, _VALUE), max_size=3)),
+    st.builds(
+        _replaced,
+        st.sampled_from(_VALID_HEADERS),
+        st.lists(
+            st.tuples(st.sampled_from(NAMES) | st.sampled_from(NAMES).map(str.lower), _VALUE), min_size=1, max_size=3
+        ),
+    ),
+    st.builds(
+        lambda base, extra: list(base.items()) + extra,
+        st.sampled_from([v["input"]["headers"] for v in HEADERS["vectors"] if "headers" in v["input"]]),
+        st.lists(st.tuples(_NAME, _VALUE), max_size=3),
+    ),
 )
 
 
@@ -340,15 +410,23 @@ def check_headers(pairs):
 
 # ---------- self-probes: each target catches a planted parser error ----------
 
+
 def _lenient_check(public, token, *, aud, iss, now):
     """gate.check without the signature: what a parser bug that skips step 7 would do."""
     try:
         claims = json.loads(unb64u(str(token).split(".")[1]))
     except (ValueError, IndexError):
         return None
-    return claims if isinstance(claims, dict) and claims.get("iss") == iss and claims.get("aud") == aud and \
-        isinstance(claims.get("nbf"), int) and isinstance(claims.get("exp"), int) and \
-        claims["nbf"] <= now < claims["exp"] else None
+    return (
+        claims
+        if isinstance(claims, dict)
+        and claims.get("iss") == iss
+        and claims.get("aud") == aud
+        and isinstance(claims.get("nbf"), int)
+        and isinstance(claims.get("exp"), int)
+        and claims["nbf"] <= now < claims["exp"]
+        else None
+    )
 
 
 def _lenient_verify(token, **kw):
@@ -374,14 +452,23 @@ if __name__ == "__main__":
     _fuzz.run("gate_headers_client", HEADER_INPUTS, check_headers, HEADER_SEEDS, EXAMPLES)
     if not _fuzz.budget():
         # Seeds left out on purpose: the planted error must be found by the generated inputs, not by a vector.
-        _fuzz.must_fail("gate_token_server", GATE_INPUTS, lambda d: check_gate_server(d, check=_lenient_check),
-                        examples=EXAMPLES)
+        _fuzz.must_fail(
+            "gate_token_server", GATE_INPUTS, lambda d: check_gate_server(d, check=_lenient_check), examples=EXAMPLES
+        )
         # The client without its `alg` check (the planted error).
-        _fuzz.must_fail("gate_token_client", GATE_INPUTS,
-                        _fuzz.planted(gc, "_check_alg", lambda head: None, check_gate_client), examples=EXAMPLES)
-        _fuzz.must_fail("approval_token", APPROVAL_INPUTS, lambda d: check_approval(d, verify=_lenient_verify),
-                        examples=EXAMPLES)
-        _fuzz.must_fail("gate_headers_client", HEADER_INPUTS,
-                        _fuzz.planted(gc, "_check_header_controls", lambda text: text, check_headers),
-                        examples=EXAMPLES)
+        _fuzz.must_fail(
+            "gate_token_client",
+            GATE_INPUTS,
+            _fuzz.planted(gc, "_check_alg", lambda head: None, check_gate_client),
+            examples=EXAMPLES,
+        )
+        _fuzz.must_fail(
+            "approval_token", APPROVAL_INPUTS, lambda d: check_approval(d, verify=_lenient_verify), examples=EXAMPLES
+        )
+        _fuzz.must_fail(
+            "gate_headers_client",
+            HEADER_INPUTS,
+            _fuzz.planted(gc, "_check_header_controls", lambda text: text, check_headers),
+            examples=EXAMPLES,
+        )
     print("fuzz tokens: all targets green")

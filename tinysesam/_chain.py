@@ -13,6 +13,7 @@ The functions here are the one source of that rule for the engine (`TinySesam._c
 are short (a handful of steps, a session holds each factor name once), so the search is a plain
 backtracking/augmenting-path search, not something clever.
 """
+
 from __future__ import annotations
 
 from typing import Iterable, Optional, Sequence
@@ -117,4 +118,3 @@ def next_options(chain: Sequence, done: Sequence[str]) -> list[str]:
         if gain:
             return gain
     return []
-

@@ -13,10 +13,19 @@ from .store import (
 
 # ---------- Magic / one-time tokens ----------
 def add_magic_token(self, token_hash, purpose, expires_at, user_id=None, email=None, payload=None):
-    self._exec("INSERT INTO magic_token(token_hash, purpose, user_id, email, payload, created_at, expires_at) "
-               "VALUES (?,?,?,?,?,?,?)",
-               (token_hash, purpose, user_id, email, json.dumps(payload) if payload is not None else None,
-                _store._now(), expires_at))
+    self._exec(
+        "INSERT INTO magic_token(token_hash, purpose, user_id, email, payload, created_at, expires_at) "
+        "VALUES (?,?,?,?,?,?,?)",
+        (
+            token_hash,
+            purpose,
+            user_id,
+            email,
+            json.dumps(payload) if payload is not None else None,
+            _store._now(),
+            expires_at,
+        ),
+    )
 
 
 def get_magic_token(self, token_hash):
@@ -28,7 +37,8 @@ def use_magic_token(self, token_hash) -> bool:
     with self._writing():
         cur = self.db.execute(
             "UPDATE magic_token SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>=?",
-            (_store._now(), token_hash, _store._now()))
+            (_store._now(), token_hash, _store._now()),
+        )
         self.db.commit()
         return cur.rowcount == 1
 
@@ -42,7 +52,8 @@ def approve_qr_token(self, token_hash, user_id) -> bool:
         cur = self.db.execute(
             "UPDATE magic_token SET user_id=? WHERE token_hash=? AND purpose='qr_login' "
             "AND user_id IS NULL AND used_at IS NULL AND expires_at>=?",
-            (int(user_id), token_hash, _store._now()))
+            (int(user_id), token_hash, _store._now()),
+        )
         self.db.commit()
         return cur.rowcount == 1
 
@@ -55,8 +66,13 @@ def expire_magic_token(self, token_hash) -> bool:
     and the cleanup of unconfirmed accounts (`unconfirmed_accounts`) must see it as
     expired.
     """
-    return self._exec("UPDATE magic_token SET expires_at=? WHERE token_hash=? AND used_at IS NULL",
-                      (_store._now() - 1, token_hash)).rowcount == 1
+    return (
+        self._exec(
+            "UPDATE magic_token SET expires_at=? WHERE token_hash=? AND used_at IS NULL",
+            (_store._now() - 1, token_hash),
+        ).rowcount
+        == 1
+    )
 
 
 def unconfirmed_accounts(self) -> list:
@@ -67,14 +83,18 @@ def unconfirmed_accounts(self) -> list:
     and therefore stays untouched — and one with the operator mark (`disabled=2`) also
     when an app has sent it a confirmation link afterwards."""
     now = _store._now()
-    return [r["id"] for r in self._all(
-        "SELECT DISTINCT u.id FROM users u JOIN magic_token m ON m.user_id = u.id "
-        "WHERE m.purpose = 'verify_email' AND m.used_at IS NULL AND m.expires_at < ? "
-        "  AND u.is_owner = 0 "
-        "  AND u.disabled = 1 AND u.first_login_at IS NULL "
-        "  AND NOT EXISTS (SELECT 1 FROM magic_token m2 WHERE m2.user_id = u.id "
-        "      AND m2.purpose = 'verify_email' AND (m2.used_at IS NOT NULL OR m2.expires_at >= ?))",
-        (now, now))]
+    return [
+        r["id"]
+        for r in self._all(
+            "SELECT DISTINCT u.id FROM users u JOIN magic_token m ON m.user_id = u.id "
+            "WHERE m.purpose = 'verify_email' AND m.used_at IS NULL AND m.expires_at < ? "
+            "  AND u.is_owner = 0 "
+            "  AND u.disabled = 1 AND u.first_login_at IS NULL "
+            "  AND NOT EXISTS (SELECT 1 FROM magic_token m2 WHERE m2.user_id = u.id "
+            "      AND m2.purpose = 'verify_email' AND (m2.used_at IS NOT NULL OR m2.expires_at >= ?))",
+            (now, now),
+        )
+    ]
 
 
 def gc_unconfirmed_accounts(self) -> int:
@@ -101,9 +121,11 @@ def gc_magic_tokens(self) -> int:
 
 # ---------- Shared resource secrets ----------
 def set_resource_secret(self, name, hash_, kind="pin", label=None):
-    self._exec("INSERT INTO resource_secret(name, hash, kind, label, created_at) VALUES (?,?,?,?,?) "
-               "ON CONFLICT(name) DO UPDATE SET hash=excluded.hash, kind=excluded.kind, label=excluded.label",
-               (name, hash_, kind, label, _store._now()))
+    self._exec(
+        "INSERT INTO resource_secret(name, hash, kind, label, created_at) VALUES (?,?,?,?,?) "
+        "ON CONFLICT(name) DO UPDATE SET hash=excluded.hash, kind=excluded.kind, label=excluded.label",
+        (name, hash_, kind, label, _store._now()),
+    )
 
 
 def get_resource_secret(self, name):
@@ -124,8 +146,10 @@ def delete_resource_secret(self, name):
 # scope for twelve hours — the same threat model that justifies the session switch,
 # only one table further. The token has 256 bits, so sha256 suffices.
 def add_resource_unlock(self, token, resource, expires_at):
-    self._exec("INSERT OR REPLACE INTO resource_unlock(token, resource, expires_at) VALUES (?,?,?)",
-               (self.session_hash(token), resource, expires_at))
+    self._exec(
+        "INSERT OR REPLACE INTO resource_unlock(token, resource, expires_at) VALUES (?,?,?)",
+        (self.session_hash(token), resource, expires_at),
+    )
 
 
 def move_resource_unlocks(self, old_token, new_token) -> int:
@@ -137,8 +161,10 @@ def move_resource_unlocks(self, old_token, new_token) -> int:
     if not old_token:
         return 0
     with self._writing():
-        cur = self.db.execute("UPDATE OR REPLACE resource_unlock SET token=? WHERE token=?",
-                              (self.session_hash(new_token), self.session_hash(old_token)))
+        cur = self.db.execute(
+            "UPDATE OR REPLACE resource_unlock SET token=? WHERE token=?",
+            (self.session_hash(new_token), self.session_hash(old_token)),
+        )
         self.db.commit()
         return cur.rowcount
 
@@ -147,8 +173,7 @@ def delete_resource_unlocks(self, token) -> int:
     """End all approvals of this browser — on logout (F-08)."""
     if not token:
         return 0
-    return self._exec("DELETE FROM resource_unlock WHERE token=?",
-                      (self.session_hash(token),)).rowcount
+    return self._exec("DELETE FROM resource_unlock WHERE token=?", (self.session_hash(token),)).rowcount
 
 
 def is_resource_unlocked(self, token, resource) -> bool:
@@ -178,7 +203,7 @@ def revoke_user_magic_tokens(self, user_id, purposes=None) -> int:
     from a taken-over session would otherwise survive the defence (attack round, finding 1)."""
     if purposes:
         ph = ",".join("?" * len(purposes))
-        return self._exec(f"DELETE FROM magic_token WHERE user_id=? AND used_at IS NULL "
-                          f"AND purpose IN ({ph})", (user_id, *purposes)).rowcount
-    return self._exec("DELETE FROM magic_token WHERE user_id=? AND used_at IS NULL",
-                      (user_id,)).rowcount
+        return self._exec(
+            f"DELETE FROM magic_token WHERE user_id=? AND used_at IS NULL AND purpose IN ({ph})", (user_id, *purposes)
+        ).rowcount
+    return self._exec("DELETE FROM magic_token WHERE user_id=? AND used_at IS NULL", (user_id,)).rowcount

@@ -6,6 +6,7 @@ access (`_require_fresh`) asked for a new sign-in. Now the confirmation page off
 account. Throttled and counted in the `reauth` bucket like any confirmation; a directory outage is not a failed attempt
 (503, taken back, as at sign-in, F-23).
 """
+
 from __future__ import annotations
 
 import os
@@ -41,14 +42,24 @@ class FakeLDAP:
         u = self.users.get(username)
         if not u or u["password"] != password:
             return None
-        return {"username": username, "email": None, "name": username, "groups": u.get("groups", []),
-                "id": u["id"]}
+        return {"username": username, "email": None, "name": username, "groups": u.get("groups", []), "id": u["id"]}
 
 
 def build(**over):
-    cfg = dict(csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False,
-               base_url="https://auth.example.com", passkey_enabled=False, oidc_enabled=False, ldap_enabled=True,
-               ldap_url="ldap://dummy", ldap_allow_plaintext=True, apikey_enabled=True, stepup_max_age_sec=900)
+    cfg = dict(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        base_url="https://auth.example.com",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        ldap_enabled=True,
+        ldap_url="ldap://dummy",
+        ldap_allow_plaintext=True,
+        apikey_enabled=True,
+        stepup_max_age_sec=900,
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -66,8 +77,9 @@ def signed_in(auth, app, name, password):
 def make_stale(auth, c):
     tok = c.cookies.get(auth.session_cookie_name)
     then = int(time.time()) - STALE
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+    )
 
 
 def attempts(auth):
@@ -79,8 +91,12 @@ def fresh(auth, c):
 
 
 auth, app = build()
-ldap = FakeLDAP({"alice": {"password": "directory pw 1", "id": "guid-alice"},
-                 "bob": {"password": "directory pw 2", "id": "guid-bob"}})
+ldap = FakeLDAP(
+    {
+        "alice": {"password": "directory pw 1", "id": "guid-alice"},
+        "bob": {"password": "directory pw 2", "id": "guid-bob"},
+    }
+)
 auth.ldap = ldap
 c = signed_in(auth, app, "alice", "directory pw 1")
 alice = auth.store.get_user_by_name("alice")
@@ -108,6 +124,7 @@ assert auth.store._one("SELECT 1 AS x FROM audit WHERE event='ldap_unavailable'"
 ldap.down = False
 # After an outage the directory is left alone for a pause (`ldap_.FailureMarker`); the pause is over here.
 from tinysesam.ldap_ import FailureMarker  # noqa: E402
+
 auth._ldap_failure = FailureMarker()
 ok("directory outage: 503, nothing counted, audit ldap_unavailable")
 
@@ -140,8 +157,9 @@ ok("second guard: a directory answer with another account is refused (audit ldap
 
 # ---------- the group gate applies to the confirmation too ----------
 auth2, app2 = build(ldap_allowed_groups=["cn=staff,ou=groups,dc=example,dc=com"])
-ldap2 = FakeLDAP({"carol": {"password": "directory pw 3", "id": "guid-carol",
-                            "groups": ["cn=staff,ou=groups,dc=example,dc=com"]}})
+ldap2 = FakeLDAP(
+    {"carol": {"password": "directory pw 3", "id": "guid-carol", "groups": ["cn=staff,ou=groups,dc=example,dc=com"]}}
+)
 auth2.ldap = ldap2
 c2 = signed_in(auth2, app2, "carol", "directory pw 3")
 make_stale(auth2, c2)

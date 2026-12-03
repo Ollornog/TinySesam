@@ -1,4 +1,5 @@
 """The project website: one source, two languages — and the body from web/ui.py."""
+
 import json
 import os
 import subprocess
@@ -21,10 +22,12 @@ from tinysesam import __version__ as TS_VERSION  # noqa: E402
 # ModuleNotFoundError has already been thrown.
 from voraussetzung import braucht  # noqa: E402
 
-braucht((Path(__file__).resolve().parent.parent / "web").is_dir(),
-        "no `web/` — the website generator lives only in the repo, not in the sdist")
+braucht(
+    (Path(__file__).resolve().parent.parent / "web").is_dir(),
+    "no `web/` — the website generator lives only in the repo, not in the sdist",
+)
 
-from web.flows import FLOWS, render                       # noqa: E402
+from web.flows import FLOWS, render  # noqa: E402
 from web.site import DEMO, FLOWS as FLOWS_FILE, INDEX, LEGAL, OWNER, LABELS, build_pages  # noqa: E402
 from web.ui import LANG_COOKIE, LANGS, Ctx, Nav, footer, header  # noqa: E402
 
@@ -71,6 +74,7 @@ class _Cfg:
 
     def __getattr__(self, name):
         from tinysesam import TinySesamConfig
+
         default = TinySesamConfig(db_path=":memory:")
         if not hasattr(default, name):
             raise AttributeError(f"neither in the stub nor in TinySesamConfig: {name}")
@@ -88,10 +92,12 @@ pages = build_pages()
 assert set(pages) == {INDEX, DEMO, FLOWS_FILE, LEGAL}, sorted(pages)
 assert not any(".de.html" in k for k in pages), "no language file names"
 
-for name, marks in ((INDEX, ("Use only what you need", "Nutze nur, was du brauchst")),
-                    (DEMO, ("Live demo", "Live-Demo")),
-                    (FLOWS_FILE, ("Sign-in flows", "Login-Flows")),
-                    (LEGAL, ("Legal notice", "Impressum & Datenschutz"))):
+for name, marks in (
+    (INDEX, ("Use only what you need", "Nutze nur, was du brauchst")),
+    (DEMO, ("Live demo", "Live-Demo")),
+    (FLOWS_FILE, ("Sign-in flows", "Login-Flows")),
+    (LEGAL, ("Legal notice", "Impressum & Datenschutz")),
+):
     html = pages[name]
     for m in marks:
         assert m in html, (name, m)
@@ -115,10 +121,11 @@ for name, marks in ((INDEX, ("Use only what you need", "Nutze nur, was du brauch
     assert "flaticon.com/free-icons/wizard" in html, "Icon-Attribution"
 print("  2 files, both languages, one `?lang=` parameter + one cookie")
 
+
 # ---------- The body: one header container, two nav rows, same footer ----------
 def _cut(h, a, b):
     i = h.index(a)
-    return h[i:h.index(b, i) + len(b)]
+    return h[i : h.index(b, i) + len(b)]
 
 
 for name in (INDEX, FLOWS_FILE, LEGAL):
@@ -131,8 +138,16 @@ for name in (INDEX, FLOWS_FILE, LEGAL):
 
 # ---------- Legal notice + privacy ----------
 legal = pages[LEGAL]
-for probe in ("§ 5 DDG", "Art. 6 Abs. 1 lit. f DSGVO", "GitHub, Inc.", "EU-US Data Privacy Framework",
-              "ts_lang", "ts-theme", "Art. 15", "Cookie-Banner"):
+for probe in (
+    "§ 5 DDG",
+    "Art. 6 Abs. 1 lit. f DSGVO",
+    "GitHub, Inc.",
+    "EU-US Data Privacy Framework",
+    "ts_lang",
+    "ts-theme",
+    "Art. 15",
+    "Cookie-Banner",
+):
     assert probe in legal, probe
 # Placeholders stand out in red — but are now filled in
 for key in ("name", "street", "city", "email"):
@@ -153,8 +168,9 @@ assert "class=brand" in _cut(fl, "<header class=shell>", "</header>")
 print("  header: one container + two nav rows; start page with title area instead of brand")
 
 # ---------- ui building blocks ----------
-_nav = Nav(brand_href="/", icon_url="w.png", repo="https://example.invalid",
-           pages=(("/a", "A"), ("/b", "B")), auth=True)
+_nav = Nav(
+    brand_href="/", icon_url="w.png", repo="https://example.invalid", pages=(("/a", "A"), ("/b", "B")), auth=True
+)
 _ctx = Ctx(lang="de", labels=LABELS["de"], lang_hrefs={"en": "?l=en", "de": "?l=de"}, path="/a")
 h = header(_ctx, _nav)
 assert "class='on' href='/a'" in h and "class='' href='/b'" in h
@@ -170,7 +186,8 @@ print("  ui.header/ui.footer: pages marked, profile menu only with user")
 from web.ui import UI_CSS  # noqa: E402
 
 assert "nav.row a:not(.ilink){padding:6px 11px}" in UI_CSS, (
-    "otherwise `nav.row a` (0,1,2) beats the `.ilink` padding (0,1,0) and the icon becomes 4px wide")
+    "otherwise `nav.row a` (0,1,2) beats the `.ilink` padding (0,1,0) and the icon becomes 4px wide"
+)
 assert ".ilink svg{width:20px;height:20px;flex:0 0 auto" in UI_CSS, "icon must not shrink"
 assert "height:22px" in UI_CSS.split(".ilink{")[1].split("}")[0], "icon frame = pill height"
 print("  .ilink: own padding, icon 20px, no flex shrinking")
@@ -179,7 +196,7 @@ print("  .ilink: own padding, icon 20px, no flex shrinking")
 for name in (INDEX, FLOWS_FILE, LEGAL):
     html = pages[name]
     i = html.index("<span class=pill2>")
-    pill = html[i:html.index("</span>", i)]
+    pill = html[i : html.index("</span>", i)]
     for code in LANGS:
         assert f"href='?lang={code}'" in pill, (name, code)
 print("  language switcher: `?lang=` everywhere, no language file names")
@@ -188,20 +205,27 @@ print("  language switcher: `?lang=` everywhere, no language file names")
 with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([sys.executable, "-m", "web.build", tmp], cwd=ROOT, check=True, capture_output=True)
     have = sorted(os.listdir(tmp))
-    assert have == sorted([".nojekyll", "demo", "demo.html", "flows.html", "index.html",
-                           "legal.html", "theme.css", "wizard.png"]), have
+    assert have == sorted(
+        [".nojekyll", "demo", "demo.html", "flows.html", "index.html", "legal.html", "theme.css", "wizard.png"]
+    ), have
 
     # The previews of the demo page: each panel per language — all three speak `cfg.lang`.
     # Plus the dummy API as files.
     demo = sorted(os.listdir(os.path.join(tmp, "demo")))
-    assert demo == sorted(["adminapi",
-                           "login.en.html", "login.de.html",
-                           "account.en.html", "account.de.html",
-                           "admin.en.html", "admin.de.html"]), demo
+    assert demo == sorted(
+        [
+            "adminapi",
+            "login.en.html",
+            "login.de.html",
+            "account.en.html",
+            "account.de.html",
+            "admin.en.html",
+            "admin.de.html",
+        ]
+    ), demo
 
     api = os.path.join(tmp, "demo", "adminapi", "api")
-    assert sorted(os.listdir(api)) == sorted(["users", "sessions", "security", "audit",
-                                              "resources", "version"])
+    assert sorted(os.listdir(api)) == sorted(["users", "sessions", "security", "audit", "resources", "version"])
     # Without extension, but JSON: `fetch(...).json()` checks no Content-Type, and Pages
     # serves the file unchanged.
     users = json.loads(_read(api, "users"))
@@ -218,17 +242,18 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "<form" in panel("login.en.html")
 
     # Every panel speaks the language of its file — the admin panel too.
-    for name, lang, want, nope in (("admin.en.html", "en", "Hardening", "Härtung"),
-                                   ("admin.de.html", "de", "Härtung", "Hardening"),
-                                   ("login.en.html", "en", "Sign in", "Anmelden"),
-                                   ("login.de.html", "de", "Anmelden", "Sign in")):
+    for name, lang, want, nope in (
+        ("admin.en.html", "en", "Hardening", "Härtung"),
+        ("admin.de.html", "de", "Härtung", "Hardening"),
+        ("login.en.html", "en", "Sign in", "Anmelden"),
+        ("login.de.html", "de", "Anmelden", "Sign in"),
+    ):
         html = panel(name)
         assert f"lang={lang}" in html or f'lang="{lang}"' in html, name
         assert want in html and nope not in html, (name, want, nope)
 
     page = _read(tmp, "demo.html")
-    for src in ("demo/login.en.html", "demo/account.de.html", "demo/admin.en.html",
-                "demo/admin.de.html"):
+    for src in ("demo/login.en.html", "demo/account.de.html", "demo/admin.en.html", "demo/admin.de.html"):
         assert f"src='{src}'" in page, src
     # Nothing runs on Pages — an “Open” button would have no target.
     assert "/auth/login" not in page, "the built page links no running app"
@@ -245,9 +270,16 @@ _evil = "<img src=x onerror=alert(1)>"
 showcase.auth.create_user(_evil, password="dummy-password-1x")
 _c = TestClient(showcase.app)
 _c.get("/auth/login")
-_r = _c.post("/auth/login", data={"username": _evil, "password": "dummy-password-1x", "next": "/",
-                                  "_csrf": _c.cookies.get(showcase.auth.cfg.csrf_cookie)},
-             follow_redirects=False)
+_r = _c.post(
+    "/auth/login",
+    data={
+        "username": _evil,
+        "password": "dummy-password-1x",
+        "next": "/",
+        "_csrf": _c.cookies.get(showcase.auth.cfg.csrf_cookie),
+    },
+    follow_redirects=False,
+)
 assert _r.status_code == 303, _r.status_code
 for _away in ("/demo", "/app"):
     _t = _c.get(_away).text

@@ -6,6 +6,7 @@ real key presses, and it records console errors, uncaught exceptions, CSP violat
 `Page.switch_account` changes who the browser is without a race (T-145): it leaves the page first, then changes the
 cookies.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -23,8 +24,10 @@ from voraussetzung import braucht_modul, prewarm_chrome
 START_TIMEOUT = float(os.environ.get("CHROME_START_TIMEOUT", "30"))
 
 #: Installed in every new document: CSP violations do not reach the console, they are collected in the page.
-CSP_PROBE = ("window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
-             "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))});")
+CSP_PROBE = (
+    "window.__csp=[];addEventListener('securitypolicyviolation',function(e){"
+    "window.__csp.push(e.effectiveDirective+' blocked '+(e.blockedURI||'inline'))});"
+)
 
 
 class Chrome:
@@ -36,10 +39,21 @@ class Chrome:
         self.started = time.monotonic()
         self.log = tempfile.NamedTemporaryFile(prefix="chrome-", suffix=".log", delete=False)
         self.proc = subprocess.Popen(
-            [chrome, "--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage",
-             "--window-size=1280,900", f"--user-data-dir={self.profile}", "--remote-debugging-port=0", *extra,
-             "about:blank"],
-            stdout=self.log, stderr=subprocess.STDOUT)
+            [
+                chrome,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--window-size=1280,900",
+                f"--user-data-dir={self.profile}",
+                "--remote-debugging-port=0",
+                *extra,
+                "about:blank",
+            ],
+            stdout=self.log,
+            stderr=subprocess.STDOUT,
+        )
         self.port = self._port()
 
     def _output(self) -> str:
@@ -87,7 +101,7 @@ class Chrome:
             pids = sorted((z for z in os.listdir("/proc") if z.isdigit()), key=int)
         except OSError:
             lines.append("processes: /proc not readable — only the Chrome process itself")
-        for _ in range(4):                   # children, grandchildren … (zygote → renderer)
+        for _ in range(4):  # children, grandchildren … (zygote → renderer)
             family |= {z for z in pids if parent(z) in family}
         for pid in sorted(family, key=int):
             stat = read(f"/proc/{pid}/stat")
@@ -115,8 +129,10 @@ class Chrome:
             except OSError:
                 pass  # not written yet: Chrome is still starting
             time.sleep(0.1)
-        raise RuntimeError(f"Chrome wrote no DevTools port (after {START_TIMEOUT:.0f}s).\n"
-                           f"--- Chrome state ---\n{self.state()}\n--- Chrome output ---\n{self._output()}")
+        raise RuntimeError(
+            f"Chrome wrote no DevTools port (after {START_TIMEOUT:.0f}s).\n"
+            f"--- Chrome state ---\n{self.state()}\n--- Chrome output ---\n{self._output()}"
+        )
 
     def _new_target(self) -> dict:
         deadline = time.time() + START_TIMEOUT
@@ -124,13 +140,19 @@ class Chrome:
             if self.proc.poll() is not None:
                 raise RuntimeError(f"Chrome died (exit {self.proc.returncode}):\n{self._output()}")
             try:
-                return json.load(urllib.request.urlopen(urllib.request.Request(
-                    f"http://127.0.0.1:{self.port}/json/new?about:blank", method="PUT"), timeout=5))
+                return json.load(
+                    urllib.request.urlopen(
+                        urllib.request.Request(f"http://127.0.0.1:{self.port}/json/new?about:blank", method="PUT"),
+                        timeout=5,
+                    )
+                )
             except OSError as e:
                 if time.time() > deadline:
-                    raise RuntimeError(f"Chrome opens no tab (after {START_TIMEOUT:.0f}s on port {self.port}: {e}).\n"
-                                       f"--- Chrome state ---\n{self.state()}\n"
-                                       f"--- Chrome output ---\n{self._output()}") from e
+                    raise RuntimeError(
+                        f"Chrome opens no tab (after {START_TIMEOUT:.0f}s on port {self.port}: {e}).\n"
+                        f"--- Chrome state ---\n{self.state()}\n"
+                        f"--- Chrome output ---\n{self._output()}"
+                    ) from e
                 time.sleep(0.2)
 
     def new_tab(self) -> str:
@@ -144,7 +166,7 @@ class Chrome:
 
         On a clean exit the page is left (`Page.leave`) before the tab closes: a tab that stays open on a page could
         still send a request after the next section changed the cookies (T-145)."""
-        braucht_modul("websockets")      # declared by every suite that drives a tab; a skip, never a crash
+        braucht_modul("websockets")  # declared by every suite that drives a tab; a skip, never a crash
         import websockets
 
         target = self._new_target()
@@ -242,8 +264,9 @@ class Page:
         """Navigate and wait for the new document to be complete and `ready` (a JS condition) to hold."""
         await self.js("window.__old=true")
         await self.cmd("Page.navigate", url=url)
-        await self.until(f"window.__old===undefined && document.readyState==='complete' && ({ready})",
-                         f"{url} did not load")
+        await self.until(
+            f"window.__old===undefined && document.readyState==='complete' && ({ready})", f"{url} did not load"
+        )
 
     async def until(self, expr, why, tries=80):
         error = ""
@@ -255,14 +278,21 @@ class Page:
             except AssertionError as e:
                 error = str(e)
             await asyncio.sleep(0.25)
-        raise AssertionError(f"{why} (at {await self.js('location.href')!r})"
-                             + (f" — the condition threw: {error}" if error else ""))
+        raise AssertionError(
+            f"{why} (at {await self.js('location.href')!r})" + (f" — the condition threw: {error}" if error else "")
+        )
 
     async def key(self, name):
         code = {"Escape": 27, "Enter": 13, "Tab": 9}[name]
         for kind in ("rawKeyDown", "keyUp"):
-            await self.cmd("Input.dispatchKeyEvent", type=kind, key=name, code=name, windowsVirtualKeyCode=code,
-                           nativeVirtualKeyCode=code)
+            await self.cmd(
+                "Input.dispatchKeyEvent",
+                type=kind,
+                key=name,
+                code=name,
+                windowsVirtualKeyCode=code,
+                nativeVirtualKeyCode=code,
+            )
 
     async def csp(self) -> list:
         return json.loads(await self.js("JSON.stringify(window.__csp===undefined?['(no listener)']:window.__csp)"))
@@ -283,6 +313,8 @@ class Page:
         # 403 that sends it to the reauth page), the next document has no `__tsAnswered`. The old condition threw there
         # on every poll and ran out whenever the navigation was quicker than the first poll, which under load it was
         # (CI job `repeat` 2026-11-21; locally 4 of 40 runs under load: “the dialog did not close (at …/auth/reauth…)”).
-        await self.js(f"{{const d=document.querySelector('dialog.tsdlg[open]');window.__tsAnswered=d;"
-                      f"d.querySelector('{button}').click()}}true")
+        await self.js(
+            f"{{const d=document.querySelector('dialog.tsdlg[open]');window.__tsAnswered=d;"
+            f"d.querySelector('{button}').click()}}true"
+        )
         await self.until("!(window.__tsAnswered && window.__tsAnswered.isConnected)", "the dialog did not close")

@@ -10,6 +10,7 @@ B-10  An account without a password (sign-in link, OIDC, passkey) could never ge
 
 Real CSRF everywhere (the default), so the routes are measured as the browser meets them.
 """
+
 import os
 import re
 import sys
@@ -49,7 +50,7 @@ def sign_in(a, app, uid, method="magic"):
     token, full = a.start_session(uid, method)
     assert full, "the probe needs a full session"
     c.cookies.set(a.session_cookie_name, token)
-    assert c.get("/auth/account").status_code == 200       # also hands out the CSRF cookie
+    assert c.get("/auth/account").status_code == 200  # also hands out the CSRF cookie
     return c
 
 
@@ -63,8 +64,11 @@ def setup_totp(c, a, next_=None):
     assert started.status_code == 200, started.status_code
     secret = re.search(r"class=mono>([A-Z2-7]+)<", started.text).group(1)
     data_next = re.search(r"data-next='([^']*)'", started.text).group(1)
-    return c.post("/auth/totp/setup", data={"code": pyotp.TOTP(secret).now(), "next": data_next},
-                  headers={"X-CSRF-Token": csrf(c, a)}), started.text
+    return c.post(
+        "/auth/totp/setup",
+        data={"code": pyotp.TOTP(secret).now(), "next": data_next},
+        headers={"X-CSRF-Token": csrf(c, a)},
+    ), started.text
 
 
 # ---------- B-8 + B-9a: the voluntary setup leads on and hands out the codes ----------
@@ -107,8 +111,14 @@ auth_na, app_na = build(account_enabled=False)
 dora = auth_na.create_user("dora", password="dora-pw-123456")
 cd = TestClient(app_na)
 cd.get("/auth/login")
-assert cd.post("/auth/login", data={"username": "dora", "password": "dora-pw-123456", "_csrf": csrf(cd, auth_na)},
-               follow_redirects=False).status_code == 303
+assert (
+    cd.post(
+        "/auth/login",
+        data={"username": "dora", "password": "dora-pw-123456", "_csrf": csrf(cd, auth_na)},
+        follow_redirects=False,
+    ).status_code
+    == 303
+)
 r, page = setup_totp(cd, auth_na)
 assert r.json().get("next") == "/", r.json()
 ok("B-8: account page off → fallback `login_redirect`")
@@ -119,8 +129,14 @@ auth_ch.create_user("erin", password="erin-pw-123456")
 erin = auth_ch.store.get_user_by_name("erin")["id"]
 ce = TestClient(app_ch)
 ce.get("/auth/login")
-assert ce.post("/auth/login", data={"username": "erin", "password": "erin-pw-123456", "_csrf": csrf(ce, auth_ch),
-                                    "next": "/target"}, follow_redirects=False).status_code == 303
+assert (
+    ce.post(
+        "/auth/login",
+        data={"username": "erin", "password": "erin-pw-123456", "_csrf": csrf(ce, auth_ch), "next": "/target"},
+        follow_redirects=False,
+    ).status_code
+    == 303
+)
 r, page = setup_totp(ce, auth_ch, next_="/target")
 j = r.json()
 assert j["ok"] is True and j["next"] == "/target", j
@@ -166,7 +182,7 @@ ok("B-9b: the account JS carries the remainder texts and updates #rc_left")
 
 # ---------- B-10: set the first password ----------
 auth10, app10 = build(stepup_max_age_sec=900)
-hank = auth10.create_user("hank")                       # no password: sign-in link, OIDC, passkey
+hank = auth10.create_user("hank")  # no password: sign-in link, OIDC, passkey
 assert not auth10.store.get_password_hash(hank)
 ch = sign_in(auth10, app10, hank, "magic")
 html = ch.get("/auth/account").text
@@ -183,7 +199,7 @@ assert r.status_code == 400 and not auth10.store.get_password_hash(hank), r.text
 other, _ = auth10.start_session(hank, "magic")
 r = ch.post("/auth/password/set", json={"new": "fresh-pass-2468"}, headers={"X-CSRF-Token": csrf(ch, auth10)})
 assert r.status_code == 200 and r.json()["ok"] is True, r.text
-assert r.json()["other_sessions"] == 1, r.json()     # offered, not ended (as after a new factor)
+assert r.json()["other_sessions"] == 1, r.json()  # offered, not ended (as after a new factor)
 assert auth10.store.get_session(other) is not None
 assert any(e["event"] == "password_set" for e in auth10.own_events(hank)), auth10.own_events(hank)
 ok("B-10: CSRF, rule, then set — audit `password_set`, other sessions offered")
@@ -191,21 +207,30 @@ ok("B-10: CSRF, rule, then set — audit `password_set`, other sessions offered"
 # The password now signs in, and from here on the old one is required again.
 cl = TestClient(app10)
 cl.get("/auth/login")
-assert cl.post("/auth/login", data={"username": "hank", "password": "fresh-pass-2468", "_csrf": csrf(cl, auth10)},
-               follow_redirects=False).status_code == 303
+assert (
+    cl.post(
+        "/auth/login",
+        data={"username": "hank", "password": "fresh-pass-2468", "_csrf": csrf(cl, auth10)},
+        follow_redirects=False,
+    ).status_code
+    == 303
+)
 r = ch.post("/auth/password/set", json={"new": "other-pass-1357"}, headers={"X-CSRF-Token": csrf(ch, auth10)})
 assert r.status_code == 409, r.status_code
 html = ch.get("/auth/account").text
 assert "id=pw_cur" in html and "data-act=setpw" not in html
-r = ch.post("/auth/password", json={"current": "", "new": "other-pass-1357"}, headers={"X-CSRF-Token": csrf(ch, auth10)})
+r = ch.post(
+    "/auth/password", json={"current": "", "new": "other-pass-1357"}, headers={"X-CSRF-Token": csrf(ch, auth10)}
+)
 assert r.status_code == 400, r.status_code
 ok("B-10: sign-in with the new password; with a password the old one is required again (409 / missing)")
 
 # Freshness instead of the old password: no factor → age of the sign-in (`login_fresh`).
 ivy = auth10.create_user("ivy")
 ci = sign_in(auth10, app10, ivy, "magic")
-auth10.store.db.execute("UPDATE session SET created_at = created_at - 3600, mfa_at = mfa_at - 3600 WHERE user_id = ?",
-                        (ivy,))
+auth10.store.db.execute(
+    "UPDATE session SET created_at = created_at - 3600, mfa_at = mfa_at - 3600 WHERE user_id = ?", (ivy,)
+)
 auth10.store.db.commit()
 r = ci.post("/auth/password/set", json={"new": "fresh-pass-2468"}, headers={"X-CSRF-Token": csrf(ci, auth10)})
 assert r.status_code == 403 and "X-TinySesam-Reauth" not in r.headers, (r.status_code, dict(r.headers))
@@ -221,8 +246,10 @@ auth10.store.confirm_totp(jay)
 auth10.store.db.execute("UPDATE session SET mfa_at = mfa_at - 3600 WHERE user_id = ?", (jay,))
 auth10.store.db.commit()
 r = cj.post("/auth/password/set", json={"new": "fresh-pass-2468"}, headers={"X-CSRF-Token": csrf(cj, auth10)})
-assert r.status_code == 403 and r.headers.get("X-TinySesam-Reauth", "").endswith("/auth/reauth"), \
-    (r.status_code, dict(r.headers))
+assert r.status_code == 403 and r.headers.get("X-TinySesam-Reauth", "").endswith("/auth/reauth"), (
+    r.status_code,
+    dict(r.headers),
+)
 assert not auth10.store.get_password_hash(jay)
 ok("B-10: account with a factor → fresh step-up required (403 + X-TinySesam-Reauth)")
 
@@ -284,6 +311,7 @@ ok("set_initial_password in an own route: CSRF checked by the building block (40
 
 # The public building block (T-34 builds on it) gives the same result type as `change_password`.
 from tinysesam import PasswordChangeResult  # noqa: E402
+
 assert {"has_password", "directory", "method_disabled", "stepup", "relogin"} <= set(PasswordChangeResult.REASONS)
 ok("set_initial_password: reasons documented on PasswordChangeResult")
 

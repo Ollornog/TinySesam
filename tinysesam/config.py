@@ -1,4 +1,5 @@
 """Configuration for TinySesam. The embedding app fills TinySesamConfig and passes it to TinySesam()."""
+
 from __future__ import annotations
 import weakref
 from dataclasses import dataclass, field
@@ -9,9 +10,20 @@ from . import _chain
 #: The fields that name roles (`config_check.configured_roles`). Setting one at runtime tells every instance built
 #: from this configuration at once (B-22): a role that leaves the configuration is seen gone at that moment — its
 #: permission assignments are suspended — even when it comes back before the next permission check.
-_ROLE_FIELDS = frozenset({"available_roles", "signup_default_roles", "oidc_group_role_map", "saml_group_role_map",
-                          "ldap_group_role_map", "oidc_clients", "admin_delegates", "topbar_links",
-                          "topbar_menu_links", "apps"})
+_ROLE_FIELDS = frozenset(
+    {
+        "available_roles",
+        "signup_default_roles",
+        "oidc_group_role_map",
+        "saml_group_role_map",
+        "ldap_group_role_map",
+        "oidc_clients",
+        "admin_delegates",
+        "topbar_links",
+        "topbar_menu_links",
+        "apps",
+    }
+)
 #: The instances built from a configuration, by `id(config)` — kept outside the object: its `__dict__` holds the
 #: fields only (applications copy a configuration with `TinySesamConfig(**cfg.__dict__)`), and a dataclass with
 #: `eq=True` cannot be a key of a `WeakKeyDictionary`. The entry goes when the configuration does (`weakref.finalize`).
@@ -21,7 +33,7 @@ _WATCHERS: "dict[int, weakref.WeakSet]" = {}
 @dataclass
 class TinySesamConfig:
     # --- Store ---
-    db_path: str = "tinysesam.db"         # the SQLite database (with `tenants`: the database of the tenant main)
+    db_path: str = "tinysesam.db"  # the SQLite database (with `tenants`: the database of the tenant main)
     #: Tenants (T-170, ADR-20): one instance for many customers, each found by its host name, each with a database of
     #: its own. Empty (default) = no tenants: one database, no hoster database, nothing changes. Set, the configuration
     #: is built with `tinysesam.Tenants(config)` instead of `TinySesam(config)` (the server does that itself), and the
@@ -44,28 +56,28 @@ class TinySesamConfig:
     lang: str = "en"
 
     # --- Branding/theme: set once → re-skins ALL built-in pages (+ error pages) ---
-    brand_css: str = ""                   # additional CSS (after the default → overrides it)
-    brand_head: str = ""                  # additional <head> HTML (e.g. logo font, meta)
+    brand_css: str = ""  # additional CSS (after the default → overrides it)
+    brand_head: str = ""  # additional <head> HTML (e.g. logo font, meta)
     #: Same look as an app built on the C22 design system: the address PATH of the app's compiled C22
     #: stylesheet (e.g. "/static/c22-vega.css", same origin only). Set → every built-in page loads it and
     #: derives its --ts-* tokens from C22 (tinysesam/c22.css, own defaults as fallback); light/dark follows
     #: C22. No C22 code runs on the pages. Empty (default) = TinySesam's own look.
     c22_stylesheet: str = ""
-    brand_icon: str = ""                  # favicon URL for ALL built-in pages (empty = built-in default
-                                          # icon, "none" = none; since 0.24.8 — before, empty meant "none")
+    brand_icon: str = ""  # favicon URL for ALL built-in pages (empty = built-in default
+    # icon, "none" = none; since 0.24.8 — before, empty meant "none")
     #: Background images of all built-in pages (since 0.24.8): paths, data: or https addresses. Several fade
     #: slowly into one another, with a very dark overlay on top; with "reduce motion" the first one stays
     #: still. An https address opens the strict CSP for exactly that origin (img-src). Loading images from
     #: third parties means: every visitor's browser contacts them — only on purpose and with a suitable licence.
     brand_backgrounds: list = field(default_factory=list)
-    brand_background_seconds: int = 12          # how long each image stays before the cross-fade
-    brand_background_credit_text: str = ""      # discreet note at the bottom right, e.g. "Photos: Unsplash"
-    brand_background_credit_url: str = ""      # target of the note (http/https only)
+    brand_background_seconds: int = 12  # how long each image stays before the cross-fade
+    brand_background_credit_text: str = ""  # discreet note at the bottom right, e.g. "Photos: Unsplash"
+    brand_background_credit_url: str = ""  # target of the note (http/https only)
     # Shell of the host app around EVERY built-in page (login/PIN/TOTP/account/admin/error): your own
     # navigation on top, footer at the bottom. Either an HTML string or `fn(auth) -> str` if the
     # content depends on the request (login state, language) — then evaluated on every call.
     brand_header: object = ""
-    brand_footer: object = ""         # footer below every built-in page; HTML string or `fn(auth) -> str`
+    brand_footer: object = ""  # footer below every built-in page; HTML string or `fn(auth) -> str`
     #: The application's own layout around TinySesam's pages (T-104, library only): `fn(request, page) -> dict` with
     #: the HTML strings `head` (into `<head>`), `header` (above the page) and `footer` (below it); `page` is the
     #: template's name (`TinySesam.PAGES`, `area`, …). Every `<script>`/`<style>` in them gets the page's CSP nonce, so
@@ -136,8 +148,8 @@ class TinySesamConfig:
     # IdP group → local role (set on OIDC/SAML/LDAP login). Target "__admin__" = admin flag (grant only).
     # Compared according to `group_match` (default exact). Managed roles are synchronised on each login.
     oidc_group_role_map: dict = field(default_factory=dict)
-    saml_group_role_map: dict = field(default_factory=dict) # SAML group → local role, e.g. `{"staff": "editors"}`
-    ldap_group_role_map: dict = field(default_factory=dict) # LDAP group (DN or name) → local role
+    saml_group_role_map: dict = field(default_factory=dict)  # SAML group → local role, e.g. `{"staff": "editors"}`
+    ldap_group_role_map: dict = field(default_factory=dict)  # LDAP group (DN or name) → local role
     # Import IdP groups as roles at sign-in (T-102, ADR-18 stage 1): every group the source delivers becomes a role of
     # the same raw name (LDAP: the value of the group DN's first part, `cn=team-docs,…` → `team-docs`), listed in the
     # role catalog as "from IdP". An administrator then assigns permissions to it; it grants nothing by itself. At each
@@ -147,8 +159,8 @@ class TinySesamConfig:
     # `admin` never inherits a local role. A missing OIDC claim withdraws nothing; SAML and LDAP carry no empty
     # attribute, so an absent one means "no groups". README "Importing IdP groups".
     oidc_group_import: bool = False
-    saml_group_import: bool = False     # the same for SAML (the assertion's saml_attr_groups)
-    ldap_group_import: bool = False     # the same for LDAP (ldap_group_attr, by default memberOf)
+    saml_group_import: bool = False  # the same for SAML (the assertion's saml_attr_groups)
+    ldap_group_import: bool = False  # the same for LDAP (ldap_group_attr, by default memberOf)
     # Which groups to import: exact names or a prefix ending in `*` (`["team-*", "staff"]`). Empty = every group, but
     # at most 100 per sign-in — above that a security-log warning and no import (nothing granted, nothing withdrawn).
     oidc_group_import_filter: list[str] = field(default_factory=list)
@@ -159,7 +171,7 @@ class TinySesamConfig:
     idp_group_labels: dict = field(default_factory=dict)
 
     # --- Active login methods (all can run in parallel) ---
-    password_enabled: bool = True     # offer password login at all (off = SSO/passkey/PIN only)
+    password_enabled: bool = True  # offer password login at all (off = SSO/passkey/PIN only)
     # Own blocklist for new passwords: path to a text file, one password per line
     # (UTF-8, lines in another encoding count as Latin-1; `#` at the start of a line = comment).
     # Complements the built-in list (the 10,000 most frequent passwords of 8+ characters, since H1) — for a
@@ -170,7 +182,7 @@ class TinySesamConfig:
     # Until 2026-09-21 this was True — so `pip install tinysesam` with the
     # default configuration crashed while building the router (ModuleNotFoundError: webauthn).
     # The very first step of every new user, and the test suite could not see it.
-    passkey_enabled: bool = False         # WebAuthn / passkeys (passwordless) — needs [passkey]
+    passkey_enabled: bool = False  # WebAuthn / passkeys (passwordless) — needs [passkey]
     #: Must the authenticator verify the human (PIN, fingerprint, face) before it
     #: signs? `"required"` (default) demands it, `"preferred"` asks for it and also accepts
     #: a no (B2-10).
@@ -185,13 +197,13 @@ class TinySesamConfig:
     #: `"preferred"` is a deliberate decision for a stock of old authenticators and
     #: announces itself at startup. Whoever starts fresh leaves it at `"required"`.
     passkey_user_verification: str = "required"
-    pin_enabled: bool = False             # personal PIN per user (username + PIN)
-    pin_login: bool = True                # offer the PIN as first factor on the login page.
-                                          # False = the PIN exists but serves ONLY as an additional factor
-                                          # (chain step, route chain) or as step-up for sensitive
-                                          # areas. If a strict login_chain demands the PIN
-                                          # behind another factor, it is never a first factor there.
-    pin_min_length: int = 4               # minimum length when setting a PIN
+    pin_enabled: bool = False  # personal PIN per user (username + PIN)
+    pin_login: bool = True  # offer the PIN as first factor on the login page.
+    # False = the PIN exists but serves ONLY as an additional factor
+    # (chain step, route chain) or as step-up for sensitive
+    # areas. If a strict login_chain demands the PIN
+    # behind another factor, it is never a first factor there.
+    pin_min_length: int = 4  # minimum length when setting a PIN
     # What confirms a step-up (require(mfa=True))? Empty = everything the user has set up
     # (order totp → pin → password). E.g. ["pin"] = PIN for sensitive areas.
     # If the user has none of the listed methods, their best available method applies.
@@ -204,11 +216,11 @@ class TinySesamConfig:
     # existing accounts overnight; whoever sets `stepup_methods` to enforce something
     # usually wants True as well.
     stepup_strict: bool = False
-    oidc_enabled: bool = False            # external IdProvider (PocketID …)
+    oidc_enabled: bool = False  # external IdProvider (PocketID …)
     # Path of the callback. Must be registered with the IdP as redirect URI (base_url + this path).
     # At startup TinySesam logs the expected URI — otherwise typos only show up after the login.
     oidc_callback_path: str = "/auth/oidc/callback"
-    apikey_enabled: bool = True           # access via API key (machines/daemons, bound to a user/service account)
+    apikey_enabled: bool = True  # access via API key (machines/daemons, bound to a user/service account)
     #: Lifetime of an automation key in days if the caller names none. A key without
     #: expiry is a secret nobody takes back: it outlives the person who
     #: issued it, the project it was meant for, and the machine it sits on.
@@ -226,11 +238,11 @@ class TinySesamConfig:
     #: May an app password be created without expiry? Default no — the same reasoning as for API keys: a secret
     #: without an end outlives the device it was typed into.
     app_password_allow_unlimited: bool = False
-    admin_enabled: bool = True            # mount the admin panel automatically at admin_path
-    admin_path: str = "/auth/admin"       # default mount point; auth.admin_router() also lets you mount it elsewhere
-    admin_ui_enabled: bool = True         # built-in HTML UI; False = JSON API only (for embedding in your own panel)
-    account_enabled: bool = True          # built-in self-service page /auth/account (overridable)
-    forward_auth_enabled: bool = False    # /auth/forward + /auth/verify for reverse proxy (Caddy/nginx/Traefik)
+    admin_enabled: bool = True  # mount the admin panel automatically at admin_path
+    admin_path: str = "/auth/admin"  # default mount point; auth.admin_router() also lets you mount it elsewhere
+    admin_ui_enabled: bool = True  # built-in HTML UI; False = JSON API only (for embedding in your own panel)
+    account_enabled: bool = True  # built-in self-service page /auth/account (overridable)
+    forward_auth_enabled: bool = False  # /auth/forward + /auth/verify for reverse proxy (Caddy/nginx/Traefik)
     # Which headers the forward-auth response sets. Empty = the Authelia-style set
     # Remote-User/-Name/-Email/-Groups, Remote-Id (the account ID — stable across renames and
     # mail changes, since 2026-09-25) and Remote-Auth (how the request signed in: `session`, `oauth`, `apikey`
@@ -254,7 +266,7 @@ class TinySesamConfig:
     # forward_auth_enabled, only for sessions (not for API keys) and only for hosts from
     # trusted_redirect_hosts or oidc_clients. Template: deploy/forward-auth/Caddyfile.gate.
     gate_token_enabled: bool = False
-    gate_token_ttl_sec: int = 300          # lifetime = revocation delay at the proxy; 30–3600
+    gate_token_ttl_sec: int = 300  # lifetime = revocation delay at the proxy; 30–3600
     # Keyring file of the gate signing key (T-48, ADR-12): Base64 of a 32-byte Ed25519 seed, further lines are
     # older keys the proxy still accepts. The environment variable TINYSESAM_GATE_KEY (+ `_PREVIOUS`) takes
     # precedence; without both the key is random and kept in the database, encrypted with the vault key. Never
@@ -290,7 +302,9 @@ class TinySesamConfig:
     # The frame of the pages when no request names one (T-91): a host of forward_apps whose entry has home or links,
     # e.g. a TinySesam that serves exactly one application. Empty (default) = TinySesam's own top bar then.
     forward_frame_default: str = ""
-    gate_cookie_name: str = "__Host-tinysesam_gate"  # form __Host-tinysesam_<name>: host-only, and the templates strip it before the app
+    gate_cookie_name: str = (
+        "__Host-tinysesam_gate"  # form __Host-tinysesam_<name>: host-only, and the templates strip it before the app
+    )
     # Central gateway, session stays on its host (T-26): An app host gets, via a
     # code exchange (/.tinysesam/start → /auth/gate/authorize → /.tinysesam/callback), only a connection
     # cookie of its own that is valid for it alone. Without this, the session cookie would have to sit on
@@ -310,7 +324,7 @@ class TinySesamConfig:
     # /.well-known/oauth-protected-resource* of the application's host to TinySesam. With tenants this is main's
     # list; every other tenant gets the path of each entry on each of its alias hosts (T-193, docs/OPERATIONS.md).
     oauth_resources: list[str] = field(default_factory=list)
-    oauth_access_token_ttl_sec: int = 3600   # lifetime of an access token; checked against the database per request
+    oauth_access_token_ttl_sec: int = 3600  # lifetime of an access token; checked against the database per request
     # A refresh token expires after this many days without use (sliding: each use renews it).
     oauth_refresh_idle_days: int = 90
     # Absolute maximum of a connection in days, regardless of use — then the person signs in again
@@ -331,11 +345,11 @@ class TinySesamConfig:
     # every token request with a signed assertion (RFC 7523) — TinySesam keeps only the public key. Needs
     # oauth_enabled and the extra [services] (joserfc). Recipe: README "A service calls a protected app".
     oauth_service_clients: bool = False
-    oauth_service_token_ttl_sec: int = 900   # lifetime of a service's access token; no refresh token, it asks anew
+    oauth_service_token_ttl_sec: int = 900  # lifetime of a service's access token; no refresh token, it asks anew
     # Lifetime of a service key in days: the reference client rotates it on its own at half of it; 0 = no
     # expiry (only on purpose: config_check reports it).
     oauth_service_key_days: int = 90
-    oauth_pairing_minutes: int = 10          # how long a pairing code can be redeemed
+    oauth_pairing_minutes: int = 10  # how long a pairing code can be redeemed
     # Pairing code for people's programs (ADR-14): the consent given in advance. The account fetches a one-time code
     # in its own fresh browser session (account page "Connect a program", or the application in the browser through
     # POST /auth/oauth/pairing); a setup script redeems it right before `claude mcp login`. Then exactly ONE following
@@ -346,8 +360,8 @@ class TinySesamConfig:
     oauth_pairing_consent_enabled: bool = False
     # How long the code and the consent it arms last, counted from issuing (1–60 minutes).
     oauth_pairing_consent_minutes: int = 15
-    https_mode: str = "warn"              # off | warn | force  — force = HTTP→HTTPS redirect;
-                                          # warn = also runs WITHOUT a certificate (with a warning in the panel)
+    https_mode: str = "warn"  # off | warn | force  — force = HTTP→HTTPS redirect;
+    # warn = also runs WITHOUT a certificate (with a warning in the panel)
     # Strict-Transport-Security on every HTTPS response while https_mode='force' (ASVS 3.4.1). The default is
     # one year, the minimum ASVS asks for. Without includeSubDomains: TinySesam often runs inside an app on a
     # domain that has other subdomains, and the flag binds EVERY one of them to HTTPS — a decision about
@@ -359,41 +373,41 @@ class TinySesamConfig:
     login_identifier: str = "both"
     # --- First admin (bootstrap) — deliberately NOT "the first registered user becomes admin" ---
     admin_identifiers: list[str] = field(default_factory=list)  # username/email promoted to admin
-                                          # at login AS LONG AS there is no admin —
-                                          # and never again after the identity provider of the instance
-                                          # has revoked its last admin (G6; then one-time token
-                                          # or `tinysesam owner`).
-                                          # Also works with OIDC/SAML/LDAP (usually the email there).
-    admin_claim_ttl_min: int = 60         # validity of the one-time token for /auth/claim-admin (0 = off)
+    # at login AS LONG AS there is no admin —
+    # and never again after the identity provider of the instance
+    # has revoked its last admin (G6; then one-time token
+    # or `tinysesam owner`).
+    # Also works with OIDC/SAML/LDAP (usually the email there).
+    admin_claim_ttl_min: int = 60  # validity of the one-time token for /auth/claim-admin (0 = off)
     # Where the value of the one-time token is written. A path here: TinySesam creates the file
     # with mode 0600 and writes the token into it. Empty = to stderr if stderr is a
     # console; otherwise (container, journal, pipe) since 0.22.0 to `<db_path>.claim` (0600,
     # removed after redemption) — until then it showed up in `docker logs` (T-17). Without a
     # database file (`:memory:`) only stderr remains, and the log says so.
     # The token is NEVER in the security_log (fail2ban reads that, and logrotate keeps it).
-    admin_claim_token_file: str = ""      # 0600 file for the one-time token, e.g. /run/tinysesam/admin-claim.token; empty: stderr if it is a console, otherwise `<db_path>.claim`
+    admin_claim_token_file: str = ""  # 0600 file for the one-time token, e.g. /run/tinysesam/admin-claim.token; empty: stderr if it is a console, otherwise `<db_path>.claim`
 
     # --- Demo mode: creates sample accounts and shows the credentials. NEVER in production. ---
-    demo_mode: bool = False           # create sample accounts and show the credentials — NEVER in production
-    demo_password: str = "demo1234"   # password of the demo accounts (only with demo_mode)
-    demo_pin: str = "1234"            # PIN of the demo accounts (only with demo_mode)
+    demo_mode: bool = False  # create sample accounts and show the credentials — NEVER in production
+    demo_password: str = "demo1234"  # password of the demo accounts (only with demo_mode)
+    demo_pin: str = "1234"  # PIN of the demo accounts (only with demo_mode)
 
-    allow_signup: bool = False            # self-registration (local user+password); not alongside ldap_enabled
-    signup_require_email: bool = True     # email mandatory at registration (unique, see login_identifier)
-    signup_verify_email: bool = False     # account active only after email confirmation (magic link) — needs a mailer
-    signup_invite_only: bool = False      # registration only with a valid invitation token
+    allow_signup: bool = False  # self-registration (local user+password); not alongside ldap_enabled
+    signup_require_email: bool = True  # email mandatory at registration (unique, see login_identifier)
+    signup_verify_email: bool = False  # account active only after email confirmation (magic link) — needs a mailer
+    signup_invite_only: bool = False  # registration only with a valid invitation token
     signup_default_roles: list[str] = field(default_factory=list)  # roles for new self-registered users
 
     # --- Shared resource secrets (without a user account: one PIN/passphrase protects an area) ---
-    resource_locks_enabled: bool = False # additionally lock individual routes/resources with a PIN
-    resource_unlock_ttl_hours: int = 12   # how long an unlocked resource stays open
-    resource_cookie: str = "tinysesam_runlock" # cookie name for unlocked resources
+    resource_locks_enabled: bool = False  # additionally lock individual routes/resources with a PIN
+    resource_unlock_ttl_hours: int = 12  # how long an unlocked resource stays open
+    resource_cookie: str = "tinysesam_runlock"  # cookie name for unlocked resources
 
     # --- Magic link (one-time login/access by email) ---
     #: Sign-in links redeem (`/auth/magic/{token}`) — sent by mail on request, issued by an admin
     #: in the panel, or created by app code (`create_signin_link`). Whether anyone may request one by
     #: mail on the login page is the separate switch `magiclink_self_request` (T-33).
-    magiclink_enabled: bool = False   # sign-in by one-time link (mailed, admin-issued or app-issued)
+    magiclink_enabled: bool = False  # sign-in by one-time link (mailed, admin-issued or app-issued)
     #: With `magiclink_enabled`: the login page offers "email me a sign-in link" and
     #: `/auth/magic/request` exists — this part needs a mailer. `False` = links only from the admin
     #: panel or app code: the request route is gone (404), the button too, issued links still redeem.
@@ -439,7 +453,7 @@ class TinySesamConfig:
     #: needed. The QR code needs `base_url` (absolute address) and the extra `[qr]`; without
     #: either, only the short code is shown.
     qr_login_enabled: bool = False
-    qr_login_ttl_sec: int = 120           # validity of a cross-device request (single use)
+    qr_login_ttl_sec: int = 120  # validity of a cross-device request (single use)
     #: Hardening against consent phishing (T-44, RFC 10027 §6.1): the approval of a cross-device
     #: request is allowed only for an account that has a second factor (TOTP or passkey) — then the
     #: new device has to present it as well (`magiclink_require_second_factor`), and an approval that
@@ -458,19 +472,19 @@ class TinySesamConfig:
     #: (`ldap_enabled`), where the names come from the directory and only the operator renames.
     #: Apps behind forward auth then see a different `Remote-User`; `Remote-Id` is stable.
     self_service_username_change: bool = True
-    email_change_ttl_min: int = 60        # validity of the confirmation link for a new address
+    email_change_ttl_min: int = 60  # validity of the confirmation link for a new address
 
     # --- Email delivery (SMTP; fully overridable via auth.set_mailer(fn)) ---
-    smtp_host: str = ""                   # empty + no set_mailer → delivery disabled
-    smtp_port: int = 587              # 587 = STARTTLS, 465 = SMTPS (then smtp_ssl=True)
-    smtp_user: str = ""               # SMTP username; empty = send without authentication
-    smtp_password: str = ""           # SMTP password — belongs in an environment variable, not in the source code
-    smtp_from: str = ""                   # sender; empty = smtp_user
-    smtp_starttls: bool = True            # 587 = STARTTLS; for 465 set smtp_ssl=True
-    smtp_ssl: bool = False            # SMTPS from connection setup (port 465) instead of STARTTLS
-    smtp_timeout: int = 15            # seconds until a hanging mail server is given up on
-    smtp_ca_file: str = ""            # own CA (PEM) for the relay; empty = system CAs. Verification always happens
-    mail_subject_prefix: str = ""         # optional subject prefix, e.g. "[MyApp] "
+    smtp_host: str = ""  # empty + no set_mailer → delivery disabled
+    smtp_port: int = 587  # 587 = STARTTLS, 465 = SMTPS (then smtp_ssl=True)
+    smtp_user: str = ""  # SMTP username; empty = send without authentication
+    smtp_password: str = ""  # SMTP password — belongs in an environment variable, not in the source code
+    smtp_from: str = ""  # sender; empty = smtp_user
+    smtp_starttls: bool = True  # 587 = STARTTLS; for 465 set smtp_ssl=True
+    smtp_ssl: bool = False  # SMTPS from connection setup (port 465) instead of STARTTLS
+    smtp_timeout: int = 15  # seconds until a hanging mail server is given up on
+    smtp_ca_file: str = ""  # own CA (PEM) for the relay; empty = system CAs. Verification always happens
+    mail_subject_prefix: str = ""  # optional subject prefix, e.g. "[MyApp] "
     #: Notify the owner when their account is locked because of failed attempts (ASVS 6.3.5,
     #: B1-12). Only works with delivery configured and only to an ASSIGNED address; at most one
     #: notice per account and lock window. Opt-out: False.
@@ -484,7 +498,7 @@ class TinySesamConfig:
     notify_new_access: bool = True
 
     # --- TOTP (2FA on top of password/OIDC; passkeys are already phishing-resistant) ---
-    totp_enabled: bool = True             # users may set up TOTP
+    totp_enabled: bool = True  # users may set up TOTP
     #: Which time steps a TOTP code may come from (T-57, RFC 6238 §5.2, ASVS 5.0 6.5.5): "previous" (default) =
     #: the current 30-second step and the one before it, for a code typed just before the change; "current" =
     #: only the running step; "previous_and_next" = also the next step (behaviour up to 0.25.x, for authenticators
@@ -502,7 +516,7 @@ class TinySesamConfig:
     # The field only stays so that an existing call gets a clear error
     # instead of a TypeError about an unknown argument.
     totp_required: bool = False
-    recovery_code_count: int = 10         # number of one-time recovery codes per generation (lost authenticator)
+    recovery_code_count: int = 10  # number of one-time recovery codes per generation (lost authenticator)
     #: One-time recovery codes at all (T-94). `False`: the TOTP setup shows no code page and creates no codes, the
     #: account page offers none, and a code is no longer accepted anywhere — codes an account already holds stay in
     #: the database untouched (switching back on makes them valid again) and are deleted as before when TOTP is
@@ -550,7 +564,7 @@ class TinySesamConfig:
     mfa_enrollment: str = "first_login"
     #: Only for `mfa_enrollment="grace"`: days since account creation.
     mfa_enrollment_grace_days: int = 7
-    login_chain_strict: bool = True       # enforce the order (True) or any order (False)
+    login_chain_strict: bool = True  # enforce the order (True) or any order (False)
     #: "Trust this browser" (T-209): after a correct authenticator code at sign-in the form offers to skip the TOTP
     #: step in this browser for this many days. The password (or PIN) stays required every time; only the TOTP step
     #: after it is skipped, through the sign-in building blocks (`login_password`, `login_pin`: their throttle, lock
@@ -578,7 +592,7 @@ class TinySesamConfig:
     # The same span limits creating the FIRST factor: An account without password, PIN and TOTP
     # cannot perform a step-up (`stepup_options()` empty, the reauth page has no field), so
     # the age of the SIGN-IN (`login_fresh()`) counts there — after that only a new login helps.
-    stepup_max_age_sec: int = 900         # 15 min; also limits creating the FIRST factor (measured from login there)
+    stepup_max_age_sec: int = 900  # 15 min; also limits creating the FIRST factor (measured from login there)
     #: The admin panel and `require_admin` additionally demand a fresh confirmation (T-45, ASVS
     #: 7.5.3/8.4.2): an old admin session cannot set passwords, issue sign-in links or grant rights
     #: without confirming again. Default `True` since H2 (before: `False`). An admin without a second
@@ -706,24 +720,26 @@ class TinySesamConfig:
     apps: dict = field(default_factory=dict)
 
     # --- Sessions (server-side, revocable) ---
-    session_cookie: str = "tinysesam_session" # name of the session cookie (tell them apart when several apps share a domain)
-    session_ttl_hours: int = 24 * 7       # TTL with "stay signed in" (persistent cookie)
-    session_ttl_transient_hours: int = 12 # TTL without "stay signed in" (session cookie, ends when the browser closes)
-    remember_me_enabled: bool = True      # offer the "stay signed in" checkbox (off → always persistent)
+    session_cookie: str = (
+        "tinysesam_session"  # name of the session cookie (tell them apart when several apps share a domain)
+    )
+    session_ttl_hours: int = 24 * 7  # TTL with "stay signed in" (persistent cookie)
+    session_ttl_transient_hours: int = 12  # TTL without "stay signed in" (session cookie, ends when the browser closes)
+    remember_me_enabled: bool = True  # offer the "stay signed in" checkbox (off → always persistent)
     #: Inactivity timeout in minutes (F-05, ASVS 7.3.1): Whoever has made no request with this
     #: session for that long is signed out — in addition to the absolute lifetime above. 0 = off.
     #: Default 8 h for sessions WITHOUT "stay signed in"; with it the second number applies (default off:
     #: whoever picks "stay signed in" explicitly wanted the long session).
-    session_idle_minutes: int = 8 * 60        # inactivity without "stay signed in" (minutes, 0 = off)
-    session_idle_minutes_remember: int = 0    # inactivity WITH "stay signed in" (minutes, 0 = off)
+    session_idle_minutes: int = 8 * 60  # inactivity without "stay signed in" (minutes, 0 = off)
+    session_idle_minutes_remember: int = 0  # inactivity WITH "stay signed in" (minutes, 0 = off)
     #: Grace period after rotating the token (A-6, PO decision 2026-09-25): A step-up gives the
     #: session a new token (F-06). A request that was already in flight at that moment (second
     #: tab, background loading) still carries the old one and failed once. For this many seconds
     #: the old token keeps working — without step-up freshness, and it ends with the new session. 0 = off.
     session_rotation_grace_sec: int = 10
-    cookie_secure: bool = True            # send over HTTPS only
-    cookie_samesite: str = "lax"          # lax|strict|none
-    cookie_path: str = "/"            # path the cookies apply to
+    cookie_secure: bool = True  # send over HTTPS only
+    cookie_samesite: str = "lax"  # lax|strict|none
+    cookie_path: str = "/"  # path the cookies apply to
     #: Empty = host-only. For SSO across subdomains e.g. ".example.com" — then TinySesam trusts
     #: every host under this domain: Anyone can set a session cookie for the whole domain
     #: and so push the browser into someone else's account (known limitation, SECURITY.md).
@@ -781,8 +797,8 @@ class TinySesamConfig:
     csp_report: bool = False
 
     # --- CSRF (double-submit cookie; in addition to SameSite=Lax) ---
-    csrf_enabled: bool = True             # state-changing POSTs demand a token (form field _csrf / header X-CSRF-Token)
-    csrf_cookie: str = "tinysesam_csrf" # name of the CSRF cookie
+    csrf_enabled: bool = True  # state-changing POSTs demand a token (form field _csrf / header X-CSRF-Token)
+    csrf_cookie: str = "tinysesam_csrf"  # name of the CSRF cookie
     #: Check the origin before the token comparison (H-2): `Sec-Fetch-Site: same-origin` suffices,
     #: otherwise `Origin` must be one of our own hosts (Host header, X-Forwarded-Host, base_url —
     #: NOT trusted_redirect_hosts: those are redirect targets, in the forward-auth setup the
@@ -818,9 +834,9 @@ class TinySesamConfig:
     #: account). `0` = explicit only (even a freshly created pre-provisioned account does not bind
     #: itself), `-1` = unlimited, the behaviour up to 0.20.x (the config check warns).
     federation_name_binding_days: int = 30
-    ldap_enabled: bool = False       # check passwords against an LDAP/AD instead of locally — needs [ldap]
-    ldap_url: str = ""                    # ldap://host:389 or ldaps://host:636
-    ldap_start_tls: bool = False      # upgrade to TLS after connecting (port 389); for 636 use `ldaps://` in the URL
+    ldap_enabled: bool = False  # check passwords against an LDAP/AD instead of locally — needs [ldap]
+    ldap_url: str = ""  # ldap://host:389 or ldaps://host:636
+    ldap_start_tls: bool = False  # upgrade to TLS after connecting (port 389); for 636 use `ldaps://` in the URL
     #: Verify the directory's certificate? Default **yes** (F-12). Without verification,
     #: encrypted only means "not readable by someone who is not in between": Whoever redirects the
     #: traffic presents a certificate of their own, gets the password of the service account
@@ -835,18 +851,18 @@ class TinySesamConfig:
     #: True is a deliberate decision for a directory on the same host (loopback) and
     #: announces itself at startup.
     ldap_allow_plaintext: bool = False
-    ldap_user_dn_template: str = ""       # direct bind, e.g. "uid={username},ou=people,dc=example,dc=com" (lldap)
-    ldap_bind_dn: str = ""                # OR service account for search-then-bind
-    ldap_bind_password: str = ""      # password of the service account — belongs in an environment variable
-    ldap_user_base: str = ""              # search base (for search-then-bind)
-    ldap_user_filter: str = "(uid={username})" # search filter for the account; `{username}` is substituted
+    ldap_user_dn_template: str = ""  # direct bind, e.g. "uid={username},ou=people,dc=example,dc=com" (lldap)
+    ldap_bind_dn: str = ""  # OR service account for search-then-bind
+    ldap_bind_password: str = ""  # password of the service account — belongs in an environment variable
+    ldap_user_base: str = ""  # search base (for search-then-bind)
+    ldap_user_filter: str = "(uid={username})"  # search filter for the account; `{username}` is substituted
     #: The attribute with the directory entry's **stable** identifier (F-11). Empty = try
     #: `entryUUID` (OpenLDAP, lldap) and `objectGUID` (Active Directory) in that
     #: order. The mapping to the local account hangs on it — a username is no good for that: Whoever renames
     #: in the directory or recreates a deleted account under the same name would otherwise get
     #: the same local account along with its roles.
     ldap_attr_id: str = ""
-    ldap_attr_email: str = "mail"     # LDAP attribute with the email address
+    ldap_attr_email: str = "mail"  # LDAP attribute with the email address
     #: Trust addresses from the directory across the board? LDAP delivers no proof like OIDC
     #: `email_verified`. `False` (default since PO decision 2026-09-25): The address is not
     #: used directly — with `federation_email_confirm` the owner confirms it by link, or
@@ -857,18 +873,22 @@ class TinySesamConfig:
     #: LDAP attribute whose true value ("TRUE", "1", "yes") proves THIS entry's address —
     #: for directories that keep it. Empty = none.
     ldap_attr_email_verified: str = ""
-    ldap_attr_name: str = "cn"        # LDAP attribute with the display name
-    ldap_group_attr: str = "memberOf"     # attribute with the group membership
-    ldap_allowed_groups: list[str] = field(default_factory=list)  # empty = all; otherwise gate (DN, "cn=x" or "x" — no substring)
-    ldap_auto_create: bool = True         # create an unknown LDAP user locally (without a local password)
+    ldap_attr_name: str = "cn"  # LDAP attribute with the display name
+    ldap_group_attr: str = "memberOf"  # attribute with the group membership
+    ldap_allowed_groups: list[str] = field(
+        default_factory=list
+    )  # empty = all; otherwise gate (DN, "cn=x" or "x" — no substring)
+    ldap_auto_create: bool = True  # create an unknown LDAP user locally (without a local password)
 
     # --- OIDC ---
-    oidc_name: str = "SSO"                # display name of the button
-    oidc_issuer: str = ""                 # e.g. https://id.example.com  (…/.well-known/openid-configuration)
-    oidc_client_id: str = ""          # client ID at the provider
-    oidc_client_secret: str = ""      # client secret — belongs in an environment variable, not in the source code
-    oidc_scopes: str = "openid profile email" # requested scopes; `openid` is mandatory, `email`/`profile` fill the account
-    oidc_auto_create: bool = True         # create an unknown OIDC user automatically
+    oidc_name: str = "SSO"  # display name of the button
+    oidc_issuer: str = ""  # e.g. https://id.example.com  (…/.well-known/openid-configuration)
+    oidc_client_id: str = ""  # client ID at the provider
+    oidc_client_secret: str = ""  # client secret — belongs in an environment variable, not in the source code
+    oidc_scopes: str = (
+        "openid profile email"  # requested scopes; `openid` is mandatory, `email`/`profile` fill the account
+    )
+    oidc_auto_create: bool = True  # create an unknown OIDC user automatically
     #: Bind a pre-created account at the first OIDC sign-in by its verified address (T-99, opt-in). An identity the
     #: provider sends with `email_verified` explicitly true (not `oidc_email_verified_default`) and no binding yet goes
     #: to the account with that address when the operator created it and nobody ever used it: never signed in, no
@@ -885,8 +905,8 @@ class TinySesamConfig:
     # directory, one tenant): then an address without the claim counts as proven and can carry the
     # first admin. A claim that explicitly says `false` stays a no in both cases.
     oidc_email_verified_default: bool = False
-    oidc_rp_logout: bool = False          # on sign-out also sign out of the OIDC provider (end_session), optional
-    oidc_group_claim: str = "groups"      # claim with the groups
+    oidc_rp_logout: bool = False  # on sign-out also sign out of the OIDC provider (end_session), optional
+    oidc_group_claim: str = "groups"  # claim with the groups
     oidc_allowed_groups: list[str] = field(default_factory=list)  # empty = all allowed
 
     # --- Several applications behind ONE installation (T-14) ---
@@ -951,20 +971,20 @@ class TinySesamConfig:
     oidc_apikey_confirm_days: int = 30
 
     # --- SAML 2.0 (SP login against an IdP: ADFS, Keycloak, Okta, Entra …) ---
-    saml_enabled: bool = False        # SAML 2.0 sign-in against an IdP — needs [saml] and libxmlsec1
-    saml_name: str = "SAML"               # display name of the button
-    saml_sp_entity_id: str = ""           # own SP entity ID; empty = base_url + /auth/saml/metadata
-    saml_acs_url: str = ""                # Assertion Consumer Service; empty = base_url + /auth/saml/acs
+    saml_enabled: bool = False  # SAML 2.0 sign-in against an IdP — needs [saml] and libxmlsec1
+    saml_name: str = "SAML"  # display name of the button
+    saml_sp_entity_id: str = ""  # own SP entity ID; empty = base_url + /auth/saml/metadata
+    saml_acs_url: str = ""  # Assertion Consumer Service; empty = base_url + /auth/saml/acs
     # IdP entity ID. Empty = the SSO URL is assumed — that is right for some IdPs, for
     # others it is NOT: Keycloak, for example, calls itself `https://…/realms/<realm>`, while the SSO URL ends
     # in `/protocol/saml`. If it does not match, every assertion is rejected ("Invalid issuer");
     # the reason is then in the logger `tinysesam.security`. When in doubt, copy it from the IdP descriptor
     # (`entityID=` in the metadata XML).
     saml_idp_entity_id: str = ""
-    saml_idp_sso_url: str = ""            # IdP single-sign-on URL (redirect binding)
-    saml_idp_x509cert: str = ""           # IdP signing certificate (PEM body, without BEGIN/END)
-    saml_attr_username: str = ""          # attribute with the username; empty = NameID
-    saml_attr_email: str = "email"    # SAML attribute with the email address
+    saml_idp_sso_url: str = ""  # IdP single-sign-on URL (redirect binding)
+    saml_idp_x509cert: str = ""  # IdP signing certificate (PEM body, without BEGIN/END)
+    saml_attr_username: str = ""  # attribute with the username; empty = NameID
+    saml_attr_email: str = "email"  # SAML attribute with the email address
     #: Trust addresses from the assertion across the board? SAML has no proof. `False` (default):
     #: The address is not used directly — no account attribute, no `Remote-Email`, an
     #: account name with `@` yields to a substitute name (like H-3 for OIDC); with
@@ -990,7 +1010,7 @@ class TinySesamConfig:
     #: or reserved gets none, its rejection counts like a delivery. Only the click
     #: makes it the account's address, with proof. Needs mailer and `base_url`.
     federation_email_confirm: bool = True
-    saml_attr_name: str = "displayName" # SAML attribute with the display name
+    saml_attr_name: str = "displayName"  # SAML attribute with the display name
     #: The attribute with the **stable** identifier (F-11). Empty = the assertion's `NameID`.
     #: It is only suitable if its format is permanent: `persistent` or an own identifier from
     #: the directory. A **transient** NameID format changes with every sign-in and is
@@ -998,16 +1018,16 @@ class TinySesamConfig:
     saml_attr_id: str = ""
     saml_attr_groups: str = "groups"  # SAML attribute with the groups (for saml_group_role_map)
     saml_allowed_groups: list[str] = field(default_factory=list)  # empty = all
-    saml_auto_create: bool = True     # create unknown users on their first successful SAML login
+    saml_auto_create: bool = True  # create unknown users on their first successful SAML login
 
     # --- WebAuthn / passkey ---
-    rp_id: str = "localhost"              # registrable domain (e.g. app.example.com) — WITHOUT scheme/port
-    rp_name: str = "TinySesam"            # display name of the relying party
+    rp_id: str = "localhost"  # registrable domain (e.g. app.example.com) — WITHOUT scheme/port
+    rp_name: str = "TinySesam"  # display name of the relying party
     #: Brand shown in front of a gateway's applications (e.g. a company name). If set, the sign-in page is called
     #: "Sign in to <brand>" and names the application below ("App: <name>"); if empty it stays at
     #: "Sign in to <application>". Display text only.
     gate_brand: str = ""
-    origin: str = "http://localhost:8000" # exact origin (scheme+host+port) of the browser; several as a list
+    origin: str = "http://localhost:8000"  # exact origin (scheme+host+port) of the browser; several as a list
 
     # --- App integration ---
     # Public base URL — the one address under which the app is reachable from outside.
@@ -1034,15 +1054,15 @@ class TinySesamConfig:
     # CA of your own on every device, and passkeys do not work on an IP — see
     # docs/HOME-NETWORK.md.
     base_url: str = ""
-    login_path: str = "/auth/login"       # login page
+    login_path: str = "/auth/login"  # login page
     # The pages a headless application serves itself (T-183) — TinySesam's own by default. `totp_path` is where every
     # sign-in with an open TOTP step leads (`?next=…` attached; password, sign-in link, cross-device), `reset_path` the
     # page the link of the "forgot password" mail opens (`?token=…` attached). Each is a path of this application
     # (`/sign-in/code`, without the mount prefix, like login_path) or an absolute http(s) address on the host of base_url
     # or of trusted_redirect_hosts — no query, no fragment; a foreign host stops the start.
-    totp_path: str = "/auth/totp"        # the page of the second sign-in step (see above)
-    reset_path: str = "/auth/reset"      # the page the reset link opens (see above)
-    login_redirect: str = "/"             # target after a successful login
+    totp_path: str = "/auth/totp"  # the page of the second sign-in step (see above)
+    reset_path: str = "/auth/reset"  # the page the reset link opens (see above)
+    login_redirect: str = "/"  # target after a successful login
     logout_redirect: str = "/auth/login"  # target after logout
 
     # --- Hardening ---
@@ -1053,7 +1073,7 @@ class TinySesamConfig:
     # check comes to nothing. `python -m tinysesam.gateway` does so itself.
     trusted_proxies: list[str] = field(default_factory=lambda: ["127.0.0.1/32", "::1/128"])
     # Rate limit across processes via Redis (multi-worker); empty = in-memory per process. Extra [redis].
-    redis_url: str = ""                   # e.g. redis://localhost:6379/0
+    redis_url: str = ""  # e.g. redis://localhost:6379/0
     # Hosts that ?next= may point to absolutely (open-redirect protection; empty = relative paths only).
     # The host of your own base_url always counts and need not be repeated here.
     trusted_redirect_hosts: list[str] = field(default_factory=list)
@@ -1093,18 +1113,39 @@ class TinySesamConfig:
         tools without a mail server. With `pin_enabled=True` a PIN can be added —
         e.g. `stepup_methods=["pin"]` for sensitive areas.
         """
-        base = dict(login_identifier="username", signup_require_email=False,
-                    signup_verify_email=False, magiclink_enabled=False, password_reset_enabled=False)
+        base = dict(
+            login_identifier="username",
+            signup_require_email=False,
+            signup_verify_email=False,
+            magiclink_enabled=False,
+            password_reset_enabled=False,
+        )
         base.update(overrides)
         # `base` is a dict of mixed values; the dataclass checks the field types at runtime.
-        return cls(**base)   # type: ignore[arg-type]
+        return cls(**base)  # type: ignore[arg-type]
 
     @classmethod
-    def oidc_gateway(cls, *, issuer, client_id, client_secret, base_url,
-                     cookie_domain="", trusted_redirect_hosts=None, allowed_groups=None,
-                     group_claim="groups", oidc_name="SSO", oidc_scopes="openid profile email",
-                     db_path="tinysesam-gateway.db", https_mode="warn", session_ttl_hours=24 * 7,
-                     trusted_proxies=None, clients=None, revalidate_minutes=60, **overrides):
+    def oidc_gateway(
+        cls,
+        *,
+        issuer,
+        client_id,
+        client_secret,
+        base_url,
+        cookie_domain="",
+        trusted_redirect_hosts=None,
+        allowed_groups=None,
+        group_claim="groups",
+        oidc_name="SSO",
+        oidc_scopes="openid profile email",
+        db_path="tinysesam-gateway.db",
+        https_mode="warn",
+        session_ttl_hours=24 * 7,
+        trusted_proxies=None,
+        clients=None,
+        revalidate_minutes=60,
+        **overrides,
+    ):
         """Preset: TinySesam as a pure **OIDC forward-auth gateway** (Authelia/oauth2-proxy style).
         All other methods/features off, OIDC + forward auth on. Runs with `pip install 'tinysesam[oidc]'`.
         Individual fields can be overridden via **overrides.
@@ -1127,19 +1168,33 @@ class TinySesamConfig:
         sets it tighter."""
         base = dict(
             db_path=db_path,
-            password_enabled=False, passkey_enabled=False, pin_enabled=False,
-            oidc_enabled=True, magiclink_enabled=False, apikey_enabled=False,
-            allow_signup=False, admin_enabled=False, account_enabled=False,
-            totp_enabled=False, resource_locks_enabled=False,
+            password_enabled=False,
+            passkey_enabled=False,
+            pin_enabled=False,
+            oidc_enabled=True,
+            magiclink_enabled=False,
+            apikey_enabled=False,
+            allow_signup=False,
+            admin_enabled=False,
+            account_enabled=False,
+            totp_enabled=False,
+            resource_locks_enabled=False,
             forward_auth_enabled=True,
-            oidc_issuer=issuer, oidc_client_id=client_id, oidc_client_secret=client_secret,
-            oidc_name=oidc_name, oidc_scopes=oidc_scopes,
-            oidc_allowed_groups=list(allowed_groups or []), oidc_group_claim=group_claim,
+            oidc_issuer=issuer,
+            oidc_client_id=client_id,
+            oidc_client_secret=client_secret,
+            oidc_name=oidc_name,
+            oidc_scopes=oidc_scopes,
+            oidc_allowed_groups=list(allowed_groups or []),
+            oidc_group_claim=group_claim,
             oidc_auto_create=True,
-            oidc_clients=dict(clients or {}), oidc_revalidate_minutes=revalidate_minutes,
-            base_url=base_url, cookie_domain=cookie_domain,
+            oidc_clients=dict(clients or {}),
+            oidc_revalidate_minutes=revalidate_minutes,
+            base_url=base_url,
+            cookie_domain=cookie_domain,
             trusted_redirect_hosts=list(trusted_redirect_hosts or []),
-            session_ttl_hours=session_ttl_hours, https_mode=https_mode,
+            session_ttl_hours=session_ttl_hours,
+            https_mode=https_mode,
             trusted_proxies=list(trusted_proxies or ["127.0.0.1/32", "::1/128"]),
             # In front of foreign applications the gate signs in invisibly (PO decision 2026-10-03):
             # page load → provider → back. A window "Sign in to TinySesam" with a
@@ -1154,31 +1209,43 @@ class TinySesamConfig:
         # on, unless the caller decided about it explicitly. (The page shows nothing else a gateway would hide —
         # sessions, recent activity, connected programs.)
         apps = base.get("forward_apps")
-        if "account_enabled" not in overrides and isinstance(apps, dict) and any(
-                isinstance(e, dict) and e.get("app_passwords") is True for e in apps.values()):
+        if (
+            "account_enabled" not in overrides
+            and isinstance(apps, dict)
+            and any(isinstance(e, dict) and e.get("app_passwords") is True for e in apps.values())
+        ):
             base["account_enabled"] = True
         # `base` is a dict of mixed values; the dataclass checks the field types at runtime.
-        return cls(**base)   # type: ignore[arg-type]
+        return cls(**base)  # type: ignore[arg-type]
 
     @classmethod
-    def active_directory(cls, *, ldap_url, upn_suffix=None, base_dn=None, bind_dn="", bind_password="",
-                         allowed_groups=None, **overrides):
+    def active_directory(
+        cls, *, ldap_url, upn_suffix=None, base_dn=None, bind_dn="", bind_password="", allowed_groups=None, **overrides
+    ):
         """Preset: password login against **Active Directory** (via LDAP). Either direct bind by UPN
         (`upn_suffix="corp.example.com"` → user@corp.example.com) OR search-then-bind via
         sAMAccountName (`bind_dn`/`bind_password`/`base_dn`). Remaining fields via **overrides (db_path …)."""
         base = dict(
-            ldap_enabled=True, ldap_url=ldap_url, ldap_group_attr="memberOf",
-            ldap_allowed_groups=list(allowed_groups or []), ldap_auto_create=True,
-            ldap_attr_email="mail", ldap_attr_name="displayName",
+            ldap_enabled=True,
+            ldap_url=ldap_url,
+            ldap_group_attr="memberOf",
+            ldap_allowed_groups=list(allowed_groups or []),
+            ldap_auto_create=True,
+            ldap_attr_email="mail",
+            ldap_attr_name="displayName",
         )
         if upn_suffix:
             base["ldap_user_dn_template"] = "{username}@" + upn_suffix.lstrip("@")
         else:
-            base.update(ldap_bind_dn=bind_dn, ldap_bind_password=bind_password,
-                        ldap_user_base=base_dn or "", ldap_user_filter="(sAMAccountName={username})")
+            base.update(
+                ldap_bind_dn=bind_dn,
+                ldap_bind_password=bind_password,
+                ldap_user_base=base_dn or "",
+                ldap_user_filter="(sAMAccountName={username})",
+            )
         base.update(overrides)
         # `base` is a dict of mixed values; the dataclass checks the field types at runtime.
-        return cls(**base)   # type: ignore[arg-type]
+        return cls(**base)  # type: ignore[arg-type]
 
     @classmethod
     def entra_id(cls, *, tenant_id, client_id, client_secret, oidc_name="Microsoft", **overrides):
@@ -1186,12 +1253,14 @@ class TinySesamConfig:
         base = dict(
             oidc_enabled=True,
             oidc_issuer=f"https://login.microsoftonline.com/{tenant_id}/v2.0",
-            oidc_client_id=client_id, oidc_client_secret=client_secret,
-            oidc_name=oidc_name, oidc_scopes="openid profile email",
+            oidc_client_id=client_id,
+            oidc_client_secret=client_secret,
+            oidc_name=oidc_name,
+            oidc_scopes="openid profile email",
         )
         base.update(overrides)
         # `base` is a dict of mixed values; the dataclass checks the field types at runtime.
-        return cls(**base)   # type: ignore[arg-type]
+        return cls(**base)  # type: ignore[arg-type]
 
     def validate(self) -> list[str]:
         """Check the configuration again — for the case that it was changed after setup.
@@ -1235,25 +1304,32 @@ class TinySesamConfig:
         that one could no longer read what would have made the setup fail. `TinySesam.router()`
         needs exactly this distinction (B3-14)."""
         from .config_check import _t, check_config
+
         error, warnings = check_config(self)
         if self.cookie_samesite not in ("lax", "strict", "none"):
-            error.append(_t(
-                self, "cookie_samesite={value!r} — allowed are 'lax', 'strict', 'none' (lower case)",
-                value=self.cookie_samesite))
+            error.append(
+                _t(
+                    self,
+                    "cookie_samesite={value!r} — allowed are 'lax', 'strict', 'none' (lower case)",
+                    value=self.cookie_samesite,
+                )
+            )
         if self.cookie_samesite == "none" and not self.cookie_secure:
-            error.append(_t(
-                self, "cookie_samesite='none' without cookie_secure=True — the browser discards "
-                "such a cookie"))
+            error.append(
+                _t(self, "cookie_samesite='none' without cookie_secure=True — the browser discards such a cookie")
+            )
         if self.https_mode not in ("off", "warn", "force"):
-            error.append(_t(
-                self, "https_mode={value!r} — allowed are 'off', 'warn', 'force'",
-                value=self.https_mode))
+            error.append(_t(self, "https_mode={value!r} — allowed are 'off', 'warn', 'force'", value=self.https_mode))
         if not isinstance(self.csp, str):
             error.append(_t(self, "csp must be a string, is {type}", type=type(self.csp).__name__))
         if not self.cookie_secure and self.https_mode == "force":
-            error.append(_t(
-                self, "https_mode='force' with cookie_secure=False — the session cookie would go "
-                "out without the Secure flag"))
+            error.append(
+                _t(
+                    self,
+                    "https_mode='force' with cookie_secure=False — the session cookie would go "
+                    "out without the Secure flag",
+                )
+            )
         return error, warnings
 
     def enabled_methods(self) -> list[str]:
@@ -1292,5 +1368,6 @@ class TinySesamConfig:
         if not (self.pin_enabled and self.pin_login):
             return False
         chain = list(self.login_chain or [])
-        return not (self.login_chain_strict and "pin" in _chain.factors(chain)
-                    and "pin" not in _chain.first_step(chain))
+        return not (
+            self.login_chain_strict and "pin" in _chain.factors(chain) and "pin" not in _chain.first_step(chain)
+        )

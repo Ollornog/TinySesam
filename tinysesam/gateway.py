@@ -86,6 +86,7 @@ Needs `pip install 'tinysesam[gateway]'` — that is `[oidc]` **plus an ASGI ser
 `[oidc]` alone the start command below ends in `ModuleNotFoundError: uvicorn`; exactly this
 line used to stand here and sent readers into the error.
 """
+
 from __future__ import annotations
 
 from typing import Optional
@@ -98,6 +99,7 @@ from .manager import TinySesam
 
 
 from starlette.requests import Request as _Request  # module level: FastAPI must resolve the annotation
+
 
 def _split(name):
     return [x.strip() for x in os.environ.get(name, "").split(",") if x.strip()]
@@ -139,29 +141,34 @@ def clients_from_env() -> dict:
     raw = os.environ.get("TINYSESAM_OIDC_CLIENTS", "").strip()
     if raw:
         import json
+
         try:
             loaded = json.loads(raw)
         except ValueError as e:
             raise SystemExit(f"TINYSESAM_OIDC_CLIENTS is not valid JSON: {e}")
         if not isinstance(loaded, dict):
-            raise SystemExit("TINYSESAM_OIDC_CLIENTS must be an object: "
-                             '{"app.example.com": {"client_id": "...", "client_secret": "..."}}')
+            raise SystemExit(
+                "TINYSESAM_OIDC_CLIENTS must be an object: "
+                '{"app.example.com": {"client_id": "...", "client_secret": "..."}}'
+            )
         for host, entry in loaded.items():
             if not isinstance(entry, dict):
-                raise SystemExit(f"TINYSESAM_OIDC_CLIENTS[{host!r}] must be an object "
-                                 "(client_id, client_secret, optional scopes/allowed_groups).")
+                raise SystemExit(
+                    f"TINYSESAM_OIDC_CLIENTS[{host!r}] must be an object "
+                    "(client_id, client_secret, optional scopes/allowed_groups)."
+                )
             clients[str(host).strip().lower()] = dict(entry)
     known = _split("TINYSESAM_PROTECTED_HOSTS")
     guessed = []
     for name, value in sorted(os.environ.items()):
         if not name.startswith("TINYSESAM_OIDC_CLIENT_"):
             continue
-        rest = name[len("TINYSESAM_OIDC_CLIENT_"):]
-        if rest in ("ID", "SECRET"):      # that is the single client, not an application
+        rest = name[len("TINYSESAM_OIDC_CLIENT_") :]
+        if rest in ("ID", "SECRET"):  # that is the single client, not an application
             continue
         for suffix, slot in (("_ID", "client_id"), ("_SECRET", "client_secret")):
             if rest.endswith(suffix):
-                raw = rest[:-len(suffix)]
+                raw = rest[: -len(suffix)]
                 host = _host_from_variable(raw, known)
                 if known and host not in [h.strip().lower() for h in known]:
                     guessed.append((name, host))
@@ -174,7 +181,8 @@ def clients_from_env() -> dict:
             "%s. An underscore in the variable name can be a dot OR a hyphen — "
             "if the host is in PROTECTED_HOSTS it is recognised, otherwise a dot is assumed. "
             "TINYSESAM_OIDC_CLIENTS as JSON is safer.",
-            ", ".join(f"{n} → {h}" for n, h in guessed))
+            ", ".join(f"{n} → {h}" for n, h in guessed),
+        )
     return clients
 
 
@@ -198,6 +206,7 @@ def _topbar_links(name: str = "TINYSESAM_TOPBAR_LINKS") -> list:
     `config_check` (own origin, `base_url` or a protected host; exactly one of admin/role); the shape is checked here,
     so a broken value ends the start instead of leaving the bar silently empty."""
     import json
+
     raw = os.environ.get(name, "").strip()
     if not raw:
         return []
@@ -205,11 +214,17 @@ def _topbar_links(name: str = "TINYSESAM_TOPBAR_LINKS") -> list:
         value = json.loads(raw)
     except ValueError as e:
         raise SystemExit(f"{name} is not valid JSON: {e}")
-    if not isinstance(value, list) or not all(isinstance(z, list) and len(z) in (2, 3)
-                                              and all(isinstance(x, str) for x in z[:2])
-                                              and (len(z) == 2 or isinstance(z[2], dict)) for z in value):
-        raise SystemExit(f'{name} must be a list of [title, target] pairs, each optionally with a '
-                         'visibility: [["Wiki", "/wiki"], ["Admin", "/admin", {"admin": true}]]')
+    if not isinstance(value, list) or not all(
+        isinstance(z, list)
+        and len(z) in (2, 3)
+        and all(isinstance(x, str) for x in z[:2])
+        and (len(z) == 2 or isinstance(z[2], dict))
+        for z in value
+    ):
+        raise SystemExit(
+            f"{name} must be a list of [title, target] pairs, each optionally with a "
+            'visibility: [["Wiki", "/wiki"], ["Admin", "/admin", {"admin": true}]]'
+        )
     return [tuple(z) for z in value]
 
 
@@ -217,6 +232,7 @@ def _json_object(name: str) -> dict:
     """A JSON object from the environment, empty = {}. Broken JSON ends the start — silently
     ignored, the default would apply to every application, and nobody would see why."""
     import json
+
     raw = os.environ.get(name, "").strip()
     if not raw:
         return {}
@@ -225,7 +241,7 @@ def _json_object(name: str) -> dict:
     except ValueError as e:
         raise SystemExit(f"{name} is not valid JSON: {e}")
     if not isinstance(value, dict):
-        raise SystemExit(f"{name} must be an object: {{\"app.example.com\": {{…}}}}")
+        raise SystemExit(f'{name} must be an object: {{"app.example.com": {{…}}}}')
     return value
 
 
@@ -293,8 +309,11 @@ def environment_overlay() -> dict:
         overlay["oauth_enabled"] = True
         overlay["oauth_resources"] = _split("TINYSESAM_OAUTH_RESOURCES")
     if os.environ.get("TINYSESAM_OIDC_CLIENTS", "").strip() or any(
-            name.startswith("TINYSESAM_OIDC_CLIENT_") and name[len("TINYSESAM_OIDC_CLIENT_"):] not in ("ID", "SECRET")
-            and value.strip() for name, value in os.environ.items()):
+        name.startswith("TINYSESAM_OIDC_CLIENT_")
+        and name[len("TINYSESAM_OIDC_CLIENT_") :] not in ("ID", "SECRET")
+        and value.strip()
+        for name, value in os.environ.items()
+    ):
         overlay["oidc_clients"] = clients_from_env()
     return overlay
 
@@ -304,6 +323,7 @@ def config_from_env() -> TinySesamConfig:
     the set gateway variables over it (`environment_overlay`). Without it: the OIDC-only preset from the environment
     variables, as before."""
     from ._server_config import CONFIG_VARIABLE, FileError, config_from_file
+
     path = os.environ.get(CONFIG_VARIABLE, "").strip()
     if path:
         try:
@@ -314,8 +334,11 @@ def config_from_env() -> TinySesamConfig:
     def req(key):
         v = os.environ.get(key)
         if not v:
-            raise SystemExit(f"Environment variable {key} is missing (see python -m tinysesam.gateway --help / module docstring)")
+            raise SystemExit(
+                f"Environment variable {key} is missing (see python -m tinysesam.gateway --help / module docstring)"
+            )
         return v
+
     return TinySesamConfig.oidc_gateway(
         issuer=req("TINYSESAM_OIDC_ISSUER"),
         client_id=req("TINYSESAM_OIDC_CLIENT_ID"),
@@ -366,10 +389,11 @@ GC_INTERVAL_SEC = 3600
 async def _housekeeping(auth) -> None:
     """`auth.gc()` now and every `GC_INTERVAL_SEC`, in a worker thread. A failure is logged, the loop goes on."""
     import asyncio
+
     while True:
         try:
             await asyncio.to_thread(auth.gc)
-        except Exception as e:   # noqa: BLE001 — a full volume must not end the service; the next round retries
+        except Exception as e:  # noqa: BLE001 — a full volume must not end the service; the next round retries
             security.seclog.error("Housekeeping (gc) failed: %s: %s", type(e).__name__, e)
         await asyncio.sleep(GC_INTERVAL_SEC)
 
@@ -411,9 +435,13 @@ def _background() -> list:
     visitor of the sign-in page loads from that third party. That works only with explicit approval
     (TINYSESAM_BRAND_BACKGROUNDS_EXTERN=1) — otherwise a startup error, so that it never happens by accident."""
     images = os.environ.get("TINYSESAM_BRAND_BACKGROUNDS", "").split()
-    if any(b.startswith(("http://", "https://", "//")) for b in images) and not _switch("TINYSESAM_BRAND_BACKGROUNDS_EXTERN"):
-        raise SystemExit("TINYSESAM_BRAND_BACKGROUNDS: foreign addresses only with TINYSESAM_BRAND_BACKGROUNDS_EXTERN=1 "
-                         "(every visitor then loads from that third party)")
+    if any(b.startswith(("http://", "https://", "//")) for b in images) and not _switch(
+        "TINYSESAM_BRAND_BACKGROUNDS_EXTERN"
+    ):
+        raise SystemExit(
+            "TINYSESAM_BRAND_BACKGROUNDS: foreign addresses only with TINYSESAM_BRAND_BACKGROUNDS_EXTERN=1 "
+            "(every visitor then loads from that third party)"
+        )
     return images
 
 
@@ -421,6 +449,7 @@ def _language() -> str:
     """TINYSESAM_LANG: one of the languages TinySesam ships with — otherwise a startup error instead of
     silent English pages."""
     from .messages import MESSAGES
+
     value = os.environ.get("TINYSESAM_LANG", "").strip().lower() or "en"
     if value not in MESSAGES:
         raise SystemExit(f"TINYSESAM_LANG={value!r}: known ones are {', '.join(sorted(MESSAGES))}")
@@ -441,6 +470,7 @@ def _app_for(auth, tenant: bool = False):
     without its own housekeeping and lifespan: `Tenants` runs and closes them)."""
     from fastapi import FastAPI
     from fastapi.responses import RedirectResponse
+
     # No `/docs`, `/redoc` or `/openapi.json` (ASVS 13.4.5). FastAPI serves all three by default and without
     # sign-in: the schema maps every route including the admin API, and the Swagger page loads its
     # script and stylesheet from a third-party CDN without a CSP. Nobody operates the gateway through
@@ -452,6 +482,7 @@ def _app_for(auth, tenant: bool = False):
     async def lifespan(app_):
         # Housekeeping for as long as the app runs (the image has no cron), then the ordered shutdown (T-67).
         import asyncio
+
         task = asyncio.create_task(_housekeeping(auth))
         try:
             async with auth.lifespan(app_):
@@ -459,8 +490,13 @@ def _app_for(auth, tenant: bool = False):
         finally:
             task.cancel()
 
-    app = FastAPI(title="TinySesam OIDC-Gateway", docs_url=None, redoc_url=None, openapi_url=None,
-                  lifespan=None if tenant else lifespan)
+    app = FastAPI(
+        title="TinySesam OIDC-Gateway",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=None if tenant else lifespan,
+    )
     app.include_router(auth.router())
     # Browsers get the error page in the branding instead of `{"detail": "Not Found"}`; API clients
     # still get JSON (Accept decides, `install_error_pages`).
@@ -475,7 +511,7 @@ def _app_for(auth, tenant: bool = False):
             return RedirectResponse(auth.browser_path(request, auth.cfg.login_path), 303)
         return auth.render_page("gateway_home", request=request, user_name=u["display_name"] or u["username"])
 
-    show_version = _switch("TINYSESAM_HEALTH_VERSION")   # read at build time: a bad value ends the start
+    show_version = _switch("TINYSESAM_HEALTH_VERSION")  # read at build time: a bad value ends the start
 
     @app.get(HEALTH_PATH, include_in_schema=False)
     def healthz():
@@ -505,12 +541,13 @@ def _app_for(auth, tenant: bool = False):
             if not show_version:
                 return {"status": status}
             from . import current_version
+
             return {"status": status, "version": current_version()}
+
         try:
             auth.store.write_probe()
         except Exception as e:
-            security.seclog.error("Healthcheck: database not writable (%s: %s)",
-                                  type(e).__name__, e)
+            security.seclog.error("Healthcheck: database not writable (%s: %s)", type(e).__name__, e)
             return JSONResponse(answer("degraded"), status_code=503)
         return answer("ok")
 
@@ -530,15 +567,17 @@ class _TenantsServer:
 
     async def _housekeeping(self) -> None:
         import asyncio
+
         while True:
             try:
                 await asyncio.to_thread(self.tenants._gc_all)
-            except Exception as e:   # noqa: BLE001 — as `_housekeeping`: the next round retries
+            except Exception as e:  # noqa: BLE001 — as `_housekeeping`: the next round retries
                 security.seclog.error("Housekeeping (gc) failed: %s: %s", type(e).__name__, e)
             await asyncio.sleep(GC_INTERVAL_SEC)
 
     async def __call__(self, scope, receive, send):
         import asyncio
+
         if scope["type"] == "lifespan":
             task = None
             while True:
@@ -554,6 +593,7 @@ class _TenantsServer:
                     return
         if scope["type"] == "http" and scope.get("path") == HEALTH_PATH:
             import json
+
             try:
                 await asyncio.to_thread(self.tenants._hoster.write_probe)
                 status, body = 200, {"status": "ok"}
@@ -561,8 +601,13 @@ class _TenantsServer:
                 security.seclog.error("Healthcheck: hoster database not writable (%s: %s)", type(e).__name__, e)
                 status, body = 503, {"status": "degraded"}
             data = json.dumps(body).encode()
-            await send({"type": "http.response.start", "status": status,
-                        "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(data)).encode())]})
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": status,
+                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(data)).encode())],
+                }
+            )
             await send({"type": "http.response.body", "body": data})
             return
         await self._inner(scope, receive, send)
@@ -570,6 +615,7 @@ class _TenantsServer:
 
 def _tenants_app(cfg: TinySesamConfig):
     from .tenants import Tenants
+
     return _TenantsServer(Tenants(cfg))
 
 
@@ -589,6 +635,7 @@ class _QuietUpgrade:
 
 def _quiet_upgrade_warnings() -> None:
     import logging
+
     log = logging.getLogger("uvicorn.error")
     if not any(isinstance(f, _QuietUpgrade) for f in log.filters):
         log.addFilter(_QuietUpgrade())
@@ -607,6 +654,7 @@ def _server_config(app, host: str, port: int):
     127.0.0.1 unless set). TinySesam reads them itself against `trusted_proxies` (`security.client_ip`); with
     uvicorn first, it judged an address uvicorn had already replaced, and `trusted_proxies` came to nothing."""
     import uvicorn
+
     config = uvicorn.Config(app, host=host, port=port, ws="none", proxy_headers=False)
     _quiet_upgrade_warnings()
     return config
@@ -672,13 +720,21 @@ def _pair(argv) -> int:
     import argparse
     import datetime
     from .errors import ConfigError
-    ap = argparse.ArgumentParser(prog="python -m tinysesam.gateway pair",
-                                 description="Issue a one-time pairing code for a service (OAuth client_credentials).")
+
+    ap = argparse.ArgumentParser(
+        prog="python -m tinysesam.gateway pair",
+        description="Issue a one-time pairing code for a service (OAuth client_credentials).",
+    )
     ap.add_argument("account", help="the account the service acts as (usually a service account)")
-    ap.add_argument("--create-service", action="store_true",
-                    help="create a service account of that name if it does not exist")
-    ap.add_argument("--resource", action="append", default=None,
-                    help="a resource from TINYSESAM_OAUTH_RESOURCES (repeat; may be left out when there is one)")
+    ap.add_argument(
+        "--create-service", action="store_true", help="create a service account of that name if it does not exist"
+    )
+    ap.add_argument(
+        "--resource",
+        action="append",
+        default=None,
+        help="a resource from TINYSESAM_OAUTH_RESOURCES (repeat; may be left out when there is one)",
+    )
     ap.add_argument("--name", default=None, help="label of the service, shown in the audit log and listings")
     ap.add_argument("--roles", default=None, help="comma list: a role scope within the account's roles")
     a = ap.parse_args(argv)
@@ -698,8 +754,10 @@ def _pair(argv) -> int:
             return 1
     until = datetime.datetime.fromtimestamp(issued["expires_at"]).astimezone().strftime("%Y-%m-%d %H:%M %Z")
     print(f"Pairing code for {a.account}: {issued['code']}  (once, until {until})")
-    print(f"Resources: {', '.join(issued['resources'])}"
-          + (f"  roles: {', '.join(issued['roles'])}" if issued["roles"] is not None else ""))
+    print(
+        f"Resources: {', '.join(issued['resources'])}"
+        + (f"  roles: {', '.join(issued['roles'])}" if issued["roles"] is not None else "")
+    )
     if issued["dropped_roles"]:
         print(f"Not roles of the account, left out: {', '.join(issued['dropped_roles'])}")
     print(f"On the service:  tinysesam-client pair {issued['issuer']} {issued['code']}")
@@ -717,8 +775,8 @@ def main(argv=None):
         return _pair(argv[1:])
     if argv and argv[0] == "diagnose":
         from ._diagnose import run
-        return run(argv[1:], mode="gateway", prog="python -m tinysesam.gateway diagnose",
-                   config_loader=config_from_env)
+
+        return run(argv[1:], mode="gateway", prog="python -m tinysesam.gateway diagnose", config_loader=config_from_env)
     if argv:
         print(f"Unknown argument: {argv[0]}\n", file=sys.stderr)
         print(HELP, file=sys.stderr)
@@ -729,11 +787,13 @@ def main(argv=None):
         # The README named `pip install 'tinysesam[oidc]'` and this start command in one
         # breath — yet [oidc] brings no server. The bare ModuleNotFoundError made
         # that look like a defect instead of a missing line in the install command.
-        print("An ASGI server is missing to start.\n"
-              "  pip install 'tinysesam[gateway]'\n"
-              "Or bring your own:  uvicorn tinysesam.gateway:app --host 0.0.0.0 --port 8000 --ws none "
-              "--no-proxy-headers",
-              file=sys.stderr)
+        print(
+            "An ASGI server is missing to start.\n"
+            "  pip install 'tinysesam[gateway]'\n"
+            "Or bring your own:  uvicorn tinysesam.gateway:app --host 0.0.0.0 --port 8000 --ws none "
+            "--no-proxy-headers",
+            file=sys.stderr,
+        )
         return 1
     host = os.environ.get("TINYSESAM_HOST", "0.0.0.0")
     port = int(os.environ.get("TINYSESAM_PORT", "8000"))

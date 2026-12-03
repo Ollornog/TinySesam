@@ -6,6 +6,7 @@
 provider that created the name). Two or more is a mixed account. No decision reads it: the same account with or without
 a binding gets the same answer from every check (the equivalence rule of ADR-18) — this suite only pins what is shown.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -34,9 +35,18 @@ def ok(name):
     print(f"  ✓ {name}")
 
 
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                 cookie_secure=False, base_url=BASE, admin_require_mfa=False, passkey_enabled=HAS_PASSKEY,
-                                 pin_enabled=True))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        base_url=BASE,
+        admin_require_mfa=False,
+        passkey_enabled=HAS_PASSKEY,
+        pin_enabled=True,
+    )
+)
 app = FastAPI()
 app.include_router(auth.router())
 st = auth.store
@@ -44,7 +54,7 @@ now = int(time.time())
 
 admin = int(auth.create_user("root", password="a long admin password 4711", is_admin=True))
 local_pw = int(auth.create_user("lena", password="a long probe password 4711"))
-local_link = int(auth.create_user("mara", email="mara@example.com"))     # no password: a sign-in link, still local
+local_link = int(auth.create_user("mara", email="mara@example.com"))  # no password: a sign-in link, still local
 oidc_only = int(auth.create_user("olga"))
 st.link_oidc("https://idp.example.com", "sub-olga", oidc_only)
 mixed = int(auth.create_user("mixa", password="a long probe password 4711"))
@@ -52,16 +62,25 @@ st.link_oidc("https://idp.example.com", "sub-mixa", mixed)
 saml_only = int(auth.create_user("sami"))
 st.link_federated("saml", "nameid-sami", saml_only, now)
 ldap_pin = int(auth.create_user("lars"))
-st.link_federated("ldap", st.WITHOUT_IDENTIFIER + "lars", ldap_pin, now)   # the origin placeholder counts
+st.link_federated("ldap", st.WITHOUT_IDENTIFIER + "lars", ldap_pin, now)  # the origin placeholder counts
 st.set_pin_hash(ldap_pin, "pin-hash")
 passkey_saml = int(auth.create_user("pia"))
 st.link_federated("saml", "nameid-pia", passkey_saml, now)
 st.add_webauthn(passkey_saml, b"credential-pia", b"public-key", 0, ["usb"], "Key")
 named = int(auth.create_user("nora"))
-st._exec("UPDATE users SET name_source='ldap' WHERE id=?", (named,))      # created by LDAP, binding not yet there
+st._exec("UPDATE users SET name_source='ldap' WHERE id=?", (named,))  # created by LDAP, binding not yet there
 
-WANT = {admin: ["local"], local_pw: ["local"], local_link: ["local"], oidc_only: ["oidc"], mixed: ["local", "oidc"],
-        saml_only: ["saml"], ldap_pin: ["local", "ldap"], passkey_saml: ["local", "saml"], named: ["ldap"]}
+WANT = {
+    admin: ["local"],
+    local_pw: ["local"],
+    local_link: ["local"],
+    oidc_only: ["oidc"],
+    mixed: ["local", "oidc"],
+    saml_only: ["saml"],
+    ldap_pin: ["local", "ldap"],
+    passkey_saml: ["local", "saml"],
+    named: ["ldap"],
+}
 
 # ---------- the store: one query for all, or for some ----------
 got = st.account_sources()

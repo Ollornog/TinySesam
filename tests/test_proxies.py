@@ -26,6 +26,7 @@ TINYSESAM_PROXY_TESTS=1 — the CI job `gate-caddy` sets it, and then a missing 
 it reports "skipped" (locally: `sg docker -c 'TINYSESAM_PROXY_TESTS=1 python tests/test_proxies.py'`). The containers
 use the host network, listen on 127.0.0.1 only, carry the label `tinysesam.test=proxies` and are removed afterwards.
 """
+
 import http.server
 import json
 import os
@@ -48,13 +49,20 @@ from voraussetzung import braucht, braucht_modul  # noqa: E402
 import _port_owner  # noqa: E402
 
 # Static, runs without Docker too: nginx stands on the stable line (even minor), not on mainline (T-114).
-_nginx_ref = re.search(r"^FROM nginx:(\d+)\.(\d+)\.\d+-alpine@sha256:", pathlib.Path(__file__).resolve().parent.joinpath(
-    "proxies/Dockerfile").read_text(encoding="utf-8"), re.M)
+_nginx_ref = re.search(
+    r"^FROM nginx:(\d+)\.(\d+)\.\d+-alpine@sha256:",
+    pathlib.Path(__file__).resolve().parent.joinpath("proxies/Dockerfile").read_text(encoding="utf-8"),
+    re.M,
+)
 assert _nginx_ref, "tests/proxies/Dockerfile: nginx must be pinned as `nginx:X.Y.Z-alpine@sha256:…` (stable line)"
-assert int(_nginx_ref.group(2)) % 2 == 0, f"nginx {_nginx_ref.group(1)}.{_nginx_ref.group(2)} is mainline (odd minor) — T-114: stable only"
+assert int(_nginx_ref.group(2)) % 2 == 0, (
+    f"nginx {_nginx_ref.group(1)}.{_nginx_ref.group(2)} is mainline (odd minor) — T-114: stable only"
+)
 
-braucht(os.environ.get("TINYSESAM_PROXY_TESTS") == "1",
-        "TINYSESAM_PROXY_TESTS not set — nginx and Traefik run in Docker (the CI job gate-caddy sets it)")
+braucht(
+    os.environ.get("TINYSESAM_PROXY_TESTS") == "1",
+    "TINYSESAM_PROXY_TESTS not set — nginx and Traefik run in Docker (the CI job gate-caddy sets it)",
+)
 braucht_modul("uvicorn")
 assert shutil.which("docker"), "TINYSESAM_PROXY_TESTS=1 but no docker"
 assert _port_owner.available(), "no /proc/net/tcp: the readiness check needs to see who listens on the proxy's port"
@@ -67,8 +75,12 @@ sys.path.insert(0, str(ROOT))
 from tinysesam import TinySesam, TinySesamConfig  # noqa: E402
 
 LABEL = "tinysesam.test=proxies"
-IMAGES = dict((m.group(2), m.group(1)) for m in re.finditer(
-    r"^FROM (\S+) AS (\w+)\s*$", (ROOT / "tests/proxies/Dockerfile").read_text(encoding="utf-8"), re.M))
+IMAGES = dict(
+    (m.group(2), m.group(1))
+    for m in re.finditer(
+        r"^FROM (\S+) AS (\w+)\s*$", (ROOT / "tests/proxies/Dockerfile").read_text(encoding="utf-8"), re.M
+    )
+)
 assert set(IMAGES) == {"nginx", "traefik"} and all("@sha256:" in i for i in IMAGES.values()), IMAGES
 _tmp = tempfile.mkdtemp()
 PW = "a long test password 4711"
@@ -94,11 +106,22 @@ def docker(*args, check=True, timeout=180):
 
 
 # ---------- TinySesam ----------
-auth = TinySesam(TinySesamConfig(
-    csrf_enabled=False, lang="en", db_path=os.path.join(_tmp, "t.db"), passkey_enabled=False, oidc_enabled=False,
-    cookie_secure=False, forward_auth_enabled=True, apikey_enabled=True, base_url="https://auth.example.com",
-    trusted_redirect_hosts=["app.example.com", "example.com"], trusted_proxies=["127.0.0.1/32"],
-    gate_token_enabled=True))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(_tmp, "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        forward_auth_enabled=True,
+        apikey_enabled=True,
+        base_url="https://auth.example.com",
+        trusted_redirect_hosts=["app.example.com", "example.com"],
+        trusted_proxies=["127.0.0.1/32"],
+        gate_token_enabled=True,
+    )
+)
 uid = auth.create_user("anna", password=PW, roles=["editors"])
 auth.store._exec("UPDATE users SET display_name=? WHERE id=?", ("Anna Example", uid))
 TOKEN, _ = auth.start_session(uid, "password")
@@ -111,6 +134,7 @@ SERVICE_KEY = auth.create_api_key(bot, name="kind", expires_days=1)["key"]
 def throwaway_session() -> str:
     """A session of its own for a sign-out probe — "signed out of this application" would hold for SESSION too."""
     return f"{auth.session_cookie_name}={auth.start_session(uid, 'password')[0]}"
+
 
 ts_app = FastAPI()
 ts_app.include_router(auth.router())
@@ -150,14 +174,14 @@ def _fcgi_pairs(data: bytes) -> dict:
         for _ in range(2):
             n = data[i]
             if n >> 7:
-                n = struct.unpack("!I", data[i:i + 4])[0] & 0x7FFFFFFF
+                n = struct.unpack("!I", data[i : i + 4])[0] & 0x7FFFFFFF
                 i += 4
             else:
                 i += 1
             lengths.append(n)
-        name = data[i:i + lengths[0]].decode("latin-1")
+        name = data[i : i + lengths[0]].decode("latin-1")
         i += lengths[0]
-        out.setdefault(name, []).append(data[i:i + lengths[1]].decode("latin-1"))
+        out.setdefault(name, []).append(data[i : i + lengths[1]].decode("latin-1"))
         i += lengths[1]
     return out
 
@@ -182,8 +206,11 @@ class FastCGI(socketserver.StreamRequestHandler):
         raw = _fcgi_pairs(params)
         body = json.dumps({"php": True, "params": raw}).encode()
         out = b"Status: 200 OK\r\nContent-Type: application/json\r\n\r\n" + body
-        self.wfile.write(_fcgi_record(6, request_id, out) + _fcgi_record(6, request_id, b"")
-                         + _fcgi_record(3, request_id, struct.pack("!IB3x", 0, 0)))
+        self.wfile.write(
+            _fcgi_record(6, request_id, out)
+            + _fcgi_record(6, request_id, b"")
+            + _fcgi_record(3, request_id, struct.pack("!IB3x", 0, 0))
+        )
 
 
 class _TCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -229,8 +256,9 @@ def start(name: str, image: str, copies: list, port: int, command=()) -> str:
     for _ in range(150):
         try:
             socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
-            assert len(_port_owner.listeners(port)) == 1, \
+            assert len(_port_owner.listeners(port)) == 1, (
                 f"{name}: more than one listener on port {port}\n{_port_owner.evidence(port)}"
+            )
             return cname
         except OSError:
             if docker("inspect", "-f", "{{.State.Running}}", cname, check=False).stdout.strip() != "true":
@@ -284,8 +312,7 @@ def start_nginx(template: str, name: str, transform=None):
     site = os.path.join(_tmp, name, "www")
     for page in ("intern/page.php", "open.php"):
         write(os.path.join(site, page), "<?php // the FastCGI stand-in answers, not this file\n")
-    copies = [(conf, "/etc/nginx/conf.d/default.conf"), (os.path.dirname(snippet), "/etc/nginx/snippets"),
-              (site, SITE)]
+    copies = [(conf, "/etc/nginx/conf.d/default.conf"), (os.path.dirname(snippet), "/etc/nginx/snippets"), (site, SITE)]
     return start(name, IMAGES["nginx"], copies, port), port
 
 
@@ -300,17 +327,26 @@ def start_traefik(name="traefik", transform=None):
     port = free_port()
     text = (ROOT / "deploy/forward-auth/traefik.yml").read_text("utf-8")
     write(os.path.join(_tmp, name, "dynamic.yml"), traefik_dynamic(transform(text) if transform else text))
-    static = write(os.path.join(_tmp, name, "traefik.yml"), (
-        "entryPoints:\n"
-        f"  web:\n    address: \"127.0.0.1:{port}\"\n"
-        "providers:\n  file:\n    filename: /tsconf/dynamic.yml\n"
-        "accessLog: {}\n"
-        # The static setting the template's header asks for: a header whose name aliases another (`Remote_User`,
-        # `Remote.User`) is deleted at the entry point, otherwise a CGI/WSGI/PHP backend reads it as `Remote-User`.
-        "global:\n  aliasHeadersStrategy: delete\n"
-        "log:\n  level: INFO\n"))
-    return start(name, IMAGES["traefik"], [(os.path.dirname(static), "/tsconf")], port,
-                 command=("--configFile=/tsconf/traefik.yml",)), port
+    static = write(
+        os.path.join(_tmp, name, "traefik.yml"),
+        (
+            "entryPoints:\n"
+            f'  web:\n    address: "127.0.0.1:{port}"\n'
+            "providers:\n  file:\n    filename: /tsconf/dynamic.yml\n"
+            "accessLog: {}\n"
+            # The static setting the template's header asks for: a header whose name aliases another (`Remote_User`,
+            # `Remote.User`) is deleted at the entry point, otherwise a CGI/WSGI/PHP backend reads it as `Remote-User`.
+            "global:\n  aliasHeadersStrategy: delete\n"
+            "log:\n  level: INFO\n"
+        ),
+    )
+    return start(
+        name,
+        IMAGES["traefik"],
+        [(os.path.dirname(static), "/tsconf")],
+        port,
+        command=("--configFile=/tsconf/traefik.yml",),
+    ), port
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -339,14 +375,24 @@ def request(port, path, host, head=None, cookies=None):
 
 
 #: What a client forges. TinySesam's own values must arrive instead, or nothing.
-FORGED = {"Remote-User": "admin", "Remote-Groups": "admin", "Remote-Id": "1", "Remote-Auth": "oauth",
-          "Remote-Email": "boss@example.com", "Remote-Name": "Boss", "Remote-Kind": "service",
-          "Remote-Tenant": "beta",       # T-176: only TinySesam names a tenant (this one has none)
-          "X-Original-URL": "https://evil.example/", "X-Forwarded-Host": "evil.example",
-          # Aliases: a CGI/WSGI/PHP backend derives HTTP_REMOTE_USER from `Remote_User` and `Remote.User` too.
-          "Remote_User": "admin", "Remote.Groups": "admin", "Remote_Kind": "service",
-          # T-84: a gate token in the header comes only from the proxy, and only for an application in token mode.
-          "X-TinySesam-Gate-Token": "forged.by.client"}
+FORGED = {
+    "Remote-User": "admin",
+    "Remote-Groups": "admin",
+    "Remote-Id": "1",
+    "Remote-Auth": "oauth",
+    "Remote-Email": "boss@example.com",
+    "Remote-Name": "Boss",
+    "Remote-Kind": "service",
+    "Remote-Tenant": "beta",  # T-176: only TinySesam names a tenant (this one has none)
+    "X-Original-URL": "https://evil.example/",
+    "X-Forwarded-Host": "evil.example",
+    # Aliases: a CGI/WSGI/PHP backend derives HTTP_REMOTE_USER from `Remote_User` and `Remote.User` too.
+    "Remote_User": "admin",
+    "Remote.Groups": "admin",
+    "Remote_Kind": "service",
+    # T-84: a gate token in the header comes only from the proxy, and only for an application in token mode.
+    "X-TinySesam-Gate-Token": "forged.by.client",
+}
 
 
 def lower(d) -> dict:
@@ -410,16 +456,18 @@ try:
         auth.cfg.forward_headers = {}
     st, h, a = request(NG, "/.tinysesam/topbar.json", "app.example.com", cookies=SESSION)
     assert st == 200 and a and a.get("signed_in") is True and not a.get("app"), (st, a)
-    st, h, a = request(NG, "/.tinysesam/account.json", "app.example.com", cookies=SESSION)       # T-91
+    st, h, a = request(NG, "/.tinysesam/account.json", "app.example.com", cookies=SESSION)  # T-91
     assert st == 200 and a and a.get("signed_in") is True and a.get("account") and not a.get("app"), (st, a)
     assert h.get("Cache-Control") == "no-store", dict(h)
     st, h, a = request(NG, "/.tinysesam/logout?scope=app", "app.example.com", cookies=throwaway_session())
     assert st in (200, 303) and not (a and a.get("app")), ("sign-out reached the application", st, a)
     log = logs_of(ng)
     assert API_KEY not in log and API_KEY[:12] not in log and TOKEN[:12] not in log, "a credential in nginx's log"
-    ok("nginx: anonymous → redirect to the sign-in; session and API key (Bearer, X-Api-Key) → TinySesam's Remote-* "
-       "incl. Remote-Auth and Remote-Kind (a service key → service), no forgery (also X-Original-URL, X-Forwarded-Host, and where TinySesam sends no value), no "
-       "credential at the application or in the log; /.tinysesam/* reaches TinySesam")
+    ok(
+        "nginx: anonymous → redirect to the sign-in; session and API key (Bearer, X-Api-Key) → TinySesam's Remote-* "
+        "incl. Remote-Auth and Remote-Kind (a service key → service), no forgery (also X-Original-URL, X-Forwarded-Host, and where TinySesam sends no value), no "
+        "credential at the application or in the log; /.tinysesam/* reaches TinySesam"
+    )
 
     # ══ nginx with PHP (nginx-path.conf: one host, protected paths, FastCGI) ═════════════════════════════════════
     ngp, NGP = start_nginx("nginx-path.conf", "nginx-path")
@@ -451,8 +499,11 @@ try:
     auth.cfg.forward_headers = {"user": "Remote-User", "groups": "Remote-Groups"}
     try:
         p = php_params("nginx-path, reduced", request(NGP, "/intern/page.php", "example.com", FORGED, SESSION)[2])
-        leaked = {k: v for k, v in p.items() if k in ("HTTP_REMOTE_EMAIL", "HTTP_REMOTE_NAME", "HTTP_REMOTE_ID",
-                                                      "HTTP_REMOTE_AUTH") and v}
+        leaked = {
+            k: v
+            for k, v in p.items()
+            if k in ("HTTP_REMOTE_EMAIL", "HTTP_REMOTE_NAME", "HTTP_REMOTE_ID", "HTTP_REMOTE_AUTH") and v
+        }
         assert not leaked and p.get("HTTP_REMOTE_USER") == "anna", leaked
         assert p.get("HTTP_REMOTE_KIND") == "user", p.get("HTTP_REMOTE_KIND")
     finally:
@@ -464,18 +515,20 @@ try:
     assert not leaked, ("the open part passes the client's identity or gate token to PHP", leaked)
     st, h, a = request(NGP, "/.tinysesam/topbar.json", "example.com", cookies=SESSION)
     assert st == 200 and a and a.get("signed_in") is True and not a.get("php"), (st, a)
-    st, h, a = request(NGP, "/.tinysesam/account.json", "example.com", cookies=SESSION)       # T-91
+    st, h, a = request(NGP, "/.tinysesam/account.json", "example.com", cookies=SESSION)  # T-91
     assert st == 200 and a and a.get("signed_in") is True and a.get("account") and not a.get("php"), (st, a)
     assert h.get("Cache-Control") == "no-store", dict(h)
     log = logs_of(ngp)
     assert API_KEY not in log and API_KEY[:12] not in log, "a credential in nginx's log"
-    ok("nginx + PHP (FastCGI): anonymous → redirect; session and API key → $_SERVER carries TinySesam's Remote-* incl. "
-       "Remote-Id, Remote-Auth and Remote-Kind once each, no forgery (also where TinySesam sends no value), no Authorization; the "
-       "open part empties every Remote-* the client sends")
+    ok(
+        "nginx + PHP (FastCGI): anonymous → redirect; session and API key → $_SERVER carries TinySesam's Remote-* incl. "
+        "Remote-Id, Remote-Auth and Remote-Kind once each, no forgery (also where TinySesam sends no value), no Authorization; the "
+        "open part empties every Remote-* the client sends"
+    )
 
     # ══ Traefik (forwardAuth middleware, file provider) ══════════════════════════════════════════════════════════
     tr, TR = start_traefik()
-    for _ in range(50):                               # the file provider loads the dynamic configuration a moment later
+    for _ in range(50):  # the file provider loads the dynamic configuration a moment later
         if request(TR, "/", "app.example.com")[0] != 404:
             break
         time.sleep(0.2)
@@ -502,28 +555,36 @@ try:
         auth.cfg.forward_headers = {}
     st, h, a = request(TR, "/.tinysesam/topbar.json", "app.example.com", cookies=SESSION)
     assert st == 200 and a and a.get("signed_in") is True and not a.get("app"), (st, a)
-    st, h, a = request(TR, "/.tinysesam/account.json", "app.example.com", cookies=SESSION)       # T-91
+    st, h, a = request(TR, "/.tinysesam/account.json", "app.example.com", cookies=SESSION)  # T-91
     assert st == 200 and a and a.get("signed_in") is True and a.get("account") and not a.get("app"), (st, a)
     assert h.get("Cache-Control") == "no-store", dict(h)
     st, h, a = request(TR, "/.tinysesam/logout?scope=app", "app.example.com", cookies=throwaway_session())
     assert st in (200, 303) and not (a and a.get("app")), ("sign-out reached the application", st, a)
     log = logs_of(tr)
     assert API_KEY not in log and API_KEY[:12] not in log and TOKEN[:12] not in log, "a credential in Traefik's log"
-    ok("Traefik: anonymous → 401 with X-TinySesam-Location; session and API key → TinySesam's Remote-* incl. "
-       "Remote-Auth and Remote-Kind (a service key → service), no forgery (also where TinySesam sends no value), no credential at the application or in the "
-       "access log; /.tinysesam/* reaches TinySesam")
+    ok(
+        "Traefik: anonymous → 401 with X-TinySesam-Location; session and API key → TinySesam's Remote-* incl. "
+        "Remote-Auth and Remote-Kind (a service key → service), no forgery (also where TinySesam sends no value), no credential at the application or in the "
+        "access log; /.tinysesam/* reaches TinySesam"
+    )
 
     # ══ T-84: token mode — each template with the one change its comment names ═══════════════════════════════════
     from tinysesam import gate_client  # noqa: E402
 
     def reader(audience):
-        return gate_client.GateClient(mode="token", issuer="https://auth.example.com", audience=audience,
-                                      gate_keys=[auth.gate_public_key()], token_header="X-TinySesam-Gate-Token")
+        return gate_client.GateClient(
+            mode="token",
+            issuer="https://auth.example.com",
+            audience=audience,
+            gate_keys=[auth.gate_public_key()],
+            token_header="X-TinySesam-Gate-Token",
+        )
 
     def one_change(old, new):
         def transform(text):
             assert text.count(old) == 1, ("the token-mode line of the template has shifted", old)
             return text.replace(old, new)
+
         return transform
 
     def token_of(hd):
@@ -532,11 +593,21 @@ try:
         return values[0] if values else None
 
     seen = []
-    ngt, NGT = start_nginx("nginx.conf", "nginx-token", one_change('proxy_set_header X-TinySesam-Gate-Token "";',
-                                                                    "proxy_set_header X-TinySesam-Gate-Token $ts_gate_token;"))
-    ngpt, NGPT = start_nginx("nginx-path.conf", "nginx-path-token", one_change(
-        '            fastcgi_param HTTP_X_TINYSESAM_GATE_TOKEN "";',
-        "            fastcgi_param HTTP_X_TINYSESAM_GATE_TOKEN $ts_gate_token;"))
+    ngt, NGT = start_nginx(
+        "nginx.conf",
+        "nginx-token",
+        one_change(
+            'proxy_set_header X-TinySesam-Gate-Token "";', "proxy_set_header X-TinySesam-Gate-Token $ts_gate_token;"
+        ),
+    )
+    ngpt, NGPT = start_nginx(
+        "nginx-path.conf",
+        "nginx-path-token",
+        one_change(
+            '            fastcgi_param HTTP_X_TINYSESAM_GATE_TOKEN "";',
+            "            fastcgi_param HTTP_X_TINYSESAM_GATE_TOKEN $ts_gate_token;",
+        ),
+    )
     trt, TRT = start_traefik("traefik-token", one_change('          X-TinySesam-Gate-Token: ""\n', ""))
     for _ in range(50):
         if request(TRT, "/", "app.example.com")[0] != 404:
@@ -563,9 +634,11 @@ try:
     for cname in (ngt, ngpt, trt):
         log = logs_of(cname)
         assert not [s for s in seen if s in log or s.split(".")[2] in log], f"a gate token in the log of {cname}"
-    ok("T-84 token mode: nginx, nginx + PHP (protected part) and Traefik with the one change their comment names → the "
-       "application gets TinySesam's fresh gate token for a session (a token-mode gate client accepts it), none for an "
-       "API key or on PHP's open part, never the client's; no token text in the proxies' logs")
+    ok(
+        "T-84 token mode: nginx, nginx + PHP (protected part) and Traefik with the one change their comment names → the "
+        "application gets TinySesam's fresh gate token for a session (a token-mode gate client accepts it), none for an "
+        "API key or on PHP's open part, never the client's; no token text in the proxies' logs"
+    )
 finally:
     for c in CONTAINERS:
         docker("rm", "-f", c, check=False)

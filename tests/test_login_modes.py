@@ -4,6 +4,7 @@
 login page (with the name of the application), "direct" sends a page request straight to the provider.
 Background requests always go to the login page — otherwise each would begin an OIDC flow of its own.
 """
+
 import os
 import re
 import tempfile
@@ -22,9 +23,12 @@ def ok(name):
     print(f"  ✓ {name}")
 
 
-META = {"issuer": "https://id.example.com", "jwks_uri": "https://id.example.com/jwks",
-        "token_endpoint": "https://id.example.com/token",
-        "authorization_endpoint": "https://id.example.com/auth"}
+META = {
+    "issuer": "https://id.example.com",
+    "jwks_uri": "https://id.example.com/jwks",
+    "token_endpoint": "https://id.example.com/token",
+    "authorization_endpoint": "https://id.example.com/auth",
+}
 PROXY = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "app.example.com", "X-Forwarded-Uri": "/page"}
 PAGE_HTML = {"Sec-Fetch-Mode": "navigate", "Accept": "text/html"}
 
@@ -41,11 +45,18 @@ def instance(cfg: TinySesamConfig):
 
 
 def gateway(**extra):
-    values = dict(issuer="https://id.example.com", client_id="main", client_secret="s",
-                 base_url="https://auth.example.com", db_path=os.path.join(tempfile.mkdtemp(), "g.db"),
-                 trusted_redirect_hosts=["app.example.com", "wiki.example.com"],
-                 allowed_groups=["people"], oidc_scopes="openid profile email groups",
-                 https_mode="off", lang="de")
+    values = dict(
+        issuer="https://id.example.com",
+        client_id="main",
+        client_secret="s",
+        base_url="https://auth.example.com",
+        db_path=os.path.join(tempfile.mkdtemp(), "g.db"),
+        trusted_redirect_hosts=["app.example.com", "wiki.example.com"],
+        allowed_groups=["people"],
+        oidc_scopes="openid profile email groups",
+        https_mode="off",
+        lang="de",
+    )
     values.update(extra)
     cfg = TinySesamConfig.oidc_gateway(**values)
     cfg.cookie_secure = False
@@ -73,9 +84,11 @@ a = c.get(place(r).path + "?" + place(r).query, follow_redirects=False)
 assert a.status_code == 303 and a.headers["location"].startswith("https://id.example.com/auth?"), a.status_code
 ok("… and from there with one redirect to the provider")
 
-for name, head in (("XHR (Sec-Fetch-Mode: cors)", {"Sec-Fetch-Mode": "cors", "Accept": "*/*"}),
-                   ("Script (no-cors)", {"Sec-Fetch-Mode": "no-cors", "Accept": "*/*"}),
-                   ("Tool without Sec-Fetch, Accept */*", {"Accept": "*/*"})):
+for name, head in (
+    ("XHR (Sec-Fetch-Mode: cors)", {"Sec-Fetch-Mode": "cors", "Accept": "*/*"}),
+    ("Script (no-cors)", {"Sec-Fetch-Mode": "no-cors", "Accept": "*/*"}),
+    ("Tool without Sec-Fetch, Accept */*", {"Accept": "*/*"}),
+):
     r = c.get("/auth/forward", headers={**PROXY, **head})
     assert place(r).path == "/auth/login", (name, r.headers.get("X-TinySesam-Location"))
 r = c.get("/auth/forward", headers={**PROXY, "Accept": "text/html,application/xhtml+xml"})
@@ -112,6 +125,7 @@ r = c.get("/auth/oidc/callback?error=access_denied&state=x", follow_redirects=Fa
 assert r.status_code == 400 and "location" not in r.headers, r.status_code
 ok("provider refusal → error page (400), no redirect back into the round")
 
+
 # ---------- Configuration check ----------
 def findings(**w):
     values = dict(db_path=":memory:", forward_auth_enabled=True)
@@ -120,16 +134,14 @@ def findings(**w):
 
 
 assert any("forward_login" in b for b in findings(forward_login="invisible"))
-assert any("the only login method" in b for b in findings(forward_login="direct"))   # password is on
+assert any("the only login method" in b for b in findings(forward_login="direct"))  # password is on
 # the German wording of the same finding with lang="de"
 assert any("einzige Anmeldemethode" in b for b in findings(forward_login="direct", lang="de"))
 assert not any("einzige Anmeldemethode" in b for b in findings(forward_login="direct"))
-assert any("the only login method" in b
-           for b in findings(forward_apps={"app.example.com": {"login": "direct"}}))
+assert any("the only login method" in b for b in findings(forward_apps={"app.example.com": {"login": "direct"}}))
 assert any("logn" in b for b in findings(forward_apps={"app.example.com": {"logn": "page"}}))
 assert any("['login']" in b for b in findings(forward_apps={"app.example.com": {"login": "window"}}))
-assert not [b for b in findings(forward_apps={"app.example.com": {"name": "App", "login": "page"}})
-            if "forward" in b]
+assert not [b for b in findings(forward_apps={"app.example.com": {"name": "App", "login": "page"}}) if "forward" in b]
 try:
     TinySesam(TinySesamConfig(db_path=":memory:", forward_auth_enabled=True, forward_login="direct"))
 except ConfigError as e:
@@ -139,9 +151,13 @@ else:
 ok("configuration check: unknown mode, direct next to other methods, typo in the key")
 
 # ---------- B-2: several clients, approval missing ----------
-auth2, app2 = gateway(trusted_redirect_hosts=["app-a.example.com", "app-b.example.com"],
-                      clients={"app-a.example.com": {"client_id": "a", "client_secret": "x"},
-                               "app-b.example.com": {"client_id": "b", "client_secret": "y"}})
+auth2, app2 = gateway(
+    trusted_redirect_hosts=["app-a.example.com", "app-b.example.com"],
+    clients={
+        "app-a.example.com": {"client_id": "a", "client_secret": "x"},
+        "app-b.example.com": {"client_id": "b", "client_secret": "y"},
+    },
+)
 # A session without a provider round (as after a sign-in for ANOTHER application).
 uid = auth2.create_user("anna")
 token = auth2.store.create_session(uid, 3600, True, "oidc")
@@ -159,18 +175,17 @@ assert parse_qs(place(r).query)["app"] == ["app-b.example.com"]
 ok("B-2: unlock for B missing → straight to /auth/oidc/start with app=B (not the login page)")
 
 # The login page with session but without unlock: earlier 303 back to next → loop.
-r = c2.get("/auth/login?next=https%3A%2F%2Fapp-b.example.com%2Fx&app=app-b.example.com",
-           follow_redirects=False)
+r = c2.get("/auth/login?next=https%3A%2F%2Fapp-b.example.com%2Fx&app=app-b.example.com", follow_redirects=False)
 assert r.status_code == 303
 destination = urlsplit(r.headers["location"])
-assert destination.path == "/auth/oidc/start" and parse_qs(destination.query)["app"] == ["app-b.example.com"], r.headers["location"]
+assert destination.path == "/auth/oidc/start" and parse_qs(destination.query)["app"] == ["app-b.example.com"], (
+    r.headers["location"]
+)
 ok("B-2: login page with session without unlock → to the provider, not back to the application")
 
-r = c2.get("/auth/login?next=https%3A%2F%2Fapp-a.example.com%2Fx&app=app-a.example.com",
-           follow_redirects=False)
+r = c2.get("/auth/login?next=https%3A%2F%2Fapp-a.example.com%2Fx&app=app-a.example.com", follow_redirects=False)
 assert r.status_code == 303 and r.headers["location"] == "https://app-a.example.com/x"
-r = c2.get("/auth/login?next=https%3A%2F%2Fapp-b.example.com%2Fx&app=invented.example.com",
-           follow_redirects=False)
+r = c2.get("/auth/login?next=https%3A%2F%2Fapp-b.example.com%2Fx&app=invented.example.com", follow_redirects=False)
 assert r.status_code == 303 and r.headers["location"] == "https://app-b.example.com/x"
 ok("B-2: with unlock → back to next; an unknown app name is not carried on")
 

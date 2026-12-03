@@ -1,9 +1,9 @@
 """TOTP (time-based 2FA) — pyotp; optional qrcode for the enrollment QR."""
+
 from __future__ import annotations
 import base64
 
 import pyotp
-
 
 
 def new_secret() -> str:
@@ -90,8 +90,10 @@ def qr_svg(uri: str):
                 run += 1
             path.append(f"M{x} {y}h{run}v1h-{run}z")
             x += run
-    return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {size} {size}' shape-rendering='crispEdges'>"
-            f"<rect width='{size}' height='{size}' fill='#fff'/><path d='{''.join(path)}'/></svg>")
+    return (
+        f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {size} {size}' shape-rendering='crispEdges'>"
+        f"<rect width='{size}' height='{size}' fill='#fff'/><path d='{''.join(path)}'/></svg>"
+    )
 
 
 def qr_data_uri(uri: str):

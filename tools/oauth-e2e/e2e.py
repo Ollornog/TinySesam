@@ -31,6 +31,7 @@ The acceptance list (each step prints ✅/❌ and lands with evidence in <work>/
    (`POST /auth/oauth/pairing/redeem`), `claude mcp login` → sign-in WITHOUT the consent page, audit `via=pairing`
 8. the next `claude mcp login` after `claude mcp logout` shows the consent page again
 """
+
 from __future__ import annotations
 
 import argparse
@@ -95,15 +96,62 @@ class Report:
 # ---------------------------------------------------------------- certificates
 def make_certs(d):
     run = lambda *a: subprocess.run(a, check=True, capture_output=True)  # noqa: E731
-    run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=TinySesam e2e CA",
-        "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-keyout", f"{d}/ca.key", "-out", f"{d}/ca.pem")
+    run(
+        "openssl",
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "2",
+        "-subj",
+        "/CN=TinySesam e2e CA",
+        "-addext",
+        "basicConstraints=critical,CA:TRUE",
+        "-addext",
+        "keyUsage=critical,keyCertSign,cRLSign",
+        "-keyout",
+        f"{d}/ca.key",
+        "-out",
+        f"{d}/ca.pem",
+    )
     with open(f"{d}/ext.cnf", "w") as fh:
-        fh.write("subjectAltName=DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\n"
-                 "keyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n")
-    run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-keyout", f"{d}/leaf.key",
-        "-out", f"{d}/leaf.csr")
-    run("openssl", "x509", "-req", "-in", f"{d}/leaf.csr", "-CA", f"{d}/ca.pem", "-CAkey", f"{d}/ca.key",
-        "-CAcreateserial", "-days", "2", "-extfile", f"{d}/ext.cnf", "-out", f"{d}/leaf.pem")
+        fh.write(
+            "subjectAltName=DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\n"
+            "keyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n"
+        )
+    run(
+        "openssl",
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-subj",
+        "/CN=localhost",
+        "-keyout",
+        f"{d}/leaf.key",
+        "-out",
+        f"{d}/leaf.csr",
+    )
+    run(
+        "openssl",
+        "x509",
+        "-req",
+        "-in",
+        f"{d}/leaf.csr",
+        "-CA",
+        f"{d}/ca.pem",
+        "-CAkey",
+        f"{d}/ca.key",
+        "-CAcreateserial",
+        "-days",
+        "2",
+        "-extfile",
+        f"{d}/ext.cnf",
+        "-out",
+        f"{d}/leaf.pem",
+    )
 
 
 def caddyfile(auth_port, app_port, ts_up, app_up) -> str:
@@ -113,7 +161,9 @@ def caddyfile(auth_port, app_port, ts_up, app_up) -> str:
     assert text.count("auth.example.com {") == 1 and text.count("app.example.com {") == 1
     text = text.replace("auth.example.com {", f"https://localhost:{auth_port} {{{tls}", 1)
     text = text.replace("app.example.com {", f"https://127.0.0.1:{app_port} {{{tls}", 1)
-    text = text.replace("{$TS_AUTH_UPSTREAM:127.0.0.1:8000}", ts_up).replace("{$TS_APP_UPSTREAM:127.0.0.1:9000}", app_up)
+    text = text.replace("{$TS_AUTH_UPSTREAM:127.0.0.1:8000}", ts_up).replace(
+        "{$TS_APP_UPSTREAM:127.0.0.1:9000}", app_up
+    )
     return "{\n\tadmin off\n\tauto_https off\n\tskip_install_trust\n}\n" + text
 
 
@@ -134,15 +184,35 @@ def mcp_app(report):
             if mid is None:
                 continue
             if method == "initialize":
-                res = {"protocolVersion": (m.get("params") or {}).get("protocolVersion", "2025-06-18"),
-                       "capabilities": {"tools": {}}, "serverInfo": {"name": "tinysesam-e2e", "version": "1"}}
+                res = {
+                    "protocolVersion": (m.get("params") or {}).get("protocolVersion", "2025-06-18"),
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "tinysesam-e2e", "version": "1"},
+                }
             elif method == "tools/list":
-                res = {"tools": [{"name": "whoami", "description": "Who the gate says is calling",
-                                  "inputSchema": {"type": "object", "properties": {}}}]}
+                res = {
+                    "tools": [
+                        {
+                            "name": "whoami",
+                            "description": "Who the gate says is calling",
+                            "inputSchema": {"type": "object", "properties": {}},
+                        }
+                    ]
+                }
             elif method == "tools/call":
-                res = {"content": [{"type": "text", "text": json.dumps(
-                    {"remote_user": request.headers.get("remote-user"),
-                     "remote_groups": request.headers.get("remote-groups")})}]}
+                res = {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps(
+                                {
+                                    "remote_user": request.headers.get("remote-user"),
+                                    "remote_groups": request.headers.get("remote-groups"),
+                                }
+                            ),
+                        }
+                    ]
+                }
             elif method == "ping":
                 res = {}
             else:
@@ -165,8 +235,13 @@ def model_app(report):
     def plan(body):
         msgs = body.get("messages") or []
         tools = [t.get("name") for t in body.get("tools") or []]
-        called = {c["id"]: c["name"] for m in msgs if m.get("role") == "assistant" and isinstance(m.get("content"), list)
-                  for c in m["content"] if c.get("type") == "tool_use"}
+        called = {
+            c["id"]: c["name"]
+            for m in msgs
+            if m.get("role") == "assistant" and isinstance(m.get("content"), list)
+            for c in m["content"]
+            if c.get("type") == "tool_use"
+        }
         last = msgs[-1] if msgs else {}
         results = [c for c in last.get("content") or [] if isinstance(c, dict) and c.get("type") == "tool_result"]
         tid = "toolu_" + uuid.uuid4().hex[:20]
@@ -175,17 +250,30 @@ def model_app(report):
         if TOOL in tools:
             return [{"type": "tool_use", "id": tid, "name": TOOL, "input": {}}], "tool_use"
         if "ToolSearch" in tools and "ToolSearch" not in called.values():
-            return [{"type": "tool_use", "id": tid, "name": "ToolSearch",
-                     "input": {"query": "select:" + TOOL, "max_results": 1}}], "tool_use"
+            return [
+                {
+                    "type": "tool_use",
+                    "id": tid,
+                    "name": "ToolSearch",
+                    "input": {"query": "select:" + TOOL, "max_results": 1},
+                }
+            ], "tool_use"
         return [{"type": "text", "text": f"NO_TOOL {[t for t in tools if t and t.startswith('mcp__')]}"}], "end_turn"
 
     async def messages(request):
         body = await request.json()
         content, stop = plan(body)
         report.log("model", stop=stop, answer=content)
-        msg = {"id": "msg_" + uuid.uuid4().hex[:20], "type": "message", "role": "assistant",
-               "model": body.get("model", "stand-in"), "content": content, "stop_reason": stop,
-               "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}
+        msg = {
+            "id": "msg_" + uuid.uuid4().hex[:20],
+            "type": "message",
+            "role": "assistant",
+            "model": body.get("model", "stand-in"),
+            "content": content,
+            "stop_reason": stop,
+            "stop_sequence": None,
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+        }
         if not body.get("stream"):
             return JSONResponse(msg)
 
@@ -194,19 +282,38 @@ def model_app(report):
             yield ev("message_start", {"type": "message_start", "message": dict(msg, content=[], stop_reason=None)})
             for i, c in enumerate(content):
                 if c["type"] == "text":
-                    yield ev("content_block_start", {"type": "content_block_start", "index": i,
-                                                     "content_block": {"type": "text", "text": ""}})
-                    yield ev("content_block_delta", {"type": "content_block_delta", "index": i,
-                                                     "delta": {"type": "text_delta", "text": c["text"]}})
+                    yield ev(
+                        "content_block_start",
+                        {"type": "content_block_start", "index": i, "content_block": {"type": "text", "text": ""}},
+                    )
+                    yield ev(
+                        "content_block_delta",
+                        {"type": "content_block_delta", "index": i, "delta": {"type": "text_delta", "text": c["text"]}},
+                    )
                 else:
-                    yield ev("content_block_start", {"type": "content_block_start", "index": i,
-                                                     "content_block": dict(c, input={})})
-                    yield ev("content_block_delta", {"type": "content_block_delta", "index": i, "delta": {
-                        "type": "input_json_delta", "partial_json": json.dumps(c["input"])}})
+                    yield ev(
+                        "content_block_start",
+                        {"type": "content_block_start", "index": i, "content_block": dict(c, input={})},
+                    )
+                    yield ev(
+                        "content_block_delta",
+                        {
+                            "type": "content_block_delta",
+                            "index": i,
+                            "delta": {"type": "input_json_delta", "partial_json": json.dumps(c["input"])},
+                        },
+                    )
                 yield ev("content_block_stop", {"type": "content_block_stop", "index": i})
-            yield ev("message_delta", {"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None},
-                                       "usage": {"output_tokens": 1}})
+            yield ev(
+                "message_delta",
+                {
+                    "type": "message_delta",
+                    "delta": {"stop_reason": stop, "stop_sequence": None},
+                    "usage": {"output_tokens": 1},
+                },
+            )
             yield ev("message_stop", {"type": "message_stop"})
+
         return StreamingResponse(sse(), media_type="text/event-stream")
 
     async def count(request):
@@ -215,13 +322,18 @@ def model_app(report):
     async def other(request):
         return JSONResponse({}, status_code=404)
 
-    return Starlette(routes=[Route("/v1/messages", messages, methods=["POST"]),
-                             Route("/v1/messages/count_tokens", count, methods=["POST"]),
-                             Route("/{p:path}", other, methods=["GET", "POST"])])
+    return Starlette(
+        routes=[
+            Route("/v1/messages", messages, methods=["POST"]),
+            Route("/v1/messages/count_tokens", count, methods=["POST"]),
+            Route("/{p:path}", other, methods=["GET", "POST"]),
+        ]
+    )
 
 
 def serve(app, port):
     import uvicorn
+
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
     for _ in range(100):
@@ -238,8 +350,9 @@ class Browser:
 
     def totp(self):
         import pyotp
+
         code = pyotp.TOTP(self.secret).now()
-        while code == self.last_code:          # TinySesam accepts a code exactly once
+        while code == self.last_code:  # TinySesam accepts a code exactly once
             time.sleep(2)
             code = pyotp.TOTP(self.secret).now()
         self.last_code = code
@@ -247,15 +360,28 @@ class Browser:
 
     async def _session(self, url, goal):
         import websockets
+
         profile = tempfile.mkdtemp(prefix="chrome-", dir=self.work)
         binary = find_chrome()
         if binary is None:
             raise SystemExit("no Chrome found — install Google Chrome or set CHROME to its path")
-        prewarm_chrome(binary)          # read a cold Chrome before its start, as the browser suites do (B-13)
-        chrome = subprocess.Popen([binary, "--headless=new", "--disable-gpu", "--no-sandbox",
-                                   "--disable-dev-shm-usage", "--ignore-certificate-errors",
-                                   f"--user-data-dir={profile}", "--remote-debugging-port=0", "--no-first-run",
-                                   "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        prewarm_chrome(binary)  # read a cold Chrome before its start, as the browser suites do (B-13)
+        chrome = subprocess.Popen(
+            [
+                binary,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--ignore-certificate-errors",
+                f"--user-data-dir={profile}",
+                "--remote-debugging-port=0",
+                "--no-first-run",
+                "about:blank",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         try:
             port_file = os.path.join(profile, "DevToolsActivePort")
             for _ in range(300):
@@ -312,12 +438,16 @@ class Browser:
                   document.querySelector('input[name=password]').form.submit()}})()""")
             elif state == "totp":
                 code = self.totp()
-                await js(f"(()=>{{const i=document.querySelector('input[name=code]');i.value={json.dumps(code)};"
-                         "i.form.submit()})()")
+                await js(
+                    f"(()=>{{const i=document.querySelector('input[name=code]');i.value={json.dumps(code)};"
+                    "i.form.submit()})()"
+                )
             elif state == "consent":
-                info = await js("JSON.stringify({client:document.getElementById('oaclient').innerText,"
-                                "host:document.getElementById('oarhost').innerText,"
-                                "csp:!!document.querySelector('form')})")
+                info = await js(
+                    "JSON.stringify({client:document.getElementById('oaclient').innerText,"
+                    "host:document.getElementById('oarhost').innerText,"
+                    "csp:!!document.querySelector('form')})"
+                )
                 self.report.log("consent_page", info=info)
                 await js("document.getElementById('oaallow').click()")
             self.report.log("browser_act", state=state, url=href[:200])
@@ -328,11 +458,15 @@ class Browser:
             if href.startswith(("http://localhost", "http://127.0.0.1")):
                 return href
             if href.startswith("chrome-error"):
-                docs = [e["params"]["request"]["url"] for e in events
-                        if e.get("method") == "Network.requestWillBeSent" and e["params"].get("type") == "Document"]
+                docs = [
+                    e["params"]["request"]["url"]
+                    for e in events
+                    if e.get("method") == "Network.requestWillBeSent" and e["params"].get("type") == "Document"
+                ]
                 loop = [u for u in docs if u.startswith(("http://localhost", "http://127.0.0.1"))]
                 return loop[-1] if loop else "ERROR"
             return None
+
         return asyncio.run(self._session(url, lambda js, ev: self._drive(js, done, ev)))
 
     def disconnect_device(self, account_url):
@@ -344,6 +478,7 @@ class Browser:
                     await asyncio.sleep(1.5)
                     return n
             return None
+
         return asyncio.run(self._session(account_url, lambda js, ev: self._drive(js, done, ev)))
 
 
@@ -354,8 +489,15 @@ class CLI:
         os.makedirs(f"{work}/project", exist_ok=True)
 
     def run(self, *args, timeout=120):
-        r = subprocess.run(["claude", *args], cwd=f"{self.work}/project", env=self.env, capture_output=True,
-                           stdin=subprocess.DEVNULL, text=True, timeout=timeout)
+        r = subprocess.run(
+            ["claude", *args],
+            cwd=f"{self.work}/project",
+            env=self.env,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            timeout=timeout,
+        )
         out = (r.stdout + r.stderr).strip()
         self.report.log("cli", args=list(args), rc=r.returncode, out=out[-1500:])
         return out
@@ -384,7 +526,7 @@ class CLI:
                 os.chdir(f"{self.work}/project")
                 os.execvpe("claude", ["claude", "mcp", "login", SERVER, "--no-browser"], self.env)
             finally:
-                os._exit(127)          # never let the forked child run the rest of this script
+                os._exit(127)  # never let the forked child run the rest of this script
         buf, t0, handed = "", time.time(), False
         result = None
         while time.time() - t0 < 150:
@@ -443,11 +585,23 @@ def main():
 
     from tinysesam import TinySesam, TinySesamConfig
     from fastapi import FastAPI
-    auth = TinySesam(TinySesamConfig(
-        db_path=f"{work}/tinysesam.db", base_url=base, rp_name="TinySesam e2e", lang="en", passkey_enabled=False,
-        login_chain=["password", "totp"], forward_auth_enabled=True, trusted_redirect_hosts=["127.0.0.1"],
-        oauth_enabled=True, oauth_resources=[resource], oauth_access_token_ttl_sec=60,
-        oauth_pairing_consent_enabled=True))
+
+    auth = TinySesam(
+        TinySesamConfig(
+            db_path=f"{work}/tinysesam.db",
+            base_url=base,
+            rp_name="TinySesam e2e",
+            lang="en",
+            passkey_enabled=False,
+            login_chain=["password", "totp"],
+            forward_auth_enabled=True,
+            trusted_redirect_hosts=["127.0.0.1"],
+            oauth_enabled=True,
+            oauth_resources=[resource],
+            oauth_access_token_ttl_sec=60,
+            oauth_pairing_consent_enabled=True,
+        )
+    )
     auth.set_security("password_min_length_single_factor", 8)
     uid = auth.create_user(USER, password=PASSWORD)
     auth.totp_begin(uid)
@@ -460,20 +614,38 @@ def main():
     with open(f"{work}/Caddyfile", "w") as fh:
         fh.write(caddyfile(auth_port, app_port, f"127.0.0.1:{ts_up}", f"127.0.0.1:{app_up}"))
     caddy = f"tinysesam-e2e-{secrets.token_hex(4)}"
-    subprocess.run(["sg", "docker", "-c", f"docker run -d --rm --name {caddy} --label tinysesam-e2e=1 "
-                    f"--network host -v {work}/Caddyfile:/etc/caddy/Caddyfile:ro -v {work}/certs:/certs:ro "
-                    f"{CADDY_IMAGE}"], check=True, capture_output=True)
+    subprocess.run(
+        [
+            "sg",
+            "docker",
+            "-c",
+            f"docker run -d --rm --name {caddy} --label tinysesam-e2e=1 "
+            f"--network host -v {work}/Caddyfile:/etc/caddy/Caddyfile:ro -v {work}/certs:/certs:ro "
+            f"{CADDY_IMAGE}",
+        ],
+        check=True,
+        capture_output=True,
+    )
     try:
         for _ in range(100):
             try:
-                urllib.request.urlopen(urllib.request.Request(f"{base}/auth/login"), timeout=1,
-                                       context=__import__("ssl").create_default_context(cafile=f"{work}/certs/ca.pem"))
+                urllib.request.urlopen(
+                    urllib.request.Request(f"{base}/auth/login"),
+                    timeout=1,
+                    context=__import__("ssl").create_default_context(cafile=f"{work}/certs/ca.pem"),
+                )
                 break
             except Exception:
                 time.sleep(0.2)
-        env = dict(os.environ, CLAUDE_CONFIG_DIR=f"{work}/cc", NODE_EXTRA_CA_CERTS=f"{work}/certs/ca.pem",
-                   ANTHROPIC_BASE_URL=f"http://127.0.0.1:{model_port}", ANTHROPIC_API_KEY="stand-in",
-                   DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+        env = dict(
+            os.environ,
+            CLAUDE_CONFIG_DIR=f"{work}/cc",
+            NODE_EXTRA_CA_CERTS=f"{work}/certs/ca.pem",
+            ANTHROPIC_BASE_URL=f"http://127.0.0.1:{model_port}",
+            ANTHROPIC_API_KEY="stand-in",
+            DISABLE_AUTOUPDATER="1",
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
+        )
         cli, browser = CLI(work, env, report), Browser(work, secret, report)
         audit = lambda: [(e["event"], e["detail"] or "") for e in auth.store.recent_audit(500)]  # noqa: E731
 
@@ -481,9 +653,11 @@ def main():
         cli.run("mcp", "add", "--transport", "http", SERVER, resource)
         ok, out = cli.login(browser)
         tool = cli.tool()
-        report.check("1 mcp add → sign-in (password + TOTP + consent) → tool answers as alice",
-                     ok and as_alice(tool) and "admin" not in tool.split("remote_groups")[-1],
-                     f"login ok={ok}; status={cli.status()!r}; tool: {tool[-160:]!r}")
+        report.check(
+            "1 mcp add → sign-in (password + TOTP + consent) → tool answers as alice",
+            ok and as_alice(tool) and "admin" not in tool.split("remote_groups")[-1],
+            f"login ok={ok}; status={cli.status()!r}; tool: {tool[-160:]!r}",
+        )
         rt0 = cli.credentials().get("refreshToken", "")
 
         # 2
@@ -492,17 +666,25 @@ def main():
         tool = cli.tool()
         after = sum(1 for e, _ in audit() if e == "oauth_refresh")
         rt1 = cli.credentials().get("refreshToken", "")
-        report.check("2 new CLI process after the access token expired: works without a sign-in (silent refresh)",
-                     as_alice(tool) and after > before and rt1 and rt1 != rt0,
-                     f"oauth_refresh audit lines {before}→{after}, refresh token rotated={rt1 != rt0}")
+        report.check(
+            "2 new CLI process after the access token expired: works without a sign-in (silent refresh)",
+            as_alice(tool) and after > before and rt1 and rt1 != rt0,
+            f"oauth_refresh audit lines {before}→{after}, refresh token rotated={rt1 != rt0}",
+        )
 
         # 4 (with the tokens of this sign-in): the OLD refresh token again
         cid = cli.credentials().get("clientId", "")
         import ssl
+
         ctx = ssl.create_default_context(cafile=f"{work}/certs/ca.pem")
-        req = urllib.request.Request(f"{base}/auth/oauth/token", method="POST", data=urllib.parse.urlencode(
-            {"grant_type": "refresh_token", "refresh_token": rt0, "client_id": cid}).encode(),
-            headers={"Content-Type": "application/x-www-form-urlencoded"})
+        req = urllib.request.Request(
+            f"{base}/auth/oauth/token",
+            method="POST",
+            data=urllib.parse.urlencode(
+                {"grant_type": "refresh_token", "refresh_token": rt0, "client_id": cid}
+            ).encode(),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
         try:
             urllib.request.urlopen(req, context=ctx)
             answer = "200"
@@ -511,10 +693,15 @@ def main():
         st = cli.status()
         tool = cli.tool()
         reuse = [d for e, d in audit() if e in ("oauth_refresh_reuse", "oauth_revoked") and "refresh_reuse" in (d + e)]
-        report.check("4 old refresh token presented again → family revoked (audit) → new sign-in needed",
-                     answer.startswith("400") and "invalid_grant" in answer and reuse and "alice" not in tool
-                     and "auth" in st.lower(),
-                     f"token endpoint: {answer}; audit: {reuse[:2]}; status={st!r}")
+        report.check(
+            "4 old refresh token presented again → family revoked (audit) → new sign-in needed",
+            answer.startswith("400")
+            and "invalid_grant" in answer
+            and reuse
+            and "alice" not in tool
+            and "auth" in st.lower(),
+            f"token endpoint: {answer}; audit: {reuse[:2]}; status={st!r}",
+        )
 
         # 3
         ok, out = cli.login(browser)
@@ -523,9 +710,11 @@ def main():
         st = cli.status()
         tool = cli.tool()
         denied = [d for e, d in audit() if e == "forward_denied" and "oauth_token" in d]
-        report.check("3 device disconnected on the account page → 401 → new sign-in needed",
-                     ok and tool_ok and n and "alice" not in tool and "auth" in st.lower(),
-                     f"re-login ok={ok}; devices on the page={n}; status={st!r}; forward_denied={denied[:1]}")
+        report.check(
+            "3 device disconnected on the account page → 401 → new sign-in needed",
+            ok and tool_ok and n and "alice" not in tool and "auth" in st.lower(),
+            f"re-login ok={ok}; devices on the page={n}; status={st!r}; forward_denied={denied[:1]}",
+        )
 
         # 5
         ok, out = cli.login(browser)
@@ -534,58 +723,98 @@ def main():
         tool = cli.tool()
         st = cli.status()
         auth.set_disabled(uid, False)
-        report.check("5 account locked → access gone at once (and the device is revoked)",
-                     ok and tool_ok and "alice" not in tool and "connected" not in st.lower().replace("disconnected", ""),
-                     f"re-login ok={ok}; status while locked={st!r}")
+        report.check(
+            "5 account locked → access gone at once (and the device is revoked)",
+            ok and tool_ok and "alice" not in tool and "connected" not in st.lower().replace("disconnected", ""),
+            f"re-login ok={ok}; status while locked={st!r}",
+        )
 
         # 6
         ok, out = cli.login(browser)
         before = sum(1 for e, d in audit() if e == "oauth_revoked" and "reason=client" in d)
         cli.run("mcp", "logout", SERVER)
         after = sum(1 for e, d in audit() if e == "oauth_revoked" and "reason=client" in d)
-        report.check("6 claude mcp logout revokes at the server (RFC 7009, public client)", ok and after > before,
-                     f"oauth_revoked reason=client {before}→{after}")
+        report.check(
+            "6 claude mcp logout revokes at the server (RFC 7009, public client)",
+            ok and after > before,
+            f"oauth_revoked reason=client {before}→{after}",
+        )
 
         # 7: the pairing code — fetched in a fresh session over HTTP, redeemed like the setup script does
         # A full, fresh session (password + TOTP done) — as the person right after signing in on the account page.
         tok = auth.store.create_session(uid, 3600, True, "password", factors=["password", "totp"])
-        page = urllib.request.urlopen(urllib.request.Request(
-            f"{base}/auth/account", headers={"Cookie": f"{auth.session_cookie_name}={tok}"}), context=ctx)
-        csrf = next(h.split(";")[0].split("=", 1)[1] for h in page.headers.get_all("Set-Cookie") or []
-                    if h.startswith(auth.csrf_cookie_name + "="))
-        made = json.loads(urllib.request.urlopen(urllib.request.Request(
-            f"{base}/auth/oauth/pairing", method="POST", data=json.dumps({"resource": resource}).encode(),
-            headers={"Content-Type": "application/json", "X-CSRF-Token": csrf, "Origin": base,
-                     "Cookie": f"{auth.session_cookie_name}={tok}; {auth.csrf_cookie_name}={csrf}"}),
-            context=ctx).read())
-        armed = json.loads(urllib.request.urlopen(urllib.request.Request(
-            f"{base}/auth/oauth/pairing/redeem", method="POST", data=json.dumps({"code": made["code"]}).encode(),
-            headers={"Content-Type": "application/json"}), context=ctx).read())
+        page = urllib.request.urlopen(
+            urllib.request.Request(f"{base}/auth/account", headers={"Cookie": f"{auth.session_cookie_name}={tok}"}),
+            context=ctx,
+        )
+        csrf = next(
+            h.split(";")[0].split("=", 1)[1]
+            for h in page.headers.get_all("Set-Cookie") or []
+            if h.startswith(auth.csrf_cookie_name + "=")
+        )
+        made = json.loads(
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    f"{base}/auth/oauth/pairing",
+                    method="POST",
+                    data=json.dumps({"resource": resource}).encode(),
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-CSRF-Token": csrf,
+                        "Origin": base,
+                        "Cookie": f"{auth.session_cookie_name}={tok}; {auth.csrf_cookie_name}={csrf}",
+                    },
+                ),
+                context=ctx,
+            ).read()
+        )
+        armed = json.loads(
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    f"{base}/auth/oauth/pairing/redeem",
+                    method="POST",
+                    data=json.dumps({"code": made["code"]}).encode(),
+                    headers={"Content-Type": "application/json"},
+                ),
+                context=ctx,
+            ).read()
+        )
         pages_before = read(report.path).count('"event": "consent_page"')
         ok, out = cli.login(browser)
         tool = cli.tool()
         pages_after = read(report.path).count('"event": "consent_page"')
         line = next((d for e, d in audit() if e == "oauth_consent"), "")
-        report.check("7 pairing code fetched + redeemed → mcp login signs in WITHOUT the consent page (via=pairing)",
-                     armed.get("armed") is True and ok and as_alice(tool) and pages_after == pages_before
-                     and "via=pairing" in line and "fetch_site=none" in line,
-                     f"login ok={ok}; consent pages {pages_before}→{pages_after}; audit: {line!r}")
+        report.check(
+            "7 pairing code fetched + redeemed → mcp login signs in WITHOUT the consent page (via=pairing)",
+            armed.get("armed") is True
+            and ok
+            and as_alice(tool)
+            and pages_after == pages_before
+            and "via=pairing" in line
+            and "fetch_site=none" in line,
+            f"login ok={ok}; consent pages {pages_before}→{pages_after}; audit: {line!r}",
+        )
 
         # 8: logout, login again — the page asks again
         cli.run("mcp", "logout", SERVER)
         ok, out = cli.login(browser)
         pages_again = read(report.path).count('"event": "consent_page"')
         line = next((d for e, d in audit() if e == "oauth_consent"), "")
-        report.check("8 after mcp logout the next login shows the consent page again (via=page)",
-                     ok and pages_again == pages_after + 1 and "via=page" in line,
-                     f"login ok={ok}; consent pages {pages_after}→{pages_again}; audit: {line!r}")
+        report.check(
+            "8 after mcp logout the next login shows the consent page again (via=page)",
+            ok and pages_again == pages_after + 1 and "via=page" in line,
+            f"login ok={ok}; consent pages {pages_after}→{pages_again}; audit: {line!r}",
+        )
     finally:
         subprocess.run(["sg", "docker", "-c", f"docker stop {caddy}"], capture_output=True)
         for s in servers:
             s.should_exit = True
     passed = all(ok for _, ok in report.results)
     report.log("end", passed=passed, results=report.results)
-    print(("✅ all " if passed else "❌ not all ") + f"{len(report.results)} acceptance steps; evidence: {work}/report.jsonl")
+    print(
+        ("✅ all " if passed else "❌ not all ")
+        + f"{len(report.results)} acceptance steps; evidence: {work}/report.jsonl"
+    )
     if not a.keep and passed:
         shutil.rmtree(f"{work}/cc", ignore_errors=True)
         shutil.rmtree(f"{work}/certs", ignore_errors=True)
@@ -595,4 +824,5 @@ def main():
 if __name__ == "__main__":
     import urllib.error
     import urllib.parse
+
     sys.exit(main())

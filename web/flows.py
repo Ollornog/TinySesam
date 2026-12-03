@@ -19,22 +19,32 @@ FLOWS = [
         "de": {
             "title": "Passwort",
             "why": "Der klassische Weg. Ein Erstfaktor genügt, solange keine Kette gesetzt ist.",
-            "steps": [("do", "Kennung + Passwort"), ("srv", "<code>/auth/login</code>"),
-                      ("end", "Sitzung"), ("end", "geschützte Route")],
+            "steps": [
+                ("do", "Kennung + Passwort"),
+                ("srv", "<code>/auth/login</code>"),
+                ("end", "Sitzung"),
+                ("end", "geschützte Route"),
+            ],
             "note": lambda c: (
                 "Das Kennungsfeld folgt <code>login_identifier</code>: Benutzername, E-Mail oder beides."
-                if c is None else
-                f"Das Kennungsfeld akzeptiert hier: <b>{_IDENT_DE[c.login_identifier]}</b>."),
+                if c is None
+                else f"Das Kennungsfeld akzeptiert hier: <b>{_IDENT_DE[c.login_identifier]}</b>."
+            ),
         },
         "en": {
             "title": "Password",
             "why": "The classic route. One first factor is enough unless you configure a chain.",
-            "steps": [("do", "identifier + password"), ("srv", "<code>/auth/login</code>"),
-                      ("end", "session"), ("end", "protected route")],
+            "steps": [
+                ("do", "identifier + password"),
+                ("srv", "<code>/auth/login</code>"),
+                ("end", "session"),
+                ("end", "protected route"),
+            ],
             "note": lambda c: (
                 "The identifier field follows <code>login_identifier</code>: username, email or both."
-                if c is None else
-                f"Here the field accepts: <b>{_IDENT_EN[c.login_identifier]}</b>."),
+                if c is None
+                else f"Here the field accepts: <b>{_IDENT_EN[c.login_identifier]}</b>."
+            ),
         },
     },
     {
@@ -46,14 +56,14 @@ FLOWS = [
             "why": "Statt Passwort mit einer kurzen PIN anmelden — mit eigenem, strengerem Lockout.",
             "steps": [("do", "Kennung + PIN"), ("srv", "<code>/auth/pin</code>"), ("end", "Sitzung")],
             "note": "Mit <code>pin_login=False</code> existiert die PIN weiter, ist aber "
-                    "<b>kein Login-Weg</b> mehr — nur noch Zusatzfaktor oder Step-up (siehe unten).",
+            "<b>kein Login-Weg</b> mehr — nur noch Zusatzfaktor oder Step-up (siehe unten).",
         },
         "en": {
             "title": "PIN as a first factor",
             "why": "Sign in with a short PIN instead of a password — with its own, stricter lockout.",
             "steps": [("do", "identifier + PIN"), ("srv", "<code>/auth/pin</code>"), ("end", "session")],
             "note": "With <code>pin_login=False</code> the PIN still exists but is <b>no way in</b> — "
-                    "only an extra factor or a step-up (see below).",
+            "only an extra factor or a step-up (see below).",
         },
     },
     {
@@ -63,20 +73,28 @@ FLOWS = [
         "de": {
             "title": "Zweiter Faktor (TOTP)",
             "why": "Nach dem Erstfaktor ein Einmalcode aus der Authenticator-App.",
-            "steps": [("do", "Erstfaktor"), ("srv", "<code>/auth/totp</code>"), ("do", "6-stelliger Code"),
-                      ("end", "Sitzung <i>mfa_ok</i>")],
+            "steps": [
+                ("do", "Erstfaktor"),
+                ("srv", "<code>/auth/totp</code>"),
+                ("do", "6-stelliger Code"),
+                ("end", "Sitzung <i>mfa_ok</i>"),
+            ],
             "note": "Wer keine 2FA eingerichtet hat, überspringt den Schritt. Recovery-Codes gehen ebenso. "
-                    "<code>login_chain=['password','totp']</code> macht ihn zur Pflicht — Konten ohne "
-                    "TOTP werden dann beim nächsten Login zur Einrichtung geführt.",
+            "<code>login_chain=['password','totp']</code> macht ihn zur Pflicht — Konten ohne "
+            "TOTP werden dann beim nächsten Login zur Einrichtung geführt.",
         },
         "en": {
             "title": "Second factor (TOTP)",
             "why": "After the first factor, a one-time code from an authenticator app.",
-            "steps": [("do", "first factor"), ("srv", "<code>/auth/totp</code>"), ("do", "6-digit code"),
-                      ("end", "session <i>mfa_ok</i>")],
+            "steps": [
+                ("do", "first factor"),
+                ("srv", "<code>/auth/totp</code>"),
+                ("do", "6-digit code"),
+                ("end", "session <i>mfa_ok</i>"),
+            ],
             "note": "Users without 2FA skip the step; recovery codes work too. "
-                    "<code>login_chain=['password','totp']</code> makes it mandatory — accounts without "
-                    "TOTP are then walked through setup on their next sign-in.",
+            "<code>login_chain=['password','totp']</code> makes it mandatory — accounts without "
+            "TOTP are then walked through setup on their next sign-in.",
         },
     },
     {
@@ -86,35 +104,45 @@ FLOWS = [
         "de": {
             "title": "Step-up für sensible Bereiche",
             "why": "Du bist eingeloggt — der Bereich verlangt trotzdem eine frische Bestätigung.",
-            "steps": [("do", "sensible Route"), ("srv", "Frische abgelaufen?"),
-                      ("srv", "<code>/auth/reauth</code>"), ("do", "PIN / TOTP / Passwort"),
-                      ("end", "Bereich offen")],
+            "steps": [
+                ("do", "sensible Route"),
+                ("srv", "Frische abgelaufen?"),
+                ("srv", "<code>/auth/reauth</code>"),
+                ("do", "PIN / TOTP / Passwort"),
+                ("end", "Bereich offen"),
+            ],
             "note": lambda c: (
                 "<code>stepup_methods</code> nennt, womit bestätigt werden soll. Leer = das stärkste "
                 "Verfahren, das der Nutzer eingerichtet hat (TOTP → PIN → Passwort). Hat er keines der "
                 "genannten, gilt ebenfalls sein bestes — es ist also ein Wunsch, keine Schranke. Wer die "
                 "Schranke will, setzt <code>stepup_strict=True</code> dazu. Nach "
                 "<code>stepup_max_age_sec</code> wird erneut gefragt."
-                if c is None else
-                f"Hier: <code>stepup_methods={c.stepup_methods}</code>. Leer wäre: das stärkste Verfahren, "
+                if c is None
+                else f"Hier: <code>stepup_methods={c.stepup_methods}</code>. Leer wäre: das stärkste Verfahren, "
                 f"das der Nutzer hat (TOTP → PIN → Passwort). Erneut nach "
-                f"<code>stepup_max_age_sec={c.stepup_max_age_sec}</code>."),
+                f"<code>stepup_max_age_sec={c.stepup_max_age_sec}</code>."
+            ),
         },
         "en": {
             "title": "Step-up for sensitive areas",
             "why": "You are signed in — the area still demands a fresh confirmation.",
-            "steps": [("do", "sensitive route"), ("srv", "freshness expired?"),
-                      ("srv", "<code>/auth/reauth</code>"), ("do", "PIN / TOTP / password"),
-                      ("end", "area unlocked")],
+            "steps": [
+                ("do", "sensitive route"),
+                ("srv", "freshness expired?"),
+                ("srv", "<code>/auth/reauth</code>"),
+                ("do", "PIN / TOTP / password"),
+                ("end", "area unlocked"),
+            ],
             "note": lambda c: (
                 "<code>stepup_methods</code> names what should confirm. Empty = the strongest method the "
                 "user has set up (TOTP → PIN → password). A user with none of the listed methods also falls "
                 "back to their best one — so it is a wish, not a barrier. Add <code>stepup_strict=True</code> "
                 "for the barrier. Asked again after <code>stepup_max_age_sec</code>."
-                if c is None else
-                f"Here: <code>stepup_methods={c.stepup_methods}</code>. Empty would mean the strongest "
+                if c is None
+                else f"Here: <code>stepup_methods={c.stepup_methods}</code>. Empty would mean the strongest "
                 f"method the user has. Asked again after "
-                f"<code>stepup_max_age_sec={c.stepup_max_age_sec}</code>."),
+                f"<code>stepup_max_age_sec={c.stepup_max_age_sec}</code>."
+            ),
         },
     },
     {
@@ -124,18 +152,28 @@ FLOWS = [
         "de": {
             "title": "Faktor-Kette pro Route",
             "why": "Eine Route verlangt mehrere Faktoren in fester Reihenfolge.",
-            "steps": [("do", "Passwort"), ("srv", "Kette unvollständig"), ("srv", "<code>/auth/pin</code>"),
-                      ("do", "PIN"), ("end", "Route offen")],
+            "steps": [
+                ("do", "Passwort"),
+                ("srv", "Kette unvollständig"),
+                ("srv", "<code>/auth/pin</code>"),
+                ("do", "PIN"),
+                ("end", "Route offen"),
+            ],
             "note": "Wer schon eingeloggt ist, bekommt nur das fehlende Feld — nicht noch einmal die ganze "
-                    "Login-Seite. Global geht dasselbe über <code>login_chain</code>.",
+            "Login-Seite. Global geht dasselbe über <code>login_chain</code>.",
         },
         "en": {
             "title": "Factor chain per route",
             "why": "A route demands several factors in a fixed order.",
-            "steps": [("do", "password"), ("srv", "chain incomplete"), ("srv", "<code>/auth/pin</code>"),
-                      ("do", "PIN"), ("end", "route unlocked")],
+            "steps": [
+                ("do", "password"),
+                ("srv", "chain incomplete"),
+                ("srv", "<code>/auth/pin</code>"),
+                ("do", "PIN"),
+                ("end", "route unlocked"),
+            ],
             "note": "Someone already signed in only gets the missing field — not the whole login page again. "
-                    "The same works globally via <code>login_chain</code>.",
+            "The same works globally via <code>login_chain</code>.",
         },
     },
     {
@@ -145,18 +183,26 @@ FLOWS = [
         "de": {
             "title": "Geteiltes Geheimnis (ohne Konto)",
             "why": "Ein Bereich, eine PIN oder Passphrase. Keine Registrierung, kein Benutzer.",
-            "steps": [("do", "geschützter Bereich"), ("srv", "<code>/auth/resource/&lt;name&gt;</code>"),
-                      ("do", "PIN"), ("end", "Bereich offen, zeitlich begrenzt")],
-            "note": "<code>Depends(auth.require_resource(\"gaeste\"))</code> — hängt an einem eigenen Cookie, "
-                    "nicht an einer Sitzung.",
+            "steps": [
+                ("do", "geschützter Bereich"),
+                ("srv", "<code>/auth/resource/&lt;name&gt;</code>"),
+                ("do", "PIN"),
+                ("end", "Bereich offen, zeitlich begrenzt"),
+            ],
+            "note": '<code>Depends(auth.require_resource("gaeste"))</code> — hängt an einem eigenen Cookie, '
+            "nicht an einer Sitzung.",
         },
         "en": {
             "title": "Shared secret (no account)",
             "why": "One area, one PIN or passphrase. No sign-up, no user.",
-            "steps": [("do", "protected area"), ("srv", "<code>/auth/resource/&lt;name&gt;</code>"),
-                      ("do", "PIN"), ("end", "unlocked, time-limited")],
-            "note": "<code>Depends(auth.require_resource(\"guests\"))</code> — backed by its own cookie, "
-                    "not by a session.",
+            "steps": [
+                ("do", "protected area"),
+                ("srv", "<code>/auth/resource/&lt;name&gt;</code>"),
+                ("do", "PIN"),
+                ("end", "unlocked, time-limited"),
+            ],
+            "note": '<code>Depends(auth.require_resource("guests"))</code> — backed by its own cookie, '
+            "not by a session.",
         },
     },
     {
@@ -168,14 +214,13 @@ FLOWS = [
             "why": "Adresse eingeben, Einmal-Link anklicken, drin.",
             "steps": [("do", "E-Mail"), ("srv", "Mailer"), ("do", "Link klicken"), ("end", "Sitzung")],
             "note": "Derselbe Mechanismus trägt Einladungen, Passwort-vergessen und die "
-                    "E-Mail-Bestätigung bei der Registrierung.",
+            "E-Mail-Bestätigung bei der Registrierung.",
         },
         "en": {
             "title": "Sign-in link by email",
             "why": "Type your address, click the one-time link, you are in.",
             "steps": [("do", "email"), ("srv", "mailer"), ("do", "click link"), ("end", "session")],
-            "note": "The same mechanism carries invitations, forgot-password and the sign-up "
-                    "email confirmation.",
+            "note": "The same mechanism carries invitations, forgot-password and the sign-up email confirmation.",
         },
     },
     {
@@ -185,18 +230,26 @@ FLOWS = [
         "de": {
             "title": "Externer IdProvider",
             "why": "OIDC, SAML oder LDAP/AD. TinySesam ist der Client — nicht der Provider.",
-            "steps": [("do", "Knopf"), ("srv", "IdP (PocketID, Entra, ADFS …)"), ("srv", "Callback"),
-                      ("end", "Sitzung + Rollen aus Gruppen")],
+            "steps": [
+                ("do", "Knopf"),
+                ("srv", "IdP (PocketID, Entra, ADFS …)"),
+                ("srv", "Callback"),
+                ("end", "Sitzung + Rollen aus Gruppen"),
+            ],
             "note": "Gruppen des IdP lassen sich auf lokale Rollen mappen — danach greifen überall "
-                    "dieselben <code>require_role(...)</code>-Guards.",
+            "dieselben <code>require_role(...)</code>-Guards.",
         },
         "en": {
             "title": "External identity provider",
             "why": "OIDC, SAML or LDAP/AD. TinySesam is the client — not the provider.",
-            "steps": [("do", "button"), ("srv", "IdP (PocketID, Entra, ADFS …)"), ("srv", "callback"),
-                      ("end", "session + roles from groups")],
+            "steps": [
+                ("do", "button"),
+                ("srv", "IdP (PocketID, Entra, ADFS …)"),
+                ("srv", "callback"),
+                ("end", "session + roles from groups"),
+            ],
             "note": "Map IdP groups onto local roles — after that the same "
-                    "<code>require_role(...)</code> guards apply everywhere.",
+            "<code>require_role(...)</code> guards apply everywhere.",
         },
     },
     {
@@ -206,18 +259,26 @@ FLOWS = [
         "de": {
             "title": "Forward-Auth (fremde Apps)",
             "why": "Der Reverse-Proxy fragt vor jedem Request nach — so sichert man Apps, die man nicht baut.",
-            "steps": [("do", "Request an fremde App"), ("srv", "Proxy → <code>/auth/forward</code>"),
-                      ("end", "200 + Remote-User"), ("end", "App antwortet")],
+            "steps": [
+                ("do", "Request an fremde App"),
+                ("srv", "Proxy → <code>/auth/forward</code>"),
+                ("end", "200 + Remote-User"),
+                ("end", "App antwortet"),
+            ],
             "note": "Ohne Sitzung: 401 + <code>X-TinySesam-Location</code> → der Proxy schickt zum Login. "
-                    "Beispiele für Caddy/nginx/Traefik liegen in <code>deploy/forward-auth/</code>.",
+            "Beispiele für Caddy/nginx/Traefik liegen in <code>deploy/forward-auth/</code>.",
         },
         "en": {
             "title": "Forward-auth (other apps)",
             "why": "The reverse proxy asks before every request — this is how you guard apps you did not build.",
-            "steps": [("do", "request to other app"), ("srv", "proxy → <code>/auth/forward</code>"),
-                      ("end", "200 + Remote-User"), ("end", "app responds")],
+            "steps": [
+                ("do", "request to other app"),
+                ("srv", "proxy → <code>/auth/forward</code>"),
+                ("end", "200 + Remote-User"),
+                ("end", "app responds"),
+            ],
             "note": "Without a session: 401 + <code>X-TinySesam-Location</code> → the proxy redirects to login. "
-                    "Caddy/nginx/Traefik examples live in <code>deploy/forward-auth/</code>.",
+            "Caddy/nginx/Traefik examples live in <code>deploy/forward-auth/</code>.",
         },
     },
 ]
@@ -226,10 +287,20 @@ _IDENT_DE = {"username": "Benutzername", "email": "E-Mail", "both": "Benutzernam
 _IDENT_EN = {"username": "username", "email": "email", "both": "username or email"}
 
 TEXT = {
-    "de": {"legend_do": "du tust etwas", "legend_srv": "TinySesam", "legend_end": "Ergebnis",
-           "on": "in dieser Demo aktiv", "off": "hier aus"},
-    "en": {"legend_do": "you do something", "legend_srv": "TinySesam", "legend_end": "result",
-           "on": "on", "off": "off"},
+    "de": {
+        "legend_do": "du tust etwas",
+        "legend_srv": "TinySesam",
+        "legend_end": "Ergebnis",
+        "on": "in dieser Demo aktiv",
+        "off": "hier aus",
+    },
+    "en": {
+        "legend_do": "you do something",
+        "legend_srv": "TinySesam",
+        "legend_end": "result",
+        "on": "on",
+        "off": "off",
+    },
 }
 
 CSS = """
@@ -286,5 +357,6 @@ def render(lang="de", cfg=None) -> str:
         parts.append(
             f"<section class=flow><div class=flowhead><h3>{loc['title']}</h3>{pill}</div>"
             f"<p class=muted>{loc['why']}</p>{chain(loc['steps'])}"
-            f"<p class=note>{note}</p></section>")
+            f"<p class=note>{note}</p></section>"
+        )
     return "".join(parts)

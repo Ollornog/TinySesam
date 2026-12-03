@@ -29,6 +29,7 @@ mutation that turns each red is named next to it and was run for the pull reques
 12. `tinysesam accounts release|restore|list`, the listing shows `deleting` with `delete_after`, the self-description
     names the grace period and the daily limit, `config_check` bounds `delete_grace_days`.
 """
+
 import contextlib
 import io
 import json
@@ -68,10 +69,20 @@ def apps(**block):
 
 
 def config(db=None, **over):
-    cfg = dict(lang="en", db_path=db or os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False,
-               oidc_enabled=False, cookie_secure=False, csrf_enabled=False, base_url=BASE, magiclink_enabled=True,
-               stepup_max_age_sec=900, available_roles=list(ROLES),
-               admin_delegates={"teamadmin": {"roles": ["example-member", "editors"]}}, apps=apps())
+    cfg = dict(
+        lang="en",
+        db_path=db or os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        csrf_enabled=False,
+        base_url=BASE,
+        magiclink_enabled=True,
+        stepup_max_age_sec=900,
+        available_roles=list(ROLES),
+        admin_delegates={"teamadmin": {"roles": ["example-member", "editors"]}},
+        apps=apps(),
+    )
     cfg.update(over)
     return cfg
 
@@ -98,8 +109,9 @@ def session(auth, app, uid, age=0):
     c = TestClient(app, base_url="http://testserver", follow_redirects=False)
     tok = auth.store.create_session(uid, 86400, True, "password", factors=["password"])
     then = int(time.time()) - age
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+    )
     c.cookies.set(auth.session_cookie_name, tok)
     return c
 
@@ -142,8 +154,10 @@ fresh = create(username="typo")
 r = c.delete(f"/auth/api/users/{fresh['id']}", headers=H(key))
 assert r.status_code == 204 and r.content == b"" and r.headers["cache-control"] == "no-store", (r.status_code, r.text)
 assert row(fresh["id"]) is None
-assert any(a["event"] == "user_delete" and f"uid={fresh['id']}" in (a["detail"] or "") and "app=example" in
-           (a["detail"] or "") for a in audit(auth))
+assert any(
+    a["event"] == "user_delete" and f"uid={fresh['id']}" in (a["detail"] or "") and "app=example" in (a["detail"] or "")
+    for a in audit(auth)
+)
 used = create(username="used")
 signed_in(used["id"])
 their_key = auth.create_api_key(used["id"], name="theirs")["key"]
@@ -158,15 +172,21 @@ again = c.delete(f"/auth/api/users/{used['id']}", headers=H(key))
 assert again.status_code == 202 and again.json()["delete_after"] == body["delete_after"], "asking again moved the date"
 r = c.post("/auth/api/users", headers=H(key), json={"username": "used", "roles": ["example-member"]})
 assert r.status_code == 409 and r.json()["error"] == "username_taken", "the name of an account in its period is free"
-assert any(a["event"] == "provision_delete_scheduled" and a["username"] == "used" and "actor=svc-example" in
-           (a["detail"] or "") for a in audit(auth))
+assert any(
+    a["event"] == "provision_delete_scheduled"
+    and a["username"] == "used"
+    and "actor=svc-example" in (a["detail"] or "")
+    for a in audit(auth)
+)
 a0, app0, key0 = build(apps=apps(delete_grace_days=0))
 u0 = client(app0).post("/auth/api/users", headers=H(key0), json={"username": "zero", "roles": ["example-member"]})
 a0.store.mark_login(u0.json()["id"], int(time.time()))
 r = client(app0).delete(f"/auth/api/users/{u0.json()['id']}", headers=H(key0))
 assert r.status_code == 204 and a0.store.get_user(u0.json()["id"]) is None, r.text
-ok("1: never signed in → 204 and gone; signed in → 202, locked (3, keys end), the name stays taken, asking again "
-   "keeps the date; delete_grace_days=0 → 204")
+ok(
+    "1: never signed in → 204 and gone; signed in → 202, locked (3, keys end), the name stays taken, asking again "
+    "keeps the date; delete_grace_days=0 → 204"
+)
 
 # ══ 2. the cleanup after the deadline, through the one deletion path ═══════════════════════════════════════════
 gone = create(username="gcvictim")
@@ -181,8 +201,12 @@ assert auth.store.gc_provisioning(deadline) == 1 and row(gone["id"]) is None
 lines = audit(auth)
 assert not any(a["username"] == "gcvictim" for a in lines), "the audit still names the deleted account"
 assert any(a["event"] == "probe_line" and a["username"] == f"deleted#{gone['id']}" for a in lines)
-assert any(a["event"] == "user_delete" and f"uid={gone['id']}" in (a["detail"] or "") and "reason=delete_after"
-           in (a["detail"] or "") for a in lines)
+assert any(
+    a["event"] == "user_delete"
+    and f"uid={gone['id']}" in (a["detail"] or "")
+    and "reason=delete_after" in (a["detail"] or "")
+    for a in lines
+)
 # TinySesam.gc() and `tinysesam gc` (the systemd timer) run the same step.
 via_gc = create(username="viagc")
 signed_in(via_gc["id"])
@@ -204,8 +228,10 @@ c.delete(f"/auth/api/users/{kept['id']}", headers=H(key))
 auth.store._exec("UPDATE users SET delete_after=?, managed_by=NULL WHERE id=?", (int(time.time()) - 1, kept["id"]))
 assert auth.store.gc_provisioning(int(time.time())) == 0 and row(kept["id"]) is not None
 assert row(kept["id"])["delete_after"] is None and audit(auth, "provision_delete_cancelled")
-ok("2: the cleanup deletes only after delete_after, through remove_account (audit anonymised, user_delete "
-   "reason=delete_after); TinySesam.gc() and `tinysesam gc` do it too; a released account is kept")
+ok(
+    "2: the cleanup deletes only after delete_after, through remove_account (audit anonymised, user_delete "
+    "reason=delete_after); TinySesam.gc() and `tinysesam gc` do it too; a released account is kept"
+)
 
 # ══ 3. restore within the period; afterwards gone ══════════════════════════════════════════════════════════════
 back = create(username="comeback")
@@ -227,11 +253,15 @@ try:
     assert back["id"] not in [u["id"] for u in c.get("/auth/api/users?limit=200", headers=H(key)).json()["users"]]
 finally:
     prov._now = real_now
-assert auth.store.cancel_deletion(back["id"], deadline + 1) is False, "the store took a deletion back after the deadline"
+assert auth.store.cancel_deletion(back["id"], deadline + 1) is False, (
+    "the store took a deletion back after the deadline"
+)
 assert row(back["id"])["delete_after"] == deadline
-assert auth.store.cancel_deletion(back["id"]) is True and row(back["id"])["disabled"] == 0      # the operator may
-ok("3: restore within the period → active (audit provision_restore), twice → 409 not_deleting; after the deadline "
-   "GET, list and restore answer 404 and the store refuses; the operator may still")
+assert auth.store.cancel_deletion(back["id"]) is True and row(back["id"])["disabled"] == 0  # the operator may
+ok(
+    "3: restore within the period → active (audit provision_restore), twice → 409 not_deleting; after the deadline "
+    "GET, list and restore answer 404 and the store refuses; the operator may still"
+)
 
 # ══ 4. limits per hour and per day ═════════════════════════════════════════════════════════════════════════════
 fixed = (int(time.time()) // 86400) * 86400 + 600
@@ -244,8 +274,12 @@ seclog.addHandler(handler)
 try:
     a4, app4, key4 = build(apps=apps(limits={"delete_per_hour": 2, "delete_per_day": 3}))
     c4 = client(app4)
-    ids = [c4.post("/auth/api/users", headers=H(key4), json={"username": f"lim{i}", "roles": ["example-member"]})
-           .json()["id"] for i in range(5)]
+    ids = [
+        c4.post("/auth/api/users", headers=H(key4), json={"username": f"lim{i}", "roles": ["example-member"]}).json()[
+            "id"
+        ]
+        for i in range(5)
+    ]
     first_two = [c4.delete(f"/auth/api/users/{i}", headers=H(key4)).status_code for i in ids[:2]]
     assert first_two == [204, 204], first_two
     r = c4.delete(f"/auth/api/users/{ids[2]}", headers=H(key4))
@@ -265,8 +299,10 @@ try:
 finally:
     prov._now = real_now
     seclog.removeHandler(handler)
-ok("4: delete_per_hour and delete_per_day → 429 limit with Retry-After to the end of the window, security-log line, "
-   "audit provision_throttled; the self-description counts down")
+ok(
+    "4: delete_per_hour and delete_per_day → 429 limit with Retry-After to the end of the window, security-log line, "
+    "audit provision_throttled; the self-description counts down"
+)
 
 # ══ 5. adopt by CLI: only what the rule lets through; --dry-run writes nothing ══════════════════════════════════
 plain = auth.create_user("plain", roles=["example-member"])
@@ -279,37 +315,71 @@ other_app = auth.create_user("otherapp", roles=["example-member"])
 auth.store._exec("UPDATE users SET managed_by='other' WHERE id=?", (other_app,))
 cfg_file = os.path.join(tempfile.mkdtemp(), "probe_cfg.py")
 with open(cfg_file, "w", encoding="utf-8") as fh:
-    fh.write("from tinysesam import TinySesamConfig\n"
-             f"cfg = TinySesamConfig(**{config(auth.cfg.db_path)!r})\n")
-code, out, err = run_cli(["adopt", "--db", auth.cfg.db_path, "--config", f"{cfg_file}:cfg", "--app", "example",
-                          "--with-role", "example-member", "--dry-run"])
+    fh.write(f"from tinysesam import TinySesamConfig\ncfg = TinySesamConfig(**{config(auth.cfg.db_path)!r})\n")
+code, out, err = run_cli(
+    [
+        "adopt",
+        "--db",
+        auth.cfg.db_path,
+        "--config",
+        f"{cfg_file}:cfg",
+        "--app",
+        "example",
+        "--with-role",
+        "example-member",
+        "--dry-run",
+    ]
+)
 assert code == 0, err
 assert f"would adopt #{plain} plain" in out, out
 assert not any(row(i)["managed_by"] == "example" for i in (plain, mixed, boss_like, lead, machine)), "dry run wrote"
-for uid, why in ((mixed, "foreign_roles"), (boss_like, "admin"), (lead, "delegate"), (machine, "service"),
-                 (other_app, "managed")):
+for uid, why in (
+    (mixed, "foreign_roles"),
+    (boss_like, "admin"),
+    (lead, "delegate"),
+    (machine, "service"),
+    (other_app, "managed"),
+):
     assert f"skipped #{uid} " in out and why in out.split(f"skipped #{uid} ")[1].split("\n")[0], (uid, why, out)
-code, out, err = run_cli(["adopt", "--db", auth.cfg.db_path, "--config", f"{cfg_file}:cfg", "--app", "example",
-                          "--with-role", "example-member"])
+code, out, err = run_cli(
+    [
+        "adopt",
+        "--db",
+        auth.cfg.db_path,
+        "--config",
+        f"{cfg_file}:cfg",
+        "--app",
+        "example",
+        "--with-role",
+        "example-member",
+    ]
+)
 assert code == 0 and f"adopted #{plain} plain" in out, (out, err)
 assert row(plain)["managed_by"] == "example" and row(mixed)["managed_by"] is None and row(lead)["managed_by"] is None
 assert row(other_app)["managed_by"] == "other" and row(boss_like)["managed_by"] is None
-assert any(a["event"] == "account_adopted" and a["username"] == "plain" and "source=cli" in a["detail"]
-           for a in audit(auth))
-code, out, err = run_cli(["adopt", "--db", auth.cfg.db_path, "--config", f"{cfg_file}:cfg", "--app", "example",
-                          "--user", "bare"])
+assert any(
+    a["event"] == "account_adopted" and a["username"] == "plain" and "source=cli" in a["detail"] for a in audit(auth)
+)
+code, out, err = run_cli(
+    ["adopt", "--db", auth.cfg.db_path, "--config", f"{cfg_file}:cfg", "--app", "example", "--user", "bare"]
+)
 assert "skipped" in out and "no_roles" in out and row(bare)["managed_by"] is None, out
 with open(cfg_file, "a", encoding="utf-8") as fh:
     fh.write("wrong = 5\n")
-code, out, err = run_cli(["adopt", "--db", auth.cfg.db_path, "--config", f"{cfg_file}:wrong", "--app", "example",
-                          "--user", "bare"])
+code, out, err = run_cli(
+    ["adopt", "--db", auth.cfg.db_path, "--config", f"{cfg_file}:wrong", "--app", "example", "--user", "bare"]
+)
 assert code == 1 and "is a int" in err and "TinySesam" in err, (code, err)
 code, out, err = run_cli(["adopt", "--db", auth.cfg.db_path, "--config", f"{cfg_file}:cfg", "--app", "example"])
 assert code == 2 and "never takes every account" in err, (code, err)
-assert prov.adopt_refusal(prov.normalize_apps(auth.cfg)["example"], row(mixed), ["example-member", "staff"]) == \
-    "foreign_roles"
-ok("5: adopt --with-role takes only accounts whose roles all lie in the allowlist (not mixed, admin, delegate, "
-   "service, another application's, none); --dry-run writes nothing; no selector → refused; audit account_adopted")
+assert (
+    prov.adopt_refusal(prov.normalize_apps(auth.cfg)["example"], row(mixed), ["example-member", "staff"])
+    == "foreign_roles"
+)
+ok(
+    "5: adopt --with-role takes only accounts whose roles all lie in the allowlist (not mixed, admin, delegate, "
+    "service, another application's, none); --dry-run writes nothing; no selector → refused; audit account_adopted"
+)
 
 # ══ 6. panel: the managing application; a delegate sees application accounts only in scope ════════════════════
 boss = auth.create_user("boss", password=PW, is_admin=True)
@@ -332,13 +402,15 @@ team_lead = auth.create_user("teamlead", password=PW, roles=["teamadmin"])
 lead_c = session(auth, app, team_lead)
 seen = [u["username"] for u in lead_c.get(f"{A}/api/users").json()]
 assert "scoped" in seen and "unscoped" not in seen and "plain" in seen and "mixed" not in seen, seen
-assert lead_c.get(A).text.count('const APPS=[];') == 1, "a delegate gets the application list"
+assert lead_c.get(A).text.count("const APPS=[];") == 1, "a delegate gets the application list"
 
 # The hint "no application could take this account over" (panel, administrators only): the rule of the Take-over action.
 lst = {u["username"]: u for u in admin_c.get(f"{A}/api/users").json()}
 assert lst["bare"]["no_app_fits"] is True, "an account without a role gets no hint"
 assert lst["mixed"]["no_app_fits"] is True and lst["lead"]["no_app_fits"] is True, "foreign role / delegate: no hint"
-assert lst["scoped"]["no_app_fits"] is False and lst["plain"]["no_app_fits"] is False, "a fitting/managed account is flagged"
+assert lst["scoped"]["no_app_fits"] is False and lst["plain"]["no_app_fits"] is False, (
+    "a fitting/managed account is flagged"
+)
 assert lst["boss"]["no_app_fits"] is False and lst["machine"]["no_app_fits"] is False, "admin/service are no candidates"
 assert lst["orphan"]["no_app_fits"] is False, "an account of a retired application is managed already"
 for u in lead_c.get(f"{A}/api/users").json():
@@ -346,10 +418,14 @@ for u in lead_c.get(f"{A}/api/users").json():
 assert "no_app_fits" in page and "noappfits" in page
 assert prov.no_app_can_adopt({}, row(bare), []) is False, "no applications configured: no hint"
 assert prov.no_app_can_adopt(prov.normalize_apps(auth.cfg), row(bare), []) is True
-ok("6b: hint no_app_fits — no role, foreign role, delegate: yes; fitting, managed, admin, service, delegate view: no; "
-   "no applications: no")
-ok("6: the panel lists managed_by with the application's name, an unconfigured one as such; a delegate sees an "
-   "application's account only when all its roles are in scope, and no application list")
+ok(
+    "6b: hint no_app_fits — no role, foreign role, delegate: yes; fitting, managed, admin, service, delegate view: no; "
+    "no applications: no"
+)
+ok(
+    "6: the panel lists managed_by with the application's name, an unconfigured one as such; a delegate sees an "
+    "application's account only when all its roles are in scope, and no application list"
+)
 
 # ══ 7. the whole-account rule ══════════════════════════════════════════════════════════════════════════════════
 shared = create(username="shared")
@@ -360,8 +436,12 @@ assert r.status_code == 409 and r.json()["error"] == "account_shared" and row(sh
 auth.store._exec("UPDATE users SET delete_after=?, disabled=3 WHERE id=?", (int(time.time()) + 999, shared["id"]))
 r = c.post(f"/auth/api/users/{shared['id']}/restore", headers=H(key))
 assert r.status_code == 409 and r.json()["error"] == "account_shared", r.text
-for path, method in ((f"/auth/api/users/{boss}", "delete"), (f"/auth/api/users/{boss}/restore", "post"),
-                     ("/auth/api/users/999999", "delete"), (f"/auth/api/users/{mixed}", "delete")):
+for path, method in (
+    (f"/auth/api/users/{boss}", "delete"),
+    (f"/auth/api/users/{boss}/restore", "post"),
+    ("/auth/api/users/999999", "delete"),
+    (f"/auth/api/users/{mixed}", "delete"),
+):
     assert getattr(c, method)(path, headers=H(key)).status_code == 404, path
 ok("7: a foreign role → DELETE and restore 409 account_shared; an admin or a missing account → 404")
 
@@ -369,19 +449,30 @@ ok("7: a foreign role → DELETE and restore 409 account_shared; an admin or a m
 pend = create(username="pending")
 signed_in(pend["id"])
 c.delete(f"/auth/api/users/{pend['id']}", headers=H(key))
-for method, path, body in (("post", "enable", None), ("post", "disable", None), ("post", "signin-link", None),
-                           ("patch", "", {"display_name": "X"})):
-    r = getattr(c, method)(f"/auth/api/users/{pend['id']}" + (f"/{path}" if path else ""), headers=H(key),
-                           **({"json": body} if body is not None else {}))
+for method, path, body in (
+    ("post", "enable", None),
+    ("post", "disable", None),
+    ("post", "signin-link", None),
+    ("patch", "", {"display_name": "X"}),
+):
+    r = getattr(c, method)(
+        f"/auth/api/users/{pend['id']}" + (f"/{path}" if path else ""),
+        headers=H(key),
+        **({"json": body} if body is not None else {}),
+    )
     assert r.status_code == 409 and r.json()["error"] == "account_deleting", (path, r.status_code, r.text)
 assert row(pend["id"])["disabled"] == 3 and row(pend["id"])["delete_after"]
 assert auth.store.unlock_by_app(pend["id"]) is False and row(pend["id"])["disabled"] == 3
 assert auth.set_disabled(pend["id"], False) and row(pend["id"])["delete_after"] is None
 assert row(pend["id"])["disabled"] == 0
-assert any(a["event"] == "provision_restore" and a["username"] == "pending" and "by=operator" in a["detail"]
-           for a in audit(auth))
-ok("8: during the period enable/disable/link/PATCH → 409 account_deleting, the store never unlocks it by app; the "
-   "operator's unlock ends the deletion (audit)")
+assert any(
+    a["event"] == "provision_restore" and a["username"] == "pending" and "by=operator" in a["detail"]
+    for a in audit(auth)
+)
+ok(
+    "8: during the period enable/disable/link/PATCH → 409 account_deleting, the store never unlocks it by app; the "
+    "operator's unlock ends the deletion (audit)"
+)
 
 # ══ 9. panel actions: take over, release, cancel ═══════════════════════════════════════════════════════════════
 cand = auth.create_user("candidate", roles=["example-member"])
@@ -396,8 +487,10 @@ assert r.status_code == 409 and "allowlist" in r.json()["detail"] and row(wide)[
 assert admin_c.post(f"{A}/api/users/{cand}/adopt", json={"app": "nope"}).status_code == 400
 r = admin_c.post(f"{A}/api/users/{cand}/adopt", json={"app": "example"})
 assert r.status_code == 200 and row(cand)["managed_by"] == "example", r.text
-assert any(a["event"] == "account_adopted" and a["username"] == "candidate" and "actor=boss" in a["detail"]
-           for a in audit(auth))
+assert any(
+    a["event"] == "account_adopted" and a["username"] == "candidate" and "actor=boss" in a["detail"]
+    for a in audit(auth)
+)
 assert admin_c.post(f"{A}/api/users/{cand}/adopt", json={"app": "example"}).status_code == 409
 assert stale_c.post(f"{A}/api/users/{cand}/release").status_code in (401, 403) and row(cand)["managed_by"]
 assert admin_c.post(f"{A}/api/users/{cand}/release").status_code == 200 and row(cand)["managed_by"] is None
@@ -423,8 +516,10 @@ assert lead_c.post(f"{A}/api/users/{canc['id']}/restore").status_code == 403
 assert admin_c.post(f"{A}/api/users/{canc['id']}/restore").status_code == 200
 assert row(canc["id"])["delete_after"] is None and row(canc["id"])["disabled"] == 0
 assert admin_c.post(f"{A}/api/users/{canc['id']}/restore").status_code == 409
-ok("9: panel — take over only by an administrator with a fresh confirmation and under the rule (409 with the "
-   "reason), release (also an unconfigured application's), cancel a deletion; audit under the account")
+ok(
+    "9: panel — take over only by an administrator with a fresh confirmation and under the rule (409 with the "
+    "reason), release (also an unconfigured application's), cancel a deletion; audit under the account"
+)
 
 # ══ 10. start warning for an application that is not configured ═══════════════════════════════════════════════
 buf = io.StringIO()
@@ -434,7 +529,7 @@ try:
     orphaned = auth.store.get_user_by_name("otherapp")["id"]
     assert row(orphaned)["managed_by"] == "other"
     with TinySesam(TinySesamConfig(**config(auth.cfg.db_path))):
-        pass                                     # the start check runs in the constructor
+        pass  # the start check runs in the constructor
 finally:
     logging.getLogger("tinysesam").removeHandler(handler)
 assert "account(s) are managed by the application other, which is not configured" in buf.getvalue(), buf.getvalue()
@@ -467,8 +562,9 @@ assert any(a["event"] == "magic_app_link_refused" and a["username"] == "p4panel"
 assert not auth.peek_magic(token_of(p_panel), purpose="login"), "the refused link stays usable"
 # A delegate adds a role of the team scope that is not the application's.
 p_lead = create(username="p4lead")
-assert lead_c.post(f"{A}/api/users/{p_lead['id']}/roles", json={"roles": ["example-member", "editors"]}) \
-    .status_code == 200
+assert (
+    lead_c.post(f"{A}/api/users/{p_lead['id']}/roles", json={"roles": ["example-member", "editors"]}).status_code == 200
+)
 cc, r = redeem(token_of(p_lead))
 assert r.status_code == 403 and not cc.cookies.get(auth.session_cookie_name), r.status_code
 # The operator releases it by CLI.
@@ -486,9 +582,11 @@ assert r.status_code == 403 and not cc.cookies.get(auth.session_cookie_name), r.
 op_link = auth.create_signin_link(p_panel["id"], ttl_min=10)["url"].rsplit("/", 1)[1]
 cc, r = redeem(op_link)
 assert r.status_code == 303 and cc.cookies.get(auth.session_cookie_name), r.status_code
-ok("11: the application's link signs nobody in after a foreign role by the operator or a delegate, a release by CLI, "
-   "or a sign-in since it was issued (spent, audit magic_app_link_refused); an untouched link and the operator's "
-   "own link still work")
+ok(
+    "11: the application's link signs nobody in after a foreign role by the operator or a delegate, a release by CLI, "
+    "or a sign-in since it was issued (spent, audit magic_app_link_refused); an untouched link and the operator's "
+    "own link still work"
+)
 
 # ══ 12. CLI release|restore|list, listing, self-description, config_check ═══════════════════════════════════════
 lst_user = create(username="listme")
@@ -503,8 +601,9 @@ code, out, err = run_cli(["list", "--db", auth.cfg.db_path, "--config", f"{cfg_f
 assert "other (not configured)" in out and "example (not configured)" not in out, out
 code, out, err = run_cli(["restore", "--db", auth.cfg.db_path, "listme"])
 assert code == 0 and row(lst_user["id"])["delete_after"] is None and row(lst_user["id"])["disabled"] == 0, (out, err)
-assert any(a["event"] == "provision_restore" and a["username"] == "listme" and "source=cli" in a["detail"]
-           for a in audit(auth))
+assert any(
+    a["event"] == "provision_restore" and a["username"] == "listme" and "source=cli" in a["detail"] for a in audit(auth)
+)
 assert run_cli(["restore", "--db", auth.cfg.db_path, "listme"])[0] == 1
 code, out, err = run_cli(["release", "--db", auth.cfg.db_path, "--app", "example", "--dry-run"])
 assert code == 0 and "would release" in out and row(lst_user["id"])["managed_by"] == "example", out
@@ -517,9 +616,12 @@ def errors(**over):
 assert any("delete_grace_days=31" in e for e in errors(apps=apps(delete_grace_days=31)))
 assert any("delete_grace_days=-1" in e for e in errors(apps=apps(delete_grace_days=-1)))
 assert not [e for e in errors(apps=apps(delete_grace_days=0)) if "delete_grace_days" in e]
-assert prov.normalize_apps(TinySesamConfig(**config(apps=apps(delete_grace_days=99))))["example"][
-    "delete_grace_days"] == 7, "a value changed at runtime out of range is not the default"
-ok("12: CLI list (state, not configured), restore (audit), release --dry-run; listing state=deleting with "
-   "delete_after; config_check bounds delete_grace_days 0–30")
+assert (
+    prov.normalize_apps(TinySesamConfig(**config(apps=apps(delete_grace_days=99))))["example"]["delete_grace_days"] == 7
+), "a value changed at runtime out of range is not the default"
+ok(
+    "12: CLI list (state, not configured), restore (audit), release --dry-run; listing state=deleting with "
+    "delete_after; config_check bounds delete_grace_days 0–30"
+)
 
 print("OK test_accounts_stage_b")

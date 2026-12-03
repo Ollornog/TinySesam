@@ -7,6 +7,7 @@ produce, with the event word substituted? It lives here once, so the two cannot 
 
 Nothing in this module runs at import beyond reading `tinysesam/security.py` (the event-word constants).
 """
+
 import ast
 import itertools
 import os
@@ -28,8 +29,13 @@ def security_constants():
     tree = ast.parse(read(os.path.join(PACKAGE, "security.py")))
     const = {}
     for k in tree.body:
-        if (isinstance(k, ast.Assign) and len(k.targets) == 1 and isinstance(k.targets[0], ast.Name)
-                and isinstance(k.value, ast.Constant) and isinstance(k.value.value, str)):
+        if (
+            isinstance(k, ast.Assign)
+            and len(k.targets) == 1
+            and isinstance(k.targets[0], ast.Name)
+            and isinstance(k.value, ast.Constant)
+            and isinstance(k.value.value, str)
+        ):
             const[k.targets[0].id] = k.value.value
     event = set()
     for k in tree.body:
@@ -50,7 +56,7 @@ def values(node, const, event, local=None):
     if isinstance(node, ast.Attribute) and node.attr in const:
         return {const[node.attr]}
     if isinstance(node, ast.Name) and node.id in local:
-        rest = {k: v for k, v in local.items() if k != node.id}      # no cycles
+        rest = {k: v for k, v in local.items() if k != node.id}  # no cycles
         return values(local[node.id], const, event, rest)
     if isinstance(node, ast.Name) and node.id in const:
         return {const[node.id]}
@@ -97,17 +103,18 @@ def seclog_calls(source):
         if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
             local = {}
             for z in ast.walk(f):
-                if (isinstance(z, ast.Assign) and len(z.targets) == 1 and isinstance(z.targets[0], ast.Name)):
+                if isinstance(z, ast.Assign) and len(z.targets) == 1 and isinstance(z.targets[0], ast.Name):
                     local[z.targets[0].id] = z.value
             areas.append((f, local))
     seen = set()
-    for area, local in reversed(areas):          # innermost scopes first
+    for area, local in reversed(areas):  # innermost scopes first
         for k in ast.walk(area):
             if id(k) in seen:
                 continue
-            if (isinstance(k, ast.Call) and isinstance(k.func, ast.Attribute) and k.func.attr in LEVEL):
+            if isinstance(k, ast.Call) and isinstance(k.func, ast.Attribute) and k.func.attr in LEVEL:
                 w = k.func.value
-                if (isinstance(w, ast.Name) and w.id == "seclog") or \
-                   (isinstance(w, ast.Attribute) and w.attr == "seclog"):
+                if (isinstance(w, ast.Name) and w.id == "seclog") or (
+                    isinstance(w, ast.Attribute) and w.attr == "seclog"
+                ):
                     seen.add(id(k))
                     yield k, local

@@ -1,4 +1,5 @@
 """Group→Role-Mapping (IdP groups → local roles) + available_roles im Admin-Panel."""
+
 import os
 import tempfile
 from fastapi import FastAPI
@@ -13,7 +14,7 @@ def ok(name):
 # ---------- apply_idp_groups: sync of mapped roles, manual ones stay, __admin__ follows the IdP (H-5) ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
 auth = TinySesam(TinySesamConfig(db_path=db, csrf_enabled=False, cookie_secure=False))
-uid = auth.create_user("bob", roles=["manual"])   # manually assigned role
+uid = auth.create_user("bob", roles=["manual"])  # manually assigned role
 mapping = {"editors": "editor", "admins": "__admin__", "viewers": "viewer"}
 
 # has editors + admins → editor role + admin flag; manual role stays
@@ -51,13 +52,24 @@ os.remove(db)
 
 # ---------- LDAP login applies ldap_group_role_map ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(db_path=db, csrf_enabled=False, cookie_secure=False,
-                                 ldap_enabled=True, ldap_url="ldap://x", ldap_allow_plaintext=True,
-                                 ldap_group_role_map={"staff": "editor"}))
+auth = TinySesam(
+    TinySesamConfig(
+        db_path=db,
+        csrf_enabled=False,
+        cookie_secure=False,
+        ldap_enabled=True,
+        ldap_url="ldap://x",
+        ldap_allow_plaintext=True,
+        ldap_group_role_map={"staff": "editor"},
+    )
+)
+
 
 class FakeLDAP:
     def authenticate(self, u, p):
         return {"username": u, "email": None, "name": u, "groups": ["cn=staff,ou=groups"]} if p == "x" else None
+
+
 auth.ldap = FakeLDAP()
 u = auth._check_ldap("alice", "x")
 assert u and auth.has_role(u, "editor")
@@ -66,10 +78,12 @@ os.remove(db)
 
 # ---------- Admin panel: available_roles end up as ROLES in the panel HTML ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(db_path=db, csrf_enabled=False, cookie_secure=False,
-                                 available_roles=["editor", "viewer"]))
+auth = TinySesam(
+    TinySesamConfig(db_path=db, csrf_enabled=False, cookie_secure=False, available_roles=["editor", "viewer"])
+)
 auth.ensure_admin("admin", "dummy123")
-app = FastAPI(); app.include_router(auth.router())
+app = FastAPI()
+app.include_router(auth.router())
 c = TestClient(app)
 c.post("/auth/login", data={"username": "admin", "password": "dummy123"}, follow_redirects=False)
 html = c.get("/auth/admin", headers={"Accept": "text/html"}).text

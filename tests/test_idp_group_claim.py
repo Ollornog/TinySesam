@@ -6,6 +6,7 @@ every mapped role — and the admin flag the provider had granted — at each su
 there synchronises, an empty one included; a missing one leaves the roles and logs a warning. The periodic re-check
 (`_oidc_swap`) already followed this rule.
 """
+
 from __future__ import annotations
 
 import io
@@ -37,18 +38,33 @@ class _Claims(dict):
 
 def oidc_app(**cfg):
     """OIDC without network: discovery prefilled, the token exchange returns `state["claims"]`."""
-    values = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False, oidc_enabled=True,
-                  oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret", base_url="http://testserver",
-                  csrf_enabled=False, oidc_group_role_map={"staff": "editor", "admins": "__admin__"})
+    values = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        oidc_enabled=True,
+        oidc_issuer=IDP,
+        oidc_client_id="probe",
+        oidc_client_secret="secret",
+        base_url="http://testserver",
+        csrf_enabled=False,
+        oidc_group_role_map={"staff": "editor", "admins": "__admin__"},
+    )
     values.update(cfg)
     auth = TinySesam(TinySesamConfig(**values))
     app = FastAPI()
     app.include_router(auth.router())
-    auth.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
-                       "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+    auth.oidc._meta = {
+        "issuer": IDP,
+        "authorization_endpoint": IDP + "/authorize",
+        "token_endpoint": IDP + "/token",
+        "userinfo_endpoint": IDP + "/userinfo",
+        "jwks_uri": IDP + "/jwks",
+    }
     state = {"claims": {}, "userinfo": {}}
     auth.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-        _Claims({**state["claims"], "nonce": nonce}), {"access_token": "at"})
+        _Claims({**state["claims"], "nonce": nonce}),
+        {"access_token": "at"},
+    )
     auth.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo(dict(state["userinfo"]), expected_sub)
     return auth, app, state
 

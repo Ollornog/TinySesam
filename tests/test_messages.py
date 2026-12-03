@@ -4,6 +4,7 @@ Until 0.24.5 every page put its error line into the card itself (`<div class=err
 sign-in page the notice after signing out as a grey line. Checked per page: the text is NOT in the card,
 but in the box `.messages` behind it, with kind and symbol; without a message there is no empty box.
 """
+
 import os
 import re
 import tempfile
@@ -15,10 +16,22 @@ def ok(name):
     print(f"  ✓ {name}")
 
 
-auth = TinySesam(TinySesamConfig(
-    csrf_enabled=False, lang="de", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), rp_name="Messages",
-    passkey_enabled=False, pin_enabled=True, magiclink_enabled=True, password_reset_enabled=True,
-    allow_signup=True, totp_enabled=True, resource_locks_enabled=True, base_url="https://auth.example.com"))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        rp_name="Messages",
+        passkey_enabled=False,
+        pin_enabled=True,
+        magiclink_enabled=True,
+        password_reset_enabled=True,
+        allow_signup=True,
+        totp_enabled=True,
+        resource_locks_enabled=True,
+        base_url="https://auth.example.com",
+    )
+)
 
 PROBE = "Probe message 4711"
 
@@ -40,8 +53,14 @@ def page_html(page_name, **ctx):
 
 # ---------- Error on every page ----------
 ERROR_PAGES = {
-    "login": {"next": "/"}, "totp": {"next": "/"}, "register": {"next": "/"}, "magic_request": {"next": "/"},
-    "forgot": {}, "reset": {"token": "x"}, "reauth": {"next": "/"}, "pin": {"next": "/"},
+    "login": {"next": "/"},
+    "totp": {"next": "/"},
+    "register": {"next": "/"},
+    "magic_request": {"next": "/"},
+    "forgot": {},
+    "reset": {"token": "x"},
+    "reauth": {"next": "/"},
+    "pin": {"next": "/"},
     "resource_unlock": {"name": "vault", "kind": "pin", "label": "Vault", "next": "/"},
 }
 for name, ctx in ERROR_PAGES.items():
@@ -57,10 +76,11 @@ ok(f"errors on {len(ERROR_PAGES)} pages: as message with symbol below the card, 
 
 # ---------- Success and “Link ungültig” ----------
 for name, ctx, kind, key_name in (
-        ("register", {"next": "/", "sent_verify": True}, "ok", "reg.verify"),
-        ("magic_request", {"next": "/", "sent": True}, "ok", "magic.sent"),
-        ("forgot", {"sent": True}, "ok", "magic.sent"),
-        ("magic_invalid", {}, "error", "magic.invalid")):
+    ("register", {"next": "/", "sent_verify": True}, "ok", "reg.verify"),
+    ("magic_request", {"next": "/", "sent": True}, "ok", "magic.sent"),
+    ("forgot", {"sent": True}, "ok", "magic.sent"),
+    ("magic_invalid", {}, "error", "magic.invalid"),
+):
     html = page_html(name, **ctx)
     mapping, rest = split(html)
     text = auth.t(key_name)

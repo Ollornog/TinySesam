@@ -16,6 +16,7 @@ The copies for the three cases are taken with SQLite's backup API plus the key f
 (docs/OPERATIONS.md, "Updating"). Without the tag in the clone the suite fails (as the baseline test): a check that saw
 nothing is no green — `git fetch origin tag v0.30.0`.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -71,8 +72,12 @@ def digest(path) -> str:
 
 # ---------------------------------------------------------------- the database of the release
 work = tempfile.mkdtemp(prefix="ts-upgrade-")
-known = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", f"{TAG}^{{commit}}"],
-                       capture_output=True).returncode == 0
+known = (
+    subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", f"{TAG}^{{commit}}"], capture_output=True
+    ).returncode
+    == 0
+)
 assert known, f"the tag {TAG} is missing in this clone (a shallow clone without tags?): git fetch origin tag {TAG}"
 tree = os.path.join(work, "release")
 os.makedirs(tree)
@@ -92,8 +97,14 @@ print(json.dumps({"uid": uid, "key": key, "version": tinysesam.__version__}))
 auth.close()
 """
 db0 = os.path.join(origin, "auth.db")
-made = subprocess.run([sys.executable, "-c", MAKE, db0, PW, SECRET], cwd=origin, capture_output=True, text=True,
-                      timeout=180, env={**os.environ, "PYTHONPATH": tree})
+made = subprocess.run(
+    [sys.executable, "-c", MAKE, db0, PW, SECRET],
+    cwd=origin,
+    capture_output=True,
+    text=True,
+    timeout=180,
+    env={**os.environ, "PYTHONPATH": tree},
+)
 assert made.returncode == 0, made.stderr[-2000:]
 release = json.loads(made.stdout.strip().splitlines()[-1])
 assert release["version"] == Store.LAST_MIGRATING_RELEASE, release
@@ -105,7 +116,7 @@ ok(f"{TAG} made a database (schema {stamp(db0)}) with an account, a TOTP secret 
 single_db = copy(db0, os.path.join(work, "single"))
 lines = []
 handler = logging.Handler()
-handler.emit = lambda rec: lines.append(rec.getMessage())     # type: ignore[method-assign]
+handler.emit = lambda rec: lines.append(rec.getMessage())  # type: ignore[method-assign]
 security.seclog.addHandler(handler)
 try:
     auth = TinySesam(TinySesamConfig(db_path=single_db, passkey_enabled=False, apikey_enabled=True))
@@ -121,13 +132,21 @@ try:
     auth.close()
 finally:
     security.seclog.removeHandler(handler)
-ok(f"without [tenants]: schema {Store.SCHEMA_VERSION}, the account's password verifies, the TOTP secret decrypts "
-   "with the same <db>.key; the 0.30.x API key is refused and named pre_pepper (T-126)")
+ok(
+    f"without [tenants]: schema {Store.SCHEMA_VERSION}, the account's password verifies, the TOTP secret decrypts "
+    "with the same <db>.key; the 0.30.x API key is refused and named pre_pepper (T-126)"
+)
 
 # ---------------------------------------------------------------- with [tenants]
 tenant_db = copy(db0, os.path.join(work, "tenants"))
-tenants = Tenants(TinySesamConfig(db_path=tenant_db, passkey_enabled=False, base_url="https://auth.example.com",
-                                  tenants={"hoster_db": os.path.join(work, "tenants", "hoster.db")}))
+tenants = Tenants(
+    TinySesamConfig(
+        db_path=tenant_db,
+        passkey_enabled=False,
+        base_url="https://auth.example.com",
+        tenants={"hoster_db": os.path.join(work, "tenants", "hoster.db")},
+    )
+)
 with tenants.open("main") as main:
     assert main.cfg.db_path == tenant_db and stamp(tenant_db) == Store.SCHEMA_VERSION
     alice = main.find_user("alice")
@@ -152,8 +171,10 @@ else:
     raise AssertionError("a database stamped 25 was opened")
 assert digest(old_db) == before and stamp(old_db) == 25, "the refused file was changed"
 assert not os.path.exists(old_db + "-wal") and not os.path.exists(old_db + "-shm"), "the refused file got a WAL"
-ok(f"counter-probe: a file stamped 25 is refused with ConfigError (names schema {Store.BASELINE_SCHEMA} and "
-   f"{Store.LAST_MIGRATING_RELEASE}) and stays byte for byte as it was, without -wal or -shm")
+ok(
+    f"counter-probe: a file stamped 25 is refused with ConfigError (names schema {Store.BASELINE_SCHEMA} and "
+    f"{Store.LAST_MIGRATING_RELEASE}) and stays byte for byte as it was, without -wal or -shm"
+)
 
 shutil.rmtree(work, ignore_errors=True)
 print("test_upgrade_release: all green")

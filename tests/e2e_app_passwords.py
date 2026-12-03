@@ -15,6 +15,7 @@ containers with the host network, bound to loopback. The containers carry the la
 and a name with this process's ID; they are removed by that name at the end, also after a failure.
 Exit 0 = every check green, 1 = a check red, 77 = Docker or uvicorn missing (skipped, said so).
 """
+
 from __future__ import annotations
 
 import os
@@ -79,11 +80,21 @@ tmp = pathlib.Path(tempfile.mkdtemp(prefix="ts-apppw-e2e-"))
 uid = f"{os.getuid()}:{os.getgid()}"
 
 # ---------- TinySesam ----------
-auth = TinySesam(TinySesamConfig(
-    lang="en", db_path=str(tmp / "t.db"), passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-    forward_auth_enabled=True, base_url="https://auth.example.com", trusted_redirect_hosts=[HOST],
-    trusted_proxies=["127.0.0.1/32"], forward_apps={HOST: {"name": "Files", "app_passwords": True}}))
-MAIN_PW = "Alice-Main-Password-2026"   # the account's own password — it must never pass by Basic auth
+auth = TinySesam(
+    TinySesamConfig(
+        lang="en",
+        db_path=str(tmp / "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        forward_auth_enabled=True,
+        base_url="https://auth.example.com",
+        trusted_redirect_hosts=[HOST],
+        trusted_proxies=["127.0.0.1/32"],
+        forward_apps={HOST: {"name": "Files", "app_passwords": True}},
+    )
+)
+MAIN_PW = "Alice-Main-Password-2026"  # the account's own password — it must never pass by Basic auth
 alice = auth.create_user("alice", MAIN_PW, roles=["editors"])
 ts_app = FastAPI()
 ts_app.include_router(auth.router())
@@ -142,7 +153,9 @@ def caddyfile(name: str, port: int) -> str:
         text = (ROOT / name).read_text(encoding="utf-8")
         text = text.replace("\n{\n", "\n{\n\tauto_https off\n\tadmin off\n", 1)
         app_site = "\nhttps://{$TS_APP_HOST}:{$TS_APP_PORT:443} {"
-        text = text.replace("\nhttps://{$TS_AUTH_HOST} {", f"\nhttp://auth.example.com:{free_port()} {{\n\tbind 127.0.0.1", 1)
+        text = text.replace(
+            "\nhttps://{$TS_AUTH_HOST} {", f"\nhttp://auth.example.com:{free_port()} {{\n\tbind 127.0.0.1", 1
+        )
     else:
         text = "{\n\tauto_https off\n\tadmin off\n}\n" + (ROOT / name).read_text(encoding="utf-8")
         app_site = "\napp.example.com {"
@@ -160,9 +173,26 @@ try:
             break
         except OSError:
             time.sleep(0.1)
-    docker("run", "-d", "--name", names[0], "--label", LABEL, "--network", "host", "--user", uid,
-           "-v", f"{tmp / 'dav'}:/data", RCLONE_IMAGE,
-           "serve", "webdav", "/data", "--addr", f"127.0.0.1:{DAV_PORT}")
+    docker(
+        "run",
+        "-d",
+        "--name",
+        names[0],
+        "--label",
+        LABEL,
+        "--network",
+        "host",
+        "--user",
+        uid,
+        "-v",
+        f"{tmp / 'dav'}:/data",
+        RCLONE_IMAGE,
+        "serve",
+        "webdav",
+        "/data",
+        "--addr",
+        f"127.0.0.1:{DAV_PORT}",
+    )
     print(f"  Caddy {CADDY_IMAGE.split('@')[0]}, rclone {RCLONE_IMAGE.split('@')[0]}, on 127.0.0.1 only")
 
     for variant in ("recipe", "deploy/forward-auth/Caddyfile", "deploy/quickstart/Caddyfile"):
@@ -174,10 +204,27 @@ try:
         cf.write_text(caddyfile(variant, port), encoding="utf-8")
         name = f"{TAG}-caddy-{len(names)}"
         names.append(name)
-        docker("run", "-d", "--name", name, "--label", LABEL, "--network", "host",
-               "-e", f"TS_AUTH_UPSTREAM=127.0.0.1:{TS_PORT}", "-e", f"TS_APP_UPSTREAM=127.0.0.1:{DAV_PORT}",
-               "-e", "TS_TLS=acme", "-e", "TS_AUTH_HOST=auth.example.com",
-               "-v", f"{cf}:/etc/caddy/Caddyfile:ro", CADDY_IMAGE)
+        docker(
+            "run",
+            "-d",
+            "--name",
+            name,
+            "--label",
+            LABEL,
+            "--network",
+            "host",
+            "-e",
+            f"TS_AUTH_UPSTREAM=127.0.0.1:{TS_PORT}",
+            "-e",
+            f"TS_APP_UPSTREAM=127.0.0.1:{DAV_PORT}",
+            "-e",
+            "TS_TLS=acme",
+            "-e",
+            "TS_AUTH_HOST=auth.example.com",
+            "-v",
+            f"{cf}:/etc/caddy/Caddyfile:ro",
+            CADDY_IMAGE,
+        )
         url = f"http://{HOST}:{port}"
         resolve = ["--resolve", f"{HOST}:{port}:127.0.0.1"]
         for _ in range(100):
@@ -193,16 +240,44 @@ try:
 
         def rclone(*args, password=APP_PW, url=url):
             obscured = docker("run", "--rm", "--label", LABEL, RCLONE_IMAGE, "obscure", password).stdout.strip()
-            return docker("run", "--rm", "--label", LABEL, "--network", "host", "--user", uid,
-                          "--add-host", f"{HOST}:127.0.0.1", "-v", f"{tmp / 'in'}:/in",
-                          "-e", "RCLONE_CONFIG=/dev/null", RCLONE_IMAGE, *args,
-                          "--webdav-url", url + "/", "--webdav-vendor", "other", "--webdav-user", "alice",
-                          "--webdav-pass", obscured, "--retries", "1", "--low-level-retries", "1",
-                          check_rc=False)
+            return docker(
+                "run",
+                "--rm",
+                "--label",
+                LABEL,
+                "--network",
+                "host",
+                "--user",
+                uid,
+                "--add-host",
+                f"{HOST}:127.0.0.1",
+                "-v",
+                f"{tmp / 'in'}:/in",
+                "-e",
+                "RCLONE_CONFIG=/dev/null",
+                RCLONE_IMAGE,
+                *args,
+                "--webdav-url",
+                url + "/",
+                "--webdav-vendor",
+                "other",
+                "--webdav-user",
+                "alice",
+                "--webdav-pass",
+                obscured,
+                "--retries",
+                "1",
+                "--low-level-retries",
+                "1",
+                check_rc=False,
+            )
 
         status, head = curl("-X", "PROPFIND", "-H", "Depth: 0", url + "/")
-        check("without credentials: 401 with a Basic challenge from the proxy",
-              status == 401 and 'www-authenticate: basic realm="files"' in head.lower(), head)
+        check(
+            "without credentials: 401 with a Basic challenge from the proxy",
+            status == 401 and 'www-authenticate: basic realm="files"' in head.lower(),
+            head,
+        )
         status, head = curl("-H", "Sec-Fetch-Mode: navigate", "-H", "Accept: text/html", url + "/")
         check("a browser is still sent to the sign-in page (302)", status == 302 and "location:" in head.lower(), head)
 
@@ -212,9 +287,11 @@ try:
         r = rclone("copyto", "/in/hello.txt", f":webdav:{target}")
         check("rclone uploads through Caddy with the app password (PUT, MKCOL)", r.returncode == 0, r.stderr[-400:])
         stored = tmp / "dav" / target
-        check("the file arrived intact at the WebDAV server behind the sub-request",
-              stored.exists() and stored.read_text(encoding="utf-8") == payload,
-              stored.read_text(encoding="utf-8") if stored.exists() else "missing")
+        check(
+            "the file arrived intact at the WebDAV server behind the sub-request",
+            stored.exists() and stored.read_text(encoding="utf-8") == payload,
+            stored.read_text(encoding="utf-8") if stored.exists() else "missing",
+        )
         r = rclone("lsf", "-R", ":webdav:")
         check("rclone lists (PROPFIND Depth 1)", r.returncode == 0 and target in r.stdout, r.stderr[-400:])
         r = rclone("cat", f":webdav:{target}")
@@ -227,10 +304,16 @@ try:
         r = rclone("lsf", ":webdav:", password=MAIN_PW)
         check("rclone with the account's own password fails", r.returncode != 0, r.stdout)
 
-        uses = [a for a in auth.store.recent_audit(500) if a["event"] == "app_password_use"
-                and f"id={created['id']} " in (a["detail"] or "") + " "]
-        check("TinySesam audited the use (app_password_use, host)",
-              any(f"host={HOST}" in (a["detail"] or "") for a in uses), uses)
+        uses = [
+            a
+            for a in auth.store.recent_audit(500)
+            if a["event"] == "app_password_use" and f"id={created['id']} " in (a["detail"] or "") + " "
+        ]
+        check(
+            "TinySesam audited the use (app_password_use, host)",
+            any(f"host={HOST}" in (a["detail"] or "") for a in uses),
+            uses,
+        )
         row = [x for x in auth.list_app_passwords(alice) if x["id"] == created["id"]][0]
         check("last used and address recorded", bool(row["last_used"]) and row["last_ip"] == "127.0.0.1", row)
 

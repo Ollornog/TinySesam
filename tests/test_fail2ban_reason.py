@@ -20,6 +20,7 @@ Four things are measured here, each against the SHIPPED files and not against a 
 Parts that need an optional extra (`webauthn`, `joserfc`) run only when it is installed and say so
 aloud otherwise; the call sites are covered by (1) in any case.
 """
+
 import ast
 import importlib.util
 import io
@@ -37,7 +38,7 @@ from tinysesam import TinySesam, TinySesamConfig, security
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, "tinysesam")
 FILTER_DIR = os.path.join(ROOT, "deploy", "fail2ban")
-_WRONG = itertools.count()      # always NEW wrong passwords: a repetition counts only once (password_repeat_memory)
+_WRONG = itertools.count()  # always NEW wrong passwords: a repetition counts only once (password_repeat_memory)
 
 
 def ok(name):
@@ -162,13 +163,16 @@ for file in sorted(os.listdir(PACKAGE)):
 files_with_filter_lines = {d for d, _ in all_filter_lines}
 # Not vacuous: the places that are known to write filter lines must be FOUND by the analysis.
 # TinySesam's own lines sit in its building blocks since T-112 (`_manager_<part>.py`).
-assert {"oidc.py", "webauthn_.py"} <= files_with_filter_lines \
-    and any(d == "manager.py" or d.startswith("_manager_") for d in files_with_filter_lines), files_with_filter_lines
+assert {"oidc.py", "webauthn_.py"} <= files_with_filter_lines and any(
+    d == "manager.py" or d.startswith("_manager_") for d in files_with_filter_lines
+), files_with_filter_lines
 assert len(all_filter_lines) >= 7, all_filter_lines
 assert not all_violations, all_violations
 assert not all_everywhere, all_everywhere
-ok(f"(1) {len(all_filter_lines)} filter-line call sites in {len(files_with_filter_lines)} files: "
-   "cause only as reason=, no reason= in any security-log call")
+ok(
+    f"(1) {len(all_filter_lines)} filter-line call sites in {len(files_with_filter_lines)} files: "
+    "cause only as reason=, no reason= in any security-log call"
+)
 
 # (3a) mutation of the source text — each variant must turn the analysis red
 MUTATIONS = [
@@ -184,16 +188,18 @@ for file, old, new in MUTATIONS:
     f, v, _u = _check_source(source.replace(old, new), file)
     assert v, f"{file}: '{old}' -> '{new}' was not noticed"
 # A literal keyword and an event word coming from a constant, each with a differently spelled key:
-for snippet in ('seclog.warning("failed login user=%s ip=%s method=password grund=x", u, i)',
-                'security.seclog.warning("%s user=%s ip=%s method=x grund=%s", security.LOG_CHECK, u, i, g)',
-                'security.seclog.warning("%s user=%s ip=%s method=x reason_code=%s", '
-                'security.log_event(m), u, i, g)',
-                'security.seclog.warning("deferred %s user=%s ip=%s grund=pending", "login", u, i)'):
+for snippet in (
+    'seclog.warning("failed login user=%s ip=%s method=password grund=x", u, i)',
+    'security.seclog.warning("%s user=%s ip=%s method=x grund=%s", security.LOG_CHECK, u, i, g)',
+    'security.seclog.warning("%s user=%s ip=%s method=x reason_code=%s", security.log_event(m), u, i, g)',
+    'security.seclog.warning("deferred %s user=%s ip=%s grund=pending", "login", u, i)',
+):
     f, v, _u = _check_source(snippet, "snippet")
     assert f and v, f"not noticed: {snippet}"
 # Controls: the right spelling and an unrelated line are not flagged.
-f, v, u = _check_source('security.seclog.warning("%s user=%s ip=%s method=x reason=%s", '
-                         'security.LOG_SIGN_IN, u, i, g)', "snippet")
+f, v, u = _check_source(
+    'security.seclog.warning("%s user=%s ip=%s method=x reason=%s", security.LOG_SIGN_IN, u, i, g)', "snippet"
+)
 assert f and not v and not u, (f, v, u)
 f, v, u = _check_source('security.seclog.warning("something else grund=%s", g)', "snippet")
 assert not f and not v and u, "a non-filter line is only caught by the broad check"
@@ -254,8 +260,14 @@ def _expect(lines, jail, ip, reason=None, was=""):
 
 
 def new(**cfg):
-    reason = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False, csrf_enabled=False,
-                 passkey_enabled=False, oidc_enabled=False, base_url="http://testserver")
+    reason = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        csrf_enabled=False,
+        passkey_enabled=False,
+        oidc_enabled=False,
+        base_url="http://testserver",
+    )
     reason.update(cfg)
     auth = TinySesam(TinySesamConfig(**reason))
     app = FastAPI()
@@ -290,7 +302,9 @@ with _Recording() as m:
     assert auth._is_password_change_locked("anna", IP1), "precondition: the own bucket applies"
 _expect(m.lines(), JAIL_CHECK, IP1, reason="lockout_password_change", was="verification rejection")
 assert all(z.startswith("WARNING failed verification ") for z in m.lines()), m.lines()
-ok("(2) rejection outside the login: `failed verification ... reason=lockout_password_change` hits the verify jail only")
+ok(
+    "(2) rejection outside the login: `failed verification ... reason=lockout_password_change` hits the verify jail only"
+)
 
 with _Recording() as m:
     auth._deferred("anna", IP1)
@@ -343,6 +357,7 @@ class _DirectoryEmpty:
 class _DirectoryAway:
     def authenticate(self, username, password):
         from tinysesam.ldap_ import DirectoryNotReachable
+
         raise DirectoryNotReachable("connection refused")
 
 
@@ -361,8 +376,7 @@ with _Recording() as m:
     cle.post("/auth/login", data={"username": "lena", "password": f"wrong{next(_WRONG)}"})
 zw = [z for z in m.lines() if "LDAP unreachable" in z]
 assert zw and all(" reason=" in z and "grund=" not in z for z in zw), m.lines()
-assert not any(_hits(JAIL, z) or _hits(JAIL_CHECK, z) for z in m.lines()), \
-    f"an outage must not ban: {m.lines()}"
+assert not any(_hits(JAIL, z) or _hits(JAIL_CHECK, z) for z in m.lines()), f"an outage must not ban: {m.lines()}"
 ok("(2) LDAP outage: `LDAP unreachable ... reason=` and no ban line (no failed attempt)")
 
 # --- passkey (needs the extra `webauthn`) --------------------------------------------------
@@ -379,15 +393,17 @@ if _extra_da("webauthn"):
 
     with _Recording() as m:
         _passkey_finish("gibtsnicht")
-    _expect([z for z in m.lines() if "method=passkey" in z], JAIL, IP4, reason="unknown_key",
-                  was="passkey unknown key")
+    _expect([z for z in m.lines() if "method=passkey" in z], JAIL, IP4, reason="unknown_key", was="passkey unknown key")
     ok("(2) passkey, unknown key: `failed login ... method=passkey reason=unknown_key` hits the login jail")
     with _Recording() as m:
         _passkey_finish("Y3JlZC10ZXN0")
-    zf = _expect([z for z in m.lines() if "method=passkey" in z], JAIL, IP4, reason="*",
-                  was="passkey failed verification")
+    zf = _expect(
+        [z for z in m.lines() if "method=passkey" in z], JAIL, IP4, reason="*", was="passkey failed verification"
+    )
     assert "user=paula " in zf[0] and re.search(r"reason=[A-Za-z]+$", zf[0]), zf
-    ok("(2) passkey, failed check: `failed login user=<owner> ... method=passkey reason=<ExceptionType>` hits the login jail")
+    ok(
+        "(2) passkey, failed check: `failed login user=<owner> ... method=passkey reason=<ExceptionType>` hits the login jail"
+    )
 else:
     print("  - passkey: extra `webauthn` missing -> dynamic part SKIPPED (call sites covered by (1))")
 
@@ -402,14 +418,24 @@ if _extra_da("joserfc"):
         def validate(self, *a, **k):
             pass
 
-    claims = {"sub": "locked-1xx", "preferred_username": "gesperrt", "email": "locked@example.com",
-              "email_verified": True}
+    claims = {
+        "sub": "locked-1xx",
+        "preferred_username": "gesperrt",
+        "email": "locked@example.com",
+        "email_verified": True,
+    }
     auth_o, app_o = new(oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret")
-    auth_o.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize",
-                         "token_endpoint": IDP + "/token", "userinfo_endpoint": IDP + "/userinfo",
-                         "jwks_uri": IDP + "/jwks"}
+    auth_o.oidc._meta = {
+        "issuer": IDP,
+        "authorization_endpoint": IDP + "/authorize",
+        "token_endpoint": IDP + "/token",
+        "userinfo_endpoint": IDP + "/userinfo",
+        "jwks_uri": IDP + "/jwks",
+    }
     auth_o.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-        _Claims({**claims, "nonce": nonce}), {"access_token": "at"})
+        _Claims({**claims, "nonce": nonce}),
+        {"access_token": "at"},
+    )
     auth_o.oidc.userinfo = lambda at, expected_sub="": {}
 
     def _sso_login():
@@ -418,15 +444,14 @@ if _extra_da("joserfc"):
         state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
         return c.get(f"/auth/oidc/callback?code=x&state={state}", follow_redirects=False)
 
-    _sso_login()                                              # the first sign-in creates the account
+    _sso_login()  # the first sign-in creates the account
     account = auth_o.store.get_user_by_name("gesperrt")
     assert account, "precondition: the SSO account exists"
     auth_o.store.set_disabled(account["id"], True)
     with _Recording() as m:
         response = _sso_login()
     assert response.status_code == 403, response.status_code
-    _expect([z for z in m.lines() if "method=oidc" in z], JAIL, IP5, reason="account_locked",
-                  was="SSO locked account")
+    _expect([z for z in m.lines() if "method=oidc" in z], JAIL, IP5, reason="account_locked", was="SSO locked account")
     ok("(2) SSO, locked account: `failed login ... method=oidc reason=account_locked` hits the login jail")
 else:
     print("  - SSO: extra `[oidc]` (joserfc) missing -> dynamic part SKIPPED (call site covered by (1))")
@@ -436,7 +461,7 @@ auth_m, _ = new()
 auth_m.create_user("mia", "Mia-Password-2026")
 IP6 = "203.0.113.46"
 with _Recording() as m:
-    auth_m._rejected("mia", IP6, "lockout_user")                      # real code, untouched
+    auth_m._rejected("mia", IP6, "lockout_user")  # real code, untouched
 clean = m.lines()[-1]
 assert not _problems(clean, JAIL, IP6, reason="lockout_user"), clean
 
@@ -447,7 +472,7 @@ def _bent(msg, *a, **k):
     return _original(msg.replace("reason=", "grund="), *a, **k)
 
 
-security.seclog.warning = _bent        # an instance attribute shadows the method, `del` restores it
+security.seclog.warning = _bent  # an instance attribute shadows the method, `del` restores it
 try:
     with _Recording() as m:
         auth_m._rejected("mia", IP6, "lockout_user")
@@ -459,7 +484,8 @@ assert "grund=lockout_user" in broken, broken
 assert _problems(broken, JAIL, IP6, reason="lockout_user"), "the dynamic check does not notice grund="
 assert not _hits(JAIL, broken), (
     "premise gone: a line with reason= is still read by the jail — then reason= no longer matters, "
-    f"check the failregex: {broken!r}")
+    f"check the failregex: {broken!r}"
+)
 ok("(3) mutation in the process: a place writing grund= falls out of the jail (and the check notices it)")
 
 print("\nFAIL2BAN-REASON OK ✅")

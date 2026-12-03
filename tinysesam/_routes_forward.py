@@ -3,6 +3,7 @@
 Registered by `router.build_router` only when `cfg.forward_auth_enabled` is on: with it off this module is never
 imported (T-112).
 """
+
 from __future__ import annotations
 
 import secrets
@@ -35,8 +36,7 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
         client query through), it can only tighten the check — never loosen it.
         """
         groups = []
-        for raw in list(request.query_params.getlist("roles")) + \
-                   [request.headers.get("x-tinysesam-roles") or ""]:
+        for raw in list(request.query_params.getlist("roles")) + [request.headers.get("x-tinysesam-roles") or ""]:
             rs = [r.strip() for r in str(raw).split(",") if r.strip()]
             if rs:
                 groups.append(rs)
@@ -62,15 +62,19 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             return
         ip = auth.client_ip(request)
         if auth._once_per(("forward401", ip, reason), 300):
-            auth.audit("forward_denied", None, ip,
-                       f"reason={reason} url={security.url_for_log(orig)}")
+            auth.audit("forward_denied", None, ip, f"reason={reason} url={security.url_for_log(orig)}")
 
     def _link_mode(host: str) -> bool:
         """Central gateway with code exchange (T-26): for a protected app host that is not
         the own one. There is no session there, only the host's connection."""
         from urllib.parse import urlsplit as _us
-        return bool(cfg.gate_link_enabled and host and host in auth._gate_hosts()
-                    and host != (_us(auth.gate_issuer()).hostname or "").lower())
+
+        return bool(
+            cfg.gate_link_enabled
+            and host
+            and host in auth._gate_hosts()
+            and host != (_us(auth.gate_issuer()).hostname or "").lower()
+        )
 
     def _sign_in_url(orig: str, request: Request, direct: bool = False) -> str:
         host = (urlsplit(orig).hostname or "").lower()
@@ -99,7 +103,7 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
         port that is no number — until T-121 (fuzzing) that was a 500 with a traceback for any request."""
         try:
             parts = urlsplit(url)
-            parts.port                      # noqa: B018 — evaluated for its ValueError
+            parts.port  # noqa: B018 — evaluated for its ValueError
         except ValueError:
             return False
         return True
@@ -115,11 +119,12 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
                 security.seclog.warning(
                     "forward auth refused from %s: X-Original-URL and X-Forwarded-Host/-Proto/-Uri name "
                     "different targets — the proxy passes one of them through from the client; let the "
-                    "proxy set or remove both (see deploy/forward-auth)", security.for_log(ip))
-                auth.audit("forward_denied", None, ip,
-                           f"reason=forwarded_conflict url={security.url_for_log(orig)}")
+                    "proxy set or remove both (see deploy/forward-auth)",
+                    security.for_log(ip),
+                )
+                auth.audit("forward_denied", None, ip, f"reason=forwarded_conflict url={security.url_for_log(orig)}")
             head = {"X-TinySesam-Reason": "forwarded-conflict", "WWW-Authenticate": 'FormBased realm="TinySesam"'}
-            if _parsable(orig):       # a target nobody can read has no sign-in page (T-121: was a 500)
+            if _parsable(orig):  # a target nobody can read has no sign-in page (T-121: was a 500)
                 head["X-TinySesam-Location"] = _sign_in_url(orig, request)
             return Response(status_code=401, headers=head)
         if not _parsable(orig):
@@ -127,10 +132,13 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             # a proxy that passes this answer on shows the browser a 400, never the application.
             ip = auth.client_ip(request)
             if auth._once_per(("forward400", ip), 300):
-                security.seclog.warning("forward auth refused from %s: the forwarded target is not a URL (%s)",
-                                        security.for_log(ip), security.url_for_log(orig))
+                security.seclog.warning(
+                    "forward auth refused from %s: the forwarded target is not a URL (%s)",
+                    security.for_log(ip),
+                    security.url_for_log(orig),
+                )
             return Response(status_code=400, headers={"X-TinySesam-Reason": "forwarded-malformed"})
-        u = auth.current_user(request)   # session OR API key
+        u = auth.current_user(request)  # session OR API key
         # OAuth access token (T-36): only here, at the resource — never at TinySesam's own routes. The
         # account, the grant and the audience are checked on every request.
         oauth_resource = auth._oauth.resource_for(orig) if (cfg.oauth_enabled and auth._oauth) else None
@@ -140,12 +148,15 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             if not u:
                 ip = auth.client_ip(request)
                 if auth._once_per(("forward401", ip, "oauth_" + why), 300):
-                    auth.audit("forward_denied", None, ip,
-                               f"reason=oauth_token_{why} url={security.url_for_log(orig)}")
+                    auth.audit("forward_denied", None, ip, f"reason=oauth_token_{why} url={security.url_for_log(orig)}")
                 if oauth_resource:
-                    return Response(status_code=401, headers={
-                        "WWW-Authenticate": auth._oauth.challenge(oauth_resource, True),
-                        "X-TinySesam-Reason": "oauth"})
+                    return Response(
+                        status_code=401,
+                        headers={
+                            "WWW-Authenticate": auth._oauth.challenge(oauth_resource, True),
+                            "X-TinySesam-Reason": "oauth",
+                        },
+                    )
         _host = (urlsplit(orig).hostname or "").lower()
         # App password by Basic auth (T-66): only for an application that allows it, and only when nothing
         # else signed the request in. A refused one answers with a Basic challenge further down.
@@ -171,10 +182,14 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             # until the human picks "Continue as …" on the login page. Always the page, never the
             # direct path to the provider: that one silently signed in again.
             if handle and _host and auth.store.gate_is_signed_out(handle, _host):
-                return Response(status_code=401,
-                                headers={"X-TinySesam-Location": _sign_in_url(orig, request),
-                                         "X-TinySesam-Reason": "app-signed-out",
-                                         "WWW-Authenticate": 'FormBased realm="TinySesam"'})
+                return Response(
+                    status_code=401,
+                    headers={
+                        "X-TinySesam-Location": _sign_in_url(orig, request),
+                        "X-TinySesam-Reason": "app-signed-out",
+                        "WWW-Authenticate": 'FormBased realm="TinySesam"',
+                    },
+                )
             if application and handle:
                 yes, reason = auth._oidc_approval_valid(handle, application)
                 if not yes:
@@ -182,25 +197,36 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
                     # There they usually still have a session, the jump is a flicker for them.
                     # Only if the provider declines does the human see its own refusal —
                     # namely the provider's, because the approval is maintained there.
-                    auth.audit("oidc_app_revalidate", u["username"], auth.client_ip(request),
-                               f"app={application} reason={reason}")
+                    auth.audit(
+                        "oidc_app_revalidate",
+                        u["username"],
+                        auth.client_ip(request),
+                        f"app={application} reason={reason}",
+                    )
                     # Directly to the provider (B-2): via the login page it went in circles, the
                     # page saw the session and sent back.
                     login = _sign_in_url(orig, request, direct=True)
-                    return Response(status_code=401,
-                                    headers={"X-TinySesam-Location": login,
-                                             "X-TinySesam-Reason": "app-" + reason,
-                                             "WWW-Authenticate": 'FormBased realm="TinySesam"'})
+                    return Response(
+                        status_code=401,
+                        headers={
+                            "X-TinySesam-Location": login,
+                            "X-TinySesam-Reason": "app-" + reason,
+                            "WWW-Authenticate": 'FormBased realm="TinySesam"',
+                        },
+                    )
             # Role check in proxy mode. If the role is missing, it is **403, not 401**:
             # a 401 would send the already signed-in user back to login, which sends them
             # straight back here — a loop at whose end the same role is still missing.
-            absent = [g for g in _required_roles(request)
-                       if not any(auth.has_role(u, r) for r in g)]
+            absent = [g for g in _required_roles(request) if not any(auth.has_role(u, r) for r in g)]
             if absent:
                 # A 403 in the proxy log does not say who failed at what. The panel has
                 # the audit log anyway — so there, where one looks later.
-                auth.audit("forward_role_denied", u["username"], auth.client_ip(request),
-                           f"url={security.url_for_log(orig)} missing={';'.join(','.join(g) for g in absent)}")
+                auth.audit(
+                    "forward_role_denied",
+                    u["username"],
+                    auth.client_ip(request),
+                    f"url={security.url_for_log(orig)} missing={';'.join(','.join(g) for g in absent)}",
+                )
                 return Response(status_code=403, headers={"X-TinySesam-Reason": "role"})
             # Which headers these are is controlled by config.forward_headers (default: Remote-*).
             head = auth._forward_response_headers(u, _host)
@@ -209,8 +235,10 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             token = auth._gate_token(request, u, orig, _required_roles(request), session=s)
             if token:
                 from . import gate as _gate
-                head["X-TinySesam-Gate-Cookie"] = _gate.set_cookie(cfg.gate_cookie_name, token,
-                                                                   int(cfg.gate_token_ttl_sec))
+
+                head["X-TinySesam-Gate-Cookie"] = _gate.set_cookie(
+                    cfg.gate_cookie_name, token, int(cfg.gate_token_ttl_sec)
+                )
                 # The same token bare (T-84): an application in token mode (spec/gate-client.md §4.2) gets it from the
                 # proxy in the request header of that name — on the way back too, where the cookie the request
                 # carries is the expired one or none. Nothing new leaves: the cookie header above holds the same text.
@@ -224,26 +252,38 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
         # Bearer challenge below — an MCP client must learn where to sign in, not be asked for a password.
         if app_pw and (basic_refused or (not oauth_resource and not _from_browser(request))):
             _log_forward_rejection(request, orig)
-            return Response(status_code=401, headers={
-                "WWW-Authenticate": auth._header_value(_ap.challenge(auth._forward_app(orig)["name"] or _host)),
-                "X-TinySesam-Reason": "basic",
-                "X-TinySesam-Location": _sign_in_url(orig, request)})
+            return Response(
+                status_code=401,
+                headers={
+                    "WWW-Authenticate": auth._header_value(_ap.challenge(auth._forward_app(orig)["name"] or _host)),
+                    "X-TinySesam-Reason": "basic",
+                    "X-TinySesam-Location": _sign_in_url(orig, request),
+                },
+            )
         # An OAuth resource answers like one (RFC 9728 §5.1): the client learns where to get a token —
         # no redirect to a login page it cannot show.
         if oauth_resource:
             _log_forward_rejection(request, orig)
-            return Response(status_code=401, headers={
-                "WWW-Authenticate": auth._oauth.challenge(oauth_resource, bool(presented)),
-                "X-TinySesam-Reason": "oauth"})
+            return Response(
+                status_code=401,
+                headers={
+                    "WWW-Authenticate": auth._oauth.challenge(oauth_resource, bool(presented)),
+                    "X-TinySesam-Reason": "oauth",
+                },
+            )
         # Login mode of the application (T-21): "direct" leads a page request straight to the
         # provider; background requests always go to the login page.
-        direct = (auth._forward_app(orig)["login"] == "direct" and auth._is_page_view(request)
-                  and list(cfg.enabled_methods()) == ["oidc"])
+        direct = (
+            auth._forward_app(orig)["login"] == "direct"
+            and auth._is_page_view(request)
+            and list(cfg.enabled_methods()) == ["oidc"]
+        )
         login = _sign_in_url(orig, request, direct=direct)
         _log_forward_rejection(request, orig)
         # Caddy's forward_auth shortcut passes only the 401 through → handle_response/redir needed
-        return Response(status_code=401, headers={"X-TinySesam-Location": login,
-                                                  "WWW-Authenticate": 'FormBased realm="TinySesam"'})
+        return Response(
+            status_code=401, headers={"X-TinySesam-Location": login, "WWW-Authenticate": 'FormBased realm="TinySesam"'}
+        )
 
     @r.get("/auth/forward")
     def forward_auth(request: Request):
@@ -289,8 +329,9 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
         # "all" at the app host WITHOUT a connection (e.g. after "sign out here only"): the session lies with the
         # gateway, and only there is its cookie. Go there, it ends there — otherwise it would silently persist.
         if not s and _link_mode(host):
-            resp = RedirectResponse(f"{auth.gate_issuer()}{auth.browser_path(request, '/auth/gate/logout')}"
-                                    f"?host={_q(host)}", 303)
+            resp = RedirectResponse(
+                f"{auth.gate_issuer()}{auth.browser_path(request, '/auth/gate/logout')}?host={_q(host)}", 303
+            )
             auth._delete_gate_cookie(resp)
             _lift_link(request, resp)
             return resp
@@ -303,7 +344,9 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             except Exception:
                 factors = []
             if s["method"] == "oidc" or "oidc" in factors:
-                proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+                proto = (
+                    (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+                )
                 destination = _provider_logout_url(s, f"{proto}://{host}/.tinysesam/after-logout")
         if u:
             auth.audit("logout", u["username"], ip, f"host={host} scope=all")
@@ -337,7 +380,7 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
         nxt = auth.safe_next(next or "/", request)
         mode = scope if scope in GATE_SCOPES else auth._forward_app(host)["logout"]
         name = auth._forward_app(host)["name"]
-        if mode not in GATE_SCOPES:          # "ask"
+        if mode not in GATE_SCOPES:  # "ask"
             return auth.render_page("gate_logout", request=request, scope="", app_name=name, next=nxt)
         # Logout CSRF like /auth/logout (F-07): from a foreign page ask first.
         if (request.headers.get("sec-fetch-site") or "").strip().lower() == "cross-site":
@@ -345,8 +388,9 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
         return _gate_logout(request, host, mode, nxt)
 
     @r.post("/.tinysesam/logout")
-    def gate_logout_post(request: Request, scope: str = Form(""), next: str = Form(""),
-                         csrf_tok: str = Form("", alias="_csrf")):
+    def gate_logout_post(
+        request: Request, scope: str = Form(""), next: str = Form(""), csrf_tok: str = Form("", alias="_csrf")
+    ):
         host = _gate_host_or_404(request)
         auth.require_csrf(request, csrf_tok or request.headers.get("x-csrf-token"))
         if scope not in GATE_SCOPES:
@@ -366,12 +410,14 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
     @r.get("/.tinysesam/shell.js")
     def gate_shell_js(request: Request):
         from . import _shell
+
         _gate_host_or_404(request)
         return _shell.asset(auth, request, "js")
 
     @r.get("/.tinysesam/shell.css")
     def gate_shell_css(request: Request):
         from . import _shell
+
         _gate_host_or_404(request)
         return _shell.asset(auth, request, "css")
 
@@ -389,10 +435,12 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
 
     def _not_protected():
         """The data routes on a host the installation does not protect: 404 with `error` (spec §8a)."""
-        return JSONResponse({"detail": auth.t("api.not_found"), "error": "not_found"}, 404,
-                            headers={"Cache-Control": "no-store"})
+        return JSONResponse(
+            {"detail": auth.t("api.not_found"), "error": "not_found"}, 404, headers={"Cache-Control": "no-store"}
+        )
 
     if cfg.admin_enabled:
+
         @r.get("/.tinysesam/admin/accounts.json")
         def gate_admin_accounts_json(request: Request):
             """The administration data of the application on THIS host (T-106, spec §8b): the accounts a person who
@@ -414,23 +462,29 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
         host = _gate_host_or_404(request)
         if auth._gate_session(request, host):
             if (request.headers.get("sec-fetch-site") or "").strip().lower() == "cross-site":
-                return auth.render_page("gate_logout", request=request, scope="all",
-                                        app_name=auth._forward_app(host)["name"], next="/")
+                return auth.render_page(
+                    "gate_logout", request=request, scope="all", app_name=auth._forward_app(host)["name"], next="/"
+                )
             return _gate_logout(request, host, "all", "/")
         # Code exchange in "page" mode (PO 2026-10-08): straight to the sign-in page with "You have been signed out",
         # instead of an intermediate page whose only button leads exactly there.
         if _link_mode(host) and auth._forward_app(host)["login"] == "page":
             resp = RedirectResponse("/.tinysesam/start?rd=%2F&signed_out=1", 303)
         else:
-            resp = auth.render_page("gate_logged_out", request=request, app_name=auth._forward_app(host)["name"],
-                                    redirect_sec=_further_sec(host))
+            resp = auth.render_page(
+                "gate_logged_out",
+                request=request,
+                app_name=auth._forward_app(host)["name"],
+                redirect_sec=_further_sec(host),
+            )
         auth._delete_gate_cookie(resp)
         return resp
 
     @r.post("/auth/gate/resume")
-    def gate_resume(request: Request, next: str = Form(""), gate_host: str = Form(""),
-                    csrf_tok: str = Form("", alias="_csrf")):
-        """"Continue as …" on the login page after signing out of this application only.
+    def gate_resume(
+        request: Request, next: str = Form(""), gate_host: str = Form(""), csrf_tok: str = Form("", alias="_csrf")
+    ):
+        """ "Continue as …" on the login page after signing out of this application only.
         `gate_host` (T-26): with the code exchange the page stands on the gateway, `next` points to
         its own path — the application's host then comes along explicitly."""
         auth.require_csrf(request, csrf_tok or request.headers.get("x-csrf-token"))
@@ -457,8 +511,10 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             return auth.store.token_digests(str(value or ""), "gatebinding")[0]
 
         def _binding_matches(value: str, stored: str) -> bool:
-            return any(secrets.compare_digest(d, str(stored or ""))
-                       for d in auth.store.token_digests(str(value or ""), "gatebinding"))
+            return any(
+                secrets.compare_digest(d, str(stored or ""))
+                for d in auth.store.token_digests(str(value or ""), "gatebinding")
+            )
 
         def _pop_code(code: str):
             for d in auth.store.token_digests(str(code or ""), "gatecode"):
@@ -481,11 +537,21 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
                 destination = "/"
             proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
             expiry, binding = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
-            auth.store.put_flow("gatelink:" + expiry, {"host": host, "rd": destination, "binding": _binding_digest(binding),
-                                                       "proto": "http" if proto == "http" else "https",
-                                                       "signed_out": signed_out == "1"}, ttl=600)
+            auth.store.put_flow(
+                "gatelink:" + expiry,
+                {
+                    "host": host,
+                    "rd": destination,
+                    "binding": _binding_digest(binding),
+                    "proto": "http" if proto == "http" else "https",
+                    "signed_out": signed_out == "1",
+                },
+                ttl=600,
+            )
             base = auth.gate_issuer()
-            resp = RedirectResponse(f"{base}{auth.browser_path(request, '/auth/gate/authorize')}?flow={_q(expiry)}", 303)
+            resp = RedirectResponse(
+                f"{base}{auth.browser_path(request, '/auth/gate/authorize')}?flow={_q(expiry)}", 303
+            )
             auth._gate_set_cookie(resp, auth._GATE_LINKFLOW_COOKIE, binding, 600)
             return resp
 
@@ -521,17 +587,26 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
                 return RedirectResponse(destination, 303)
             if auth.store.gate_is_signed_out(s["token_hash"], host):
                 _back_into_the_flow()
-                return auth.render_page("login", request=request, next=here, app=application,
-                                        app_name=auth._forward_app(host)["name"], gate_host=host,
-                                        resume_user=u["display_name"] or u["username"])
+                return auth.render_page(
+                    "login",
+                    request=request,
+                    next=here,
+                    app=application,
+                    app_name=auth._forward_app(host)["name"],
+                    gate_host=host,
+                    resume_user=u["display_name"] or u["username"],
+                )
             if application and not auth._oidc_approval_valid(s["token_hash"], application)[0]:
                 _back_into_the_flow()
-                return RedirectResponse(f"{auth.browser_path(request, '/auth/oidc/start')}?next={_q(here)}"
-                                        f"&app={_q(application)}", 303)
+                return RedirectResponse(
+                    f"{auth.browser_path(request, '/auth/oidc/start')}?next={_q(here)}&app={_q(application)}", 303
+                )
             code = secrets.token_urlsafe(32)
-            auth.store.put_flow("gatecode:" + auth.store.token_digests(code, "gatecode")[0],
-                                {"handle": s["token_hash"], "host": host, "rd": f["rd"],
-                                 "binding": f.get("binding") or ""}, ttl=120)
+            auth.store.put_flow(
+                "gatecode:" + auth.store.token_digests(code, "gatecode")[0],
+                {"handle": s["token_hash"], "host": host, "rd": f["rd"], "binding": f.get("binding") or ""},
+                ttl=120,
+            )
             return RedirectResponse(f"{f['proto']}://{host}/.tinysesam/callback?code={_q(code)}", 303)
 
         @r.get("/auth/gate/logout")
@@ -543,7 +618,9 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             if h not in auth._gate_hosts():
                 raise HTTPException(400, auth.t("api.invalid", reason="host"))
             if (request.headers.get("sec-fetch-site") or "").strip().lower() == "cross-site":
-                proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+                proto = (
+                    (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+                )
                 return RedirectResponse(f"{'http' if proto == 'http' else 'https'}://{h}/.tinysesam/logout", 303)
             if not auth._session_from_request(request):
                 # Here too no session: nothing left to end. Show the "Signed out" page HERE —
@@ -566,8 +643,13 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             base = f"{'http' if proto == 'http' else 'https'}://{h}"
             if auth._forward_app(h)["login"] == "page":
                 return RedirectResponse(f"{base}/.tinysesam/start?rd=%2F&signed_out=1", 303)
-            return auth.render_page("gate_logged_out", request=request, app_name=auth._forward_app(h)["name"],
-                                    again_url=f"{base}/", redirect_sec=_further_sec(h))
+            return auth.render_page(
+                "gate_logged_out",
+                request=request,
+                app_name=auth._forward_app(h)["name"],
+                again_url=f"{base}/",
+                redirect_sec=_further_sec(h),
+            )
 
         @r.get("/.tinysesam/callback")
         def gate_link_callback(request: Request, code: str = ""):
@@ -576,10 +658,11 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             host = _gate_host_or_404(request)
             f = _pop_code(code) if code else None
             binding = request.cookies.get(auth._GATE_LINKFLOW_COOKIE) or ""
-            if (not f or f.get("host") != host or not binding
-                    or not _binding_matches(binding, f.get("binding") or "")):
-                security.seclog.warning("gate-link: return path without a matching code or without a binding — rejected (host=%s)",
-                                        security.for_log(host))
+            if not f or f.get("host") != host or not binding or not _binding_matches(binding, f.get("binding") or ""):
+                security.seclog.warning(
+                    "gate-link: return path without a matching code or without a binding — rejected (host=%s)",
+                    security.for_log(host),
+                )
                 raise HTTPException(400, auth.t("api.invalid", reason="code"))
             s = auth.store.get_session_by_handle(f["handle"])
             if not s or not s["mfa_ok"]:

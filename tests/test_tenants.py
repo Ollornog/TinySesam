@@ -13,6 +13,7 @@ What it proves:
 - the configuration's shape, and the server (`gateway.build_app` from a TOML file with `[tenants]`): two tenants on two
   hosts in one process, `/healthz` for any host.
 """
+
 from __future__ import annotations
 
 import os
@@ -40,8 +41,15 @@ def ok(name):
 
 
 def base(folder, **kw):
-    return dict(db_path=os.path.join(folder, "main.db"), base_url="https://auth.example.com", cookie_secure=False,
-                csrf_enabled=False, passkey_enabled=False, lang="en", **kw)
+    return dict(
+        db_path=os.path.join(folder, "main.db"),
+        base_url="https://auth.example.com",
+        cookie_secure=False,
+        csrf_enabled=False,
+        passkey_enabled=False,
+        lang="en",
+        **kw,
+    )
 
 
 def tenant_config(folder, **kw):
@@ -60,6 +68,7 @@ def factory(auth):
     @app.get("/where")
     def where():
         return {"db": auth.cfg.db_path, "base_url": auth.cfg.base_url}
+
     return app
 
 
@@ -82,8 +91,14 @@ auth.close()
 print(sorted(m for m in sys.modules if m in ("tinysesam.tenants", "tinysesam._hoster_store", "tinysesam._hoster_api")),
       sorted(os.listdir(d)))
 """
-out = subprocess.run([sys.executable, "-c", PROBE], capture_output=True, text=True, timeout=120, cwd=ROOT,
-                     env={**os.environ, "PYTHONPATH": ROOT})
+out = subprocess.run(
+    [sys.executable, "-c", PROBE],
+    capture_output=True,
+    text=True,
+    timeout=120,
+    cwd=ROOT,
+    env={**os.environ, "PYTHONPATH": ROOT},
+)
 assert out.returncode == 0, out.stderr[-800:]
 line = out.stdout.strip().splitlines()[-1]
 assert line.startswith("[] ") and "hoster" not in line and "tenants" not in line, line
@@ -95,12 +110,13 @@ single = TinySesam(TinySesamConfig(**base(D)))
 alice = single.create_user("alice", password=PW)
 api_key = single.create_api_key(alice, name="probe")["key"]
 single_app = factory(single)
-login = client(single_app, "auth.example.com").post("/auth/login", data={"username": "alice", "password": PW},
-                                                     follow_redirects=False)
+login = client(single_app, "auth.example.com").post(
+    "/auth/login", data={"username": "alice", "password": PW}, follow_redirects=False
+)
 assert login.status_code in (200, 303), login.text[:300]
 session = dict(login.cookies)
 assert session, login.headers
-secret = single.totp_begin(alice)["secret"]          # after the sign-in: TOTP would ask for a second factor
+secret = single.totp_begin(alice)["secret"]  # after the sign-in: TOTP would ask for a second factor
 single.store.confirm_totp(alice)
 assert client(single_app, "auth.example.com").get("/who", cookies=session).json()["user"] == "alice"
 single.close()
@@ -129,8 +145,10 @@ with tenants.open("main") as m:
     assert m.cfg.rp_id == cfg.rp_id and m.cfg.origin == cfg.origin and m.cfg.base_url == cfg.base_url
     assert m.store.get_setting(T.MARKER_SETTING) == os.path.abspath(os.path.join(D, "hoster.db"))
 assert tenants._hoster.hosts("main") == ["auth.example.com"]
-ok("switching tenants on: the existing file (same inode) is the tenant main on the host of base_url — account, "
-   "session, API key and TOTP hold, base_url and passkey RP ID unchanged; the hoster database comes into being now")
+ok(
+    "switching tenants on: the existing file (same inode) is the tenant main on the host of base_url — account, "
+    "session, API key and TOTP hold, base_url and passkey RP ID unchanged; the hoster database comes into being now"
+)
 
 # ---------------------------------------------------------------- a second tenant is separate
 tenants.create_tenant("acme", ["acme.example.com", "login.acme.example"], name="ACME")
@@ -154,10 +172,11 @@ bob_login = acme_c.post("/auth/login", data={"username": "bob", "password": PW},
 bob_session = dict(bob_login.cookies)
 assert acme_c.get("/who", cookies=bob_session).json()["user"] == "bob"
 assert main_c.get("/who", cookies=bob_session).status_code == 401
-assert main_c.post("/auth/login", data={"username": "bob", "password": PW},
-                   follow_redirects=False).status_code != 303
-ok("a second tenant: its own file, base_url, RP ID and origins from its host names; sessions, API keys and accounts "
-   "of one tenant open nothing in the other; one in-memory rate limiter spans the tenants")
+assert main_c.post("/auth/login", data={"username": "bob", "password": PW}, follow_redirects=False).status_code != 303
+ok(
+    "a second tenant: its own file, base_url, RP ID and origins from its host names; sessions, API keys and accounts "
+    "of one tenant open nothing in the other; one in-memory rate limiter spans the tenants"
+)
 
 # ---------------------------------------------------------------- the tenant of a request
 builds = []
@@ -172,7 +191,7 @@ def counting_build(tenant_id, create=False):
 tenants._build = counting_build
 listing = sorted(os.listdir(D)), sorted(os.listdir(os.path.join(D, "tenants")))
 with tenants._lock:
-    tenants._cache.clear()        # nothing open: an unknown host must not open anything
+    tenants._cache.clear()  # nothing open: an unknown host must not open anything
 for host in ("nope.example.com", "xacme.example.com", "acme.example.com.evil.example", "example.com", "127.0.0.1"):
     r = client(asgi, host).get("/where")
     assert r.status_code == 404 and r.json() == {"detail": "Not Found"}, (host, r.status_code)
@@ -254,37 +273,60 @@ for suffix in ("-wal", "-shm"):
         os.remove(os.path.join(D, "hoster.db" + suffix))
 TinySesam(TinySesamConfig(**base(D))).close()
 assert not os.path.exists(os.path.join(D, "hoster.db"))
-ok("switching off: refused while other tenants exist; with only main the same file runs single-tenant again (the "
-   "session still holds); a hoster database that is gone is not created by the single-tenant start")
+ok(
+    "switching off: refused while other tenants exist; with only main the same file runs single-tenant again (the "
+    "session still holds); a hoster database that is gone is not created by the single-tenant start"
+)
 
 # ---------------------------------------------------------------- base_url follows its host; main follows base_url
 E = tempfile.mkdtemp()
-moved = Tenants(TinySesamConfig(**{**base(E), "base_url": "https://auth.example.com:8443/sso"},
-                                tenants={"hoster_db": os.path.join(E, "hoster.db")}))
+moved = Tenants(
+    TinySesamConfig(
+        **{**base(E), "base_url": "https://auth.example.com:8443/sso"},
+        tenants={"hoster_db": os.path.join(E, "hoster.db")},
+    )
+)
 moved.create_tenant("acme", ["acme.example.com"])
 with moved.open("acme") as a:
     assert a.cfg.base_url == "https://acme.example.com:8443/sso" and a.cfg.origin == "https://acme.example.com:8443"
 moved.close()
-moved = Tenants(TinySesamConfig(**{**base(E), "base_url": "https://sso.example.com"},
-                                tenants={"hoster_db": os.path.join(E, "hoster.db")}))
+moved = Tenants(
+    TinySesamConfig(
+        **{**base(E), "base_url": "https://sso.example.com"}, tenants={"hoster_db": os.path.join(E, "hoster.db")}
+    )
+)
 assert moved._hoster.hosts("main") == ["sso.example.com"]
 moved.close()
 try:
-    Tenants(TinySesamConfig(**{**base(E), "base_url": "https://acme.example.com"},
-                            tenants={"hoster_db": os.path.join(E, "hoster.db")}))
+    Tenants(
+        TinySesamConfig(
+            **{**base(E), "base_url": "https://acme.example.com"}, tenants={"hoster_db": os.path.join(E, "hoster.db")}
+        )
+    )
 except ConfigError as e:
     assert "acme" in str(e)
 else:
     raise AssertionError("main took the host of another tenant")
-ok("a tenant's base_url keeps scheme, port and path of base_url; main follows a changed base_url, never onto the host "
-   "of another tenant")
+ok(
+    "a tenant's base_url keeps scheme, port and path of base_url; main follows a changed base_url, never onto the host "
+    "of another tenant"
+)
 
 # ---------------------------------------------------------------- the registry refuses what is not a tenant
 probe = Tenants(TinySesamConfig(**base(E), tenants={"hoster_db": os.path.join(E, "hoster.db")}))
-for bad_id, hosts in (("../x", ["x.example.com"]), ("Main", ["x.example.com"]), ("main", ["x.example.com"]),
-                      ("hoster", ["x.example.com"]), ("x", []), ("x", ["https://x.example.com"]),
-                      ("x", ["x.example.com:8443"]), ("x", ["192.0.2.1"]), ("x", ["auth.example.com"]), ("x", ["acme.example.com"]),
-                      ("acme", ["new.example.com"])):
+for bad_id, hosts in (
+    ("../x", ["x.example.com"]),
+    ("Main", ["x.example.com"]),
+    ("main", ["x.example.com"]),
+    ("hoster", ["x.example.com"]),
+    ("x", []),
+    ("x", ["https://x.example.com"]),
+    ("x", ["x.example.com:8443"]),
+    ("x", ["192.0.2.1"]),
+    ("x", ["auth.example.com"]),
+    ("x", ["acme.example.com"]),
+    ("acme", ["new.example.com"]),
+):
     try:
         probe.create_tenant(bad_id, hosts)
     except ValueError:
@@ -297,8 +339,10 @@ except ConfigError as e:
     assert "not a hoster database" in str(e)
 else:
     raise AssertionError("a tenant database opened as the hoster database")
-ok("tenant IDs are file-safe and reserved ones are refused; host names are bare names, never taken twice; a tenant "
-   "database is never opened as the hoster database")
+ok(
+    "tenant IDs are file-safe and reserved ones are refused; host names are bare names, never taken twice; a tenant "
+    "database is never opened as the hoster database"
+)
 
 # ---------------------------------------------------------------- the configuration's shape
 F = tempfile.mkdtemp()
@@ -315,15 +359,23 @@ assert any("is db_path" in z for z in findings(tenants={"hoster_db": os.path.joi
 assert any("open_max" in z for z in findings(tenants={"hoster_db": "/x/h.db", "open_max": 0}))
 assert any("open_max" in z for z in findings(tenants={"hoster_db": "/x/h.db", "open_max": True}))
 # The hoster API's budgets (T-207): whole numbers from 1, the key's at most the address's.
-assert findings(tenants={"hoster_db": "/x/h.db", "hoster_api_per_address_minute": 600,
-                         "hoster_api_per_key_minute": 600}) == []
+assert (
+    findings(tenants={"hoster_db": "/x/h.db", "hoster_api_per_address_minute": 600, "hoster_api_per_key_minute": 600})
+    == []
+)
 for _key in ("hoster_api_per_address_minute", "hoster_api_per_key_minute"):
     for _bad in (0, -1, True, "120", 1.5, 100001):
         assert any(f"tenants.{_key}" in z for z in findings(tenants={"hoster_db": "/x/h.db", _key: _bad})), (_key, _bad)
-assert any("never gets more than its address" in z for z in findings(
-    tenants={"hoster_db": "/x/h.db", "hoster_api_per_address_minute": 10, "hoster_api_per_key_minute": 11}))
-assert any("Anfragen je Minute" in z for z in findings(tenants={"hoster_db": "/x/h.db",
-                                                                 "hoster_api_per_key_minute": 0}, lang="de"))
+assert any(
+    "never gets more than its address" in z
+    for z in findings(
+        tenants={"hoster_db": "/x/h.db", "hoster_api_per_address_minute": 10, "hoster_api_per_key_minute": 11}
+    )
+)
+assert any(
+    "Anfragen je Minute" in z
+    for z in findings(tenants={"hoster_db": "/x/h.db", "hoster_api_per_key_minute": 0}, lang="de")
+)
 assert any("base_url" in z for z in findings(tenants={"hoster_db": "/x/h.db"}, base_url=""))
 assert any("db_path" in z for z in findings(tenants={"hoster_db": "/x/h.db"}, db_path=":memory:"))
 assert any("Mandanten main" in z for z in findings(tenants={"hoster_db": "/x/h.db"}, db_path=":memory:", lang="de"))
@@ -333,9 +385,11 @@ except ConfigError:
     pass
 else:
     raise AssertionError("Tenants without tenants")
-ok("the shape of tenants: unknown keys, hoster_db, open_max, the hoster API budgets, base_url and db_path checked "
-   "(German too); Tenants "
-   "without tenants refused")
+ok(
+    "the shape of tenants: unknown keys, hoster_db, open_max, the hoster API budgets, base_url and db_path checked "
+    "(German too); Tenants "
+    "without tenants refused"
+)
 
 # ---------------------------------------------------------------- the server
 from tinysesam import gateway  # noqa: E402
@@ -343,9 +397,11 @@ from tinysesam import gateway  # noqa: E402
 S = tempfile.mkdtemp()
 toml = os.path.join(S, "server.toml")
 with open(toml, "w", encoding="utf-8") as fh:
-    fh.write(f'db_path = "{os.path.join(S, "main.db")}"\nbase_url = "https://auth.example.com"\n'
-             'cookie_secure = false\ncsrf_enabled = false\npasskey_enabled = false\naccount_enabled = true\n'
-             f'[tenants]\nhoster_db = "{os.path.join(S, "hoster.db")}"\nopen_max = 8\n')
+    fh.write(
+        f'db_path = "{os.path.join(S, "main.db")}"\nbase_url = "https://auth.example.com"\n'
+        "cookie_secure = false\ncsrf_enabled = false\npasskey_enabled = false\naccount_enabled = true\n"
+        f'[tenants]\nhoster_db = "{os.path.join(S, "hoster.db")}"\nopen_max = 8\n'
+    )
 saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("TINYSESAM_")}
 os.environ["TINYSESAM_CONFIG"] = toml
 try:
@@ -369,8 +425,10 @@ with TestClient(server, base_url="http://localhost", client=PROXY) as health:
     assert s_acme.get("/", cookies=cookies, follow_redirects=False).status_code == 200
     assert client(server, "auth.example.com").get("/", cookies=cookies, follow_redirects=False).status_code == 303
     assert client(server, "nope.example.com").get("/auth/login").status_code == 404
-assert server.tenants._closed        # the shutdown of the lifespan closed every tenant
-ok("the server from a TOML file with [tenants]: two tenants on two hosts in one process, a sign-in in one is none in "
-   "the other, an unknown host 404, /healthz for any host")
+assert server.tenants._closed  # the shutdown of the lifespan closed every tenant
+ok(
+    "the server from a TOML file with [tenants]: two tenants on two hosts in one process, a sign-in in one is none in "
+    "the other, an unknown host 404, /healthz for any host"
+)
 
 print("test_tenants: all green")

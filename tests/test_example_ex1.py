@@ -7,6 +7,7 @@ does what the example promises: the sign-in page, the admin panel and the accoun
 calls `clients/go/examples/ex1` makes (list the people, invite one with a one-time link). The Go program itself is
 built and vetted by the client-go workflow (`go vet ./...`).
 """
+
 from __future__ import annotations
 
 import os
@@ -28,10 +29,10 @@ def ok(name):
 
 
 saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("TINYSESAM_")}
-os.environ.update(TINYSESAM_CONFIG=str(EX1 / "tinysesam.toml"),
-                  TINYSESAM_DB=os.path.join(tempfile.mkdtemp(), "ex1.db"))
+os.environ.update(TINYSESAM_CONFIG=str(EX1 / "tinysesam.toml"), TINYSESAM_DB=os.path.join(tempfile.mkdtemp(), "ex1.db"))
 try:
     from tinysesam import gateway  # noqa: E402
+
     app = gateway.build_app()
 finally:
     for k in ("TINYSESAM_CONFIG", "TINYSESAM_DB"):
@@ -48,8 +49,11 @@ JSON = {"Accept": "application/json"}
 assert c.get("/auth/login").status_code == 200
 assert c.get("/auth/admin", headers=JSON, follow_redirects=False).status_code == 401
 assert c.get("/auth/account", follow_redirects=False).status_code == 303
-forward = c.get("/auth/forward", headers={"X-Forwarded-Host": "app.example.com", "X-Forwarded-Uri": "/",
-                                          "X-Forwarded-Proto": "https", **JSON}, follow_redirects=False)
+forward = c.get(
+    "/auth/forward",
+    headers={"X-Forwarded-Host": "app.example.com", "X-Forwarded-Uri": "/", "X-Forwarded-Proto": "https", **JSON},
+    follow_redirects=False,
+)
 assert forward.status_code == 401, forward.status_code
 ok("sign-in page served; panel, account page and the application's host are closed without a session")
 
@@ -60,8 +64,11 @@ staff = int(auth.create_user("sam", password="a long probe password 4711", roles
 api = {"X-Api-Key": key, **JSON}
 r = c.get("/auth/api/users?limit=50", headers=api)
 assert r.status_code == 200 and r.json()["users"] == [], (r.status_code, r.text[:200])
-r = c.post("/auth/api/users", headers={**api, "TinySesam-On-Behalf-Of": str(staff)},
-           json={"username": "lena", "roles": ["ex1-member"]})
+r = c.post(
+    "/auth/api/users",
+    headers={**api, "TinySesam-On-Behalf-Of": str(staff)},
+    json={"username": "lena", "roles": ["ex1-member"]},
+)
 assert r.status_code in (200, 201) and r.json()["signin_url"].startswith("https://auth.example.com/"), r.text[:300]
 listed = c.get("/auth/api/users?limit=50", headers=api).json()["users"]
 assert [u["username"] for u in listed] == ["lena"] and listed[0]["source"] == ["local"], listed
@@ -69,9 +76,10 @@ ok("account API with the service account's key: list, invite with a one-time lin
 
 # T-101: the Go program registers its manifest at start with the same key; an administrator assigns a permission; the
 # proxy's forward auth sends it for the application's host, where Ex1 checks it (clients/go/examples/ex1/main_test.go).
-MANIFEST = [{"name": "ex1.members.read", "label": {"en": "See the members", "de": "Mitglieder sehen"}},
-            {"name": "ex1.members.invite", "label": {"en": "Invite members", "de": "Mitglieder einladen"},
-             "danger": True}]
+MANIFEST = [
+    {"name": "ex1.members.read", "label": {"en": "See the members", "de": "Mitglieder sehen"}},
+    {"name": "ex1.members.invite", "label": {"en": "Invite members", "de": "Mitglieder einladen"}, "danger": True},
+]
 main_go = (ROOT / "clients/go/examples/ex1/main.go").read_text(encoding="utf-8")
 assert all(f'"name": "{p["name"]}"' in main_go for p in MANIFEST), "the Go manifest and this test differ"
 r = c.put("/auth/api/apps/ex1/permissions", headers=api, json={"permissions": MANIFEST})
@@ -81,11 +89,16 @@ auth.grant_permission("ex1-staff", "ex1.members.read", app="ex1", by="admin")
 tok, _ = auth.start_session(staff, "password")
 s = TestClient(app, base_url="https://auth.example.com")
 s.cookies.set(auth.session_cookie_name, tok)
-r = s.get("/auth/forward", headers={"X-Forwarded-Host": "app.example.com", "X-Forwarded-Uri": "/members",
-                                    "X-Forwarded-Proto": "https"}, follow_redirects=False)
+r = s.get(
+    "/auth/forward",
+    headers={"X-Forwarded-Host": "app.example.com", "X-Forwarded-Uri": "/members", "X-Forwarded-Proto": "https"},
+    follow_redirects=False,
+)
 assert r.status_code == 200 and r.headers["Remote-Permissions"] == "ex1.members.read", (r.status_code, dict(r.headers))
-ok("permissions: the manifest registered with the key (granting nothing), assigned to ex1-staff, sent as "
-   "Remote-Permissions for app.example.com")
+ok(
+    "permissions: the manifest registered with the key (granting nothing), assigned to ex1-staff, sent as "
+    "Remote-Permissions for app.example.com"
+)
 
 # T-103, surface "shell on top": on the application's host the shell gets its frame and the links by role and
 # permission (the browser part is tests/test_shell_browser.py, part B).
@@ -103,9 +116,11 @@ main_go = (ROOT / "clients/go/examples/ex1/main.go").read_text(encoding="utf-8")
 # T-144: the element names its layout itself — the same as apps.ex1.layout, so the page does not shift when the data
 # arrive.
 assert '<script src=\\"/.tinysesam/shell.js\\"' in main_go and '<ts-shell layout=\\"top\\" current=' in main_go
-ok("shell on top: apps.ex1.layout = top, the frame of app.example.com with Members (permission) and Staff (role) for "
-   "the staff, Home only for a member; shell.js served on the application's host and loaded by every Go page, the "
-   "element with layout=\"top\" (T-144)")
+ok(
+    "shell on top: apps.ex1.layout = top, the frame of app.example.com with Members (permission) and Staff (role) for "
+    "the staff, Home only for a member; shell.js served on the application's host and loaded by every Go page, the "
+    'element with layout="top" (T-144)'
+)
 
 # The pieces fit together: the compose file mounts this configuration, builds the Go program, and the application
 # trusts the network Caddy talks from.

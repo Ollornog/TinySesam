@@ -11,6 +11,7 @@ the configuration stays exactly as configured — `main` of an existing installa
 
 SAML stays per instance (ADR-20, settled 2026-11-28).
 """
+
 from __future__ import annotations
 
 import copy
@@ -24,11 +25,32 @@ from ._hoster_store import SIGN_IN_METHODS, Refused, checked_sign_in_methods
 SETTING = "tenant_sign_in"
 
 #: The keys of a tenant's own provider and their type; each becomes the configuration field `oidc_<key>` / `ldap_<key>`.
-OIDC_KEYS = {"name": str, "issuer": str, "client_id": str, "client_secret": str, "scopes": str, "group_claim": str,
-             "group_role_map": dict, "allowed_groups": list, "auto_create": bool}
-LDAP_KEYS = {"url": str, "start_tls": bool, "user_dn_template": str, "bind_dn": str, "bind_password": str,
-             "user_base": str, "user_filter": str, "attr_email": str, "attr_name": str, "group_attr": str,
-             "group_role_map": dict, "allowed_groups": list, "auto_create": bool}
+OIDC_KEYS = {
+    "name": str,
+    "issuer": str,
+    "client_id": str,
+    "client_secret": str,
+    "scopes": str,
+    "group_claim": str,
+    "group_role_map": dict,
+    "allowed_groups": list,
+    "auto_create": bool,
+}
+LDAP_KEYS = {
+    "url": str,
+    "start_tls": bool,
+    "user_dn_template": str,
+    "bind_dn": str,
+    "bind_password": str,
+    "user_base": str,
+    "user_filter": str,
+    "attr_email": str,
+    "attr_name": str,
+    "group_attr": str,
+    "group_role_map": dict,
+    "allowed_groups": list,
+    "auto_create": bool,
+}
 PROVIDERS = {"oidc": OIDC_KEYS, "ldap": LDAP_KEYS}
 
 #: The secret of each provider: stored encrypted, shown only as `<key>_set`.
@@ -93,8 +115,9 @@ def keep_stored(choice: Optional[dict], stored: Optional[dict], cfg) -> Optional
         elif kind in choice and key not in choice[kind] and (stored.get(kind) or {}).get(key):
             choice[kind][key] = stored[kind][key]
         if kind not in choice and not getattr(cfg, f"{kind}_enabled"):
-            raise Refused("invalid", f"sign-in: {kind} needs a provider — the tenant's own ({kind}: …) or the "
-                                     "instance's")
+            raise Refused(
+                "invalid", f"sign-in: {kind} needs a provider — the tenant's own ({kind}: …) or the instance's"
+            )
     return choice
 
 
@@ -131,7 +154,7 @@ def reencrypt(store, tenant_id: str) -> int:
             context = _context(tenant_id, kind, key)
             data[kind][key] = store.vault.encrypt(store.vault.decrypt(value, context), context)
             done += 1
-    if done and store.get_setting("tenant_sign_in") == raw:   # changed meanwhile: it stays, the next run takes it
+    if done and store.get_setting("tenant_sign_in") == raw:  # changed meanwhile: it stays, the next run takes it
         store.set_setting(SETTING, json.dumps(data, sort_keys=True))
         return done
     return 0
@@ -141,6 +164,7 @@ def read(path: str, tenant_id: str, vault) -> Optional[dict]:
     """A tenant's choice from its database (read-only, before its `TinySesam` is built), the secrets decrypted —
     None when it has none."""
     from .store import read_setting
+
     value = read_setting(path, SETTING)
     if not value:
         return None
@@ -180,12 +204,14 @@ def overrides(cfg, allowed: list, choice: Optional[dict]) -> dict:
         return bool(configured)
 
     totp = on("totp", cfg.totp_enabled)
-    out: dict[str, Any] = {"passkey_enabled": on("passkey", cfg.passkey_enabled),
-           "password_enabled": on("password", cfg.password_enabled),
-           "totp_enabled": totp,
-           "allow_signup": on("signup", cfg.allow_signup),
-           # T-209: the trusted browser — the instance's days when on, 0 when off (a tenant sets no number).
-           "mfa_remember_days": int(cfg.mfa_remember_days) if on("trusted_browser", cfg.mfa_remember_days > 0) else 0}
+    out: dict[str, Any] = {
+        "passkey_enabled": on("passkey", cfg.passkey_enabled),
+        "password_enabled": on("password", cfg.password_enabled),
+        "totp_enabled": totp,
+        "allow_signup": on("signup", cfg.allow_signup),
+        # T-209: the trusted browser — the instance's days when on, 0 when off (a tenant sets no number).
+        "mfa_remember_days": int(cfg.mfa_remember_days) if on("trusted_browser", cfg.mfa_remember_days > 0) else 0,
+    }
     if chosen is not None:
         # Chosen, TOTP is the required second factor after a password (password + TOTP) — the factor chain; without
         # it no chain (the tenant chose its methods, not the instance's chain).
@@ -204,7 +230,13 @@ def overrides(cfg, allowed: list, choice: Optional[dict]) -> dict:
 
 def effective(cfg) -> list:
     """The methods a configuration offers, in the order of `SIGN_IN_METHODS`."""
-    flags = {"passkey": cfg.passkey_enabled, "password": cfg.password_enabled, "totp": cfg.totp_enabled,
-             "oidc": cfg.oidc_enabled, "ldap": cfg.ldap_enabled, "signup": cfg.allow_signup,
-             "trusted_browser": cfg.mfa_remember_days > 0}
+    flags = {
+        "passkey": cfg.passkey_enabled,
+        "password": cfg.password_enabled,
+        "totp": cfg.totp_enabled,
+        "oidc": cfg.oidc_enabled,
+        "ldap": cfg.ldap_enabled,
+        "signup": cfg.allow_signup,
+        "trusted_browser": cfg.mfa_remember_days > 0,
+    }
     return [m for m in SIGN_IN_METHODS if flags[m]]

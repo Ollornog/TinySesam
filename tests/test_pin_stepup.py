@@ -1,4 +1,5 @@
 """Three setups without email: user+password only, PIN as route factor, PIN as step-up."""
+
 import os
 import re
 import sys
@@ -21,9 +22,11 @@ def login(c, u="max", pw="dummy12345-long-enough"):
 
 # ---------- 1) Username + password only, no email involved ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig.local_accounts(db_path=db, csrf_enabled=False, lang="de",
-                                                passkey_enabled=False, allow_signup=True,
-                                                cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig.local_accounts(
+        db_path=db, csrf_enabled=False, lang="de", passkey_enabled=False, allow_signup=True, cookie_secure=False
+    )
+)
 cfg = auth.cfg
 assert cfg.login_identifier == "username" and not cfg.signup_require_email
 assert not cfg.magiclink_enabled and not cfg.password_reset_enabled and not cfg.signup_verify_email
@@ -33,8 +36,11 @@ c = TestClient(app, headers=HTML)
 
 page = c.get("/auth/register").text
 assert "name=username" in page and "name=email" not in page or "required" not in page
-r = c.post("/auth/register", data={"username": "max", "password": "dummy12345-long-enough", "next": "/"},
-           follow_redirects=False)
+r = c.post(
+    "/auth/register",
+    data={"username": "max", "password": "dummy12345-long-enough", "next": "/"},
+    follow_redirects=False,
+)
 assert r.status_code == 303, r.text[:200]
 assert auth.store.get_user_by_name("max")["email"] is None
 c.cookies.clear()
@@ -52,9 +58,11 @@ print("  local_accounts(): user+password, no email routes ok")
 
 # ---------- 2) PIN as additional factor of a route (already signed in) ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig.local_accounts(db_path=db, csrf_enabled=False, lang="de",
-                                                passkey_enabled=False, pin_enabled=True,
-                                                cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig.local_accounts(
+        db_path=db, csrf_enabled=False, lang="de", passkey_enabled=False, pin_enabled=True, cookie_secure=False
+    )
+)
 uid = auth.create_user("max", password="dummy12345-long-enough")
 auth.set_pin(uid, "2468")
 app = FastAPI()
@@ -84,10 +92,18 @@ print("  require(factors=[password,pin]): PIN without user field, route open aft
 
 # ---------- 3) PIN as step-up for sensitive areas ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig.local_accounts(db_path=db, csrf_enabled=False, lang="de",
-                                                passkey_enabled=False, pin_enabled=True,
-                                                stepup_methods=["pin"], stepup_max_age_sec=1,
-                                                cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig.local_accounts(
+        db_path=db,
+        csrf_enabled=False,
+        lang="de",
+        passkey_enabled=False,
+        pin_enabled=True,
+        stepup_methods=["pin"],
+        stepup_max_age_sec=1,
+        cookie_secure=False,
+    )
+)
 uid = auth.create_user("max", password="dummy12345-long-enough")
 auth.set_pin(uid, "2468")
 app = FastAPI()
@@ -134,10 +150,18 @@ print("  stepup_methods=['pin']: sensitive area requires PIN despite login ok")
 
 # ---------- 4) Fallback: desired method not set up ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig.local_accounts(db_path=db, csrf_enabled=False, lang="de",
-                                                passkey_enabled=False, pin_enabled=True,
-                                                stepup_methods=["pin"], cookie_secure=False))
-uid = auth.create_user("ohnepin", password="dummy12345-long-enough")   # no PIN set
+auth = TinySesam(
+    TinySesamConfig.local_accounts(
+        db_path=db,
+        csrf_enabled=False,
+        lang="de",
+        passkey_enabled=False,
+        pin_enabled=True,
+        stepup_methods=["pin"],
+        cookie_secure=False,
+    )
+)
+uid = auth.create_user("ohnepin", password="dummy12345-long-enough")  # no PIN set
 u = auth.store.get_user(uid)
 assert auth.stepup_options(u) == ["password"], "without PIN → password instead of a dead end"
 os.unlink(db)
@@ -145,12 +169,21 @@ print("  fallback without a set-up PIN → password ok")
 
 # ---------- 5) pin_login=False: PIN is not a first factor ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig.local_accounts(db_path=db, csrf_enabled=False, lang="de",
-                                                passkey_enabled=False, pin_enabled=True,
-                                                pin_login=False, cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig.local_accounts(
+        db_path=db,
+        csrf_enabled=False,
+        lang="de",
+        passkey_enabled=False,
+        pin_enabled=True,
+        pin_login=False,
+        cookie_secure=False,
+    )
+)
 uid = auth.create_user("max", password="dummy12345-long-enough")
 auth.set_pin(uid, "2468")
-app = FastAPI(); app.include_router(auth.router())
+app = FastAPI()
+app.include_router(auth.router())
 c = TestClient(app, headers=HTML)
 assert "pin" not in auth.cfg.enabled_methods()
 lp = c.get("/auth/login").text
@@ -167,19 +200,30 @@ os.unlink(db)
 print("  pin_login=False: PIN only as an additional factor ok")
 
 
-
 # ---------- 6) Demo mode + first-admin bootstrap ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-kw = dict(db_path=db, csrf_enabled=False, lang="de", passkey_enabled=False,
-          cookie_secure=False, pin_enabled=True, demo_mode=True)
+kw = dict(
+    db_path=db,
+    csrf_enabled=False,
+    lang="de",
+    passkey_enabled=False,
+    cookie_secure=False,
+    pin_enabled=True,
+    demo_mode=True,
+)
 auth = TinySesam(TinySesamConfig.local_accounts(**kw))
-app = FastAPI(); app.include_router(auth.router())
+app = FastAPI()
+app.include_router(auth.router())
 c = TestClient(app, headers=HTML)
 assert auth.store.get_user_by_name("demo") and auth.store.get_user_by_name("demoadmin")["is_admin"]
 lp = c.get("/auth/login").text
 assert "Demo-Modus" in lp and "demoadmin" in lp and "demo_mode" in lp, "credentials + warning"
-assert c.post("/auth/login", data={"username": "demo", "password": "demo1234", "next": "/"},
-              follow_redirects=False).status_code == 303
+assert (
+    c.post(
+        "/auth/login", data={"username": "demo", "password": "demo1234", "next": "/"}, follow_redirects=False
+    ).status_code
+    == 303
+)
 assert "Demo-PIN" in c.get("/auth/pin").text
 # switch off → accounts gone
 auth2 = TinySesam(TinySesamConfig.local_accounts(**{**kw, "demo_mode": False}))
@@ -189,12 +233,21 @@ print("  demo_mode: accounts + notice, deleted when switched off ok")
 
 # Allowlist: only whoever is on it becomes admin — and only as long as none exists
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig.local_accounts(db_path=db, csrf_enabled=False, lang="de",
-                                                passkey_enabled=False, cookie_secure=False,
-                                                admin_identifiers=["chef"]))
+auth = TinySesam(
+    TinySesamConfig.local_accounts(
+        db_path=db,
+        csrf_enabled=False,
+        lang="de",
+        passkey_enabled=False,
+        cookie_secure=False,
+        admin_identifiers=["chef"],
+    )
+)
 auth.create_user("foreign", password="dummy12345-long-enough")
 auth.create_user("chef", password="dummy12345-long-enough")
-app = FastAPI(); app.include_router(auth.router()); c = TestClient(app, headers=HTML)
+app = FastAPI()
+app.include_router(auth.router())
+c = TestClient(app, headers=HTML)
 c.post("/auth/login", data={"username": "foreign", "password": "dummy12345-long-enough", "next": "/"})
 assert not auth.store.get_user_by_name("foreign")["is_admin"], "a stranger must not become admin"
 c.cookies.clear()
@@ -204,12 +257,17 @@ os.unlink(db)
 
 # One-time token: exactly once, afterwards the route is gone
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig.local_accounts(db_path=db, csrf_enabled=False, lang="de",
-                                                passkey_enabled=False, cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig.local_accounts(
+        db_path=db, csrf_enabled=False, lang="de", passkey_enabled=False, cookie_secure=False
+    )
+)
 tok = auth.admin_claim_token()
 assert tok
 auth.create_user("first", password="dummy12345-long-enough")
-app = FastAPI(); app.include_router(auth.router()); c = TestClient(app, headers=HTML)
+app = FastAPI()
+app.include_router(auth.router())
+c = TestClient(app, headers=HTML)
 r = c.get(f"/auth/claim-admin?token={tok}", follow_redirects=False)
 assert r.status_code == 303 and "/auth/login" in r.headers["location"], "sign in first without login"
 c.post("/auth/login", data={"username": "first", "password": "dummy12345-long-enough", "next": "/"})
@@ -233,12 +291,23 @@ print("  first admin: allowlist + one-time token, no 'first user wins' ok")
 # `require_mfa()`. Mutation probe: the case distinction in `pin_set` turned back into a
 # bare `require_mfa()` → (a) turns red; `login_fresh` always True → (b) turns red.
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(db_path=db, csrf_enabled=False, lang="de", cookie_secure=False,
-                                 passkey_enabled=False, oidc_enabled=False,
-                                 password_enabled=False,      # purely federated account
-                                 pin_enabled=True, totp_enabled=True, stepup_max_age_sec=900))
+auth = TinySesam(
+    TinySesamConfig(
+        db_path=db,
+        csrf_enabled=False,
+        lang="de",
+        cookie_secure=False,
+        passkey_enabled=False,
+        oidc_enabled=False,
+        password_enabled=False,  # purely federated account
+        pin_enabled=True,
+        totp_enabled=True,
+        stepup_max_age_sec=900,
+    )
+)
 uid = auth.create_user("sso-user")
-app = FastAPI(); app.include_router(auth.router())
+app = FastAPI()
+app.include_router(auth.router())
 c = TestClient(app, headers=HTML)
 J = {"Accept": "application/json"}
 assert not auth.store.get_password_hash(uid) and not auth.has_pin(uid)
@@ -255,12 +324,13 @@ c.cookies.set(auth.cfg.session_cookie, tok)
 # reauth hint instead of `api.stepup_relogin`.)
 assert c.get("/auth/me", headers=J).status_code == 200, "the session must stay valid"
 r = c.post("/auth/pin/set", json={"pin": "2468"}, headers=J)
-assert r.status_code == 200, (r.status_code, r.text[:120])       # (a)
+assert r.status_code == 200, (r.status_code, r.text[:120])  # (a)
 assert auth._verify_user_pin(uid, "2468"), "the first PIN must arrive"
 print("  (a) first PIN without any factor: fresh sign-in suffices ok")
 # The freshness expires (the window is 15 minutes, the session lasts days).
-auth.store._exec("UPDATE session SET mfa_at=? WHERE token_hash=?",
-                 (int(time.time()) - 100000, auth.store.session_hash(tok)))
+auth.store._exec(
+    "UPDATE session SET mfa_at=? WHERE token_hash=?", (int(time.time()) - 100000, auth.store.session_hash(tok))
+)
 
 # Now the account HAS a factor → replacing requires a confirmation again, and that
 # can be provided via the PIN. The promise "changing a factor requires freshness" stays intact.
@@ -281,19 +351,32 @@ os.unlink(db)
 # but with the hint that helps (sign in again), and WITHOUT the reference to a reauth page
 # that cannot offer this account a field.
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(db_path=db, csrf_enabled=False, lang="de", cookie_secure=False,
-                                 passkey_enabled=False, oidc_enabled=False, password_enabled=False,
-                                 pin_enabled=True, totp_enabled=True, stepup_max_age_sec=900))
+auth = TinySesam(
+    TinySesamConfig(
+        db_path=db,
+        csrf_enabled=False,
+        lang="de",
+        cookie_secure=False,
+        passkey_enabled=False,
+        oidc_enabled=False,
+        password_enabled=False,
+        pin_enabled=True,
+        totp_enabled=True,
+        stepup_max_age_sec=900,
+    )
+)
 uid = auth.create_user("sso-user")
-app = FastAPI(); app.include_router(auth.router())
+app = FastAPI()
+app.include_router(auth.router())
 c = TestClient(app, headers=HTML)
 tok, _ = auth.start_session(uid, "oidc", remember=True)
 c.cookies.set(auth.cfg.session_cookie, tok)
-auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                 (int(time.time()) - 100000, int(time.time()) - 100000,
-                  auth.store.session_hash(tok)))
+auth.store._exec(
+    "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
+    (int(time.time()) - 100000, int(time.time()) - 100000, auth.store.session_hash(tok)),
+)
 r = c.post("/auth/pin/set", json={"pin": "2468"}, headers={"Accept": "application/json"})
-assert r.status_code == 403, (r.status_code, r.text[:120])       # (b)
+assert r.status_code == 403, (r.status_code, r.text[:120])  # (b)
 assert r.json().get("detail") == auth.t("api.stepup_relogin"), r.text[:160]
 assert "X-TinySesam-Reauth" not in r.headers, dict(r.headers)
 assert not auth.has_pin(uid), "without a fresh sign-in no PIN may be set"
@@ -304,7 +387,7 @@ page_html = c.get("/auth/reauth")
 _content = re.sub(r"<header class=tsbar>.*?</header>", "", page_html.text, flags=re.S)
 fields = re.findall(r"<input[^>]*name=[\"\']?(\w+)", _content)
 assert fields == [], fields
-assert auth.t("err.stepup_relogin") in page_html.text, page_html.text[:300]   # T-45: says "sign in again"
+assert auth.t("err.stepup_relogin") in page_html.text, page_html.text[:300]  # T-45: says "sign in again"
 response = c.post("/auth/reauth", data={"password": "guessed", "next": "/"})
 assert response.status_code == 403, response.status_code
 assert auth.store.count_fails(0, username="sso-user") == 0, "no failed attempt in the lockout bucket"
@@ -323,17 +406,30 @@ print("  (b) sign-in too old: 403 'sign in again', reauth page without field ok"
 # sign-in; the rule was measured by no suite. Now here. (Mutation probe:
 # remove `or auth.stepup_options(u)` in `pin_set` → (b) turns red.)
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(db_path=db, csrf_enabled=False, lang="de", cookie_secure=False,
-                                 passkey_enabled=False, oidc_enabled=False, pin_enabled=True,
-                                 pin_login=True, stepup_max_age_sec=900))
+auth = TinySesam(
+    TinySesamConfig(
+        db_path=db,
+        csrf_enabled=False,
+        lang="de",
+        cookie_secure=False,
+        passkey_enabled=False,
+        oidc_enabled=False,
+        pin_enabled=True,
+        pin_login=True,
+        stepup_max_age_sec=900,
+    )
+)
 PW = "Anna-Password-2026"
 uid = auth.create_user("anna", PW)
-app = FastAPI(); app.include_router(auth.router())
+app = FastAPI()
+app.include_router(auth.router())
 c = TestClient(app, headers=HTML)
 J = {"Accept": "application/json"}
 assert auth.stepup_options(auth.get_user(uid)) == ["password"], "precondition: the account can confirm"
-assert c.post("/auth/login", data={"username": "anna", "password": PW, "next": "/"},
-              follow_redirects=False).status_code == 303
+assert (
+    c.post("/auth/login", data={"username": "anna", "password": PW, "next": "/"}, follow_redirects=False).status_code
+    == 303
+)
 
 # (a) Freshly signed in: the first PIN goes through — the sign-in IS the confirmation here.
 r = c.post("/auth/pin/set", json={"pin": "2468"}, headers=J)
@@ -369,10 +465,18 @@ os.unlink(db)
 # The step-up page has its own bucket (`is_reauth_locked`); it must not undermine the PIN lockout
 # of the sign-in — otherwise the keyspace supply of an attacker doubles.
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig.local_accounts(db_path=db, csrf_enabled=False, lang="de",
-                                                passkey_enabled=False, pin_enabled=True,
-                                                stepup_methods=["pin"], stepup_max_age_sec=1,
-                                                cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig.local_accounts(
+        db_path=db,
+        csrf_enabled=False,
+        lang="de",
+        passkey_enabled=False,
+        pin_enabled=True,
+        stepup_methods=["pin"],
+        stepup_max_age_sec=1,
+        cookie_secure=False,
+    )
+)
 uid = auth.create_user("max", password="dummy12345-long-enough")
 auth.set_pin(uid, "2468")
 app = FastAPI()

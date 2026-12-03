@@ -27,6 +27,7 @@ Checked here:
      confirmation, ends only an own other session (with its superseded tokens) and audits it; the action page
      `session_end` shows that session, anything else is "not offered"; a schema-28 file gets handles at the start.
 """
+
 from __future__ import annotations
 
 import json
@@ -50,8 +51,22 @@ BASE = "https://auth.example.com"
 APP_HOST = "docs.example.com"
 OTHER = "wiki.example.com"
 PW = "a long probe password 4711"
-OWN = ("username", "email", "password", "pin", "totp", "recovery_codes", "passkeys", "api_keys", "app_passwords",
-       "sessions", "session_end", "trusted_browsers", "programs", "services")
+OWN = (
+    "username",
+    "email",
+    "password",
+    "pin",
+    "totp",
+    "recovery_codes",
+    "passkeys",
+    "api_keys",
+    "app_passwords",
+    "sessions",
+    "session_end",
+    "trusted_browsers",
+    "programs",
+    "services",
+)
 
 
 def ok(name):
@@ -59,12 +74,22 @@ def ok(name):
 
 
 def make(**kw):
-    cfg = dict(db_path=os.path.join(tempfile.mkdtemp(), "act.db"), passkey_enabled=False, cookie_secure=False,
-               lang="en", base_url=BASE, trusted_redirect_hosts=[APP_HOST, OTHER], forward_auth_enabled=True,
-               totp_enabled=True, apikey_enabled=True, stepup_max_age_sec=900,
-               oauth_enabled=True, oauth_resources=[f"https://{APP_HOST}/mcp"],
-               forward_apps={APP_HOST: {"name": "Docs", "home": "/start"}, OTHER: {"name": "Wiki", "home": "/"}},
-               apps={"docs": {"name": {"en": "Documents", "de": "Dokumente"}, "hosts": [APP_HOST]}})
+    cfg = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "act.db"),
+        passkey_enabled=False,
+        cookie_secure=False,
+        lang="en",
+        base_url=BASE,
+        trusted_redirect_hosts=[APP_HOST, OTHER],
+        forward_auth_enabled=True,
+        totp_enabled=True,
+        apikey_enabled=True,
+        stepup_max_age_sec=900,
+        oauth_enabled=True,
+        oauth_resources=[f"https://{APP_HOST}/mcp"],
+        forward_apps={APP_HOST: {"name": "Docs", "home": "/start"}, OTHER: {"name": "Wiki", "home": "/"}},
+        apps={"docs": {"name": {"en": "Documents", "de": "Dokumente"}, "hosts": [APP_HOST]}},
+    )
     cfg.update(kw)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -77,8 +102,9 @@ def session(auth, app, uid, *, age=0):
     c = TestClient(app, base_url=BASE, follow_redirects=False)
     tok = auth.store.create_session(uid, 86400, True, "password", factors=["password"])
     then = int(time.time()) - age
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+    )
     c.cookies.set(auth.session_cookie_name, tok)
     return c
 
@@ -115,8 +141,10 @@ view = auth.account_overview(auth.get_user(ann), app_host=APP_HOST)
 assert view["actions"]["sessions"] == f"{BASE}/auth/act/sessions?app={APP_HOST}", view["actions"]
 assert c.get("/auth/act/nope").status_code == 404
 assert c.get("/auth/act/account").status_code == 404
-ok("A. the register: every own action is a member of account.json `actions` — its page in the application's frame "
-   "where offered, null where not; an unknown name is 404")
+ok(
+    "A. the register: every own action is a member of account.json `actions` — its page in the application's frame "
+    "where offered, null where not; an unknown name is 404"
+)
 
 # ── B. signed out ────────────────────────────────────────────────────────────────────────────────────────────────────
 anon = TestClient(app, base_url=BASE, follow_redirects=False)
@@ -125,7 +153,10 @@ r = anon.get(url)
 assert r.status_code == 303 and r.headers["location"].startswith("/auth/login?next="), r.headers
 nxt = unquote(r.headers["location"].split("next=", 1)[1])
 assert urlsplit(nxt).path == "/auth/act/password" and query(nxt) == {
-    "app": "docs", "return": f"https://{APP_HOST}/settings", "state": "s-1"}, nxt
+    "app": "docs",
+    "return": f"https://{APP_HOST}/settings",
+    "state": "s-1",
+}, nxt
 key = auth.create_api_key(ann, "probe")
 key = key[0] if isinstance(key, tuple) else (key.get("key") if isinstance(key, dict) else key)
 r = anon.get(url, headers={"X-API-Key": key})
@@ -165,25 +196,37 @@ assert len(auth.store.recent_audit(500)) == audit_before, "a GET of an action pa
 r = c.get("/auth/act/api_keys?app=docs")
 assert "<input id=key_name" in r.text and "<input id=pw_cur" not in r.text
 r = c.get("/auth/act/programs?app=docs")
-assert "id=devlist" in r.text and "id=pcsec" not in r.text      # pairing is off in this installation
-ok("C. the page: heading in the application's name, the frame, only the action's sections, never framed, the nonce "
-   "on every script and style; a GET writes nothing")
+assert "id=devlist" in r.text and "id=pcsec" not in r.text  # pairing is off in this installation
+ok(
+    "C. the page: heading in the application's name, the frame, only the action's sections, never framed, the nonce "
+    "on every script and style; a GET writes nothing"
+)
 
 # ── D. the way back ──────────────────────────────────────────────────────────────────────────────────────────────────
 href, state, done = back(html)
-assert state == "cancelled" and href == (f"https://{APP_HOST}/settings?ts_action=password&ts_result=cancelled"
-                                         "&state=s-1"), href
+assert state == "cancelled" and href == (
+    f"https://{APP_HOST}/settings?ts_action=password&ts_result=cancelled&state=s-1"
+), href
 assert done == f"https://{APP_HOST}/settings?ts_action=password&ts_result=done&state=s-1", done
-r = c.get("/auth/act/password", params={"app": "docs", "return": f"https://{APP_HOST}/app?ts_result=done&x=1#/sec",
-                                        "state": "a b"})
+r = c.get(
+    "/auth/act/password",
+    params={"app": "docs", "return": f"https://{APP_HOST}/app?ts_result=done&x=1#/sec", "state": "a b"},
+)
 href, _, done = back(r.text)
 assert href == f"https://{APP_HOST}/app?x=1&ts_action=password&ts_result=cancelled#/sec", href
-for bad in ("https://evil.example/", f"https://{OTHER}/", "/start", f"https://ann@{APP_HOST}/",
-            "javascript:alert(1)", f"//{APP_HOST}/"):
+for bad in (
+    "https://evil.example/",
+    f"https://{OTHER}/",
+    "/start",
+    f"https://ann@{APP_HOST}/",
+    "javascript:alert(1)",
+    f"//{APP_HOST}/",
+):
     href, _, done = back(c.get("/auth/act/password", params={"app": "docs", "return": bad, "state": "s"}).text)
     assert href == done == f"https://{APP_HOST}/start", (bad, href)
-href, _, _ = back(c.get("/auth/act/password", params={"app": "docs", "return": f"https://{APP_HOST}/",
-                                                      "state": "x" * 129}).text)
+href, _, _ = back(
+    c.get("/auth/act/password", params={"app": "docs", "return": f"https://{APP_HOST}/", "state": "x" * 129}).text
+)
 assert "state=" not in href, href
 lib, lib_app = make(forward_auth_enabled=False, forward_apps={}, apps={}, oauth_enabled=False)
 lu = int(lib.create_user("lu", password=PW))
@@ -192,9 +235,11 @@ href, _, _ = back(lc.get("/auth/act/password", params={"return": "/settings", "s
 assert href == "/settings?ts_action=password&ts_result=cancelled&state=k", href
 href, _, _ = back(lc.get("/auth/act/password", params={"return": "https://evil.example/"}).text)
 assert href == "/auth/account", href
-ok("D. the way back: ts_action/ts_result/state on a valid return (before a fragment, old values replaced); a foreign "
-   "host, another host than the frame's, a path in a frame, a user part, javascript: and a bad state are replaced or "
-   "dropped; a library's path is the way back, its fallback the account page")
+ok(
+    "D. the way back: ts_action/ts_result/state on a valid return (before a fragment, old values replaced); a foreign "
+    "host, another host than the frame's, a path in a frame, a user part, javascript: and a bad state are replaced or "
+    "dropped; a library's path is the way back, its fallback the account page"
+)
 
 # ── E. step-up and not offered ───────────────────────────────────────────────────────────────────────────────────────
 stale = session(auth, app, ann, age=4000)
@@ -207,8 +252,10 @@ r = stale.get("/auth/act/pin?app=docs&return=https%3A%2F%2Fdocs.example.com%2F")
 assert r.status_code == 200 and "This is not offered here." in r.text and "<input id=pin_new" not in r.text
 href, state, _ = back(r.text)
 assert state == "unavailable" and query(href)["ts_result"] == "unavailable", href
-ok("E. class window: a stale confirmation goes to the reauth page and back for a `fresh` action, an action without "
-   "`fresh` opens directly; not offered: the page says so, the way back says unavailable")
+ok(
+    "E. class window: a stale confirmation goes to the reauth page and back for a `fresh` action, an action without "
+    "`fresh` opens directly; not offered: the page says so, the way back says unavailable"
+)
 
 # ── F. done ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 r = c.get(f"/auth/act/password?app=docs&return=https%3A%2F%2F{APP_HOST}%2F&ts_done=1")
@@ -218,32 +265,73 @@ r = c.get(f"/auth/act/totp?app=docs&return=https%3A%2F%2F{APP_HOST}%2F")
 setup = re.search(r"href='(/auth/totp/setup[^']*)'", r.text).group(1).replace("&amp;", "&")
 target = query(setup)["next"]
 assert urlsplit(target).path == "/auth/act/totp" and query(target) == {
-    "app": "docs", "return": f"https://{APP_HOST}/", "ts_done": "1"}, target
+    "app": "docs",
+    "return": f"https://{APP_HOST}/",
+    "ts_done": "1",
+}, target
 now = int(time.time())
 auth.store.oauth_add_client("probe-cli", "Probe CLI", ["http://127.0.0.1/cb"], now, "192.0.2.1")
-grant = auth.store.oauth_create_grant("probe-code", "probe-cli", ann, f"https://{APP_HOST}/mcp", "mcp", now,
-                                      "192.0.2.1", now + 3600, [("probe-token-hash", "refresh", "mcp", now + 3600)])
+grant = auth.store.oauth_create_grant(
+    "probe-code",
+    "probe-cli",
+    ann,
+    f"https://{APP_HOST}/mcp",
+    "mcp",
+    now,
+    "192.0.2.1",
+    now + 3600,
+    [("probe-token-hash", "refresh", "mcp", now + 3600)],
+)
 r = c.get("/auth/act/programs?app=docs")
-assert f"action='/auth/oauth/devices/{grant}/revoke'" in r.text and "closest('form.devrevoke,form.tbrevoke')" in r.text, "by script"
+assert (
+    f"action='/auth/oauth/devices/{grant}/revoke'" in r.text and "closest('form.devrevoke,form.tbrevoke')" in r.text
+), "by script"
 csrf = c.cookies.get(auth.csrf_cookie_name)
 assert "headers:{'Accept':'application/json'}" in r.text, "the script asks for the answer, not the account page"
 r = c.post(f"/auth/oauth/devices/{grant}/revoke", data={"_csrf": csrf}, headers={"Accept": "application/json"})
 assert r.status_code == 200 and r.json() == {"ok": True} and "location" not in r.headers, (r.status_code, r.headers)
 assert auth.store.oauth_grant(grant)["revoked_at"], "the program is revoked"
 # T-165: one request — the script's answer is JSON, no redirect to the full account page; the plain form still goes there
-spare = auth.store.oauth_create_grant("probe-code-3", "probe-cli", ann, f"https://{APP_HOST}/mcp", "mcp", now,
-                                      "192.0.2.1", now + 3600, [("probe-token-hash-3", "refresh", "mcp", now + 3600)])
+spare = auth.store.oauth_create_grant(
+    "probe-code-3",
+    "probe-cli",
+    ann,
+    f"https://{APP_HOST}/mcp",
+    "mcp",
+    now,
+    "192.0.2.1",
+    now + 3600,
+    [("probe-token-hash-3", "refresh", "mcp", now + 3600)],
+)
 r = c.post(f"/auth/oauth/devices/{spare}/revoke", data={"_csrf": csrf})
 assert r.status_code == 303 and r.headers["location"].endswith("/auth/account"), (r.status_code, r.headers)
-ok("F. done: ts_done=1 starts the way back as done; the TOTP setup comes back to the action page marked done; a "
-   "program's revocation is sent by the page's script, which then marks the way back as done")
+ok(
+    "F. done: ts_done=1 starts the way back as done; the TOTP setup comes back to the action page marked done; a "
+    "program's revocation is sent by the page's script, which then marks the way back as done"
+)
 
 # ── G. the account page ──────────────────────────────────────────────────────────────────────────────────────────────
-auth.store.oauth_create_grant("probe-code-2", "probe-cli", ann, f"https://{APP_HOST}/mcp", "mcp", now, "192.0.2.1",
-                              now + 3600, [("probe-token-hash-2", "refresh", "mcp", now + 3600)])
+auth.store.oauth_create_grant(
+    "probe-code-2",
+    "probe-cli",
+    ann,
+    f"https://{APP_HOST}/mcp",
+    "mcp",
+    now,
+    "192.0.2.1",
+    now + 3600,
+    [("probe-token-hash-2", "refresh", "mcp", now + 3600)],
+)
 r = c.get("/auth/account?app=docs")
-for marker in ("<input id=un_new", "<input id=pw_cur", "id=totp>", "<input id=key_name", "id=sesslist", "id=devlist",
-               "id=eventlist"):
+for marker in (
+    "<input id=un_new",
+    "<input id=pw_cur",
+    "id=totp>",
+    "<input id=key_name",
+    "id=sesslist",
+    "id=devlist",
+    "id=eventlist",
+):
     assert marker in r.text, marker
 ok("G. the account page still shows every section")
 
@@ -259,7 +347,9 @@ mine_ = next(i for i in items if i["current"] is True)
 other = next(i for i in items if i["current"] is False)
 assert mine_["end"] is None and other["end"] == f"{BASE}/auth/act/session_end?target={other['handle']}", items
 view = auth.account_overview(auth.get_user(bo), app_host=APP_HOST)
-assert all(i["end"].startswith(f"{BASE}/auth/act/session_end?app={APP_HOST}&target=") for i in view["sessions"]["items"])
+assert all(
+    i["end"].startswith(f"{BASE}/auth/act/session_end?app={APP_HOST}&target=") for i in view["sessions"]["items"]
+)
 assert [s_["handle"] for s_ in me.get("/auth/sessions").json() if not s_["current"]] == [other["handle"]]
 # A rotation keeps the handle (the session stays the same for the person), also with the grace period.
 phone_tok = phone.cookies.get(auth.session_cookie_name)
@@ -271,19 +361,24 @@ me.get("/auth/account")
 JSONH = {"X-CSRF-Token": me.cookies.get(auth.csrf_cookie_name)}
 stale_bo = session(auth, app, bo, age=4000)
 stale_bo.get("/auth/account")
-r = stale_bo.post("/auth/sessions/end", json={"handle": other["handle"]},
-                   headers={"X-CSRF-Token": stale_bo.cookies.get(auth.csrf_cookie_name)})
+r = stale_bo.post(
+    "/auth/sessions/end",
+    json={"handle": other["handle"]},
+    headers={"X-CSRF-Token": stale_bo.cookies.get(auth.csrf_cookie_name)},
+)
 assert r.status_code == 403 and r.headers.get("x-tinysesam-reauth"), (r.status_code, r.text)
 ann_handle = next(i["handle"] for i in c.get("/auth/account.json").json()["sessions"]["items"] if i["current"])
 assert me.post("/auth/sessions/end", json={"handle": ann_handle}, headers=JSONH).status_code == 404
 assert me.post("/auth/sessions/end", json={"handle": "0" * 32}, headers=JSONH).status_code == 404
 assert me.post("/auth/sessions/end", json={"handle": mine_["handle"]}, headers=JSONH).status_code == 400
 assert c.get("/auth/account.json").status_code == 200, "ann's session is untouched"
-r = c.get(f"/auth/act/session_end?app=docs&target={other['handle']}")       # ann: the handle is bo's, not hers
+r = c.get(f"/auth/act/session_end?app=docs&target={other['handle']}")  # ann: the handle is bo's, not hers
 assert "This is not offered here." in r.text and "data-act=endsess" not in r.text
 r = me.get(f"/auth/act/session_end?app=docs&target={other['handle']}&return=https%3A%2F%2F{APP_HOST}%2F")
-assert f"data-act=endsess data-id='{other['handle']}'" in r.text and "<span>Documents</span></div><h1>End a session" \
-    in r.text, r.text[-2500:]
+assert (
+    f"data-act=endsess data-id='{other['handle']}'" in r.text
+    and "<span>Documents</span></div><h1>End a session" in r.text
+), r.text[-2500:]
 # The client's call (T-148): the gate client's `action_url` on the normalized `end` reaches the same page in the
 # application's frame, and its way back carries the application's `return` and `state` unchanged.
 from tinysesam import gate_client  # noqa: E402
@@ -295,8 +390,9 @@ url = gate_client.action_url(end, f"https://{APP_HOST}/settings?tab=sessions", o
 r = me.get(url.removeprefix(BASE))
 assert f"data-act=endsess data-id='{other['handle']}'" in r.text and "<span>Documents</span>" in r.text, url
 href, _, done = back(r.text)
-assert query(href) == {"tab": "sessions", "ts_action": "session_end", "ts_result": "cancelled",
-                       "state": odd_state}, href
+assert query(href) == {"tab": "sessions", "ts_action": "session_end", "ts_result": "cancelled", "state": odd_state}, (
+    href
+)
 # Reading it back (T-158): the client's parser reads the page's own way back — both results — with the state issued,
 # and refuses it with any other.
 assert gate_client.parse_action_return(href, odd_state) == {"action": "session_end", "result": "cancelled"}, href
@@ -313,7 +409,7 @@ assert me.post("/auth/sessions/end", json={"handle": other["handle"]}, headers=J
 assert phone.get("/auth/account.json").status_code == 401, "the phone is signed out"
 assert auth.store.get_session(phone_tok) is None, "its superseded token went with it"
 assert len([a for a in auth.store.recent_audit(500) if a["event"] == "session_end"]) == before + 1
-assert me.get("/auth/account.json").json()["sessions"]["count"] == 2      # me + the stale probe session
+assert me.get("/auth/account.json").json()["sessions"]["count"] == 2  # me + the stale probe session
 # The step 28 → 29: a schema-28 file (made by this version, the step's objects dropped, stamped back) with a session.
 old_dir = tempfile.mkdtemp()
 old = os.path.join(old_dir, "s28.db")
@@ -335,10 +431,12 @@ a29.start_session(uid28, "password")
 handles = {x["public_handle"] for x in a29.store.list_sessions(uid28)}
 assert len(handles) == 2 and None not in handles, handles
 a29.store.close()
-ok("H. the session handle: one per session, kept through a rotation, named in account.json with the page that ends it "
-   "(not the current one); ending wants a fresh confirmation, ends only an own other session with its superseded "
-   "token and audits it; the action page shows that session, anything else is not offered; a schema-28 file gets "
-   "handles at the start")
+ok(
+    "H. the session handle: one per session, kept through a rotation, named in account.json with the page that ends it "
+    "(not the current one); ending wants a fresh confirmation, ends only an own other session with its superseded "
+    "token and audits it; the action page shows that session, anything else is not offered; a schema-28 file gets "
+    "handles at the start"
+)
 
 # ── I. trusted browsers (T-212) ──────────────────────────────────────────────────────────────────────────────────────
 ta, tapp = make(mfa_remember_days=30)
@@ -346,10 +444,16 @@ tim = int(ta.create_user("tim", password=PW))
 tc = session(ta, tapp, tim)
 mine_raw, far = "trust-token-of-this-browser-0123456789", int(time.time()) + 20 * 86400
 here_id = ta.store.trust_add(tim, ta.store.token_digest(mine_raw, "trusted"), far, "Chrome · Linux", "")
-other_id = ta.store.trust_add(tim, ta.store.token_digest("trust-token-of-another-browser-01234", "trusted"), far,
-                              "Firefox · Android", "")
-ta.store.trust_add(int(ta.create_user("una", password=PW)),
-                   ta.store.token_digest("trust-token-of-someone-else-0123456789", "trusted"), far, "Safari · iOS", "")
+other_id = ta.store.trust_add(
+    tim, ta.store.token_digest("trust-token-of-another-browser-01234", "trusted"), far, "Firefox · Android", ""
+)
+ta.store.trust_add(
+    int(ta.create_user("una", password=PW)),
+    ta.store.token_digest("trust-token-of-someone-else-0123456789", "trusted"),
+    far,
+    "Safari · iOS",
+    "",
+)
 tc.cookies.set(ta._trust_cookie(), mine_raw)
 data = tc.get("/auth/account.json").json()
 tb = data["sign_in"]["trusted_browsers"]
@@ -370,14 +474,16 @@ r = tc.get(page)
 assert r.status_code == 200 and "<h1>Trusted browsers</h1>" in r.text and "id=tblist" in r.text, r.text[-2000:]
 href, state, _ = back(r.text)
 assert state == "cancelled" and query(href)["ts_result"] == "cancelled", href
-assert r.text.count("<form method=post class=tbrevoke action='/auth/trusted-browsers/revoke'>") == 3, \
+assert r.text.count("<form method=post class=tbrevoke action='/auth/trusted-browsers/revoke'>") == 3, (
     "every revoke form (two browsers and all) is one the page's script sends"
+)
 assert "closest('form.devrevoke,form.tbrevoke')" in r.text, "the page's script does not send the revocation"
 assert f"id=tb_{here_id}><b>Chrome · Linux</b> <span class=badge>" in r.text, "this browser is not marked"
 csrf = tc.cookies.get(ta.csrf_cookie_name)
 # The script's request: JSON back, no redirect to the full account page — the action page reloads itself as done.
-r = tc.post("/auth/trusted-browsers/revoke", data={"_csrf": csrf, "id": str(other_id)},
-            headers={"Accept": "application/json"})
+r = tc.post(
+    "/auth/trusted-browsers/revoke", data={"_csrf": csrf, "id": str(other_id)}, headers={"Accept": "application/json"}
+)
 assert r.status_code == 200 and r.json() == {"ok": True, "revoked": 1} and "location" not in r.headers, r.text
 assert [b["id"] for b in ta._trusted_view(None, tim)] == [here_id], "not exactly the one browser revoked"
 assert any(a["event"] == "trusted_browser_revoked" for a in ta.store.recent_audit(20))
@@ -391,8 +497,10 @@ assert r.status_code == 303 and r.headers["location"] == "/auth/account#trusted"
 assert len(ta.store._all("SELECT id FROM trusted_browser")) == 2, "a browser of another account was revoked"
 # The offer follows the feature: without `mfa_remember_days` the page says "not offered".
 assert "This is not offered here." in c.get("/auth/act/trusted_browsers").text
-ok("I. trusted browsers: account.json names them (label, times, current; no digest, no id; null with the feature off), "
-   "the action page lists them, its script revokes one (JSON, no redirect) and the page comes back as done; the plain "
-   "form goes to the account page; another account's browser stays")
+ok(
+    "I. trusted browsers: account.json names them (label, times, current; no digest, no id; null with the feature off), "
+    "the action page lists them, its script revokes one (JSON, no redirect) and the page comes back as done; the plain "
+    "form goes to the account page; another account's browser stays"
+)
 
 print("OK test_action_pages")

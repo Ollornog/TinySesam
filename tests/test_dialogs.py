@@ -11,6 +11,7 @@ structure; what the person experiences (keyboard, focus, clipboard, CSP) is meas
 3. **Tokens only, no markup from data** — the dialog CSS names no colour of its own, the script builds no HTML string.
 4. **de + en** — every dialog text exists in both languages and is not the English one in the German table.
 """
+
 import os
 import pathlib
 import re
@@ -46,25 +47,54 @@ def system_dialogs(text: str) -> list:
 
 
 # Self-test: each spelling is found, the own ones and foreign methods are not.
-for found in ("if(!confirm(x))return;", "alert(r.detail)", "const v=prompt(L.pw)", "window.confirm(x)",
-              "window.alert = m => m", "await window . prompt ('x')", "x=>alert(1)", "{alert(1)}"):
+for found in (
+    "if(!confirm(x))return;",
+    "alert(r.detail)",
+    "const v=prompt(L.pw)",
+    "window.confirm(x)",
+    "window.alert = m => m",
+    "await window . prompt ('x')",
+    "x=>alert(1)",
+    "{alert(1)}",
+):
     assert system_dialogs(found), f"scanner misses: {found!r}"
-for passed in ("await tsConfirm(x)", "tsAlert(r.detail)", "tsPrompt(L.pw)", "auth.totp_confirm(uid, c)",
-               "self.confirm(x)", "def confirm_link(x):", "the browser's alert box", "confirm (`stepup_options()` empty", "tsSecret(t, v, n)"):
+for passed in (
+    "await tsConfirm(x)",
+    "tsAlert(r.detail)",
+    "tsPrompt(L.pw)",
+    "auth.totp_confirm(uid, c)",
+    "self.confirm(x)",
+    "def confirm_link(x):",
+    "the browser's alert box",
+    "confirm (`stepup_options()` empty",
+    "tsSecret(t, v, n)",
+):
     assert not system_dialogs(passed), f"scanner false alarm: {passed!r}"
 
-_sources = [p for d in ("tinysesam", "web", "examples") for p in sorted((ROOT / d).rglob("*"))
-            if p.suffix in (".py", ".js", ".html") and "__pycache__" not in p.parts]
+_sources = [
+    p
+    for d in ("tinysesam", "web", "examples")
+    for p in sorted((ROOT / d).rglob("*"))
+    if p.suffix in (".py", ".js", ".html") and "__pycache__" not in p.parts
+]
 assert len(_sources) >= 20 and ROOT / "tinysesam" / "admin.py" in _sources, len(_sources)
-_left = {str(p.relative_to(ROOT)): hits for p in _sources
-         if (hits := system_dialogs(p.read_text(encoding="utf-8")))}
+_left = {str(p.relative_to(ROOT)): hits for p in _sources if (hits := system_dialogs(p.read_text(encoding="utf-8")))}
 assert not _left, f"system dialogs left: {_left}"
 ok(f"no alert/confirm/prompt call in {len(_sources)} sources (scanner self-test: 8 found, 9 passed)")
 
 # ---------- 2) The pages that ask carry the building block ----------
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(db_path=db, csrf_enabled=False, cookie_secure=False, apikey_enabled=True,
-                                 passkey_enabled=False, totp_enabled=True, lang="en"))
+auth = TinySesam(
+    TinySesamConfig(
+        db_path=db,
+        csrf_enabled=False,
+        cookie_secure=False,
+        apikey_enabled=True,
+        passkey_enabled=False,
+        totp_enabled=True,
+        lang="en",
+    )
+)
 # The passkey button (and its script) only needs the switch to render — not the `[passkey]` extra, which the narrow
 # CI run (core only) lacks. Switched on after construction, which would import `webauthn`.
 auth.cfg.passkey_enabled = True
@@ -88,11 +118,13 @@ def _nonce(resp):
 
 _user = {"username": "u", "display_name": "U", "id": 1}
 pages = {
-    "account": auth.render_page("account", request=None, user=_user, methods=["password", "passkey"],
-                                has_totp=True, recovery_left=5),
+    "account": auth.render_page(
+        "account", request=None, user=_user, methods=["password", "passkey"], has_totp=True, recovery_left=5
+    ),
     "login (passkey)": auth.render_page("login", request=None, next="/"),
-    "totp_setup": auth.render_page("totp_setup", request=None,
-                                   data={"secret": "JBSWY3DPEHPK3PXP", "uri": "otpauth://x", "qr": ""}),
+    "totp_setup": auth.render_page(
+        "totp_setup", request=None, data={"secret": "JBSWY3DPEHPK3PXP", "uri": "otpauth://x", "qr": ""}
+    ),
 }
 for name, resp in pages.items():
     _check(name, resp, _nonce(resp))
@@ -124,8 +156,18 @@ _colour = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|(?<![\w-])(?:whit
 assert not _colour.search(dialog.CSS), f"dialog CSS with an own colour: {_colour.search(dialog.CSS).group(0)}"
 assert dialog.CSS.count("var(--ts-") >= 12, "dialog CSS does not style through the tokens"
 assert not re.search(r"(?m)^\s*(?:[a-z]+|\*)\s*[{,]", dialog.CSS), "dialog CSS with a bare selector (bleeds out)"
-for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "localStorage",
-                  "sessionStorage", "console.", "location", "onclick", "eval("):
+for forbidden in (
+    "innerHTML",
+    "outerHTML",
+    "insertAdjacentHTML",
+    "document.write",
+    "localStorage",
+    "sessionStorage",
+    "console.",
+    "location",
+    "onclick",
+    "eval(",
+):
     assert forbidden not in dialog._JS, f"dialog script uses {forbidden!r}"
 ok("dialog CSS: tokens only, scoped to dialog.tsdlg; script: no HTML strings, no storage, no URL, no log")
 

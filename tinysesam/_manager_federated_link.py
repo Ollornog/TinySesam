@@ -10,6 +10,7 @@ the last way in.
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as `self`,
 exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import secrets
@@ -51,8 +52,11 @@ def _identities_view(self, user) -> list:
     (False when it is the last way in, so the page says why instead of offering a button that refuses)."""
     uid = int(user["id"])
     linked = self._linked_sources(uid)
-    return [{"source": s, "linked": s in linked, "can_unlink": s in linked and self._other_way_in(uid, s)}
-            for s, switch in LINK_SOURCES.items() if getattr(self.cfg, switch, False)]
+    return [
+        {"source": s, "linked": s in linked, "can_unlink": s in linked and self._other_way_in(uid, s)}
+        for s, switch in LINK_SOURCES.items()
+        if getattr(self.cfg, switch, False)
+    ]
 
 
 def _unlink_identity(self, user, source: str, ip: Optional[str] = None) -> Optional[tuple]:
@@ -75,9 +79,13 @@ def _unlink_identity(self, user, source: str, ip: Optional[str] = None) -> Optio
         _released, dropped = self.store.unlink_oidc(uid)
         detail += f" rechecks_dropped={dropped}"
         if dropped:
-            security.seclog.info("OIDC identity unlinked by the holder — %d re-check row(s) of the running sessions "
-                                 "dropped, the provider is no longer asked. user=%s ip=%s", dropped,
-                                 security.for_log(name), security.for_log(ip))
+            security.seclog.info(
+                "OIDC identity unlinked by the holder — %d re-check row(s) of the running sessions "
+                "dropped, the provider is no longer asked. user=%s ip=%s",
+                dropped,
+                security.for_log(name),
+                security.for_log(ip),
+            )
     else:
         self.store.unlink_federated(source, uid)
         self.store.close_name_binding(source, uid)
@@ -100,7 +108,7 @@ def _bind_identity(self, source: str, identifier: str, user, ip: Optional[str] =
         self.audit(f"{source}_link_refused", name, ip, f"reason=identity_taken account={int(owner)}")
         return 409, "api.oidc_link_taken"
     if owner is not None:
-        return None                          # already this account's: nothing to do
+        return None  # already this account's: nothing to do
     existing = self.store.get_federated_identifier(source, uid)
     if existing and not str(existing).startswith(self._WITHOUT_IDENTIFIER):
         self.audit(f"{source}_link_refused", name, ip, "reason=already_linked")
@@ -121,6 +129,7 @@ def _link_directory(self, request, user, username: str, password: str) -> Option
     address of ANOTHER local account is refused (one identifier, one account). None on success, otherwise (status,
     message key)."""
     from .ldap_ import DirectoryNotReachable
+
     uid = int(user["id"])
     ip = self.client_ip(request)
     if not username or not password:
@@ -134,8 +143,12 @@ def _link_directory(self, request, user, username: str, password: str) -> Option
         info = self._ldap_bind(username, password)
     except DirectoryNotReachable as e:
         self.audit("ldap_unavailable", str(user["username"]), ip, security.for_log(str(e))[:300])
-        security.seclog.error("LDAP unreachable user=%s ip=%s reason=%s", security.for_log(username),
-                              security.for_log(ip), security.for_log(str(e)))
+        security.seclog.error(
+            "LDAP unreachable user=%s ip=%s reason=%s",
+            security.for_log(username),
+            security.for_log(ip),
+            security.for_log(str(e)),
+        )
         self._revert_attempt(attempt)
         return 503, "err.directory_down"
     except BaseException:
@@ -148,13 +161,18 @@ def _link_directory(self, request, user, username: str, password: str) -> Option
     self._record_login(username, ip, True, "password", attempt=attempt, account=uid)
     local = self.find_user(username)
     if local is not None and int(local["id"]) != uid:
-        self.audit("ldap_link_refused", str(user["username"]), ip,
-                   f"reason=identifier_of_other_account account={int(local['id'])}")
+        self.audit(
+            "ldap_link_refused",
+            str(user["username"]),
+            ip,
+            f"reason=identifier_of_other_account account={int(local['id'])}",
+        )
         return 409, "api.oidc_link_taken"
     refused = self._bind_identity("ldap", str(info.get("id") or ""), user, ip)
     if refused is None:
         # As at sign-in (G5): the typed name on the binding, so the series under it has a way back.
         from .store import name_invalid
+
         if not name_invalid(username):
             self.store.set_binding_name("ldap", uid, username)
     return refused
@@ -166,24 +184,33 @@ def _finish_saml_link(self, request, flow: dict, data: dict) -> Optional[tuple]:
     request; the request sent `ForceAuthn`), and through the group gate `saml_allowed_groups`. Never by an address.
     None on success, otherwise (status, message key)."""
     from .saml_ import as_list
+
     cfg = self.cfg
     ip = self.client_ip(request)
     uid = int(flow.get("user") or 0)
     account = self.store.get_user(uid) if uid else None
     name = str(account["username"]) if account else "?"
     s = self._session_from_request(request)
-    if (account is None or not s or int(s["user_id"]) != uid or not s["mfa_ok"] or not flow.get("session")
-            or not secrets.compare_digest(str(s["token_hash"]), str(flow["session"]))):
+    if (
+        account is None
+        or not s
+        or int(s["user_id"]) != uid
+        or not s["mfa_ok"]
+        or not flow.get("session")
+        or not secrets.compare_digest(str(s["token_hash"]), str(flow["session"]))
+    ):
         self.audit("saml_link_refused", name, ip, "reason=session")
         return 403, "api.oidc_link_session"
     authenticated, asked = data.get("authn_instant"), int(data.get("asked") or flow.get("asked") or 0)
     if authenticated is None or not asked or int(authenticated) < asked - SAML_TOLERANCE_SEC:
-        self.audit("saml_link_refused", name, ip,
-                   f"reason=stale authn_instant={'missing' if authenticated is None else 'old'}")
+        self.audit(
+            "saml_link_refused", name, ip, f"reason=stale authn_instant={'missing' if authenticated is None else 'old'}"
+        )
         return 401, "err.saml_reauth_stale"
     attrs = data.get("attrs") or {}
-    if cfg.saml_allowed_groups and not (set(cfg.saml_allowed_groups)
-                                        & {str(g) for g in as_list(attrs, cfg.saml_attr_groups)}):
+    if cfg.saml_allowed_groups and not (
+        set(cfg.saml_allowed_groups) & {str(g) for g in as_list(attrs, cfg.saml_attr_groups)}
+    ):
         self.audit("saml_link_refused", name, ip, f"reason=group required={sorted(cfg.saml_allowed_groups)}")
         return 403, "api.saml_denied"
     return self._bind_identity("saml", self._saml_identifier(data.get("nameid"), attrs), account, ip)

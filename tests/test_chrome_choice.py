@@ -12,6 +12,7 @@ disk of a fresh runner. Two guards, each proven by a mutation:
 Mutations: `find_chrome` without the `CHROME` branch -> (a) red; `chrome_files` returning the wrapper only -> (b) red;
 `"google-chrome"` back in the start command of tools/oauth-e2e/e2e.py -> (c) red.
 """
+
 import os
 import shutil
 import stat
@@ -46,13 +47,13 @@ try:
 
     # (b) the layout of Google Chrome: a 1 KB wrapper script next to the real `chrome` binary and its data files
     wrapper, binary, data = tmp / "google-chrome", tmp / "chrome", tmp / "icudtl.dat"
-    wrapper.write_text("#!/bin/sh\nexec \"$(dirname \"$0\")/chrome\" \"$@\"\n")
+    wrapper.write_text('#!/bin/sh\nexec "$(dirname "$0")/chrome" "$@"\n')
     wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR)
     binary.write_bytes(os.urandom(3 << 20))
     data.write_bytes(os.urandom(1 << 20))
     link = tmp / "bin"
     link.mkdir()
-    (link / "google-chrome").symlink_to(wrapper)           # reached through a symlink, like /usr/bin/google-chrome
+    (link / "google-chrome").symlink_to(wrapper)  # reached through a symlink, like /usr/bin/google-chrome
     got, count, total, _ = prewarm_chrome(str(link / "google-chrome"))
     assert got == binary, f"read starts at {got}, the start executes {binary}"
     assert total >= binary.stat().st_size + data.stat().st_size, f"only {total} bytes read"
@@ -62,10 +63,13 @@ try:
     # or tools/ other than `voraussetzung.py` is a second lookup.
     root = Path(__file__).resolve().parent.parent
     own = Path(__file__).resolve()
-    starts = [f"{f.relative_to(root)}:{n}" for f in sorted((root / "tests").glob("*.py")) + sorted((root / "tools").rglob("*.py"))
-              if f.name != "voraussetzung.py" and f.resolve() != own
-              for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
-              if any(f'["{name}"' in line or f"['{name}'" in line for name in ("google-chrome", "chromium", "chrome"))]
+    starts = [
+        f"{f.relative_to(root)}:{n}"
+        for f in sorted((root / "tests").glob("*.py")) + sorted((root / "tools").rglob("*.py"))
+        if f.name != "voraussetzung.py" and f.resolve() != own
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+        if any(f'["{name}"' in line or f"['{name}'" in line for name in ("google-chrome", "chromium", "chrome"))
+    ]
     assert not starts, f"Chrome started by a fixed name instead of find_chrome(): {starts}"
     ok("no start command looks Chrome up by name past find_chrome()")
 finally:

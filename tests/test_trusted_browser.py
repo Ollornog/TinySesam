@@ -26,6 +26,7 @@
 
 A–G run with `mfa_remember_without_webcrypto=True` (the cookie-only trust of T-209); H with the default.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -57,12 +58,25 @@ def ok(name):
 
 
 def make(**kw):
-    cfg = dict(db_path=os.path.join(tempfile.mkdtemp(), "tb.db"), passkey_enabled=False, cookie_secure=False,
-               csrf_enabled=False, lang="en", base_url=BASE, totp_enabled=True, mfa_remember_days=30,
-               pin_enabled=True, stepup_max_age_sec=900, apikey_enabled=True, mfa_remember_without_webcrypto=True)
+    cfg = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "tb.db"),
+        passkey_enabled=False,
+        cookie_secure=False,
+        csrf_enabled=False,
+        lang="en",
+        base_url=BASE,
+        totp_enabled=True,
+        mfa_remember_days=30,
+        pin_enabled=True,
+        stepup_max_age_sec=900,
+        apikey_enabled=True,
+        mfa_remember_without_webcrypto=True,
+    )
     cfg.update(kw)
     auth = TinySesam(TinySesamConfig(**cfg))
-    auth.set_security("rate_limit_max", 1000)      # this suite signs in often from one address; the throttle is not its topic
+    auth.set_security(
+        "rate_limit_max", 1000
+    )  # this suite signs in often from one address; the throttle is not its topic
     app = FastAPI()
     app.include_router(auth.router())
     return auth, app
@@ -76,7 +90,7 @@ def person(auth, name="tom", **kw):
 
 
 def code(auth, uid, secret):
-    auth.store._exec("UPDATE totp_cred SET last_step=NULL WHERE user_id=?", (uid,))   # one code per step, every time
+    auth.store._exec("UPDATE totp_cred SET last_step=NULL WHERE user_id=?", (uid,))  # one code per step, every time
     return pyotp.TOTP(secret).now()
 
 
@@ -91,7 +105,9 @@ def password(c, name="tom", pw=PW):
 def sign_in(auth, c, uid, secret, *, trust=False, name="tom"):
     r = password(c, name)
     assert r.status_code == 303 and r.headers["location"].startswith("/auth/totp"), r.headers.get("location")
-    r = c.post("/auth/totp", data={"code": code(auth, uid, secret), "next": "/done", **({"trust": "1"} if trust else {})})
+    r = c.post(
+        "/auth/totp", data={"code": code(auth, uid, secret), "next": "/done", **({"trust": "1"} if trust else {})}
+    )
     assert r.status_code == 303 and r.headers["location"] == "/done", (r.status_code, r.headers.get("location"))
     return r
 
@@ -154,8 +170,10 @@ assert any(a["event"] == "trusted_browser_added" for a in auth.store.recent_audi
 assert "name=trust" not in c.get("/auth/totp").text, "a full session (step-up) is offered the box"
 secure, _ = make(cookie_secure=True)
 assert secure._trust_cookie() == "__Host-tinysesam_trust" and auth._trust_cookie() == "tinysesam_trust"
-ok("granted at sign-in only: HttpOnly, SameSite=Lax, path /, 30 days, __Host- over HTTPS; the database keeps the "
-   "peppered digest, never the token or its plain hash; label from the user agent")
+ok(
+    "granted at sign-in only: HttpOnly, SameSite=Lax, path /, 30 days, __Host- over HTTPS; the database keeps the "
+    "peppered digest, never the token or its plain hash; label from the user agent"
+)
 
 # ── C ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 captured = io.StringIO()
@@ -190,8 +208,10 @@ assert not skips(auth, app, raw, "ann"), "another account's cookie"
 assert skips(auth, app, raw), "the cookie stopped working"
 auth.store._exec("UPDATE trusted_browser SET expires_at=? WHERE user_id=?", (int(time.time()) - 1, tom))
 assert not skips(auth, app, raw), "expired"
-ok("used: the password alone signs in (audit, INFO line 'second factor skipped'), not fresh for new access; a wrong "
-   "password counts as always; no cookie, a changed one, another account's, an expired one → the code is asked")
+ok(
+    "used: the password alone signs in (audit, INFO line 'second factor skipped'), not fresh for new access; a wrong "
+    "password counts as always; no cookie, a changed one, another account's, an expired one → the code is asked"
+)
 
 
 # ── D ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -262,10 +282,11 @@ def panel(cl):
 
 
 ends("revoked all in the admin panel", panel)
-trusted_cookie(auth, app, tom, sec)                 # a trust row of tom's for the next check
+trusted_cookie(auth, app, tom, sec)  # a trust row of tom's for the next check
 foreign = browser(app)
-foreign.cookies.set(auth.session_cookie_name, auth.store.create_session(ann, 3600, True, "password",
-                                                                       factors=["password", "totp"]))
+foreign.cookies.set(
+    auth.session_cookie_name, auth.store.create_session(ann, 3600, True, "password", factors=["password", "totp"])
+)
 tid = rows(auth, tom)[0]["id"]
 assert foreign.post("/auth/trusted-browsers/revoke", data={"id": str(tid)}).status_code == 303
 assert rows(auth, tom), "another account revoked tom's trust"
@@ -280,8 +301,10 @@ password(ca, "ada")
 assert "name=trust" not in ca.get("/auth/totp").text, "an administrator is offered the box"
 ca.post("/auth/totp", data={"code": code(auth, adm, adm_sec), "next": "/done", "trust": "1"})
 assert not rows(auth, adm), "an administrator was trusted"
-dauth, dapp = make(available_roles=["docs-reader", "team-lead"],
-                   admin_delegates={"team-lead": {"roles": ["docs-reader"], "can": ["disable"]}})
+dauth, dapp = make(
+    available_roles=["docs-reader", "team-lead"],
+    admin_delegates={"team-lead": {"roles": ["docs-reader"], "can": ["disable"]}},
+)
 lead, lead_sec = person(dauth, "lead", roles=["team-lead"])
 dc = browser(dapp)
 password(dc, "lead")
@@ -298,8 +321,10 @@ aauth, aapp = make(mfa_remember_admins=True)
 own, own_sec = person(aauth, "olga", is_admin=True)
 cookie_o, _ = trusted_cookie(aauth, aapp, own, own_sec, "olga")
 assert skips(aauth, aapp, cookie_o, "olga"), "mfa_remember_admins=True did not trust an administrator"
-ok("administration levels: administrator and area administrator not offered and never skipping (also with an older "
-   "trust); mfa_remember_admins=True trusts them")
+ok(
+    "administration levels: administrator and area administrator not offered and never skipping (also with an older "
+    "trust); mfa_remember_admins=True trusts them"
+)
 
 # ── F ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -367,22 +392,33 @@ kim, ksec = person(kauth, "kim")
 def grant(key_value):
     c = browser(kapp)
     password(c, "kim")
-    r = c.post("/auth/totp", data={"code": code(kauth, kim, ksec), "next": "/done", "trust": "1",
-                                   **({"trust_key": key_value} if key_value is not None else {})})
+    r = c.post(
+        "/auth/totp",
+        data={
+            "code": code(kauth, kim, ksec),
+            "next": "/done",
+            "trust": "1",
+            **({"trust_key": key_value} if key_value is not None else {}),
+        },
+    )
     assert r.status_code == 303 and r.headers["location"] == "/done", r.status_code
     return c.cookies.get(kauth._trust_cookie())
 
 
 assert grant(None) is None and not rows(kauth, kim), "trust without a key"
 assert any(a["event"] == "trusted_browser_refused" for a in kauth.store.recent_audit(10))
-assert grant("not a key") is None and grant(spki(rsa.generate_private_key(public_exponent=65537, key_size=2048))) is None
+assert (
+    grant("not a key") is None and grant(spki(rsa.generate_private_key(public_exponent=65537, key_size=2048))) is None
+)
 assert grant(spki(ec.generate_private_key(ec.SECP384R1()))) is None and not rows(kauth, kim), "a key of another curve"
 key = ec.generate_private_key(ec.SECP256R1())
 cookie_k = grant(spki(key))
 (row_k,) = rows(kauth, kim)
 assert cookie_k and row_k["public_key"] == spki(key)
-ok("H the browser's key: no key, garbage, RSA or P-384 → no trust (audit trusted_browser_refused); a P-256 key is "
-   "stored with the row")
+ok(
+    "H the browser's key: no key, garbage, RSA or P-384 → no trust (audit trusted_browser_refused); a P-256 key is "
+    "stored with the row"
+)
 
 
 def challenge(cookie) -> dict:
@@ -425,8 +461,10 @@ nonce2 = challenge(cookie_2)["challenge"]
 assert not proved(cookie_k, f"{nonce2}.{p1363(key, b'tinysesam-trusted-browser:' + nonce2.encode())}"), "another row"
 nonce = challenge(cookie_2)["challenge"]
 assert proved(cookie_2, f"{nonce}.{p1363(key2, b'tinysesam-trusted-browser:' + nonce.encode())}")
-ok("H a copied cookie alone asks for the code (audit trusted_browser_unproven); the key's signature over a fresh "
-   "challenge skips it once; a replay, another key, other bytes, a broken signature, another row's challenge → asked")
+ok(
+    "H a copied cookie alone asks for the code (audit trusted_browser_unproven); the key's signature over a fresh "
+    "challenge skips it once; a replay, another key, other bytes, a broken signature, another row's challenge → asked"
+)
 kauth.cfg.mfa_remember_without_webcrypto = True
 cookie_plain = grant(None)
 assert cookie_plain and challenge(cookie_plain) == {"challenge": None} and proved(cookie_plain, None)
@@ -443,7 +481,9 @@ ivo, ivo_sec = person(iauth, "ivo")
 
 
 @iapp.post("/own/totp")
-def own_totp(request: Request, code_: str = Form("", alias="code"), mode: str = Form(""), key_: str = Form("", alias="key")):
+def own_totp(
+    request: Request, code_: str = Form("", alias="code"), mode: str = Form(""), key_: str = Form("", alias="key")
+):
     trust = {"key": key_, "plain": True, "off": False}[mode]
     result = iauth.login_totp(request, code_, next="/done", trust=trust)
     response = JSONResponse({"ok": bool(result), "done": result.done})
@@ -454,8 +494,10 @@ def own_totp(request: Request, code_: str = Form("", alias="code"), mode: str = 
 def own_round(mode, key_value="", *, full=False):
     c = browser(iapp)
     if full:
-        c.cookies.set(iauth.session_cookie_name, iauth.store.create_session(ivo, 3600, True, "password",
-                                                                          factors=["password", "totp"]))
+        c.cookies.set(
+            iauth.session_cookie_name,
+            iauth.store.create_session(ivo, 3600, True, "password", factors=["password", "totp"]),
+        )
     else:
         password(c, "ivo")
     r = c.post("/own/totp", data={"code": code(iauth, ivo, ivo_sec), "mode": mode, "key": key_value})
@@ -471,8 +513,11 @@ ikey = ec.generate_private_key(ec.SECP256R1())
 r, got = own_round("key", spki(ikey))
 (irow,) = rows(iauth, ivo)
 assert got and irow["public_key"] == spki(ikey) and irow["token_hash"] == iauth.store.token_digest(got, "trusted")
-assert any(v.startswith(iauth._trust_cookie() + "=") and "httponly" in v.lower() and "samesite=lax" in v.lower()
-           for k, v in r.headers.multi_items() if k == "set-cookie"), "LoginResult.set_cookie set no trust cookie"
+assert any(
+    v.startswith(iauth._trust_cookie() + "=") and "httponly" in v.lower() and "samesite=lax" in v.lower()
+    for k, v in r.headers.multi_items()
+    if k == "set-cookie"
+), "LoginResult.set_cookie set no trust cookie"
 r, got = own_round("key", spki(ec.generate_private_key(ec.SECP256R1())), full=True)
 assert got is None and len(rows(iauth, ivo)) == 1, "a step-up granted trust"
 iauth.cfg.mfa_remember_without_webcrypto = True
@@ -481,12 +526,16 @@ assert got and len(rows(iauth, ivo)) == 2, "trust=True with the switch on grante
 iauth.cfg.mfa_remember_without_webcrypto = False
 js = browser(iapp).get("/auth/trusted-browsers.js")
 assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript"), js.status_code
-assert "tsTrust" in js.text and "dataset.tsTrust!=='prove'" in js.text and '"/auth/trusted-browsers/challenge"' in js.text
+assert (
+    "tsTrust" in js.text and "dataset.tsTrust!=='prove'" in js.text and '"/auth/trusted-browsers/challenge"' in js.text
+)
 assert f'"{iauth._trust_proof_cookie()}"' in js.text and f'"{iauth.csrf_cookie_name}"' in js.text
 assert "__" + "TS_P__" not in js.text and "__CSRF__" not in js.text, "a placeholder left in the script"
 assert off_app is not None and browser(off_app).get("/auth/trusted-browsers.js").status_code == 404
-ok("I own pages: login_totp(trust=…) — off: nothing; True: only with the switch; a key: a key-bound trust whose cookie "
-   "LoginResult.set_cookie sets (HttpOnly, Lax); never at a step-up; /auth/trusted-browsers.js filled for this "
-   "configuration, absent with the feature off")
+ok(
+    "I own pages: login_totp(trust=…) — off: nothing; True: only with the switch; a key: a key-bound trust whose cookie "
+    "LoginResult.set_cookie sets (HttpOnly, Lax); never at a step-up; /auth/trusted-browsers.js filled for this "
+    "configuration, absent with the feature off"
+)
 
 print("OK test_trusted_browser")

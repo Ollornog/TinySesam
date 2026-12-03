@@ -17,6 +17,7 @@ a throwaway `origin`, a fake `docker` and `docker compose`):
 Mutations (each turns a case red): comparison with HEAD removed -> (2); empty-tag test removed -> (1); peeled ref not read -> (2, annotated);
 always skipping -> (3); never skipping -> (1); PR_BASE comparison removed -> (4); PR_BASE compared without its value -> (5).
 """
+
 import os
 import re
 import shutil
@@ -43,7 +44,7 @@ def step_script():
     start = next(i for i, ln in enumerate(lines) if ln.strip() == f"- name: {STEP}")
     assert lines[start + 1].strip() == "run: |", lines[start + 1]
     body = []
-    for ln in lines[start + 2:]:
+    for ln in lines[start + 2 :]:
         if ln.strip() and not ln.startswith(" " * 10):
             break
         body.append(ln[10:] if ln.strip() else "")
@@ -51,8 +52,9 @@ def step_script():
 
 
 def sh(args, cwd, env=None, check=True):
-    return subprocess.run(args, cwd=cwd, env=env, check=check, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return subprocess.run(
+        args, cwd=cwd, env=env, check=check, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+    )
 
 
 def run_step(tag, annotated, tag_at_head, pr_base=None):
@@ -65,8 +67,17 @@ def run_step(tag, annotated, tag_at_head, pr_base=None):
         work = os.path.join(tmp, "work")
         sh(["git", "init", "-q", "--bare", origin], tmp)
         sh(["git", "init", "-q", work], tmp)
-        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
-               "-c", "tag.gpgsign=false"]
+        git = [
+            "git",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "tag.gpgsign=false",
+        ]
         os.makedirs(os.path.join(work, "deploy", "forward-auth"))
         with open(os.path.join(work, "pyproject.toml"), "w") as fh:
             fh.write(f'[project]\nname = "x"\nversion = "{VERSION}"\n')
@@ -105,8 +116,13 @@ def run_step(tag, annotated, tag_at_head, pr_base=None):
         with open(os.path.join(bin_dir, "docker"), "w") as fh:
             fh.write(fake)
         os.chmod(os.path.join(bin_dir, "docker"), os.stat(os.path.join(bin_dir, "docker")).st_mode | stat.S_IXUSR)
-        env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], GITHUB_REPOSITORY_OWNER="Ollornog",
-                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        env = dict(
+            os.environ,
+            PATH=bin_dir + os.pathsep + os.environ["PATH"],
+            GITHUB_REPOSITORY_OWNER="Ollornog",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_SYSTEM=os.devnull,
+        )
         env.pop("PR_BASE", None)
         if pr_base is not None:
             ref = "HEAD~1" if pr_base == "tagged" else "HEAD"

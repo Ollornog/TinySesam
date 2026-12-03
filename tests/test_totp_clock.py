@@ -7,6 +7,7 @@ wobble under load (`test_next_whatwg` once red in a run without product changes)
 race against the library's own check with a fake clock, shows that the old way fails and the helper does not, and
 keeps every suite on the helper.
 """
+
 import os
 import re
 import sys
@@ -47,8 +48,8 @@ class FakeClock:
         self.now += seconds
 
 
-BOUNDARY = 30 * (int(time.time()) // 30 + 1000)      # a step boundary, far from the real clock
-LATENCY = 0.2                                         # computing the code → the library checks it
+BOUNDARY = 30 * (int(time.time()) // 30 + 1000)  # a step boundary, far from the real clock
+LATENCY = 0.2  # computing the code → the library checks it
 
 
 def library_step(code, clock):
@@ -80,13 +81,18 @@ clock.now += LATENCY
 assert library_step(code, clock) is None, "the next code from the helper stays refused across the boundary"
 # A generator works like the secret.
 clock = FakeClock(BOUNDARY - 0.1)
-assert (_totp_clock.previous_code(pyotp.TOTP(SECRET), clock=clock.time, sleep=clock.sleep)
-        == pyotp.TOTP(SECRET).at(BOUNDARY - 30)), "generator and secret give the same code"
+assert _totp_clock.previous_code(pyotp.TOTP(SECRET), clock=clock.time, sleep=clock.sleep) == pyotp.TOTP(SECRET).at(
+    BOUNDARY - 30
+), "generator and secret give the same code"
 ok("helper: previous code accepted and next code refused although a step boundary falls in between")
 
 # ══ The margin: waits only in the last MARGIN seconds ════════════════════════════════════════════════════════════
-for offset, waits in ((10.0, False), (30 - _totp_clock.MARGIN - 0.1, False), (30 - _totp_clock.MARGIN + 0.1, True),
-                      (29.99, True)):
+for offset, waits in (
+    (10.0, False),
+    (30 - _totp_clock.MARGIN - 0.1, False),
+    (30 - _totp_clock.MARGIN + 0.1, True),
+    (29.99, True),
+):
     clock = FakeClock(BOUNDARY - 30 + offset)
     _totp_clock.code(SECRET, 0, clock=clock.time, sleep=clock.sleep)
     assert bool(clock.slept) is waits, (offset, clock.slept)
@@ -97,8 +103,13 @@ ok(f"margin: a wait only in the last {_totp_clock.MARGIN:g} s of a step, and the
 
 # ══ Guard: no suite derives a TOTP code from the wall clock itself ══════════════════════════════════════════════
 RAW = re.compile(r"\.at\(\s*(?:int\(\s*)?[\w.]*time\(\)\s*\)?\s*[-+]\s*30\b")
-for probe in ("pyotp.TOTP(s).at(time.time() - 30)", "gen.at(int(time.time()) + 30)", "_pyotp.TOTP(s).at(_when.time() - 30)",
-              "gen.at(time.time() + 30 * offset_steps)", "pyotp.TOTP(s).at(int(_time.time()) - 30)"):
+for probe in (
+    "pyotp.TOTP(s).at(time.time() - 30)",
+    "gen.at(int(time.time()) + 30)",
+    "_pyotp.TOTP(s).at(_when.time() - 30)",
+    "gen.at(time.time() + 30 * offset_steps)",
+    "pyotp.TOTP(s).at(int(_time.time()) - 30)",
+):
     assert RAW.search(probe), f"self-probe: the guard sees {probe!r}"
 assert not RAW.search("previous_code(secret)") and not RAW.search("res['expires_at'] <= time.time() + 30 * 60")
 found = []

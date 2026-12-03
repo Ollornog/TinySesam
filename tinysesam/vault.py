@@ -25,6 +25,7 @@ Nothing else is read (attack round 2026-11-21, A-5): `v1:` (one key, no context,
 0.21) were rewritten by the releases up to 0.30.0; since the schema baseline (T-111) a start that finds one stops and
 names the way out (`Store._check_v2_only`).
 """
+
 from __future__ import annotations
 
 import base64
@@ -45,9 +46,10 @@ log = logging.getLogger("tinysesam")
 def _aesgcm():
     try:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    except ImportError as e:   # pragma: no cover — cryptography is a mandatory dependency
-        raise ConfigError("The package `cryptography` is missing — it has been required since 0.21.0 "
-                          "(TOTP secrets are encrypted).") from e
+    except ImportError as e:  # pragma: no cover — cryptography is a mandatory dependency
+        raise ConfigError(
+            "The package `cryptography` is missing — it has been required since 0.21.0 (TOTP secrets are encrypted)."
+        ) from e
     return AESGCM
 
 
@@ -59,9 +61,9 @@ def context(column: str, *parts) -> str:
 def kid_of(value) -> Optional[str]:
     """The key ID of a `v2:` value, None for anything else."""
     v = str(value or "")
-    if not v.startswith(PREFIX_V2) or v[3 + _keys.KID_LEN:4 + _keys.KID_LEN] != ":":
+    if not v.startswith(PREFIX_V2) or v[3 + _keys.KID_LEN : 4 + _keys.KID_LEN] != ":":
         return None
-    return v[3:3 + _keys.KID_LEN]
+    return v[3 : 3 + _keys.KID_LEN]
 
 
 class LegacyValueError(ValueError):
@@ -77,8 +79,9 @@ class Vault:
         unknown key whether the key generation moved, and after every commit whether a value this thread sealed may
         name a key another process retired meanwhile (`settle`)."""
         if isinstance(keyring, (bytes, bytearray)):
-            keyring = _keys.Keyring(_keys.VAULT, [_keys.Key(_keys.fingerprint(_keys.VAULT, bytes(keyring)),
-                                                            bytes(keyring))], "memory")
+            keyring = _keys.Keyring(
+                _keys.VAULT, [_keys.Key(_keys.fingerprint(_keys.VAULT, bytes(keyring)), bytes(keyring))], "memory"
+            )
         self._reload = reload
         self._watch = watch
         self._swap = threading.Lock()
@@ -118,14 +121,16 @@ class Vault:
 
     def encrypt(self, plaintext: str, ctx: str) -> str:
         if self._watch is not None and self._follow():
-            log.info("TinySesam: vault keyring re-read before writing — the keys changed elsewhere (a rotation "
-                     "in another process).")
+            log.info(
+                "TinySesam: vault keyring re-read before writing — the keys changed elsewhere (a rotation "
+                "in another process)."
+            )
         keyring, aeads, generation = self._state
         kid = keyring.active.kid
         nonce = secrets.token_bytes(12)
         ciphertext = aeads[kid].encrypt(nonce, plaintext.encode("utf-8"), self._aad(kid, ctx))
         if self._watch is not None and getattr(self._local, "sealed", None) is None:
-            self._local.sealed = (generation, keyring)       # the oldest of this thread until its next commit
+            self._local.sealed = (generation, keyring)  # the oldest of this thread until its next commit
         return f"{PREFIX_V2}{kid}:" + base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
 
     def settle(self, committed: bool = True) -> None:
@@ -148,12 +153,20 @@ class Vault:
         self._follow()
         try:
             n = self._watch.repair(self.keyring, ring)
-        except Exception as e:   # noqa: BLE001 — logged loudly; the value stays readable with the key in memory
-            log.error("TinySesam: a value written while the keys of the tenant %r were rotated elsewhere could not be "
-                      "written again with the new key: %s", self._watch.tenant_id, type(e).__name__)
+        except Exception as e:  # noqa: BLE001 — logged loudly; the value stays readable with the key in memory
+            log.error(
+                "TinySesam: a value written while the keys of the tenant %r were rotated elsewhere could not be "
+                "written again with the new key: %s",
+                self._watch.tenant_id,
+                type(e).__name__,
+            )
             return
-        log.warning("TinySesam: the keys of the tenant %r were rotated elsewhere during a write; %d value(s) written "
-                    "again with the new key.", self._watch.tenant_id, n)
+        log.warning(
+            "TinySesam: the keys of the tenant %r were rotated elsewhere during a write; %d value(s) written "
+            "again with the new key.",
+            self._watch.tenant_id,
+            n,
+        )
 
     def _key(self, kid: str):
         aead = self._state[1].get(kid)
@@ -164,13 +177,18 @@ class Vault:
         elif aead is None and self._reload is not None:
             fresh = self._reload()
             if fresh is not None and fresh.find(kid) is not None:
-                log.info("TinySesam: vault keyring re-read — key %s is new (rotated while running); "
-                         "it is now the one that encrypts if it is the first.", kid)
+                log.info(
+                    "TinySesam: vault keyring re-read — key %s is new (rotated while running); "
+                    "it is now the one that encrypts if it is the first.",
+                    kid,
+                )
                 self._use(fresh)
                 aead = self._state[1].get(kid)
         if aead is None:
-            raise ConfigError(f"The key {kid} of a stored secret is not in the vault keyring (retired too early, or "
-                              f"the wrong {ENV_VAR}/secrets_key_file).")
+            raise ConfigError(
+                f"The key {kid} of a stored secret is not in the vault keyring (retired too early, or "
+                f"the wrong {ENV_VAR}/secrets_key_file)."
+            )
         return aead
 
     def decrypt(self, value: Optional[str], ctx: str) -> Optional[str]:
@@ -188,10 +206,12 @@ class Vault:
             kid = kid_of(v)
             if kid is None:
                 raise ValueError("malformed v2 value")
-            raw = base64.urlsafe_b64decode(v[4 + _keys.KID_LEN:].encode("ascii"))
+            raw = base64.urlsafe_b64decode(v[4 + _keys.KID_LEN :].encode("ascii"))
             return self._key(kid).decrypt(raw[:12], raw[12:], self._aad(kid, ctx)).decode("utf-8")
-        raise LegacyValueError("a stored secret is not in the current format (v2) — a value of a version before "
-                               "0.26 (TinySesam 0.30.0 re-encrypts it), or one that was planted")
+        raise LegacyValueError(
+            "a stored secret is not in the current format (v2) — a value of a version before "
+            "0.26 (TinySesam 0.30.0 re-encrypts it), or one that was planted"
+        )
 
     def needs_rewrite(self, value: Optional[str]) -> bool:
         """Is this stored value not (yet) in the current format with the active key?"""

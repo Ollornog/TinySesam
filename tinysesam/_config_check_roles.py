@@ -3,6 +3,7 @@
 Split from `config_check.py` (T-112); `config_check` re-exports what other modules and the tests take from it
 (its `__all__`), so they keep `config_check.<name>`.
 """
+
 from __future__ import annotations
 
 from . import _role_levels
@@ -17,10 +18,16 @@ from ._config_check_base import (
 def _mapped_roles(config) -> list:
     """The roles the group maps assign (`oidc_/saml_/ldap_group_role_map`, the maps per OIDC client) — without the
     admin target `__admin__`, which is a flag, not a role."""
-    maps = [getattr(config, "oidc_group_role_map", None) or {}, getattr(config, "saml_group_role_map", None) or {},
-            getattr(config, "ldap_group_role_map", None) or {}]
-    maps += [dict(e or {}).get("group_role_map") or {} for e in (getattr(config, "oidc_clients", None) or {}).values()
-             if isinstance(e, dict)]
+    maps = [
+        getattr(config, "oidc_group_role_map", None) or {},
+        getattr(config, "saml_group_role_map", None) or {},
+        getattr(config, "ldap_group_role_map", None) or {},
+    ]
+    maps += [
+        dict(e or {}).get("group_role_map") or {}
+        for e in (getattr(config, "oidc_clients", None) or {}).values()
+        if isinstance(e, dict)
+    ]
     return sorted({str(r) for m in maps if isinstance(m, dict) for r in m.values() if r and r != "__admin__"})
 
 
@@ -38,30 +45,34 @@ def configured_roles(config) -> list:
 
     strings("available_roles", getattr(config, "available_roles", None))
     strings("signup_default_roles", getattr(config, "signup_default_roles", None))
-    for field, m in (("oidc_group_role_map", getattr(config, "oidc_group_role_map", None)),
-                     ("saml_group_role_map", getattr(config, "saml_group_role_map", None)),
-                     ("ldap_group_role_map", getattr(config, "ldap_group_role_map", None))):
+    for field, m in (
+        ("oidc_group_role_map", getattr(config, "oidc_group_role_map", None)),
+        ("saml_group_role_map", getattr(config, "saml_group_role_map", None)),
+        ("ldap_group_role_map", getattr(config, "ldap_group_role_map", None)),
+    ):
         if isinstance(m, dict):
             strings(field, [r for r in m.values() if r != "__admin__"])
     clients = getattr(config, "oidc_clients", None)
-    for key, entry in (clients.items() if isinstance(clients, dict) else []):
+    for key, entry in clients.items() if isinstance(clients, dict) else []:
         m = entry.get("group_role_map") if isinstance(entry, dict) else None
         if isinstance(m, dict):
             strings(f"oidc_clients[{key!r}].group_role_map", [r for r in m.values() if r != "__admin__"])
     delegates = getattr(config, "admin_delegates", None)
-    for role, entry in (delegates.items() if isinstance(delegates, dict) else []):
+    for role, entry in delegates.items() if isinstance(delegates, dict) else []:
         out.append(("admin_delegates", role))
         if isinstance(entry, dict):
             strings(f"admin_delegates[{role!r}].roles", entry.get("roles"))
             strings(f"admin_delegates[{role!r}].manages", entry.get("manages"))
-    for field, links in (("topbar_links", getattr(config, "topbar_links", None)),
-                         ("topbar_menu_links", getattr(config, "topbar_menu_links", None))):
+    for field, links in (
+        ("topbar_links", getattr(config, "topbar_links", None)),
+        ("topbar_menu_links", getattr(config, "topbar_menu_links", None)),
+    ):
         for link in links if isinstance(links, (list, tuple)) else []:
             rule = link[2] if isinstance(link, (list, tuple)) and len(link) == 3 else None
             if isinstance(rule, dict) and set(rule) == {"role"}:
                 out.append((field, rule["role"]))
     apps = getattr(config, "apps", None)
-    for app_id, entry in (apps.items() if isinstance(apps, dict) else []):
+    for app_id, entry in apps.items() if isinstance(apps, dict) else []:
         block = entry.get("provisioning") if isinstance(entry, dict) else None
         if isinstance(block, dict):
             strings(f"apps[{app_id!r}].provisioning.roles", block.get("roles"))
@@ -82,9 +93,15 @@ def _role_names(config, error: list) -> None:
             continue
         seen.add((field, role))
         if role_invalid(role):
-            error.append(_t(config, "{field}: the role {role!r} is empty, holds a comma or a control character, or has "
-                                    "surrounding spaces — Remote-Groups would read it as another role or as several",
-                            field=field, role=role))
+            error.append(
+                _t(
+                    config,
+                    "{field}: the role {role!r} is empty, holds a comma or a control character, or has "
+                    "surrounding spaces — Remote-Groups would read it as another role or as several",
+                    field=field,
+                    role=role,
+                )
+            )
 
 
 def _roles_without_list(config, warnings: list) -> None:
@@ -95,12 +112,15 @@ def _roles_without_list(config, warnings: list) -> None:
         return
     roles = _mapped_roles(config)
     if roles:
-        warnings.append(_t(
-            config,
-            "The group maps assign the roles {roles}, but available_roles is empty: the admin panel then "
-            "offers a free-text field instead of checkboxes, and a typo there creates a role nothing checks. "
-            "List the roles in available_roles.",
-            roles=", ".join(roles)))
+        warnings.append(
+            _t(
+                config,
+                "The group maps assign the roles {roles}, but available_roles is empty: the admin panel then "
+                "offers a free-text field instead of checkboxes, and a typo there creates a role nothing checks. "
+                "List the roles in available_roles.",
+                roles=", ".join(roles),
+            )
+        )
 
 
 #: What a delegate role may do (T-74); `can` narrows it to a part.
@@ -141,8 +161,11 @@ def delegation_graph(raw) -> dict:
         own[d] = frozenset(r for r in _strings(entry, "roles") if r not in delegates)
         area[d] = frozenset(_strings(entry, "apps"))
         manages[d] = [k for k in _strings(entry, "manages") if k in delegates]
-        can[d] = (frozenset(DELEGATE_ACTIONS) if "can" not in entry
-                  else frozenset(a for a in _strings(entry, "can") if a in DELEGATE_ACTIONS))
+        can[d] = (
+            frozenset(DELEGATE_ACTIONS)
+            if "can" not in entry
+            else frozenset(a for a in _strings(entry, "can") if a in DELEGATE_ACTIONS)
+        )
     below = {}
     for d in own:
         seen: set = set()
@@ -153,13 +176,17 @@ def delegation_graph(raw) -> dict:
                 seen.add(k)
                 todo.extend(manages.get(k, []))
         below[d] = seen
-    usable = {d for d in own if d not in below[d]}            # a role on a cycle reaches itself
+    usable = {d for d in own if d not in below[d]}  # a role on a cycle reaches itself
     graph = {}
     for d in usable:
         desc = frozenset(k for k in below[d] if k in usable)
-        graph[d] = {"desc": desc, "can": can[d], "apps": area[d],
-                    "eff": frozenset(own[d] | desc | {r for k in desc for r in own[k]}),
-                    "anc": frozenset(e for e in usable if d in below[e])}
+        graph[d] = {
+            "desc": desc,
+            "can": can[d],
+            "apps": area[d],
+            "eff": frozenset(own[d] | desc | {r for k in desc for r in own[k]}),
+            "anc": frozenset(e for e in usable if d in below[e]),
+        }
     return graph
 
 
@@ -176,8 +203,9 @@ def delegate_scopes(graph: dict, roles) -> list:
     return [(r, frozenset(graph[r]["eff"] - barred), graph[r]["can"]) for r in held]
 
 
-def may_manage(managed, actor_id, target, target_roles, *, delegate_roles=frozenset(),
-               without_roles: bool = False) -> bool:
+def may_manage(
+    managed, actor_id, target, target_roles, *, delegate_roles=frozenset(), without_roles: bool = False
+) -> bool:
     """May a scope with the roles `managed` act on the whole of `target` (an account row or dict) whose roles are
     `target_roles`? Only when ALL its roles stand in `managed` — never an admin, owner or service account, never the
     actor's own (`actor_id`; None for an application, which has no account of its own among the targets), never an
@@ -235,53 +263,111 @@ def _admin_delegates(config, error: list, warnings: list) -> None:
     if not raw:
         return
     if not isinstance(raw, dict):
-        error.append(_t(config, "admin_delegates: {v!r} — a mapping of delegate role → {{\"roles\": [role, …]}} "
-                                "with optional \"manages\" (delegate roles below it) and \"can\" (a part of the "
-                                "actions); at least one role or one managed delegate role", v=raw))
+        error.append(
+            _t(
+                config,
+                'admin_delegates: {v!r} — a mapping of delegate role → {{"roles": [role, …]}} '
+                'with optional "manages" (delegate roles below it) and "can" (a part of the '
+                "actions); at least one role or one managed delegate role",
+                v=raw,
+            )
+        )
         return
     known = set(getattr(config, "available_roles", None) or [])
     for role, entry in raw.items():
-        good = (isinstance(role, str) and bool(role.strip()) and isinstance(entry, dict) and "roles" in entry
-                and set(entry) <= _DELEGATE_KEYS)
+        good = (
+            isinstance(role, str)
+            and bool(role.strip())
+            and isinstance(entry, dict)
+            and "roles" in entry
+            and set(entry) <= _DELEGATE_KEYS
+        )
         if good:
             for name in _DELEGATE_KEYS & set(entry):
                 value = entry[name]
-                good = good and isinstance(value, list) and all(isinstance(x, str) and x.strip() for x in value) \
+                good = (
+                    good
+                    and isinstance(value, list)
+                    and all(isinstance(x, str) and x.strip() for x in value)
                     and (bool(value) or name == "roles")
+                )
             good = good and bool(entry["roles"] or entry.get("manages"))
         if not good:
-            error.append(_t(config, "admin_delegates: {v!r} — a mapping of delegate role → {{\"roles\": [role, …]}} "
-                                    "with optional \"manages\" (delegate roles below it) and \"can\" (a part of the "
-                                    "actions); at least one role or one managed delegate role", v={role: entry}))
+            error.append(
+                _t(
+                    config,
+                    'admin_delegates: {v!r} — a mapping of delegate role → {{"roles": [role, …]}} '
+                    'with optional "manages" (delegate roles below it) and "can" (a part of the '
+                    "actions); at least one role or one managed delegate role",
+                    v={role: entry},
+                )
+            )
             continue
         if role == "admin":
-            error.append(_t(config, "admin_delegates: {role!r} is not a delegate role — \"admin\" is how forward auth "
-                                    "names the admin flag in Remote-Groups", role=role))
+            error.append(
+                _t(
+                    config,
+                    'admin_delegates: {role!r} is not a delegate role — "admin" is how forward auth '
+                    "names the admin flag in Remote-Groups",
+                    role=role,
+                )
+            )
         for name in [role] + entry["roles"]:
             if name not in known:
-                error.append(_t(config, "admin_delegates: the role {role!r} is not in available_roles — list every "
-                                        "delegate role and every role it manages there", role=name))
+                error.append(
+                    _t(
+                        config,
+                        "admin_delegates: the role {role!r} is not in available_roles — list every "
+                        "delegate role and every role it manages there",
+                        role=name,
+                    )
+                )
         for name in entry["roles"]:
             if name in raw:
-                error.append(_t(config, "admin_delegates: the delegate role {role!r} stands in the roles of {owner!r} "
-                                        "— a delegate role is appointed only through \"manages\"",
-                                role=name, owner=role))
+                error.append(
+                    _t(
+                        config,
+                        "admin_delegates: the delegate role {role!r} stands in the roles of {owner!r} "
+                        '— a delegate role is appointed only through "manages"',
+                        role=name,
+                        owner=role,
+                    )
+                )
         for name in entry.get("manages") or []:
             if name not in raw:
-                error.append(_t(config, "admin_delegates: {owner!r} manages {role!r}, which is not a delegate role — "
-                                        "\"manages\" names delegate roles (keys of admin_delegates)",
-                                role=name, owner=role))
+                error.append(
+                    _t(
+                        config,
+                        "admin_delegates: {owner!r} manages {role!r}, which is not a delegate role — "
+                        '"manages" names delegate roles (keys of admin_delegates)',
+                        role=name,
+                        owner=role,
+                    )
+                )
         _raw_apps = getattr(config, "apps", None)
         apps: dict = _raw_apps if isinstance(_raw_apps, dict) else {}
         for name in entry.get("apps") or []:
             if name not in apps:
-                error.append(_t(config, "admin_delegates: {owner!r} names the application {app!r} in \"apps\", which "
-                                        "is not in apps — the area of a delegate is a list of application ids",
-                                owner=role, app=name))
+                error.append(
+                    _t(
+                        config,
+                        'admin_delegates: {owner!r} names the application {app!r} in "apps", which '
+                        "is not in apps — the area of a delegate is a list of application ids",
+                        owner=role,
+                        app=name,
+                    )
+                )
         for name in entry.get("can") or []:
             if name not in DELEGATE_ACTIONS:
-                error.append(_t(config, "admin_delegates: {owner!r} can {action!r}, which is no action — allowed are "
-                                        "{actions}", owner=role, action=name, actions=", ".join(DELEGATE_ACTIONS)))
+                error.append(
+                    _t(
+                        config,
+                        "admin_delegates: {owner!r} can {action!r}, which is no action — allowed are {actions}",
+                        owner=role,
+                        action=name,
+                        actions=", ".join(DELEGATE_ACTIONS),
+                    )
+                )
     # A cycle (also a role managing itself, also over several steps) would put a delegate above themselves.
     managed = {d: [k for k in _strings(e, "manages") if k in raw] for d, e in raw.items() if isinstance(e, dict)}
     for role in managed:
@@ -293,11 +379,22 @@ def _admin_delegates(config, error: list, warnings: list) -> None:
                 seen.add(k)
                 todo.extend(managed.get(k, []))
         if role in seen:
-            error.append(_t(config, "admin_delegates: {role!r} manages itself through \"manages\" (a cycle) — "
-                                    "a delegate role is never above itself", role=role))
+            error.append(
+                _t(
+                    config,
+                    'admin_delegates: {role!r} manages itself through "manages" (a cycle) — '
+                    "a delegate role is never above itself",
+                    role=role,
+                )
+            )
     if not _an(config, "admin_enabled"):
-        warnings.append(_t(config, "admin_delegates is set, but admin_enabled=False: the panel is not mounted at "
-                                   "admin_path. Mount auth.admin_router() yourself, or delegates have no panel."))
+        warnings.append(
+            _t(
+                config,
+                "admin_delegates is set, but admin_enabled=False: the panel is not mounted at "
+                "admin_path. Mount auth.admin_router() yourself, or delegates have no panel.",
+            )
+        )
 
 
 def _role_level_ladders(config, error: list, warnings: list) -> None:
@@ -312,10 +409,15 @@ def _role_level_ladders(config, error: list, warnings: list) -> None:
     raw = getattr(config, "role_levels", None)
     if not raw:
         return
+
     def shape(value) -> str:
-        return _t(config, "role_levels: {v!r} — a list of ladders {{\"name\": …, \"label\": …, \"levels\": [{{\"name\": "
-                          "…, \"label\": …, \"role\": \"prefix{{1}}suffix\"}}, …]}}, at least two levels, names and templates unique",
-                  v=value)
+        return _t(
+            config,
+            'role_levels: {v!r} — a list of ladders {{"name": …, "label": …, "levels": [{{"name": '
+            '…, "label": …, "role": "prefix{{1}}suffix"}}, …]}}, at least two levels, names and templates unique',
+            v=value,
+        )
+
     if not isinstance(raw, list):
         error.append(shape(raw))
         return
@@ -327,23 +429,45 @@ def _role_level_ladders(config, error: list, warnings: list) -> None:
         names.add(ladder["name"])
         for level in ladder["levels"]:
             if role_invalid(level["role"]):
-                error.append(_t(config, "role_levels: {ladder!r} level {level!r}: the role {role!r} holds a comma or a "
-                                        "control character — Remote-Groups would read it as other roles",
-                                ladder=ladder["name"], level=level["name"], role=level["role"]))
+                error.append(
+                    _t(
+                        config,
+                        "role_levels: {ladder!r} level {level!r}: the role {role!r} holds a comma or a "
+                        "control character — Remote-Groups would read it as other roles",
+                        ladder=ladder["name"],
+                        level=level["name"],
+                        role=level["role"],
+                    )
+                )
         good.append(ladder)
     templates = [(ladder["name"], level["role"]) for ladder in good for level in ladder["levels"]]
     for i, (la, ta) in enumerate(templates):
-        for lb, tb in templates[i + 1:]:
+        for lb, tb in templates[i + 1 :]:
             if not _role_levels.overlap(ta, tb):
                 continue
             if la != lb:
-                error.append(_t(config, "role_levels: the templates {a!r} ({la!r}) and {b!r} ({lb!r}) can match the "
-                                        "same role — every role belongs to one ladder at most",
-                                a=ta, la=la, b=tb, lb=lb))
+                error.append(
+                    _t(
+                        config,
+                        "role_levels: the templates {a!r} ({la!r}) and {b!r} ({lb!r}) can match the "
+                        "same role — every role belongs to one ladder at most",
+                        a=ta,
+                        la=la,
+                        b=tb,
+                        lb=lb,
+                    )
+                )
             elif len(ta) == len(tb):
-                error.append(_t(config, "role_levels: {ladder!r}: the templates {a!r} and {b!r} can match the same role "
-                                        "and are equally specific — which entry a role belongs to would be a guess",
-                                ladder=la, a=ta, b=tb))
+                error.append(
+                    _t(
+                        config,
+                        "role_levels: {ladder!r}: the templates {a!r} and {b!r} can match the same role "
+                        "and are equally specific — which entry a role belongs to would be a guess",
+                        ladder=la,
+                        a=ta,
+                        b=tb,
+                    )
+                )
     known = [r for r in getattr(config, "available_roles", None) or [] if isinstance(r, str)]
     known_set = set(known)
     graph = delegation_graph(getattr(config, "admin_delegates", None))
@@ -352,15 +476,29 @@ def _role_level_ladders(config, error: list, warnings: list) -> None:
             for i, role in enumerate(row["own"]):
                 hit = _role_levels.assign(good, role) if role in known_set else None
                 if hit is not None and (good[hit[0]] is not ladder or hit[1] != i or hit[2] != row["key"]):
-                    error.append(_t(config, "role_levels: {ladder!r}: the role {role!r} belongs to the entry {key!r} "
-                                            "and to another one — rename the role or the template",
-                                    ladder=ladder["name"], role=role, key=row["key"]))
+                    error.append(
+                        _t(
+                            config,
+                            "role_levels: {ladder!r}: the role {role!r} belongs to the entry {key!r} "
+                            "and to another one — rename the role or the template",
+                            ladder=ladder["name"],
+                            role=role,
+                            key=row["key"],
+                        )
+                    )
             for delegate, node in sorted(graph.items()):
                 held = [r for r in row["own"] if r in node["eff"]]
-                if held and any(r not in node["eff"] for r in row["own"][:row["own"].index(held[-1]) + 1]):
-                    warnings.append(_t(config, "role_levels: the delegate role {delegate!r} manages {held} but not "
-                                               "every role below — it cannot grant that level of {key!r}",
-                                       delegate=delegate, held=", ".join(held), key=row["key"]))
+                if held and any(r not in node["eff"] for r in row["own"][: row["own"].index(held[-1]) + 1]):
+                    warnings.append(
+                        _t(
+                            config,
+                            "role_levels: the delegate role {delegate!r} manages {held} but not "
+                            "every role below — it cannot grant that level of {key!r}",
+                            delegate=delegate,
+                            held=", ".join(held),
+                            key=row["key"],
+                        )
+                    )
 
 
 def ladder_coverage(config, known) -> list:
@@ -373,14 +511,27 @@ def ladder_coverage(config, known) -> list:
     out = []
     for ladder, rows in zip(good, _role_levels.entries(good, known)):
         if not rows:
-            out.append(_t(config, "role_levels: {ladder!r} has no entry among the known roles (available_roles, role "
-                                  "catalog) — the panel shows no levels for it", ladder=ladder["name"]))
+            out.append(
+                _t(
+                    config,
+                    "role_levels: {ladder!r} has no entry among the known roles (available_roles, role "
+                    "catalog) — the panel shows no levels for it",
+                    ladder=ladder["name"],
+                )
+            )
         for row in rows:
             missing = [r for r in row["own"] if r not in known_set]
             if missing:
-                out.append(_t(config, "role_levels: {ladder!r} entry {key!r}: {roles} not among the known roles — the "
-                                      "levels from there up are not offered",
-                              ladder=ladder["name"], key=row["key"], roles=", ".join(missing)))
+                out.append(
+                    _t(
+                        config,
+                        "role_levels: {ladder!r} entry {key!r}: {roles} not among the known roles — the "
+                        "levels from there up are not offered",
+                        ladder=ladder["name"],
+                        key=row["key"],
+                        roles=", ".join(missing),
+                    )
+                )
     return out
 
 
@@ -390,43 +541,92 @@ def _group_import(config, error: list, warnings: list) -> None:
     without its switch (a setting nothing reads). A filter entry the configuration names as a role would only ever be
     skipped."""
     from ._role_catalog import filter_problem
+
     owned = {str(r).casefold() for _, r in configured_roles(config) if isinstance(r, str)} | {"admin", "__admin__"}
     # Each field by its literal name (the read paths stay greppable, `tests/test_security_findings.py`).
-    switches = (("oidc", getattr(config, "oidc_group_import", False), getattr(config, "oidc_group_import_filter", None),
-                 _an(config, "oidc_enabled")),
-                ("saml", getattr(config, "saml_group_import", False), getattr(config, "saml_group_import_filter", None),
-                 _an(config, "saml_enabled")),
-                ("ldap", getattr(config, "ldap_group_import", False), getattr(config, "ldap_group_import_filter", None),
-                 _an(config, "ldap_enabled")))
+    switches = (
+        (
+            "oidc",
+            getattr(config, "oidc_group_import", False),
+            getattr(config, "oidc_group_import_filter", None),
+            _an(config, "oidc_enabled"),
+        ),
+        (
+            "saml",
+            getattr(config, "saml_group_import", False),
+            getattr(config, "saml_group_import_filter", None),
+            _an(config, "saml_enabled"),
+        ),
+        (
+            "ldap",
+            getattr(config, "ldap_group_import", False),
+            getattr(config, "ldap_group_import_filter", None),
+            _an(config, "ldap_enabled"),
+        ),
+    )
     for source, on, patterns, source_on in switches:
         if not isinstance(on, bool):
             error.append(_t(config, "{field}={v!r} — True or False", field=f"{source}_group_import", v=on))
             continue
         patterns = patterns or []
         if not isinstance(patterns, (list, tuple)):
-            error.append(_t(config, "{field}: a list of group names or prefixes ending in \"*\"",
-                            field=f"{source}_group_import_filter"))
+            error.append(
+                _t(
+                    config,
+                    '{field}: a list of group names or prefixes ending in "*"',
+                    field=f"{source}_group_import_filter",
+                )
+            )
             continue
         for p in patterns:
             why = filter_problem(p)
             if why:
                 error.append(_t(config, "{field}: {p!r} — {why}", field=f"{source}_group_import_filter", p=p, why=why))
             elif on and not p.endswith("*") and p.casefold() in owned:
-                warnings.append(_t(config, "{field} names {p!r}, a role of the configuration: that group is always "
-                                           "skipped — an IdP group never takes over a configured role",
-                                   field=f"{source}_group_import_filter", p=p))
+                warnings.append(
+                    _t(
+                        config,
+                        "{field} names {p!r}, a role of the configuration: that group is always "
+                        "skipped — an IdP group never takes over a configured role",
+                        field=f"{source}_group_import_filter",
+                        p=p,
+                    )
+                )
         if on and not source_on:
-            warnings.append(_t(config, "{field}=True, but {source}_enabled is off: nothing is imported",
-                               field=f"{source}_group_import", source=source))
+            warnings.append(
+                _t(
+                    config,
+                    "{field}=True, but {source}_enabled is off: nothing is imported",
+                    field=f"{source}_group_import",
+                    source=source,
+                )
+            )
         if patterns and not on:
-            warnings.append(_t(config, "{field} is set, but {source}_group_import is off: the filter has no effect",
-                               field=f"{source}_group_import_filter", source=source))
+            warnings.append(
+                _t(
+                    config,
+                    "{field} is set, but {source}_group_import is off: the filter has no effect",
+                    field=f"{source}_group_import_filter",
+                    source=source,
+                )
+            )
     labels = getattr(config, "idp_group_labels", None) or {}
     if not isinstance(labels, dict):
         error.append(_t(config, "idp_group_labels: a mapping group → display name"))
         return
     for group, label in labels.items():
-        if (not isinstance(group, str) or not group or not isinstance(label, str) or not 1 <= len(label) <= 80
-                or any(z < " " or z == "\x7f" for z in label)):
-            error.append(_t(config, "idp_group_labels: {g!r} — a group name and a display name of 1 to 80 characters "
-                                    "without control characters", g=group))
+        if (
+            not isinstance(group, str)
+            or not group
+            or not isinstance(label, str)
+            or not 1 <= len(label) <= 80
+            or any(z < " " or z == "\x7f" for z in label)
+        ):
+            error.append(
+                _t(
+                    config,
+                    "idp_group_labels: {g!r} — a group name and a display name of 1 to 80 characters "
+                    "without control characters",
+                    g=group,
+                )
+            )

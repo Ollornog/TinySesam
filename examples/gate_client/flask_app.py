@@ -11,6 +11,7 @@ Try it without a proxy:
 
     curl -H 'Remote-User: anna' -H 'Remote-Groups: editors' -H 'Remote-Auth: session' -H 'Remote-Kind: user' http://127.0.0.1:8081/reports
 """
+
 import functools
 import html
 
@@ -20,11 +21,12 @@ from tinysesam.gate_client import GateClient, WSGIMiddleware, current_identity, 
 
 gate = GateClient(mode="header", trusted_proxies=["127.0.0.1", "::1"])
 app = Flask(__name__)
-app.wsgi_app = WSGIMiddleware(app.wsgi_app, gate)        # every request: identity or None, never an exception
+app.wsgi_app = WSGIMiddleware(app.wsgi_app, gate)  # every request: identity or None, never an exception
 
 
 def require(role=None, session=False):
     """A view decorator: 401 without an identity, 403 without the role or (session=True) for a token request."""
+
     def wrap(view):
         @functools.wraps(view)
         def guarded(*args, **kwargs):
@@ -32,7 +34,9 @@ def require(role=None, session=False):
             if status:
                 abort(status)
             return view(*args, **kwargs)
+
         return guarded
+
     return wrap
 
 
@@ -52,7 +56,7 @@ def reports():
 
 
 @app.post("/settings")
-@require(session=True)          # an API key or app password must never change settings
+@require(session=True)  # an API key or app password must never change settings
 def settings():
     return "Saved."
 

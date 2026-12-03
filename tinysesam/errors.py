@@ -18,6 +18,7 @@ writes `except ValueError` keeps catching — nothing breaks, it just becomes di
     except ConfigError as e:
         print("Check configuration:", e)        # contradictory switches
 """
+
 from __future__ import annotations
 
 from typing import Optional

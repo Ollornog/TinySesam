@@ -25,6 +25,7 @@ Only the standard library and `cryptography` (which TinySesam requires anyway); 
 FastAPI. Every check of the specification is a small function of its own, so the test suite can switch off exactly one
 of them and show that a vector catches it.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -51,16 +52,51 @@ from typing import Any, ClassVar, Optional
 from .errors import ConfigError
 
 __all__ = [
-    "DEFAULT_GATE_COOKIE", "GateClient", "Identity",
-    "GateError", "Unauthenticated", "UntrustedPeer", "HeaderError", "InternalError", "TokenError", "MalformedToken",
-    "KidError", "SignatureError", "KeyUnavailable", "ClaimsError", "IssuerError", "AudienceError", "LifetimeError",
-    "NotYetValid", "Expired", "TenantError",
-    "WSGIMiddleware", "ASGIMiddleware", "require_auth", "require_role", "require_session", "require_account_kind",
+    "DEFAULT_GATE_COOKIE",
+    "GateClient",
+    "Identity",
+    "GateError",
+    "Unauthenticated",
+    "UntrustedPeer",
+    "HeaderError",
+    "InternalError",
+    "TokenError",
+    "MalformedToken",
+    "KidError",
+    "SignatureError",
+    "KeyUnavailable",
+    "ClaimsError",
+    "IssuerError",
+    "AudienceError",
+    "LifetimeError",
+    "NotYetValid",
+    "Expired",
+    "TenantError",
+    "WSGIMiddleware",
+    "ASGIMiddleware",
+    "require_auth",
+    "require_role",
+    "require_session",
+    "require_account_kind",
     "guard_status",
-    "current_identity", "Topbar", "TopbarLink", "TopbarApprovals", "TopbarFrame", "parse_topbar", "fetch_topbar",
-    "SIGNED_OUT_ACCOUNT", "parse_account", "fetch_account", "action_url", "parse_action_return", "ActionReturnRefused",
+    "current_identity",
+    "Topbar",
+    "TopbarLink",
+    "TopbarApprovals",
+    "TopbarFrame",
+    "parse_topbar",
+    "fetch_topbar",
+    "SIGNED_OUT_ACCOUNT",
+    "parse_account",
+    "fetch_account",
+    "action_url",
+    "parse_action_return",
+    "ActionReturnRefused",
     "parse_admin_accounts",
-    "PermissionRequest", "register_request", "register_permissions", "RegistrationFailed",
+    "PermissionRequest",
+    "register_request",
+    "register_permissions",
+    "RegistrationFailed",
 ]
 
 #: The gate cookie TinySesam sets (`gate_cookie_name`).
@@ -75,23 +111,30 @@ _ACCOUNT_KINDS = ("user", "service")
 _MAX_TOKEN_BYTES = 4096
 _MAX_LEEWAY = 60
 _MAX_LIFETIME = 3600
-_MAX_SAFE_INTEGER = 2 ** 53 - 1
+_MAX_SAFE_INTEGER = 2**53 - 1
 _SLOTS = ("user", "name", "email", "groups", "id", "auth", "kind", "perms")
-_DEFAULT_HEADER_NAMES = {"user": "Remote-User", "name": "Remote-Name", "email": "Remote-Email",
-                         "groups": "Remote-Groups", "id": "Remote-Id", "auth": "Remote-Auth", "kind": "Remote-Kind",
-                         "perms": "Remote-Permissions"}
+_DEFAULT_HEADER_NAMES = {
+    "user": "Remote-User",
+    "name": "Remote-Name",
+    "email": "Remote-Email",
+    "groups": "Remote-Groups",
+    "id": "Remote-Id",
+    "auth": "Remote-Auth",
+    "kind": "Remote-Kind",
+    "perms": "Remote-Permissions",
+}
 #: The tenant header (spec §3.5): read only with a tenant mapping, renamable as the slot `tenant` of `header_names`.
 _DEFAULT_TENANT_HEADER = "Remote-Tenant"
 _TENANT_ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?")
 
 # Fetching the key set (spec §5).
-_FETCH_TIMEOUT = 5.0           # seconds for one fetch in total: connect, TLS, headers, body
+_FETCH_TIMEOUT = 5.0  # seconds for one fetch in total: connect, TLS, headers, body
 _MAX_JWKS_BYTES = 64 * 1024
 _JWKS_DEFAULT_FRESH = 300
 _JWKS_MIN_FRESH = 60
 _JWKS_MAX_FRESH = 3600
-_JWKS_STALE_MAX = 3600         # a set more than this past its freshness is no longer used
-_JWKS_MIN_INTERVAL = 10        # at most one fetch attempt per this many seconds
+_JWKS_STALE_MAX = 3600  # a set more than this past its freshness is no longer used
+_JWKS_MIN_INTERVAL = 10  # at most one fetch attempt per this many seconds
 _JWKS_MAX_KEYS = 32
 _MAX_REDIRECTS = 3
 
@@ -107,6 +150,7 @@ _current: contextvars.ContextVar[Optional["Identity"]] = contextvars.ContextVar(
 
 
 # ---------- errors ----------
+
 
 class GateError(Exception):
     """A refused request. `kind` is the error class of the specification; every class means *not authenticated*.
@@ -124,22 +168,26 @@ class GateError(Exception):
 
 class Unauthenticated(GateError):
     """No or an empty `Remote-User` (header mode), no token (token mode)."""
+
     kind = "unauthenticated"
 
 
 class UntrustedPeer(GateError):
     """Header mode with `trusted_proxies`: the request did not come from one of them."""
+
     kind = "untrusted_peer"
 
 
 class HeaderError(GateError):
     """A malformed `Remote-*` header (a missing or malformed `Remote-Kind` included), or a forbidden member, `alg` or
     `typ` in the token's header."""
+
     kind = "header"
 
 
 class InternalError(GateError):
     """An unexpected failure inside the client — refused like every other error (fail closed)."""
+
     kind = "internal"
 
 
@@ -149,66 +197,79 @@ class TokenError(GateError):
 
 class MalformedToken(TokenError):
     """Size, structure, base64url, JSON, repeated members, more than one gate cookie."""
+
     kind = "malformed"
 
 
 class KidError(TokenError):
     """`kid` missing, malformed, or not in the key set."""
+
     kind = "kid"
 
 
 class SignatureError(TokenError):
     """The signature has the wrong length or does not verify."""
+
     kind = "signature"
 
 
 class KeyUnavailable(TokenError):
     """No key set could be obtained (JWKS)."""
+
     kind = "key_unavailable"
 
 
 class ClaimsError(TokenError):
     """A claim of the wrong type, a control character, an inconsistency, a missing or malformed `ts_kind`."""
+
     kind = "claims"
 
 
 class IssuerError(TokenError):
     """`iss` is not the configured issuer."""
+
     kind = "issuer"
 
 
 class AudienceError(TokenError):
     """`aud` does not name the configured audience."""
+
     kind = "audience"
 
 
 class LifetimeError(TokenError):
     """`exp - nbf` is not in (0, 3600]."""
+
     kind = "lifetime"
 
 
 class NotYetValid(TokenError):
     """Before `nbf - leeway`."""
+
     kind = "not_yet_valid"
 
 
 class Expired(TokenError):
     """At or after `exp + leeway`."""
+
     kind = "expired"
 
 
 class TenantError(GateError):
     """With a tenant mapping (spec §3.5): the request's host is not in it, or `Remote-Tenant` / `ts_tenant` is missing or
     names another tenant than the host's."""
+
     kind = "tenant"
 
 
 class _JWKSInvalid(GateError):
     """A key set document of the wrong shape (only ever a failed fetch for the application)."""
+
     kind = "jwks_invalid"
 
 
 # ---------- the identity ----------
+
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Identity:
@@ -274,16 +335,26 @@ def _kind_of(auth: str) -> str:
     return "session" if auth == "session" else "token"
 
 
-def _identity(user: str, name: str, email: str, groups: str, uid: str, auth: str, account_kind: str,
-              permissions: str = "") -> Identity:
-    return Identity(user=user, name=name, email=email, groups=_parse_groups(groups), id=uid,
-                    auth=auth if auth in _AUTH_KINDS else "", kind=_kind_of(auth), account_kind=account_kind,
-                    permissions=_parse_groups(permissions))
+def _identity(
+    user: str, name: str, email: str, groups: str, uid: str, auth: str, account_kind: str, permissions: str = ""
+) -> Identity:
+    return Identity(
+        user=user,
+        name=name,
+        email=email,
+        groups=_parse_groups(groups),
+        id=uid,
+        auth=auth if auth in _AUTH_KINDS else "",
+        kind=_kind_of(auth),
+        account_kind=account_kind,
+        permissions=_parse_groups(permissions),
+    )
 
 
 # ---------- the account kind (spec v2), one set of rules for both modes ----------
 # Each check takes the error class of its mode (HeaderError or ClaimsError) and returns the value it passed, so that
 # the test suite can relax exactly one rule.
+
 
 def _check_kind_present(kind: Any, error: type[GateError]) -> Any:
     if kind is None or kind == "":
@@ -309,6 +380,7 @@ def _account_kind(kind: Any, auth: Any, error: type[GateError]) -> str:
 
 
 # ---------- strict decoding ----------
+
 
 def _b64u_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
@@ -373,6 +445,7 @@ def _json_object(raw: bytes) -> dict[str, Any]:
 
 # ---------- keys ----------
 
+
 def _key_id(public: bytes) -> str:
     """The first 16 hex digits of SHA-256 over the 32 raw public key bytes."""
     return hashlib.sha256(public).hexdigest()[:16]
@@ -425,6 +498,7 @@ def _parse_jwks(doc: Any) -> dict[str, bytes]:
 
 
 # ---------- the token, checking order of spec §4.4 ----------
+
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class _Parsed:
@@ -489,8 +563,9 @@ def _parse(jws: Any) -> _Parsed:
     _check_typ(head)
     kid = _check_kid(head)
     _check_signature_length(head, signature, kid)
-    return _Parsed(head=head, kid=kid, signing_input=f"{h_seg}.{p_seg}".encode("ascii"), payload=payload,
-                   signature=signature)
+    return _Parsed(
+        head=head, kid=kid, signing_input=f"{h_seg}.{p_seg}".encode("ascii"), payload=payload, signature=signature
+    )
 
 
 def _select_key(parsed: _Parsed, lookup: Callable[[str], bytes]) -> bytes:
@@ -502,6 +577,7 @@ def _verify_signature(parsed: _Parsed, public: bytes) -> None:
     """Step 7: Ed25519 — the client's constant, never the header's `alg`."""
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(parsed.signature, parsed.signing_input)
     except (InvalidSignature, ValueError) as e:
@@ -590,13 +666,14 @@ def _check_claims(claims: dict[str, Any], *, issuer: str, audience: str, now: in
     _check_expiry(claims["exp"], now, leeway)
 
 
-def _verify(jws: Any, lookup: Callable[[str], bytes], *, issuer: str, audience: str, now: int,
-            leeway: int) -> dict[str, Any]:
+def _verify(
+    jws: Any, lookup: Callable[[str], bytes], *, issuer: str, audience: str, now: int, leeway: int
+) -> dict[str, Any]:
     parsed = _parse(jws)
     public = _select_key(parsed, lookup)
     _verify_signature(parsed, public)
     try:
-        claims = _json_object(parsed.payload)        # step 8 — only after the signature
+        claims = _json_object(parsed.payload)  # step 8 — only after the signature
         _check_claims(claims, issuer=issuer, audience=audience, now=now, leeway=leeway)
     except GateError as e:
         e.kid = parsed.kid
@@ -605,10 +682,16 @@ def _verify(jws: Any, lookup: Callable[[str], bytes], *, issuer: str, audience: 
 
 
 def _identity_from_claims(claims: dict[str, Any]) -> Identity:
-    return _identity(claims.get("ts_user", ""), claims.get("ts_name", ""), claims.get("ts_email", ""),
-                     str(claims.get("ts_groups", "")), claims["sub"], claims.get("ts_auth", ""),
-                     _account_kind(claims.get("ts_kind"), claims.get("ts_auth"), ClaimsError),
-                     str(claims.get("ts_perms", "")))
+    return _identity(
+        claims.get("ts_user", ""),
+        claims.get("ts_name", ""),
+        claims.get("ts_email", ""),
+        str(claims.get("ts_groups", "")),
+        claims["sub"],
+        claims.get("ts_auth", ""),
+        _account_kind(claims.get("ts_kind"), claims.get("ts_auth"), ClaimsError),
+        str(claims.get("ts_perms", "")),
+    )
 
 
 def _check_leeway(leeway: Any) -> int:
@@ -618,6 +701,7 @@ def _check_leeway(leeway: Any) -> int:
 
 
 # ---------- tenants (spec §3.5, T-176) ----------
+
 
 def _ascii_lower(text: str) -> str:
     return "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in text)
@@ -676,6 +760,7 @@ def _check_tenant_claim(claims: dict[str, Any]) -> Any:
 
 # ---------- header mode ----------
 
+
 def _decode_header(raw: bytes) -> str:
     try:
         return raw.decode("utf-8")
@@ -699,7 +784,7 @@ def _octets(value: Any) -> bytes:
         return bytes(value)
     if isinstance(value, str):
         try:
-            return value.encode("latin-1")       # PEP 3333 and most frameworks: one code point per octet
+            return value.encode("latin-1")  # PEP 3333 and most frameworks: one code point per octet
         except UnicodeEncodeError as e:
             raise HeaderError("a header value that is not octets") from e
     raise HeaderError("a header value of the wrong type")
@@ -731,8 +816,11 @@ def _collect(pairs: Iterable[tuple[Any, Any]], wanted: Iterable[str]) -> dict[st
     return out
 
 
-def _identity_from_headers(pairs: Iterable[tuple[Any, Any]], names: Mapping[str, str],
-                           tenant: Optional[tuple[str, Any, Mapping[str, str]]] = None) -> Identity:
+def _identity_from_headers(
+    pairs: Iterable[tuple[Any, Any]],
+    names: Mapping[str, str],
+    tenant: Optional[tuple[str, Any, Mapping[str, str]]] = None,
+) -> Identity:
     """`tenant` = (header name, request host, mapping) with a tenant mapping; without one the header is not read."""
     pairs = list(pairs)
     found = _collect(pairs, names.values())
@@ -745,8 +833,16 @@ def _identity_from_headers(pairs: Iterable[tuple[Any, Any]], names: Mapping[str,
         raise Unauthenticated()
     _check_remote_id(values.get("id", ""))
     account_kind = _account_kind(values.get("kind"), values.get("auth"), HeaderError)
-    identity = _identity(values["user"], values.get("name", ""), values.get("email", ""), values.get("groups", ""),
-                         values.get("id", ""), values.get("auth", ""), account_kind, values.get("perms", ""))
+    identity = _identity(
+        values["user"],
+        values.get("name", ""),
+        values.get("email", ""),
+        values.get("groups", ""),
+        values.get("id", ""),
+        values.get("auth", ""),
+        account_kind,
+        values.get("perms", ""),
+    )
     if tenant is None:
         return identity
     name, host, mapping = tenant
@@ -762,6 +858,7 @@ def _pairs(headers: Any) -> list[tuple[Any, Any]]:
 
 
 # ---------- the JWKS cache, spec §5 ----------
+
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class _FetchResult:
@@ -833,19 +930,20 @@ class _JWKSCache:
                 wait = _FETCH_TIMEOUT if self._wait is None else self._wait
                 done, deadline = threading.Event(), time.monotonic() + wait
                 self._running = (done, deadline)
-                threading.Thread(target=self._run, args=(done, deadline, now), name="tinysesam-jwks",
-                                 daemon=True).start()
+                threading.Thread(
+                    target=self._run, args=(done, deadline, now), name="tinysesam-jwks", daemon=True
+                ).start()
         done.wait(max(0.0, deadline - time.monotonic()))
         with self._lock:
             if self._running is not None and self._running[0] is done and time.monotonic() >= deadline:
-                self._running = None        # past its deadline: a failed fetch, nobody waits for it any longer
+                self._running = None  # past its deadline: a failed fetch, nobody waits for it any longer
         return True
 
     def _run(self, done: threading.Event, deadline: float, now: int) -> None:
         got = None
         try:
             got = _interpret(self._fetch())
-        except Exception:   # noqa: BLE001 — a failing fetcher is a failed fetch, never a crash
+        except Exception:  # noqa: BLE001 — a failing fetcher is a failed fetch, never a crash
             got = None
         finally:
             with self._lock:
@@ -858,6 +956,7 @@ class _JWKSCache:
 
 class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
     """Follow a redirect only to the same host and never from https to http."""
+
     max_redirections = _MAX_REDIRECTS
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
@@ -916,6 +1015,7 @@ def _check_fetch_url(url: Any, what: str) -> str:
 
 # ---------- the client ----------
 
+
 class GateClient:
     """Identifies requests in one explicitly chosen mode. Configuration errors raise `ConfigError` at construction.
 
@@ -926,11 +1026,21 @@ class GateClient:
     Both modes: `tenants={"acme.example.com": "acme", …}` (spec §3.5) — the tenant must be the host's.
     """
 
-    def __init__(self, *, mode: str, trusted_proxies: Optional[Iterable[str]] = None,
-                 header_names: Optional[Mapping[str, str]] = None, issuer: Optional[str] = None,
-                 audience: Optional[str] = None, gate_keys: Optional[Iterable[str]] = None,
-                 jwks_url: Optional[str] = None, leeway: int = 0, cookie_name: Optional[str] = None,
-                 token_header: Optional[str] = None, tenants: Optional[Mapping[str, str]] = None):
+    def __init__(
+        self,
+        *,
+        mode: str,
+        trusted_proxies: Optional[Iterable[str]] = None,
+        header_names: Optional[Mapping[str, str]] = None,
+        issuer: Optional[str] = None,
+        audience: Optional[str] = None,
+        gate_keys: Optional[Iterable[str]] = None,
+        jwks_url: Optional[str] = None,
+        leeway: int = 0,
+        cookie_name: Optional[str] = None,
+        token_header: Optional[str] = None,
+        tenants: Optional[Mapping[str, str]] = None,
+    ):
         if mode not in ("header", "token"):
             raise ConfigError('mode must be "header" or "token" — the client never guesses')
         self.mode = mode
@@ -942,8 +1052,14 @@ class GateClient:
         self._keys: dict[str, bytes] = {}
         self._issuer, self._audience, self._leeway = "", "", 0
         self._cookie, self._token_header = DEFAULT_GATE_COOKIE, ""
-        token_settings = {"issuer": issuer, "audience": audience, "gate_keys": gate_keys, "jwks_url": jwks_url,
-                          "cookie_name": cookie_name, "token_header": token_header}
+        token_settings = {
+            "issuer": issuer,
+            "audience": audience,
+            "gate_keys": gate_keys,
+            "jwks_url": jwks_url,
+            "cookie_name": cookie_name,
+            "token_header": token_header,
+        }
         if mode == "header":
             given = sorted(k for k, v in token_settings.items() if v is not None) + (["leeway"] if leeway else [])
             if given:
@@ -978,10 +1094,13 @@ class GateClient:
         else:
             url = _check_fetch_url(jwks_url, "jwks_url")
             if urllib.parse.urlsplit(url).path.rstrip("/").endswith("/approvals/jwks.json"):
-                raise ConfigError("jwks_url: that is the APPROVAL key set — gate tokens have their own, "
-                                  "https://<auth host>/auth/gate/jwks.json")
-            self._cache = _JWKSCache(lambda: _read_limited(url, {"Accept": "application/json"}, _FETCH_TIMEOUT,
-                                                           _MAX_JWKS_BYTES))
+                raise ConfigError(
+                    "jwks_url: that is the APPROVAL key set — gate tokens have their own, "
+                    "https://<auth host>/auth/gate/jwks.json"
+                )
+            self._cache = _JWKSCache(
+                lambda: _read_limited(url, {"Accept": "application/json"}, _FETCH_TIMEOUT, _MAX_JWKS_BYTES)
+            )
         if cookie_name is not None and token_header is not None:
             raise ConfigError("the token comes from exactly one source: cookie_name or token_header")
         if token_header is not None:
@@ -1036,8 +1155,9 @@ class GateClient:
             address = address.ipv4_mapped
         return any(address in net for net in self._proxies)
 
-    def identify(self, headers: Any, *, peer: Optional[str] = None, now: Optional[int] = None,
-                 host: Any = None) -> Identity:
+    def identify(
+        self, headers: Any, *, peer: Optional[str] = None, now: Optional[int] = None, host: Any = None
+    ) -> Identity:
         """The identity of one request, or a `GateError`.
 
         `headers` is a mapping or a list of `(name, value)` pairs — keep repeated fields as separate pairs, the
@@ -1059,7 +1179,7 @@ class GateClient:
         try:
             raw = _collect(pairs, ["Host"]).get("host")
         except HeaderError:
-            return None                  # two Host fields: no host, so the tenant check refuses
+            return None  # two Host fields: no host, so the tenant check refuses
         return raw.decode("latin-1") if raw is not None else None
 
     def _token(self, pairs: list[tuple[Any, Any]]) -> str:
@@ -1076,7 +1196,7 @@ class GateClient:
         for name, value in pairs:
             if _field_name(name) != "cookie":
                 continue
-            for item in (value if isinstance(value, list) else [value]):
+            for item in value if isinstance(value, list) else [value]:
                 for part in _octets(item).decode("latin-1").split(";"):
                     key, sep, val = part.strip().partition("=")
                     if sep and key.strip() == self._cookie:
@@ -1142,6 +1262,7 @@ def _identify_or_none(gate: GateClient, pairs: list[tuple[Any, Any]], peer: Opti
 
 
 # ---------- WSGI and ASGI ----------
+
 
 class WSGIMiddleware:
     """Identifies every request and stores the `Identity` (or `None`) in `environ["tinysesam.identity"]` and for
@@ -1217,8 +1338,13 @@ def current_identity(source: Any = None) -> Optional[Identity]:
     return None
 
 
-def guard_status(identity: Optional[Identity], *, role: Optional[str] = None, session: bool = False,
-                 account_kind: Optional[str] = None) -> Optional[int]:
+def guard_status(
+    identity: Optional[Identity],
+    *,
+    role: Optional[str] = None,
+    session: bool = False,
+    account_kind: Optional[str] = None,
+) -> Optional[int]:
     """None when the request may pass, else the status to answer: 401 without an identity, 403 when the role, the
     session or the account kind (`user`/`service`) is missing. For view decorators in any framework."""
     if not isinstance(identity, Identity):
@@ -1236,8 +1362,11 @@ _REASONS = {401: "401 Unauthorized", 403: "403 Forbidden"}
 
 
 def _deny_headers(body: bytes) -> list[tuple[str, str]]:
-    return [("Content-Type", "text/plain; charset=utf-8"), ("Cache-Control", "no-store"),
-            ("Content-Length", str(len(body)))]
+    return [
+        ("Content-Type", "text/plain; charset=utf-8"),
+        ("Cache-Control", "no-store"),
+        ("Content-Length", str(len(body))),
+    ]
 
 
 def _is_asgi(app: Any) -> bool:
@@ -1246,11 +1375,13 @@ def _is_asgi(app: Any) -> bool:
     return inspect.iscoroutinefunction(app) or inspect.iscoroutinefunction(method)
 
 
-def _guard(app: Callable[..., Any], role: Optional[str], session: bool,
-           account_kind: Optional[str] = None) -> Callable[..., Any]:
+def _guard(
+    app: Callable[..., Any], role: Optional[str], session: bool, account_kind: Optional[str] = None
+) -> Callable[..., Any]:
     if not callable(app):
         raise ConfigError("a guard wraps a WSGI or ASGI application")
     if _is_asgi(app):
+
         async def asgi_guard(scope: dict[str, Any], receive: Callable[..., Any], send: Callable[..., Any]) -> None:
             if scope.get("type") not in ("http", "websocket"):
                 await app(scope, receive, send)
@@ -1262,10 +1393,15 @@ def _guard(app: Callable[..., Any], role: Optional[str], session: bool,
                 await send({"type": "websocket.close", "code": 1008})
             else:
                 body = _REASONS[status][4:].encode("ascii")
-                await send({"type": "http.response.start", "status": status,
-                            "headers": [(k.lower().encode("latin-1"), v.encode("latin-1"))
-                                        for k, v in _deny_headers(body)]})
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": status,
+                        "headers": [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in _deny_headers(body)],
+                    }
+                )
                 await send({"type": "http.response.body", "body": body})
+
         return functools.update_wrapper(asgi_guard, app)
 
     def wsgi_guard(environ: dict[str, Any], start_response: Callable[..., Any]) -> Any:
@@ -1275,6 +1411,7 @@ def _guard(app: Callable[..., Any], role: Optional[str], session: bool,
         body = _REASONS[status][4:].encode("ascii")
         start_response(_REASONS[status], _deny_headers(body))
         return [body]
+
     try:
         return functools.update_wrapper(wsgi_guard, app)
     except (AttributeError, TypeError):
@@ -1309,9 +1446,11 @@ def require_account_kind(kind: str) -> Callable[[Callable[..., Any]], Callable[.
 
 # ---------- top bar data, spec §8 ----------
 
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class TopbarLink:
     """One link of the top bar; render `title` as text, never as markup."""
+
     title: str
     href: str
 
@@ -1320,6 +1459,7 @@ class TopbarLink:
 class TopbarApprovals:
     """How many approvals wait for this account and where to decide them (spec §8, with approvals switched on). Show
     the number with a word ("Approvals (2)"), never as a coloured dot alone."""
+
     pending: int
     href: str
 
@@ -1330,6 +1470,7 @@ class TopbarFrame:
     or `"side"`), the application's `name` and `icon` (an image address: http(s), a path or a `data:image/…`) in its
     app frame, `home` (the way back, only for a signed-in person) and the frame's `links` the person may see. Without an
     app frame: the bar on top, nothing else."""
+
     layout: str = "top"
     name: Optional[str] = None
     icon: Optional[str] = None
@@ -1340,6 +1481,7 @@ class TopbarFrame:
 @dataclasses.dataclass(frozen=True, slots=True)
 class Topbar:
     """TinySesam's top bar data reduced to what an application may render. Do not cache it across sessions."""
+
     brand: str = ""
     signed_in: bool = False
     name: Optional[str] = None
@@ -1354,16 +1496,25 @@ class Topbar:
     def to_dict(self) -> dict[str, Any]:
         """The normalized form of spec §8 (`links` and `menu_links` as lists of `{title, href}`, `approvals` as
         `{pending, href}` or None, `frame` as `{layout, name, home, links}`)."""
-        approvals = None if self.approvals is None else {"pending": self.approvals.pending,
-                                                         "href": self.approvals.href}
-        return {"brand": self.brand, "signed_in": self.signed_in, "name": self.name,
-                "links": [{"title": link.title, "href": link.href} for link in self.links],
-                "menu_links": [{"title": link.title, "href": link.href} for link in self.menu_links],
-                "account": self.account, "admin_panel": self.admin_panel, "logout": self.logout,
-                "approvals": approvals,
-                "frame": {"layout": self.frame.layout, "name": self.frame.name, "icon": self.frame.icon,
-                          "home": self.frame.home,
-                          "links": [{"title": link.title, "href": link.href} for link in self.frame.links]}}
+        approvals = None if self.approvals is None else {"pending": self.approvals.pending, "href": self.approvals.href}
+        return {
+            "brand": self.brand,
+            "signed_in": self.signed_in,
+            "name": self.name,
+            "links": [{"title": link.title, "href": link.href} for link in self.links],
+            "menu_links": [{"title": link.title, "href": link.href} for link in self.menu_links],
+            "account": self.account,
+            "admin_panel": self.admin_panel,
+            "logout": self.logout,
+            "approvals": approvals,
+            "frame": {
+                "layout": self.frame.layout,
+                "name": self.frame.name,
+                "icon": self.frame.icon,
+                "home": self.frame.home,
+                "links": [{"title": link.title, "href": link.href} for link in self.frame.links],
+            },
+        }
 
 
 def _safe_href(href: Any) -> bool:
@@ -1376,8 +1527,11 @@ def _safe_href(href: Any) -> bool:
 
 def _topbar_links(raw: Any) -> tuple[TopbarLink, ...]:
     """The safe `{title, href}` entries of a link list; anything that is no list counts as none."""
-    return tuple(TopbarLink(link["title"], link["href"]) for link in (raw if isinstance(raw, list) else [])
-                 if isinstance(link, dict) and isinstance(link.get("title"), str) and _safe_href(link.get("href")))
+    return tuple(
+        TopbarLink(link["title"], link["href"])
+        for link in (raw if isinstance(raw, list) else [])
+        if isinstance(link, dict) and isinstance(link.get("title"), str) and _safe_href(link.get("href"))
+    )
 
 
 def parse_topbar(data: Any) -> Topbar:
@@ -1396,9 +1550,16 @@ def parse_topbar(data: Any) -> Topbar:
         slots[slot] = entry["href"] if ok and isinstance(entry, dict) else None
     logout = data.get("logout")
     slots["logout"] = logout["href"] if isinstance(logout, dict) and _safe_href(logout.get("href")) else None
-    return Topbar(brand=brand, signed_in=True, name=data["name"], links=links, menu_links=menu_links,
-                  approvals=_topbar_approvals(data.get("approvals")),
-                  frame=_topbar_frame(data.get("frame"), signed_in=True), **slots)
+    return Topbar(
+        brand=brand,
+        signed_in=True,
+        name=data["name"],
+        links=links,
+        menu_links=menu_links,
+        approvals=_topbar_approvals(data.get("approvals")),
+        frame=_topbar_frame(data.get("frame"), signed_in=True),
+        **slots,
+    )
 
 
 def _topbar_frame(raw: Any, *, signed_in: bool) -> TopbarFrame:
@@ -1410,8 +1571,9 @@ def _topbar_frame(raw: Any, *, signed_in: bool) -> TopbarFrame:
     name, icon = _text(raw.get("name")), _icon(raw.get("icon"))
     if not signed_in:
         return TopbarFrame(layout=layout, name=name, icon=icon)
-    return TopbarFrame(layout=layout, name=name, icon=icon, home=_href(raw.get("home")),
-                       links=_topbar_links(raw.get("links")))
+    return TopbarFrame(
+        layout=layout, name=name, icon=icon, home=_href(raw.get("home")), links=_topbar_links(raw.get("links"))
+    )
 
 
 #: `frame.icon` as a `data:` address (spec §8d): one of the image types `apps[id].icon` takes, then printable ASCII
@@ -1479,14 +1641,46 @@ def fetch_topbar(url: str, cookie_header: str = "") -> Topbar:
 # ---------- the own account as data, spec §8a ----------
 
 #: The normalized result for a person who is not signed in (any answer but a 200 with `signed_in: true`).
-SIGNED_OUT_ACCOUNT: Mapping[str, Any] = {"signed_in": False, "account": None, "sign_in": None, "sessions": None,
-                                         "programs": None, "approvals": None, "permissions": None, "links": None,
-                                         "actions": None, "events": None, "admin": None}
-_ACCOUNT_LINKS = ("account", "sessions", "totp", "passkeys", "devices", "app_passwords", "services", "trusted_browsers",
-                  "approvals")
+SIGNED_OUT_ACCOUNT: Mapping[str, Any] = {
+    "signed_in": False,
+    "account": None,
+    "sign_in": None,
+    "sessions": None,
+    "programs": None,
+    "approvals": None,
+    "permissions": None,
+    "links": None,
+    "actions": None,
+    "events": None,
+    "admin": None,
+}
+_ACCOUNT_LINKS = (
+    "account",
+    "sessions",
+    "totp",
+    "passkeys",
+    "devices",
+    "app_passwords",
+    "services",
+    "trusted_browsers",
+    "approvals",
+)
 #: The own action pages of spec §8c, the members of `actions`.
-_ACCOUNT_ACTIONS = ("username", "email", "password", "pin", "totp", "recovery_codes", "passkeys", "api_keys",
-                    "app_passwords", "sessions", "trusted_browsers", "programs", "services")
+_ACCOUNT_ACTIONS = (
+    "username",
+    "email",
+    "password",
+    "pin",
+    "totp",
+    "recovery_codes",
+    "passkeys",
+    "api_keys",
+    "app_passwords",
+    "sessions",
+    "trusted_browsers",
+    "programs",
+    "services",
+)
 
 
 def _text(value: Any) -> Optional[str]:
@@ -1522,8 +1716,15 @@ _API_KEY = {"name": _text, "kind": _text, "created_at": _count, "last_used": _co
 _EVENT = {"at": _count, "event": _text, "by_admin": _flag}
 #: A trusted browser (T-212): its label, times and whether it is the browser of the request — never the digest.
 _TRUSTED = {"label": _text, "created_at": _count, "expires_at": _count, "last_used": _count, "current": _flag}
-_SESSION = {"created_at": _count, "last_seen": _count, "method": _text, "device": _text, "current": _flag,
-            "handle": _text, "end": _href}
+_SESSION = {
+    "created_at": _count,
+    "last_seen": _count,
+    "method": _text,
+    "device": _text,
+    "current": _flag,
+    "handle": _text,
+    "end": _href,
+}
 
 
 def _offered_list(value: Any, fields: Mapping[str, Callable[[Any], Any]]) -> Optional[list[dict[str, Any]]]:
@@ -1548,26 +1749,45 @@ def parse_account(data: Any) -> dict[str, Any]:
     accounts = _href(admin.get("accounts")) if isinstance(admin, dict) else None
     return {
         "signed_in": True,
-        "account": {"username": _text(account.get("username")), "display_name": _text(account.get("display_name")),
-                    "source": _texts(account.get("source"))},
+        "account": {
+            "username": _text(account.get("username")),
+            "display_name": _text(account.get("display_name")),
+            "source": _texts(account.get("source")),
+        },
         "sign_in": {
             "password": _text(sign_in.get("password")),
-            "totp": {"enabled": _flag(totp.get("enabled")), "recovery_left": _count(totp.get("recovery_left")),
-                     "recovery_low": _flag(totp.get("recovery_low"))} if isinstance(totp, dict) else None,
-            "passkeys": {"count": _count(passkeys.get("count")),
-                         "items": _items(passkeys.get("items"), _USED) if isinstance(passkeys.get("items"), list)
-                         else []} if isinstance(passkeys, dict) else None,
+            "totp": {
+                "enabled": _flag(totp.get("enabled")),
+                "recovery_left": _count(totp.get("recovery_left")),
+                "recovery_low": _flag(totp.get("recovery_low")),
+            }
+            if isinstance(totp, dict)
+            else None,
+            "passkeys": {
+                "count": _count(passkeys.get("count")),
+                "items": _items(passkeys.get("items"), _USED) if isinstance(passkeys.get("items"), list) else [],
+            }
+            if isinstance(passkeys, dict)
+            else None,
             "pin": _flag(sign_in.get("pin")),
-            "trusted_browsers": {"count": _count(trusted.get("count")),
-                                 "items": _items(trusted.get("items"), _TRUSTED) if isinstance(trusted.get("items"), list)
-                                 else []} if isinstance(trusted, dict) else None},
-        "sessions": {"count": _count(sessions.get("count")),
-                     "items": _items(sessions["items"], _SESSION) if isinstance(sessions.get("items"), list) else []},
-        "programs": {"oauth": _offered_list(programs.get("oauth"), _USED),
-                     "services": _offered_list(programs.get("services"), _USED),
-                     "app_passwords": _offered_list(programs.get("app_passwords"), _APP_PASSWORD),
-                     "api_keys_active": _count(programs.get("api_keys_active")),
-                     "api_keys": _offered_list(programs.get("api_keys"), _API_KEY)},
+            "trusted_browsers": {
+                "count": _count(trusted.get("count")),
+                "items": _items(trusted.get("items"), _TRUSTED) if isinstance(trusted.get("items"), list) else [],
+            }
+            if isinstance(trusted, dict)
+            else None,
+        },
+        "sessions": {
+            "count": _count(sessions.get("count")),
+            "items": _items(sessions["items"], _SESSION) if isinstance(sessions.get("items"), list) else [],
+        },
+        "programs": {
+            "oauth": _offered_list(programs.get("oauth"), _USED),
+            "services": _offered_list(programs.get("services"), _USED),
+            "app_passwords": _offered_list(programs.get("app_passwords"), _APP_PASSWORD),
+            "api_keys_active": _count(programs.get("api_keys_active")),
+            "api_keys": _offered_list(programs.get("api_keys"), _API_KEY),
+        },
         "approvals": None if pending is None else {"pending": pending},
         "permissions": _permissions_view(data.get("permissions")),
         "links": {name: _href(links.get(name)) for name in _ACCOUNT_LINKS},
@@ -1578,8 +1798,16 @@ def parse_account(data: Any) -> dict[str, Any]:
 
 
 #: The administration actions of spec §8c, the members of `actions` of an account in the administration data (§8b).
-_ADMIN_ACTIONS = ("admin_totp_reset", "admin_lock", "admin_unlock", "admin_roles", "admin_key_revoke",
-                  "admin_program_revoke", "admin_session_end", "admin_signin_link")
+_ADMIN_ACTIONS = (
+    "admin_totp_reset",
+    "admin_lock",
+    "admin_unlock",
+    "admin_roles",
+    "admin_key_revoke",
+    "admin_program_revoke",
+    "admin_session_end",
+    "admin_signin_link",
+)
 
 
 def _strings(value: Any) -> list[str]:
@@ -1600,13 +1828,25 @@ def parse_admin_accounts(data: Any) -> dict[str, Any]:
     data = _group(data)
     links = _group(data.get("links"))
     accounts = data.get("accounts") if isinstance(data.get("accounts"), list) else []
-    return {"app": _text(data.get("app")), "links": {"panel": _href(links.get("panel")), "next": _href(links.get("next"))},
-            "accounts": [{"id": _text(a.get("id")), "username": _text(a.get("username")),
-                          "display_name": _text(a.get("display_name")), "source": _texts(a.get("source")),
-                          "roles": _strings(a.get("roles")), "disabled": _flag(a.get("disabled")),
-                          "totp": _flag(a.get("totp")), "permissions": _strings(a.get("permissions")),
-                          "actions": {n: _href(_group(a.get("actions")).get(n)) for n in _ADMIN_ACTIONS}}
-                         for a in accounts if isinstance(a, dict)]}
+    return {
+        "app": _text(data.get("app")),
+        "links": {"panel": _href(links.get("panel")), "next": _href(links.get("next"))},
+        "accounts": [
+            {
+                "id": _text(a.get("id")),
+                "username": _text(a.get("username")),
+                "display_name": _text(a.get("display_name")),
+                "source": _texts(a.get("source")),
+                "roles": _strings(a.get("roles")),
+                "disabled": _flag(a.get("disabled")),
+                "totp": _flag(a.get("totp")),
+                "permissions": _strings(a.get("permissions")),
+                "actions": {n: _href(_group(a.get("actions")).get(n)) for n in _ADMIN_ACTIONS},
+            }
+            for a in accounts
+            if isinstance(a, dict)
+        ],
+    }
 
 
 #: `state` of an action page (spec §8c): printable ASCII, at most this long.
@@ -1632,8 +1872,11 @@ def action_url(href: str, return_to: str, state: Optional[str] = None) -> str:
     a fragment, a `return_to` that is no absolute printable-ASCII `http(s)` URL, or a `state` outside the rule."""
     if not isinstance(href, str) or not _safe_href(href) or "#" in href:
         raise ConfigError("action_url: the href is no action page address")
-    if (not isinstance(return_to, str) or not return_to.lower().startswith(("https://", "http://"))
-            or not _printable_ascii(return_to)):
+    if (
+        not isinstance(return_to, str)
+        or not return_to.lower().startswith(("https://", "http://"))
+        or not _printable_ascii(return_to)
+    ):
         raise ConfigError("action_url: return_to must be an absolute http(s) URL in printable ASCII")
     if state is not None and (not isinstance(state, str) or len(state) > _STATE_MAX or not _printable_ascii(state)):
         raise ConfigError(f"action_url: state is printable ASCII of at most {_STATE_MAX} characters")
@@ -1642,11 +1885,32 @@ def action_url(href: str, return_to: str, state: Optional[str] = None) -> str:
 
 
 #: Every name an action page hands back in `ts_action` (spec §8c): the own actions and the administration's.
-_ACTION_NAMES = frozenset({
-    "username", "email", "password", "pin", "totp", "recovery_codes", "passkeys", "api_keys", "app_passwords",
-    "sessions", "session_end", "trusted_browsers", "programs", "services",
-    "admin_totp_reset", "admin_lock", "admin_unlock", "admin_roles", "admin_key_revoke", "admin_program_revoke",
-    "admin_session_end", "admin_signin_link"})
+_ACTION_NAMES = frozenset(
+    {
+        "username",
+        "email",
+        "password",
+        "pin",
+        "totp",
+        "recovery_codes",
+        "passkeys",
+        "api_keys",
+        "app_passwords",
+        "sessions",
+        "session_end",
+        "trusted_browsers",
+        "programs",
+        "services",
+        "admin_totp_reset",
+        "admin_lock",
+        "admin_unlock",
+        "admin_roles",
+        "admin_key_revoke",
+        "admin_program_revoke",
+        "admin_session_end",
+        "admin_signin_link",
+    }
+)
 #: Every result an action page hands back in `ts_result` — a hint for a message, never a proof.
 _ACTION_RESULTS = frozenset({"done", "cancelled", "unavailable"})
 _BACK_NAMES = ("ts_action", "ts_result", "state")
@@ -1672,9 +1936,9 @@ def _form_decode(raw: str) -> Optional[str]:
     while i < len(raw):
         c = raw[i]
         if c == "%":
-            if raw[i + 1:i + 2] not in _HEX or raw[i + 2:i + 3] not in _HEX:
+            if raw[i + 1 : i + 2] not in _HEX or raw[i + 2 : i + 3] not in _HEX:
                 return None
-            out.append(chr(int(raw[i + 1:i + 3], 16)))
+            out.append(chr(int(raw[i + 1 : i + 3], 16)))
             i += 3
             continue
         out.append(" " if c == "+" else c)
@@ -1727,8 +1991,10 @@ def _permissions_view(value: Any) -> Optional[dict[str, Any]]:
     if not isinstance(value, dict):
         return None
     names = value.get("names")
-    return {"app": _text(value.get("app")),
-            "names": [n for n in names if isinstance(n, str)] if isinstance(names, list) else []}
+    return {
+        "app": _text(value.get("app")),
+        "names": [n for n in names if isinstance(n, str)] if isinstance(names, list) else [],
+    }
 
 
 # ---------- registering the permissions, spec §3.4 ----------
@@ -1751,6 +2017,7 @@ class RegistrationFailed(Exception):
 @dataclasses.dataclass(frozen=True, slots=True)
 class PermissionRequest:
     """The request `register_permissions` sends: `PUT <base>/auth/api/apps/<app>/permissions` with `body` as JSON."""
+
     method: str
     url: str
     body: dict[str, Any]
@@ -1786,8 +2053,12 @@ def register_permissions(base_url: str, app: str, permissions: Any, api_key: str
     if not isinstance(api_key, str) or not api_key or _has_control(api_key):
         raise ConfigError("register_permissions: an API key is required")
     data = json.dumps(req.body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(req.url, data=data, method=req.method, headers={
-        "Content-Type": "application/json", "Accept": "application/json", "X-Api-Key": api_key})
+    request = urllib.request.Request(
+        req.url,
+        data=data,
+        method=req.method,
+        headers={"Content-Type": "application/json", "Accept": "application/json", "X-Api-Key": api_key},
+    )
     try:
         with urllib.request.urlopen(request, timeout=_FETCH_TIMEOUT) as answer:  # noqa: S310 — https checked above
             body = answer.read(_MAX_JWKS_BYTES + 1)
@@ -1813,4 +2084,3 @@ def fetch_account(url: str, cookie_header: str = "") -> dict[str, Any]:
     5-second deadline, 64 KiB. Signed out on any failure — a 401 (no full browser session), a 404, a 429 included."""
     data = _fetch_json(url, "fetch_account", cookie_header)
     return dict(SIGNED_OUT_ACCOUNT) if data is None else parse_account(data)
-

@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import hmac
@@ -33,14 +34,19 @@ def _qr_start(self, request, nxt="/") -> dict:
     # approving device has to type. Whoever got the approval link sent (consent phishing) does not
     # see the number — it stands only on the screen of the device that asks.
     match = f"{secrets.randbelow(90) + 10}"
-    payload = {"device": self.store.token_digests(secret, "qr-device")[0], "ip": ip, "agent": agent, "next": str(nxt or "/"),
-               "match": match}
+    payload = {
+        "device": self.store.token_digests(secret, "qr-device")[0],
+        "ip": ip,
+        "agent": agent,
+        "next": str(nxt or "/"),
+        "match": match,
+    }
     for _ in range(5):
         code = "".join(secrets.choice(self._QR_ALPHABET) for _ in range(self._QR_LENGTH))
         try:
             self.store.add_magic_token(self._qr_hash(code), "qr_login", expires, None, None, payload)
             break
-        except sqlite3.IntegrityError:      # the same code is still open — draw again
+        except sqlite3.IntegrityError:  # the same code is still open — draw again
             continue
     else:
         raise HTTPException(503, self.t("err.retry"))
@@ -63,16 +69,27 @@ def _qr_peek(self, code) -> Optional[dict]:
     if not row or row["purpose"] != "qr_login" or row["used_at"] or row["expires_at"] < _manager._now():
         return None
     p = read_payload(row["payload"]) or {}
-    return {"code": c, "user_id": row["user_id"], "ip": p.get("ip"), "agent": p.get("agent"),
-            "next": p.get("next") or "/", "device": p.get("device") or "", "match": str(p.get("match") or ""),
-            "created_at": row["created_at"], "expires_at": row["expires_at"]}
+    return {
+        "code": c,
+        "user_id": row["user_id"],
+        "ip": p.get("ip"),
+        "agent": p.get("agent"),
+        "next": p.get("next") or "/",
+        "device": p.get("device") or "",
+        "match": str(p.get("match") or ""),
+        "created_at": row["created_at"],
+        "expires_at": row["expires_at"],
+    }
 
 
 def _qr_own(self, code, secret) -> Optional[dict]:
     """The request, if `secret` is the one of the device that opened it — otherwise None."""
     info = self._qr_peek(code)
-    if not info or not secret or not any(hmac.compare_digest(info["device"], d)
-                                         for d in self.store.token_digests(secret, "qr-device")):
+    if (
+        not info
+        or not secret
+        or not any(hmac.compare_digest(info["device"], d) for d in self.store.token_digests(secret, "qr-device"))
+    ):
         return None
     return info
 

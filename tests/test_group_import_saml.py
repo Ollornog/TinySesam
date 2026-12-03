@@ -8,6 +8,7 @@
 
 Needs the extra `[saml]` (and `cryptography`, `lxml`): without them the suite skips with the reason.
 """
+
 from __future__ import annotations
 
 import os
@@ -17,6 +18,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from voraussetzung import braucht_modul  # noqa: E402
+
 braucht_modul("onelogin", extra="saml")
 braucht_modul("cryptography")
 braucht_modul("lxml")
@@ -35,9 +37,18 @@ def ok(name):
 
 
 idp = _saml_idp.IdP(BASE)
-auth = TinySesam(TinySesamConfig(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), base_url=BASE,
-                                 cookie_secure=False, passkey_enabled=False, saml_group_import=True,
-                                 saml_group_import_filter=["team-*"], **idp.config()))
+auth = TinySesam(
+    TinySesamConfig(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        base_url=BASE,
+        cookie_secure=False,
+        passkey_enabled=False,
+        saml_group_import=True,
+        saml_group_import_filter=["team-*"],
+        **idp.config(),
+    )
+)
 app = FastAPI()
 app.include_router(auth.router())
 

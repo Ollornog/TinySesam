@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -22,9 +23,15 @@ from .manager import (
 )
 
 
-def _resolve_foreign_identity(self, source: str, identifier: str, username: str,
-                                 create, name_assign: bool = True,
-                                 only_account: Optional[int] = None) -> Optional[dict]:
+def _resolve_foreign_identity(
+    self,
+    source: str,
+    identifier: str,
+    username: str,
+    create,
+    name_assign: bool = True,
+    only_account: Optional[int] = None,
+) -> Optional[dict]:
     """Find, bind or create a local account for a foreign identity (F-11).
 
     `kennung` is the **stable** identifier from the directory (objectGUID/entryUUID for LDAP,
@@ -76,10 +83,12 @@ def _resolve_foreign_identity(self, source: str, identifier: str, username: str,
     identifier = raw.strip()
     form_error = self._identifier_form_error(raw)
     if form_error:
-        security.seclog.warning("%s: identifier %s rejected (user=%s)", source,
-                                "with edge or control characters"
-                                if form_error == "edge_or_control_characters"
-                                else "in placeholder form", security.for_log(username))
+        security.seclog.warning(
+            "%s: identifier %s rejected (user=%s)",
+            source,
+            "with edge or control characters" if form_error == "edge_or_control_characters" else "in placeholder form",
+            security.for_log(username),
+        )
         self.audit(f"{source}_identifier_invalid", username, detail=form_error)
         return None
     if not identifier and not name_assign:
@@ -87,7 +96,11 @@ def _resolve_foreign_identity(self, source: str, identifier: str, username: str,
             "%s: the name is an unverified address and there is no stable identifier (user=%s) — "
             "rejected. A mapping via this name would be a takeover. Remedy: "
             "set %s_attr_id or trust the source (%s_email_trusted).",
-            source, security.for_log(username), source, source)
+            source,
+            security.for_log(username),
+            source,
+            source,
+        )
         self.audit(f"{source}_without_identifier", username, detail="rejected: address as name")
         return None
     if not identifier:
@@ -95,7 +108,10 @@ def _resolve_foreign_identity(self, source: str, identifier: str, username: str,
             security.seclog.warning(
                 "%s: no stable identifier in the response (user=%s) — rejected because "
                 "federation_require_stable_id=True. The attribute is named in %s_attr_id.",
-                source, security.for_log(username), source)
+                source,
+                security.for_log(username),
+                source,
+            )
             self.audit(f"{source}_without_identifier", username, detail="rejected")
             return None
         if security.report_once(f"fed_without_identifier:{source}"):
@@ -104,7 +120,10 @@ def _resolve_foreign_identity(self, source: str, identifier: str, username: str,
                 "as before 0.20.0. Whoever renames in the directory or recreates a deleted account "
                 "under the same name gets the same local account. "
                 "Remedy: set %s_attr_id (entryUUID, objectGUID) and then "
-                "federation_require_stable_id=True.", source, source)
+                "federation_require_stable_id=True.",
+                source,
+                source,
+            )
         bound_uid = None
     else:
         bound_uid = self.store.get_federated_user(source, identifier)
@@ -147,9 +166,15 @@ def _resolve_foreign_identity(self, source: str, identifier: str, username: str,
                 "%s: account %s is already bound to a different identifier — signing in with "
                 "a new identifier under the same name is rejected. The directory "
                 "was probably renamed or an account recreated. The operator releases "
-                "the binding if that is intended.", source, security.for_log(username))
-            self.audit(f"{source}_identifier_change", str(u["username"]),
-                       detail="rejected: account already carries a different identifier")
+                "the binding if that is intended.",
+                source,
+                security.for_log(username),
+            )
+            self.audit(
+                f"{source}_identifier_change",
+                str(u["username"]),
+                detail="rejected: account already carries a different identifier",
+            )
             return None
         if not existing or placeholder:
             # Case 4: binding afterwards — a single time per account, only through the door, and it
@@ -160,8 +185,7 @@ def _resolve_foreign_identity(self, source: str, identifier: str, username: str,
                 self.store.unlink_federated(source, u["id"])
             self.store.link_federated(source, identifier, u["id"], now)
             self.store.name_binding_close(source, u["id"])
-            self.audit(f"{source}_identifier_bound", str(u["username"]),
-                       detail="bound later at sign-in")
+            self.audit(f"{source}_identifier_bound", str(u["username"]), detail="bound later at sign-in")
     return self._as_dict(self.store.get_user(u["id"]))
 
 
@@ -177,15 +201,22 @@ def _identifier_two_accounts(self, source: str, username: str, local_id, destina
         "secrets of two people: the sign-in of one would otherwise clear the lockout counters under "
         "which the other is being guessed. Remedy: rename the local account (panel or "
         "`tinysesam rename`) or change the name in the directory.",
-        source.upper(), security.for_log(username), local_id,
-        f"account {destination_id}" if destination_id is not None else "no account (it would be newly created)")
-    self.audit(f"{source}_identifier_rejected", username,
-               detail=f"reason=identifier_of_two_accounts local={local_id} "
-                      f"directory={destination_id if destination_id is not None else 'new'}")
+        source.upper(),
+        security.for_log(username),
+        local_id,
+        f"account {destination_id}" if destination_id is not None else "no account (it would be newly created)",
+    )
+    self.audit(
+        f"{source}_identifier_rejected",
+        username,
+        detail=f"reason=identifier_of_two_accounts local={local_id} "
+        f"directory={destination_id if destination_id is not None else 'new'}",
+    )
 
 
-def _rebinding_reason(self, source: str, identifier: str, account, *, name_proven: bool = True,
-                       deadline: bool = True) -> Optional[str]:
+def _rebinding_reason(
+    self, source: str, identifier: str, account, *, name_proven: bool = True, deadline: bool = True
+) -> Optional[str]:
     """May the account `account` be bound to the foreign identifier `kennung` via its name?
     `None` = yes, otherwise the reason (key from `NAME_BINDING_REFUSALS`; the same code in audit
     and security log, text in `_REBINDING_LOG`).
@@ -233,17 +264,17 @@ def _rebinding_reason(self, source: str, identifier: str, account, *, name_prove
     if self.store.name_binding_unclosed(source, account["id"], now):
         return None
     if self.store.name_binding_closed(source, account["id"]):
-        return "unlinked_by_holder"      # T-99: the person released the identity — never again by the name alone
+        return "unlinked_by_holder"  # T-99: the person released the identity — never again by the name alone
     try:
         itself = bool(account["name_self_chosen"])
     except (IndexError, KeyError):
-        itself = False       # row without the column (foreign source): like existing data
+        itself = False  # row without the column (foreign source): like existing data
     if itself:
         return "self_chosen_name"
     try:
         origin = str(account["name_source"] or "")
     except (IndexError, KeyError):
-        origin = ""        # row without the column (foreign source): like existing data
+        origin = ""  # row without the column (foreign source): like existing data
     if origin and origin != source:
         return "name_from_other_source"
     if deadline and not self._name_deadline_unclosed(source, account, now):
@@ -264,11 +295,21 @@ def _name_binding_permitted(self, source: str, identifier: str, account, usernam
         "The sign-in is rejected. If it is the same person: "
         "auth.federation_unbind('%s', %s) opens the binding for the next sign-in "
         "(%d day(s)); existing accounts are bound by auth.federation_bind_existing('%s').",
-        source, security.for_log(username), account["id"],
+        source,
+        security.for_log(username),
+        account["id"],
         security.for_log(identifier) if identifier else "(none)",
-        text, source, account["id"], max(days, 1), source)
-    self.audit(f"{source}_name_binding_closed", str(account["username"]),
-               detail=f"reason={reason} identifier={identifier or '-'}")
+        text,
+        source,
+        account["id"],
+        max(days, 1),
+        source,
+    )
+    self.audit(
+        f"{source}_name_binding_closed",
+        str(account["username"]),
+        detail=f"reason={reason} identifier={identifier or '-'}",
+    )
     return False
 
 
@@ -301,7 +342,7 @@ def _report_name_binding_inventory(self, source: str, since: int) -> None:
     each rejection reports itself, and a local admin would otherwise stay in the log forever."""
     days = int(self.cfg.federation_name_binding_days)
     if days <= 0:
-        return            # 0: explicit only; -1: the configuration check warns
+        return  # 0: explicit only; -1: the configuration check warns
     until = since + days * 86400
     if _manager._now() >= until:
         return
@@ -312,15 +353,23 @@ def _report_name_binding_inventory(self, source: str, since: int) -> None:
     if not accounts:
         return
     without_pw = sum(1 for k in accounts if not k["has_password"])
-    away = (f"auth.federation_bind_existing('{source}')" if source == "ldap"
-           else f"auth.federation_bind_existing('{source}', mapping={{name: identifier}})")
+    away = (
+        f"auth.federation_bind_existing('{source}')"
+        if source == "ldap"
+        else f"auth.federation_bind_existing('{source}', mapping={{name: identifier}})"
+    )
     security.seclog.warning(
         "%s: %d account(s) without a binding to an identifier of the source (of which %d without a local "
         "password). Until %s (federation_name_binding_days=%d) the next sign-in binds "
         "them via the name, afterwards no longer — a dormant account would otherwise fall to the next "
         "person with the same name. Bind now: %s (dry run), then with apply=True.",
-        source.upper(), len(accounts), without_pw,
-        time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(until)), days, away)
+        source.upper(),
+        len(accounts),
+        without_pw,
+        time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(until)),
+        days,
+        away,
+    )
 
 
 def federation_unbind(self, source: str, user_id: int) -> int:
@@ -345,13 +394,15 @@ def federation_unbind(self, source: str, user_id: int) -> int:
     if u is not None:
         until = _manager._now() + max(int(self.cfg.federation_name_binding_days), 1) * 86400
         self.store.open_name_binding(source, user_id, until)
-    self.audit(f"{source}_identifier_unbound", str(u["username"]) if u else None,
-               detail=f"name_binding_open_until={until}" if until else None)
+    self.audit(
+        f"{source}_identifier_unbound",
+        str(u["username"]) if u else None,
+        detail=f"name_binding_open_until={until}" if until else None,
+    )
     return away
 
 
-def federation_bind_existing(self, source: str, *, mapping: Optional[dict] = None,
-                             apply: bool = False) -> dict:
+def federation_bind_existing(self, source: str, *, mapping: Optional[dict] = None, apply: bool = False) -> dict:
     """Bind existing accounts to their identifier in LDAP/SAML without waiting for their sign-in (G1).
 
     Accounts from before identifiers (F-11) bind at the next sign-in via
@@ -401,17 +452,28 @@ def federation_bind_existing(self, source: str, *, mapping: Optional[dict] = Non
         if source != "ldap":
             raise ValueError(
                 "SAML has no lookup path without a sign-in — the identifiers come as "
-                "mapping={account name: NameID} (e.g. from an export of the IdP).")
+                "mapping={account name: NameID} (e.g. from an export of the IdP)."
+            )
         if not self.ldap:
-            raise ConfigError("LDAP is not set up (ldap_enabled, ldap_url) — or pass "
-                              "mapping={account name: identifier}.")
+            raise ConfigError(
+                "LDAP is not set up (ldap_enabled, ldap_url) — or pass mapping={account name: identifier}."
+            )
         search = getattr(self.ldap, "entry_search", None)
         if not callable(search):
-            raise ConfigError("The LDAP client in use cannot search (entry_search) — "
-                              "pass mapping={account name: identifier}.")
-    report: dict = {"source": source, "applied": bool(apply), "bound": [],
-                     "conflict": [], "ambiguous": [], "not_in_directory": [],
-                     "no_identifier": [], "refused": [], "local_password": []}
+            raise ConfigError(
+                "The LDAP client in use cannot search (entry_search) — pass mapping={account name: identifier}."
+            )
+    report: dict = {
+        "source": source,
+        "applied": bool(apply),
+        "bound": [],
+        "conflict": [],
+        "ambiguous": [],
+        "not_in_directory": [],
+        "no_identifier": [],
+        "refused": [],
+        "local_password": [],
+    }
     # Account → identifier from the mapping (None: search in the directory).
     pairs: list[tuple[Any, Optional[str]]] = []
     if mapping is None:
@@ -420,27 +482,33 @@ def federation_bind_existing(self, source: str, *, mapping: Optional[dict] = Non
         for name, value in mapping.items():
             k = self.store.get_user_by_name(str(name or "").strip())
             if k is None:
-                report["refused"].append({"user_id": None, "username": str(name),
-                                           "reason": "no_account"})
+                report["refused"].append({"user_id": None, "username": str(name), "reason": "no_account"})
             else:
                 pairs.append((k, str(value or "")))
     plan = []
     for account, default in pairs:
-        e: dict = {"user_id": int(account["id"]), "username": account["username"],
-                   "local": {"name": account["display_name"], "email": account["email"]}}
+        e: dict = {
+            "user_id": int(account["id"]),
+            "username": account["username"],
+            "local": {"name": account["display_name"], "email": account["email"]},
+        }
         if account["is_service"] or account["disabled"]:
-            report["refused"].append(dict(e, reason="service_account" if account["is_service"]
-                                           else "disabled"))
+            report["refused"].append(dict(e, reason="service_account" if account["is_service"] else "disabled"))
             continue
         existing = self.store.get_federated_identifier(source, account["id"])
         if existing and not existing.startswith(self._WITHOUT_IDENTIFIER):
-            report["refused"].append(dict(e, identifier=existing, reason=(
-                "already_bound" if default is None or existing == default else "bound_elsewhere")))
+            report["refused"].append(
+                dict(
+                    e,
+                    identifier=existing,
+                    reason=("already_bound" if default is None or existing == default else "bound_elsewhere"),
+                )
+            )
             continue
         name_proven = True
         identifier = default or ""
         if search is not None:
-            hit = search(account["username"])     # DirectoryNotReachable aborts
+            hit = search(account["username"])  # DirectoryNotReachable aborts
             if not hit:
                 report["not_in_directory"].append(e)
                 continue
@@ -456,8 +524,7 @@ def federation_bind_existing(self, source: str, *, mapping: Optional[dict] = Non
             report["no_identifier"].append(e)
             continue
         e["identifier"] = identifier
-        reason = self._rebinding_reason(source, identifier, account, name_proven=name_proven,
-                                        deadline=False)
+        reason = self._rebinding_reason(source, identifier, account, name_proven=name_proven, deadline=False)
         if reason == "conflict":
             report["conflict"].append(dict(e, bound_to=self.store.get_federated_user(source, identifier)))
         elif reason:
@@ -468,6 +535,7 @@ def federation_bind_existing(self, source: str, *, mapping: Optional[dict] = Non
             plan.append(e)
     # Two accounts, one identifier (mapping with a duplicate): neither.
     from collections import Counter
+
     double = {k for k, n in Counter(e["identifier"] for e in plan).items() if n > 1}
     report["conflict"] += [e for e in plan if e["identifier"] in double]
     plan = [e for e in plan if e["identifier"] not in double]
@@ -484,9 +552,15 @@ def federation_bind_existing(self, source: str, *, mapping: Optional[dict] = Non
     security.seclog.warning(
         "federation_bind_existing(%s): %d bound, %d conflict, %d ambiguous, %d not in the "
         "directory, %d without identifier, %d refused, %d with local password (reported only).",
-        source, len(report["bound"]), len(report["conflict"]), len(report["ambiguous"]),
-        len(report["not_in_directory"]), len(report["no_identifier"]),
-        len(report["refused"]), len(report["local_password"]))
+        source,
+        len(report["bound"]),
+        len(report["conflict"]),
+        len(report["ambiguous"]),
+        len(report["not_in_directory"]),
+        len(report["no_identifier"]),
+        len(report["refused"]),
+        len(report["local_password"]),
+    )
     return report
 
 
@@ -494,7 +568,8 @@ def _ldap_trusted(self, info) -> bool:
     """Does the operator trust the address of this entry? Blanket (`ldap_email_trusted`) or
     verified for THIS entry (evidence attribute `ldap_attr_email_verified`)."""
     return bool(self.cfg.ldap_email_trusted) or (
-        bool(security.proof_attribute(self.cfg, "ldap")) and _proof_true(info.get("email_verified")))
+        bool(security.proof_attribute(self.cfg, "ldap")) and _proof_true(info.get("email_verified"))
+    )
 
 
 def _ldap_name_proven(self, username, info) -> bool:
@@ -508,8 +583,7 @@ def _ldap_name_proven(self, username, info) -> bool:
     if name_invalid(username):
         return False
     mail_value = norm_identifier(info.get("email") or "")
-    return not (not self._ldap_trusted(info) and mail_value
-                and norm_identifier(username) == mail_value)
+    return not (not self._ldap_trusted(info) and mail_value and norm_identifier(username) == mail_value)
 
 
 def _check_ldap(self, username, password) -> Optional[dict]:
@@ -589,10 +663,13 @@ def _check_ldap(self, username, password) -> Optional[dict]:
             while name != username and self.identifier_taken(name):
                 i += 1
                 name = f"{ldap_name}{i}"
-            return self._create_account(name, display_name=info.get("name") or name,
-                                       email=info.get("email") if trusted else None,
-                                       email_verified=trusted and bool(info.get("email")),
-                                       name_source="ldap")
+            return self._create_account(
+                name,
+                display_name=info.get("name") or name,
+                email=info.get("email") if trusted else None,
+                email_verified=trusted and bool(info.get("email")),
+                name_source="ldap",
+            )
         except ConfigError:
             # Name or address already belong to someone locally (finding R4-12). Fail-closed:
             # better no sign-in than an account that occupies a foreign identifier.
@@ -603,9 +680,14 @@ def _check_ldap(self, username, password) -> Optional[dict]:
     # (F-11). The name remains the fallback for accounts that have no binding yet. If the
     # identifier locally belongs to an account, the resolution may end only there (p1-d, see above).
     local = self.find_user(username)
-    u = self._resolve_foreign_identity("ldap", identifier_ldap, username, _create,
-                                          name_assign=name_assign,
-                                          only_account=int(local["id"]) if local else None)
+    u = self._resolve_foreign_identity(
+        "ldap",
+        identifier_ldap,
+        username,
+        _create,
+        name_assign=name_assign,
+        only_account=int(local["id"]) if local else None,
+    )
     if not u or u["disabled"]:
         return None
     # Note the typed-in name on the binding if it is neither name nor address of the
@@ -623,7 +705,7 @@ def _check_ldap(self, username, password) -> Optional[dict]:
         # The entry is read with the group attribute by name; a directory stores no empty attribute, so an absent one
         # is "no groups" and withdraws the imported roles at this sign-in (T-102).
         self._import_idp_groups(u["id"], "ldap", info.get("groups") or [])
-    return self._as_dict(self.store.get_user(u["id"]))   # fresh (mapped roles)
+    return self._as_dict(self.store.get_user(u["id"]))  # fresh (mapped roles)
 
 
 def _ldap_bind(self, username, password) -> Optional[dict]:
@@ -634,6 +716,7 @@ def _ldap_bind(self, username, password) -> Optional[dict]:
     if not self.ldap:
         return None
     from .ldap_ import RequestAborted, DirectoryNotReachable, input_too_long
+
     # Longer than any real sign-in: not to the directory, but treated like a wrong
     # password (failed attempt, `failed login`). Here and not only in the client, so that it also applies to
     # a client set by hand — and before the marker hands out a probe slot.
@@ -678,7 +761,6 @@ def _ldap_bind(self, username, password) -> Optional[dict]:
             for a in allowed:
                 _substring_notice(a, groups, "ldap_allowed_groups")
         if not any(group_fits(a, g, substring, dn=True) for a in allowed for g in groups):
-            self.audit("ldap_group_denied", username,
-                       detail=f"required={sorted(str(a) for a in allowed)}")
+            self.audit("ldap_group_denied", username, detail=f"required={sorted(str(a) for a in allowed)}")
             return None
     return info

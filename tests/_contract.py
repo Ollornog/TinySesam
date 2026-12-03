@@ -20,6 +20,7 @@ Areas it delivers (see `measure()`):
     log.loggers                 atoms: the names passed to `logging.getLogger`
     log.lines                   atoms: format of the log file, shapes and literal values of the filter lines
 """
+
 import ast
 import os
 import re
@@ -32,15 +33,34 @@ PACKAGE = S.PACKAGE
 
 #: Modules with routes and the prefix their paths get ("<admin>" = wherever the admin router is mounted,
 #: by default `cfg.admin_path`).
-ROUTE_MODULES = {"router.py": "", "_routes_forward.py": "", "oidc.py": "", "webauthn_.py": "", "admin.py": "<admin>",
-                 "gateway.py": "", "oauth.py": "", "_routes_link.py": "", "_admin_permissions.py": "<admin>",
-                 "_routes_area.py": "", "_routes_actions.py": "", "_routes_data.py": ""}
+ROUTE_MODULES = {
+    "router.py": "",
+    "_routes_forward.py": "",
+    "oidc.py": "",
+    "webauthn_.py": "",
+    "admin.py": "<admin>",
+    "gateway.py": "",
+    "oauth.py": "",
+    "_routes_link.py": "",
+    "_admin_permissions.py": "<admin>",
+    "_routes_area.py": "",
+    "_routes_actions.py": "",
+    "_routes_data.py": "",
+}
 #: Names a router or app has in those modules (`r = APIRouter(...)`, `ar = ...`, `@router.get`, `@app.get`).
 ROUTE_RECEIVERS = {"r", "router", "ar", "app"}
 HTTP_METHODS = {"get", "post", "put", "delete", "patch"}
 #: Registering a route in any other way would be invisible to the scan — the scan refuses it.
-ROUTE_ESCAPES = {"add_api_route", "add_route", "add_websocket_route", "api_route", "route", "websocket",
-                 "mount", "add_api_websocket_route"}
+ROUTE_ESCAPES = {
+    "add_api_route",
+    "add_route",
+    "add_websocket_route",
+    "api_route",
+    "route",
+    "websocket",
+    "mount",
+    "add_api_websocket_route",
+}
 #: Python types of a handler parameter that are not part of the HTTP interface.
 FRAMEWORK_TYPES = {"Request", "Response", "BackgroundTasks", "HTTPConnection"}
 
@@ -49,9 +69,15 @@ FRAMEWORK_TYPES = {"Request", "Response", "BackgroundTasks", "HTTPConnection"}
 #: once in the package. Plus the whole forward-auth
 #: building block (`add_routes` in `_routes_forward.py`, until T-112 the `if cfg.forward_auth_enabled:` block of
 #: `router.py`).
-INPUT_READERS = (("manager.py", "_forwarded_url"), ("manager.py", "_forwarded_conflict"), ("manager.py", "_gate_host"),
-                 ("manager.py", "_is_page_view"), ("manager.py", "_extract_api_key"),
-                 ("security.py", "client_ip"), ("router.py", "_required_roles"))
+INPUT_READERS = (
+    ("manager.py", "_forwarded_url"),
+    ("manager.py", "_forwarded_conflict"),
+    ("manager.py", "_gate_host"),
+    ("manager.py", "_is_page_view"),
+    ("manager.py", "_extract_api_key"),
+    ("security.py", "client_ip"),
+    ("router.py", "_required_roles"),
+)
 
 
 class MeasurementError(AssertionError):
@@ -72,8 +98,11 @@ def _docstring_nodes(tree) -> set:
     for k in ast.walk(tree):
         if isinstance(k, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and k.body:
             first = k.body[0]
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) \
-                    and isinstance(first.value.value, str):
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
                 ids.add(id(first.value))
     return ids
 
@@ -92,10 +121,10 @@ def _strings(tree):
 def _route_path(arg, file: str, line: int, const: dict) -> str:
     if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
         return arg.value
-    if isinstance(arg, ast.Name) and arg.id in const:       # `HEALTH_PATH = "/healthz"` at module level
+    if isinstance(arg, ast.Name) and arg.id in const:  # `HEALTH_PATH = "/healthz"` at module level
         return const[arg.id]
     if isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name) and arg.value.id == "cfg":
-        return f"<{arg.attr}>"                      # a path taken from a configuration field
+        return f"<{arg.attr}>"  # a path taken from a configuration field
     raise MeasurementError(f"{file}:{line}: route path is neither a literal nor `cfg.<field>`")
 
 
@@ -103,13 +132,17 @@ def _handler_params(fn, path: str) -> list:
     """The HTTP parameters of a handler as `query:x`, `form:x` — FastAPI's reading of the signature."""
     inpath = set(re.findall(r"\{(\w+)\}", path))
     args = fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs
-    defaults = ([None] * (len(fn.args.posonlyargs) + len(fn.args.args) - len(fn.args.defaults))
-                + list(fn.args.defaults) + list(fn.args.kw_defaults))
+    defaults = (
+        [None] * (len(fn.args.posonlyargs) + len(fn.args.args) - len(fn.args.defaults))
+        + list(fn.args.defaults)
+        + list(fn.args.kw_defaults)
+    )
     result = []
     for arg, default in zip(args, defaults):
         ann = arg.annotation
-        ann_name = (ann.id if isinstance(ann, ast.Name) else (ann.attr if isinstance(ann, ast.Attribute) else "")
-                    ).lstrip("_")
+        ann_name = (
+            ann.id if isinstance(ann, ast.Name) else (ann.attr if isinstance(ann, ast.Attribute) else "")
+        ).lstrip("_")
         if arg.arg in inpath or ann_name in FRAMEWORK_TYPES:
             continue
         kind, name = "query", arg.arg
@@ -133,22 +166,34 @@ def routes_static(sources: dict) -> dict:
             if isinstance(k, ast.Call) and isinstance(k.func, ast.Attribute) and k.func.attr in ROUTE_ESCAPES:
                 raise MeasurementError(
                     f"{file}:{k.lineno}: `.{k.func.attr}(...)` registers a route the scan cannot see — "
-                    "use the decorators, or teach tests/_contract.py")
+                    "use the decorators, or teach tests/_contract.py"
+                )
     routes = {}
     for file, prefix in ROUTE_MODULES.items():
         if file not in sources:
             raise MeasurementError(f"{file} is missing from the sources")
         tree = ast.parse(sources[file])
-        const = {z.targets[0].id: z.value.value for z in tree.body
-                 if isinstance(z, ast.Assign) and len(z.targets) == 1 and isinstance(z.targets[0], ast.Name)
-                 and isinstance(z.value, ast.Constant) and isinstance(z.value.value, str)}
+        const = {
+            z.targets[0].id: z.value.value
+            for z in tree.body
+            if isinstance(z, ast.Assign)
+            and len(z.targets) == 1
+            and isinstance(z.targets[0], ast.Name)
+            and isinstance(z.value, ast.Constant)
+            and isinstance(z.value.value, str)
+        }
         for fn in ast.walk(tree):
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             for dec in fn.decorator_list:
-                if not (isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute)
-                        and dec.func.attr in HTTP_METHODS and isinstance(dec.func.value, ast.Name)
-                        and dec.func.value.id in ROUTE_RECEIVERS and dec.args):
+                if not (
+                    isinstance(dec, ast.Call)
+                    and isinstance(dec.func, ast.Attribute)
+                    and dec.func.attr in HTTP_METHODS
+                    and isinstance(dec.func.value, ast.Name)
+                    and dec.func.value.id in ROUTE_RECEIVERS
+                    and dec.args
+                ):
                     continue
                 path = prefix + _route_path(dec.args[0], file, dec.lineno, const)
                 key_name = f"{dec.func.attr.upper()} {path}"
@@ -174,13 +219,28 @@ def routes_live(cfg_defaults: "dict | None" = None) -> dict:
     passkeys, SAML) simply contribute no routes here; the static scan has them anyway."""
     from fastapi import FastAPI
     from tinysesam import TinySesam, TinySesamConfig
-    values = dict(db_path=os.path.join(tempfile.mkdtemp(prefix="tinysesam-routes-"), "r.db"),
-                 passkey_enabled=False, oidc_enabled=False, forward_auth_enabled=True,
-                 gate_link_enabled=True, gate_token_enabled=True, base_url="https://auth.example.com",
-                 trusted_redirect_hosts=["app.example.com"], allow_signup=True, pin_enabled=True,
-                 resource_locks_enabled=True, magiclink_enabled=True, signup_verify_email=True,
-                 password_reset_enabled=True, apikey_enabled=True, account_enabled=True,
-                 self_service_username_change=True, self_service_email_change=True, admin_enabled=True)
+
+    values = dict(
+        db_path=os.path.join(tempfile.mkdtemp(prefix="tinysesam-routes-"), "r.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        forward_auth_enabled=True,
+        gate_link_enabled=True,
+        gate_token_enabled=True,
+        base_url="https://auth.example.com",
+        trusted_redirect_hosts=["app.example.com"],
+        allow_signup=True,
+        pin_enabled=True,
+        resource_locks_enabled=True,
+        magiclink_enabled=True,
+        signup_verify_email=True,
+        password_reset_enabled=True,
+        apikey_enabled=True,
+        account_enabled=True,
+        self_service_username_change=True,
+        self_service_email_change=True,
+        admin_enabled=True,
+    )
     values.update(cfg_defaults or {})
     cfg = TinySesamConfig(**values)
     cfg.cookie_secure = False
@@ -192,7 +252,7 @@ def routes_live(cfg_defaults: "dict | None" = None) -> dict:
     found = {}
     for path, operations in schema["paths"].items():
         if path == cfg.admin_path or path.startswith(cfg.admin_path + "/"):
-            path = "<admin>" + path[len(cfg.admin_path):]
+            path = "<admin>" + path[len(cfg.admin_path) :]
         for method, op in operations.items():
             if method.lower() not in HTTP_METHODS:
                 continue
@@ -208,11 +268,16 @@ def routes_differences(static: dict, live: dict) -> list:
     """Where the live routers (OpenAPI) and the static scan disagree: a route the scan misses, or other
     parameters. Placeholders of the scan (`<oidc_callback_path>`) are resolved with the configuration default."""
     from tinysesam import TinySesamConfig
+
     defaults = {f.name: f.default for f in TinySesamConfig.__dataclass_fields__.values()}
 
     def resolve(key_name):
-        return re.sub(r"<(\w+)>", lambda m: m.group(0) if m.group(1) == "admin"
-                      else str(defaults.get(m.group(1), m.group(0))), key_name)
+        return re.sub(
+            r"<(\w+)>",
+            lambda m: m.group(0) if m.group(1) == "admin" else str(defaults.get(m.group(1), m.group(0))),
+            key_name,
+        )
+
     known = {resolve(k): v for k, v in static.items()}
     findings = []
     for k, v in sorted(live.items()):
@@ -242,14 +307,24 @@ def _header_reads(root) -> tuple:
     """(header names, query parameter names) read with `.get("name")` / `.getlist("name")` below `root`."""
     aliases = {"headers": "header", "query_params": "param"}
     for z in ast.walk(root):
-        if isinstance(z, ast.Assign) and len(z.targets) == 1 and isinstance(z.targets[0], ast.Name) \
-                and isinstance(z.value, ast.Attribute) and z.value.attr in ("headers", "query_params"):
+        if (
+            isinstance(z, ast.Assign)
+            and len(z.targets) == 1
+            and isinstance(z.targets[0], ast.Name)
+            and isinstance(z.value, ast.Attribute)
+            and z.value.attr in ("headers", "query_params")
+        ):
             aliases[z.targets[0].id] = "header" if z.value.attr == "headers" else "param"
     header, params = set(), set()
     for k in ast.walk(root):
-        if not (isinstance(k, ast.Call) and isinstance(k.func, ast.Attribute)
-                and k.func.attr in ("get", "getlist") and k.args
-                and isinstance(k.args[0], ast.Constant) and isinstance(k.args[0].value, str)):
+        if not (
+            isinstance(k, ast.Call)
+            and isinstance(k.func, ast.Attribute)
+            and k.func.attr in ("get", "getlist")
+            and k.args
+            and isinstance(k.args[0], ast.Constant)
+            and isinstance(k.args[0].value, str)
+        ):
             continue
         w = k.func.value
         kind = aliases.get(w.attr if isinstance(w, ast.Attribute) else getattr(w, "id", ""))
@@ -278,10 +353,11 @@ def _functions_anywhere(sources: dict, name: str) -> list:
 
 def _reason_values(sources: dict) -> set:
     """Values of the response header `X-TinySesam-Reason` (dict literals in the router and its building blocks)."""
-    tree = ast.Module(body=[*ast.parse(sources["router.py"]).body, *ast.parse(sources[FORWARD_MODULE]).body],
-                      type_ignores=[])
+    tree = ast.Module(
+        body=[*ast.parse(sources["router.py"]).body, *ast.parse(sources[FORWARD_MODULE]).body], type_ignores=[]
+    )
     approval = set()
-    for _, fn in _functions_anywhere(sources, "_oidc_approval_valid"):     # a building block since T-112
+    for _, fn in _functions_anywhere(sources, "_oidc_approval_valid"):  # a building block since T-112
         for r in ast.walk(fn):
             if isinstance(r, ast.Return) and isinstance(r.value, ast.Tuple) and len(r.value.elts) == 2:
                 z = r.value.elts[1]
@@ -298,12 +374,18 @@ def _reason_values(sources: dict) -> set:
                 continue
             if isinstance(vv, ast.Constant) and isinstance(vv.value, str):
                 values.add(vv.value)
-            elif isinstance(vv, ast.BinOp) and isinstance(vv.op, ast.Add) \
-                    and isinstance(vv.left, ast.Constant) and isinstance(vv.left.value, str):
+            elif (
+                isinstance(vv, ast.BinOp)
+                and isinstance(vv.op, ast.Add)
+                and isinstance(vv.left, ast.Constant)
+                and isinstance(vv.left.value, str)
+            ):
                 values |= {vv.left.value + a for a in approval}
             else:
-                raise MeasurementError(f"router.py:{vv.lineno}: value of X-TinySesam-Reason is not a literal "
-                                       "or 'prefix' + <approval reason> — teach tests/_contract.py")
+                raise MeasurementError(
+                    f"router.py:{vv.lineno}: value of X-TinySesam-Reason is not a literal "
+                    "or 'prefix' + <approval reason> — teach tests/_contract.py"
+                )
     return values
 
 
@@ -324,11 +406,13 @@ def contract_atoms(sources: dict) -> list:
     params |= p
     for file, function in INPUT_READERS:
         hits = _functions(ast.parse(sources[file]), function) if file in sources else []
-        if not hits:     # moved to another module (T-112): then it must exist exactly once in the package
+        if not hits:  # moved to another module (T-112): then it must exist exactly once in the package
             hits = [fn for _, fn in _functions_anywhere(sources, function)]
             if len(hits) != 1:
-                raise MeasurementError(f"function {function} (listed under {file}) found {len(hits)} times in the "
-                                       "package — the reader list is out of date")
+                raise MeasurementError(
+                    f"function {function} (listed under {file}) found {len(hits)} times in the "
+                    "package — the reader list is out of date"
+                )
         for fn in hits:
             h, p = _header_reads(fn)
             header |= h
@@ -339,8 +423,12 @@ def contract_atoms(sources: dict) -> list:
     for k in ast.walk(ast.parse(sources["manager.py"])):
         if isinstance(k, ast.ClassDef) and k.name == "TinySesam":
             for z in k.body:
-                if isinstance(z, ast.Assign) and isinstance(z.value, ast.Constant) \
-                        and isinstance(z.value.value, str) and z.value.value.startswith("__Host-"):
+                if (
+                    isinstance(z, ast.Assign)
+                    and isinstance(z.value, ast.Constant)
+                    and isinstance(z.value.value, str)
+                    and z.value.value.startswith("__Host-")
+                ):
                     atoms.add(f"cookie:{z.value.value}")
     return sorted(atoms)
 
@@ -369,8 +457,9 @@ def loggers_static(sources: dict) -> list:
                 if a.value in FOREIGN_LOGGERS:
                     continue
                 if a.value != "tinysesam" and not a.value.startswith("tinysesam."):
-                    raise MeasurementError(f"{file}:{k.lineno}: logger {a.value!r} is neither tinysesam* nor "
-                                           "listed in FOREIGN_LOGGERS")
+                    raise MeasurementError(
+                        f"{file}:{k.lineno}: logger {a.value!r} is neither tinysesam* nor listed in FOREIGN_LOGGERS"
+                    )
                 names.add(a.value)
     return sorted(names)
 
@@ -379,8 +468,13 @@ def _formatter_strings(sources: dict) -> list:
     out = set()
     for file, text in sources.items():
         for k in ast.walk(ast.parse(text)):
-            if isinstance(k, ast.Call) and getattr(k.func, "attr", getattr(k.func, "id", "")) == "Formatter" \
-                    and k.args and isinstance(k.args[0], ast.Constant) and isinstance(k.args[0].value, str):
+            if (
+                isinstance(k, ast.Call)
+                and getattr(k.func, "attr", getattr(k.func, "id", "")) == "Formatter"
+                and k.args
+                and isinstance(k.args[0], ast.Constant)
+                and isinstance(k.args[0].value, str)
+            ):
                 out.add(k.args[0].value)
     return sorted(out)
 
@@ -392,8 +486,13 @@ def filter_words(root: str = ROOT) -> set:
     for file in sorted(os.listdir(folder)):
         if file.endswith("-filter.conf"):
             text = S.read(os.path.join(folder, file))
-            words.update(re.findall(r"(?:`|WARNING |INFO )((?:failed|deferred|repeated) (?:login|verification)"
-                                    r"|login ok)\b", text))
+            words.update(
+                re.findall(
+                    r"(?:`|WARNING |INFO )((?:failed|deferred|repeated) (?:login|verification)"
+                    r"|login ok)\b",
+                    text,
+                )
+            )
     return words
 
 
@@ -418,7 +517,7 @@ def log_atoms(sources: dict, not_login_methods=(), root: str = ROOT) -> list:
                 if word is None:
                     continue
                 found.add(word)
-                rest = v[len(word):].split()
+                rest = v[len(word) :].split()
                 key_name = [t.split("=", 1)[0] for t in rest if "=" in t]
                 atoms.add(f"line:{call.func.attr.upper()} {word} | {' '.join(key_name)}")
                 for t in rest:

@@ -29,6 +29,7 @@ cached token and tries once more. When the key is older than half its lifetime, 
 first: the new key is written to the file as *pending* BEFORE TinySesam learns it, so a crash in between never loses
 the working key. Several processes may share one key file — each re-reads it when it changed.
 """
+
 from __future__ import annotations
 
 import base64
@@ -72,7 +73,7 @@ class ServiceError(RuntimeError):
 @dataclass
 class Response:
     status: int
-    headers: dict = field(default_factory=dict)     # lower-case names
+    headers: dict = field(default_factory=dict)  # lower-case names
     body: bytes = b""
 
     def json(self) -> Any:
@@ -88,7 +89,7 @@ def urllib_transport(method: str, url: str, headers: dict, body: bytes, timeout:
         raise ValueError(f"not an http(s) URL: {url!r}")
     req = urllib.request.Request(url, data=body or None, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:      # noqa: S310 - scheme checked above
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - scheme checked above
             return Response(resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read())
     except urllib.error.HTTPError as e:
         return Response(e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, e.read() or b"")
@@ -103,6 +104,7 @@ def default_key_file() -> str:
 
 
 # ---------- keys and JWTs (joserfc) ----------
+
 
 def _lib():
     try:
@@ -131,8 +133,9 @@ def sign(key: dict, typ: str, claims: dict) -> str:
     jws, OKPKey, ECKey = _lib()
     k = (OKPKey if key["jwk"]["kty"] == "OKP" else ECKey).import_key(key["jwk"])
     header = {"alg": key["alg"], "typ": typ, "kid": key["kid"]}
-    return jws.serialize_compact(header, _json.dumps(claims, separators=(",", ":")).encode(), k,
-                                 algorithms=[key["alg"]])
+    return jws.serialize_compact(
+        header, _json.dumps(claims, separators=(",", ":")).encode(), k, algorithms=[key["alg"]]
+    )
 
 
 def _claims(issuer: str, now: int, **extra) -> dict:
@@ -168,8 +171,14 @@ def _refused(r: Response) -> ServiceError:
 class ServiceClient:
     """A paired service. Thread-safe; one instance per key file and process."""
 
-    def __init__(self, key_file: Optional[str] = None, *, transport: Optional[Transport] = None,
-                 margin: int = MARGIN_SEC, auto_rotate: bool = True):
+    def __init__(
+        self,
+        key_file: Optional[str] = None,
+        *,
+        transport: Optional[Transport] = None,
+        margin: int = MARGIN_SEC,
+        auto_rotate: bool = True,
+    ):
         self.key_file = key_file or default_key_file()
         self.transport: Transport = transport or urllib_transport
         self.margin = int(margin)
@@ -182,8 +191,16 @@ class ServiceClient:
 
     # ---------- pairing ----------
     @classmethod
-    def pair(cls, base_url: str, code: str, key_file: Optional[str] = None, *, alg: str = "Ed25519",
-             transport: Optional[Transport] = None, **kwargs) -> "ServiceClient":
+    def pair(
+        cls,
+        base_url: str,
+        code: str,
+        key_file: Optional[str] = None,
+        *,
+        alg: str = "Ed25519",
+        transport: Optional[Transport] = None,
+        **kwargs,
+    ) -> "ServiceClient":
         """Create a key pair, redeem the one-time `code` with its public half and a proof of possession, store the
         key file (mode 0600). Raises `ServiceError` on a refusal; an existing key file is never overwritten."""
         transport = transport or urllib_transport
@@ -191,8 +208,7 @@ class ServiceClient:
         if os.path.exists(key_file):
             raise FileExistsError(f"{key_file} exists — a second service needs its own key file")
         issuer = base_url.rstrip("/")
-        meta = transport("GET", issuer + "/.well-known/oauth-authorization-server", {"Accept": "application/json"},
-                         b"")
+        meta = transport("GET", issuer + "/.well-known/oauth-authorization-server", {"Accept": "application/json"}, b"")
         if meta.status != 200:
             raise _refused(meta)
         m = meta.json()
@@ -200,8 +216,9 @@ class ServiceClient:
         if m.get("issuer") != issuer:
             raise ServiceError(meta.status, "invalid_issuer", f"the server says its issuer is {m.get('issuer')!r}")
         if "client_credentials" not in (m.get("grant_types_supported") or []):
-            raise ServiceError(meta.status, "unsupported", "this TinySesam does not accept services "
-                                                           "(oauth_service_clients is off)")
+            raise ServiceError(
+                meta.status, "unsupported", "this TinySesam does not accept services (oauth_service_clients is off)"
+            )
         key = new_key(alg)
         normal = "".join(z for z in code.upper() if z not in "- \t")
         nonce = base64.urlsafe_b64encode(hashlib.sha256(normal.encode("ascii")).digest()).decode().rstrip("=")
@@ -213,9 +230,19 @@ class ServiceClient:
         a = r.json()
         key["expires_at"] = a.get("key_expires_at")
         key["created_at"] = int(time.time())
-        _write_private(key_file, {"version": FILE_VERSION, "issuer": a["issuer"], "client_id": a["client_id"],
-                                  "token_endpoint": a["token_endpoint"], "key_endpoint": a["key_endpoint"],
-                                  "resources": a.get("resources") or [], "key": key, "pending": None})
+        _write_private(
+            key_file,
+            {
+                "version": FILE_VERSION,
+                "issuer": a["issuer"],
+                "client_id": a["client_id"],
+                "token_endpoint": a["token_endpoint"],
+                "key_endpoint": a["key_endpoint"],
+                "resources": a.get("resources") or [],
+                "key": key,
+                "pending": None,
+            },
+        )
         return cls(key_file, transport=transport, **kwargs)
 
     # ---------- state ----------
@@ -225,8 +252,11 @@ class ServiceClient:
         if self._mtime == (st.st_mtime_ns, st.st_size):
             return
         if st.st_mode & 0o077:
-            log.warning("%s is readable by others (mode %o) — it holds a private key: chmod 600", self.key_file,
-                        st.st_mode & 0o777)
+            log.warning(
+                "%s is readable by others (mode %o) — it holds a private key: chmod 600",
+                self.key_file,
+                st.st_mode & 0o777,
+            )
         with open(self.key_file, encoding="utf-8") as fh:
             state = _json.load(fh)
         if state.get("version") != FILE_VERSION or not state.get("client_id"):
@@ -253,17 +283,29 @@ class ServiceClient:
     def info(self) -> dict:
         """What can be shown: no private key, no token."""
         k = self._state["key"]
-        return {"issuer": self._state["issuer"], "client_id": self.client_id, "resources": self.resources,
-                "kid": k["kid"], "alg": k["alg"], "key_created_at": k.get("created_at"),
-                "key_expires_at": k.get("expires_at"), "pending_rotation": bool(self._state.get("pending"))}
+        return {
+            "issuer": self._state["issuer"],
+            "client_id": self.client_id,
+            "resources": self.resources,
+            "kid": k["kid"],
+            "alg": k["alg"],
+            "key_created_at": k.get("created_at"),
+            "key_expires_at": k.get("expires_at"),
+            "pending_rotation": bool(self._state.get("pending")),
+        }
 
     def _assertion(self, key: dict) -> str:
-        return sign(key, ASSERTION_TYP, _claims(self._state["issuer"], int(time.time()), iss=self.client_id,
-                                                sub=self.client_id))
+        return sign(
+            key, ASSERTION_TYP, _claims(self._state["issuer"], int(time.time()), iss=self.client_id, sub=self.client_id)
+        )
 
     def _post_form(self, url: str, form: dict) -> Response:
-        return self.transport("POST", url, {"Content-Type": "application/x-www-form-urlencoded",
-                                            "Accept": "application/json"}, urllib.parse.urlencode(form).encode())
+        return self.transport(
+            "POST",
+            url,
+            {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+            urllib.parse.urlencode(form).encode(),
+        )
 
     # ---------- tokens ----------
     def token(self, resource: Optional[str] = None) -> str:
@@ -273,14 +315,18 @@ class ServiceClient:
             if self._state.get("pending") or (self.auto_rotate and self._rotation_due()):
                 try:
                     self.rotate_key()
-                except Exception as e:      # the current key still works — try again with the next token
+                except Exception as e:  # the current key still works — try again with the next token
                     log.warning("key rotation failed, the current key stays in use: %s", e)
             now = time.time()
             cached = self._tokens.get(resource or "")
             if cached and cached[1] - self.margin > now:
                 return cached[0]
-            form = {"grant_type": "client_credentials", "client_id": self.client_id,
-                    "client_assertion_type": ASSERTION_TYPE, "client_assertion": self._assertion(self._state["key"])}
+            form = {
+                "grant_type": "client_credentials",
+                "client_id": self.client_id,
+                "client_assertion_type": ASSERTION_TYPE,
+                "client_assertion": self._assertion(self._state["key"]),
+            }
             if resource:
                 form["resource"] = resource
             r = self._post_form(self._state["token_endpoint"], form)
@@ -313,10 +359,13 @@ class ServiceClient:
     def _complete_rotation(self) -> str:
         pending = self._state["pending"]
         now = int(time.time())
-        form = {"client_id": self.client_id, "client_assertion_type": ASSERTION_TYPE,
-                "client_assertion": self._assertion(self._state["key"]),
-                "jwk": _json.dumps(public_jwk(pending)),
-                "proof": sign(pending, KEY_TYP, _claims(self._state["issuer"], now, sub=self.client_id))}
+        form = {
+            "client_id": self.client_id,
+            "client_assertion_type": ASSERTION_TYPE,
+            "client_assertion": self._assertion(self._state["key"]),
+            "jwk": _json.dumps(public_jwk(pending)),
+            "proof": sign(pending, KEY_TYP, _claims(self._state["issuer"], now, sub=self.client_id)),
+        }
         r = self._post_form(self._state["key_endpoint"], form)
         if r.status != 200:
             raise _refused(r)
@@ -326,7 +375,9 @@ class ServiceClient:
         self._state["key"], self._state["pending"] = pending, None
         self._save()
         self._tokens.clear()
-        log.info("key rotated: %s (the previous one stays valid until %s)", pending["kid"], a.get("previous_valid_until"))
+        log.info(
+            "key rotated: %s (the previous one stays valid until %s)", pending["kid"], a.get("previous_valid_until")
+        )
         return pending["kid"]
 
     # ---------- HTTP libraries ----------
@@ -334,6 +385,7 @@ class ServiceClient:
         """An `httpx.Auth`: sets the bearer token, and after a 401 fetches a new one and tries once more. With an
         `AsyncClient` the token request itself is synchronous (short, cached for minutes)."""
         import httpx
+
         client = self
 
         class TinySesamAuth(httpx.Auth):
@@ -351,6 +403,7 @@ class ServiceClient:
         """A `requests` auth object: sets the bearer token, and after a 401 fetches a new one and tries once more.
         Needs `requests` (`pip install "tinysesam[client]"`)."""
         import requests
+
         client = self
 
         class TinySesamAuth(requests.auth.AuthBase):
@@ -375,8 +428,15 @@ class ServiceClient:
 
         return TinySesamAuth()
 
-    def request(self, method: str, url: str, *, resource: Optional[str] = None, data: bytes = b"",
-                headers: Optional[dict] = None) -> Response:
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        resource: Optional[str] = None,
+        data: bytes = b"",
+        headers: Optional[dict] = None,
+    ) -> Response:
         """One request with the bearer token through the transport (standard library) — 401 → new token, once."""
         for attempt in (0, 1):
             h = dict(headers or {})
@@ -391,9 +451,12 @@ class ServiceClient:
 def main(argv=None) -> int:
     import argparse
     import sys
-    ap = argparse.ArgumentParser(prog="tinysesam-client",
-                                 description="Reference client for TinySesam services: client_credentials with "
-                                             "private_key_jwt (ADR-13). The private key never leaves this machine.")
+
+    ap = argparse.ArgumentParser(
+        prog="tinysesam-client",
+        description="Reference client for TinySesam services: client_credentials with "
+        "private_key_jwt (ADR-13). The private key never leaves this machine.",
+    )
     ap.add_argument("--key-file", default=None, help=f"key file (default: {default_key_file()})")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("pair", help="redeem a one-time pairing code and write the key file (mode 0600)")

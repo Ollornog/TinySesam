@@ -14,6 +14,7 @@ What is pinned here:
 turn red; the `key=value` redaction of log lines removed -> the log canary check turns red; one entry removed from
 `FIELDS` -> the classification guard turns red.)
 """
+
 import contextlib
 import dataclasses
 import hashlib
@@ -59,12 +60,14 @@ def leaks(text: str) -> list[str]:
 
 # --- 1. every field is classified --------------------------------------------------------------------------------------
 
+
 def unclassified(cls) -> set:
     return {f.name for f in dataclasses.fields(cls)} ^ set(D.FIELDS)
 
 
-assert unclassified(TinySesamConfig) == set(), \
+assert unclassified(TinySesamConfig) == set(), (
     f"fields without a class in _diagnose.FIELDS (or classes without a field): {sorted(unclassified(TinySesamConfig))}"
+)
 
 
 @dataclasses.dataclass
@@ -76,13 +79,21 @@ assert unclassified(_Grown) == {"brand_new_field"}, "self-probe: the guard must 
 for name, cls in D.FIELDS.items():
     assert cls in (D.SHOW, D.REDACT, D.SECRET, D.METHODS) or isinstance(cls, frozenset), (name, cls)
 # Secrets are SECRET, never a placeholder — the names that say so at least.
-for name in ("smtp_password", "oidc_client_secret", "ldap_bind_password", "demo_password", "demo_pin",
-             "saml_idp_x509cert", "redis_url"):
+for name in (
+    "smtp_password",
+    "oidc_client_secret",
+    "ldap_bind_password",
+    "demo_password",
+    "demo_pin",
+    "saml_idp_x509cert",
+    "redis_url",
+):
     assert D.FIELDS[name] == D.SECRET, name
 ok("every configuration field is classified; a new one turns the guard red")
 
 
 # --- 2. canaries in every field --------------------------------------------------------------------------------------
+
 
 def canary_config(tmp: str) -> TinySesamConfig:
     cfg = TinySesamConfig()
@@ -155,7 +166,7 @@ with open(log, "w", encoding="utf-8") as fh:
         f"2026-11-21 10:00:00,004 WARNING Admin flag withdrawn: user={CANARY}5, the identity provider no longer grants it\n"
         f"2026-11-21 10:00:00,005 WARNING csrf origin rejected sec-fetch-site=cross-site origin=https://{CANARY}6.example ip=2001:db8::{CANARY[:2]}77\n"
         f"2026-11-21 10:00:00,006 WARNING api key denied user={CANARY}7@{CANARY}8.example ip=198.51.100.9 reason=revoked\n"
-        f"2026-11-21 10:00:00,007 WARNING deferred login user=\"{CANARY} nine\" ip=192.0.2.10 reason=pending\n"
+        f'2026-11-21 10:00:00,007 WARNING deferred login user="{CANARY} nine" ip=192.0.2.10 reason=pending\n'
         f"2026-11-21 10:00:00,008 WARNING X-Forwarded-For from 192.0.2.11 was already applied by the server: the client address arrives as the peer\n"
         f"2026-11-21 10:00:00,009 INFO login_ok user={CANARY}info\n"
     )
@@ -177,10 +188,12 @@ ok("canaries in every field and in log lines: none in the report or the link")
 # Through the CLI with a configuration module: the same, end to end.
 mod = os.path.join(tmp, f"{CANARY}conf.py")
 with open(mod, "w", encoding="utf-8") as fh:
-    fh.write("from tinysesam import TinySesamConfig\n"
-             f"config = TinySesamConfig(base_url='https://{CANARY}cli.example', oidc_client_secret='{CANARY}clisecret', "
-             f"smtp_user='{CANARY}smtp@{CANARY}m.example', admin_identifiers=['{CANARY}boss'], "
-             f"db_path={os.path.join(tmp, CANARY + 'cli.db')!r}, security_log={log!r})\n")
+    fh.write(
+        "from tinysesam import TinySesamConfig\n"
+        f"config = TinySesamConfig(base_url='https://{CANARY}cli.example', oidc_client_secret='{CANARY}clisecret', "
+        f"smtp_user='{CANARY}smtp@{CANARY}m.example', admin_identifiers=['{CANARY}boss'], "
+        f"db_path={os.path.join(tmp, CANARY + 'cli.db')!r}, security_log={log!r})\n"
+    )
 code, out = run(main, ["diagnose", "--config", f"{mod}:config"])
 assert code == 0, out
 assert "Source: a Python object (--config)" in out and "`base_url` = <url-" in out, out
@@ -193,11 +206,13 @@ ok("CLI: --config module:attr, link at the end, no canary; a broken --config is 
 # `--config` also takes a TinySesam object (its `cfg`) or a function returning one; any other type is named in the error.
 obj_mod = os.path.join(tmp, f"{CANARY}obj.py")
 with open(obj_mod, "w", encoding="utf-8") as fh:
-    fh.write("from tinysesam import TinySesam, TinySesamConfig\n"
-             f"auth = TinySesam(TinySesamConfig(db_path={os.path.join(tmp, CANARY + 'obj.db')!r}, "
-             "base_url='https://obj.example'))\n"
-             "def make():\n    return auth\n"
-             "number = 5\n")
+    fh.write(
+        "from tinysesam import TinySesam, TinySesamConfig\n"
+        f"auth = TinySesam(TinySesamConfig(db_path={os.path.join(tmp, CANARY + 'obj.db')!r}, "
+        "base_url='https://obj.example'))\n"
+        "def make():\n    return auth\n"
+        "number = 5\n"
+    )
 for attr in ("auth", "make"):
     got = D._load_config(f"{obj_mod}:{attr}")
     assert isinstance(got, TinySesamConfig) and got.base_url == "https://obj.example", (attr, got)
@@ -247,6 +262,7 @@ ok("gateway: diagnose from the environment, no canary; without the environment t
 
 # --- 3. no network -----------------------------------------------------------------------------------------------------
 
+
 class NetworkUsed(AssertionError):
     pass
 
@@ -255,13 +271,15 @@ def _forbidden(*_a, **_k):
     raise NetworkUsed("diagnose touched the network")
 
 
-_orig = {name: getattr(socket, name) for name in ("create_connection", "getaddrinfo", "gethostbyname",
-                                                  "gethostbyname_ex", "getfqdn")}
+_orig = {
+    name: getattr(socket, name)
+    for name in ("create_connection", "getaddrinfo", "gethostbyname", "gethostbyname_ex", "getfqdn")
+}
 _orig_connect, _orig_connect_ex = socket.socket.connect, socket.socket.connect_ex
 for name in _orig:
     setattr(socket, name, _forbidden)
-socket.socket.connect = _forbidden          # type: ignore[method-assign]
-socket.socket.connect_ex = _forbidden       # type: ignore[method-assign]
+socket.socket.connect = _forbidden  # type: ignore[method-assign]
+socket.socket.connect_ex = _forbidden  # type: ignore[method-assign]
 try:
     try:
         socket.create_connection(("192.0.2.1", 80))
@@ -283,8 +301,8 @@ try:
 finally:
     for name, fn in _orig.items():
         setattr(socket, name, fn)
-    socket.socket.connect = _orig_connect          # type: ignore[method-assign]
-    socket.socket.connect_ex = _orig_connect_ex    # type: ignore[method-assign]
+    socket.socket.connect = _orig_connect  # type: ignore[method-assign]
+    socket.socket.connect_ex = _orig_connect_ex  # type: ignore[method-assign]
 ok("no network: with every socket call forbidden both entry points run through")
 
 
@@ -295,7 +313,7 @@ db = os.path.join(work, "auth.db")
 auth = TinySesam(TinySesamConfig(db_path=db, cookie_secure=False, passkey_enabled=False))
 auth.create_user("someone", password="a long probe password 4711")
 auth.store.audit_log("login_ok", "someone", "192.0.2.1", "")
-auth.close()      # a closed database: no -wal file, diagnose must not create one
+auth.close()  # a closed database: no -wal file, diagnose must not create one
 
 
 def snapshot(folder: str) -> dict:
@@ -313,6 +331,7 @@ assert code == 0, out
 assert snapshot(work) == before, "diagnose wrote into the database directory"
 assert "issues/new" not in out, "--no-link prints no link"
 from tinysesam.store import Store
+
 assert f"Database schema: {Store.SCHEMA_VERSION} (this version: {Store.SCHEMA_VERSION}) — current" in out, out
 assert "Vault key: <db>.key, beside the database: yes" in out, out
 assert "newest audit entry is not in the future (ok)" in out, out
@@ -359,14 +378,20 @@ ok("bug.yml: a field for every section of the report, private reporting named")
 from tinysesam import Tenants  # noqa: E402
 
 TD = tempfile.mkdtemp()
-tcfg = TinySesamConfig(db_path=os.path.join(TD, "main.db"), base_url="https://auth.example.com", cookie_secure=False,
-                       passkey_enabled=False, tenants={"hoster_db": os.path.join(TD, "hoster.db")})
+tcfg = TinySesamConfig(
+    db_path=os.path.join(TD, "main.db"),
+    base_url="https://auth.example.com",
+    cookie_secure=False,
+    passkey_enabled=False,
+    tenants={"hoster_db": os.path.join(TD, "hoster.db")},
+)
 with Tenants(tcfg) as tenants:
     tenants.create_tenant("customer-alpha", ["alpha.example.com"])
     tenants.create_tenant("customer-beta", ["beta.example.com"])
     tenants.set_tenant_state("customer-beta", "locked")
 report = D.render(D.build_report(tcfg, mode="library", source="test", db_path=tcfg.db_path))
 from tinysesam._hoster_store import HOSTER_SCHEMA_VERSION as _HS  # noqa: E402
+
 assert f"- Tenants: on, hoster database schema {_HS} (this version: {_HS})" in report, report
 assert "3 tenant(s): 2 active, 1 locked, 0 archived" in report, report
 assert "  - tenant 1: active, schema" in report and "  - tenant 2: locked, schema" in report, report
@@ -377,8 +402,10 @@ import sqlite3  # noqa: E402
 
 hdb = sqlite3.connect(os.path.join(TD, "hoster.db"))
 w = hdb.execute("SELECT wrapped FROM tenant_key WHERE tenant_id='customer-beta'").fetchone()[0]
-hdb.execute("UPDATE tenant_key SET wrapped=? WHERE tenant_id='customer-beta'", (w[:-6] + ("A" * 6 if w[-6:] != "A" * 6
-                                                                                         else "B" * 6),))
+hdb.execute(
+    "UPDATE tenant_key SET wrapped=? WHERE tenant_id='customer-beta'",
+    (w[:-6] + ("A" * 6 if w[-6:] != "A" * 6 else "B" * 6),),
+)
 hdb.commit()
 hdb.close()
 report = D.render(D.build_report(tcfg, mode="library", source="test", db_path=tcfg.db_path))
@@ -390,11 +417,14 @@ assert "opens with the instance key" in alpha_line and "NOT" not in alpha_line, 
 os.remove(os.path.join(TD, "tenants", "customer-alpha.db"))
 report = D.render(D.build_report(tcfg, mode="library", source="test", db_path=tcfg.db_path))
 assert "tenant 1: active, file missing" in report and "2 with a broken key or file" in report, report
-plain = D.render(D.build_report(dataclasses.replace(tcfg, tenants={}), mode="library", source="test",
-                                db_path=tcfg.db_path))
+plain = D.render(
+    D.build_report(dataclasses.replace(tcfg, tenants={}), mode="library", source="test", db_path=tcfg.db_path)
+)
 assert "Tenants" not in plain
-ok("diagnose with tenants: the hoster database, per tenant state, schema, key source and blockers — IDs numbered, "
-   "a broken key and a missing file shown on their tenant; without tenants no such section")
+ok(
+    "diagnose with tenants: the hoster database, per tenant state, schema, key source and blockers — IDs numbered, "
+    "a broken key and a missing file shown on their tenant; without tenants no such section"
+)
 
 assert "- Approvals: off, key: none yet (created at the first approval confirmation)" in plain, plain
 assert "created on the first start" not in plain.split("- Approvals")[1].splitlines()[0]
@@ -404,11 +434,13 @@ code, out = run(main, ["keys", "list", "--db", fresh])
 approval = next(line for line in out.splitlines() if line.startswith("approval"))
 assert code == 0 and "at the first approval confirmation" in approval and "next start" not in approval, out
 gate = next(line for line in out.splitlines() if line.startswith("gate"))
-assert "none yet" not in gate, out                     # the gate key does come into being at start
+assert "none yet" not in gate, out  # the gate key does come into being at start
 code, out = run(main, ["keys", "retire", "--db", fresh, "--purpose", "approval"])
 assert code == 1 and "first approval confirmation" in out, out
-ok("B-23: keys list, keys retire and diagnose say the approval key comes at the first approval confirmation, not at "
-   "start")
+ok(
+    "B-23: keys list, keys retire and diagnose say the approval key comes at the first approval confirmation, not at "
+    "start"
+)
 
 
 # --- 8. help -------------------------------------------------------------------------------------------------------------
@@ -421,13 +453,24 @@ import struct  # noqa: E402
 
 def _hello(groups, shares):
     """A minimal TLS 1.3 ClientHello record with the given supported groups and key shares."""
+
     def ext(kind, data):
         return struct.pack(">HH", kind, len(data)) + data
+
     grp = struct.pack(">H", 2 * len(groups)) + b"".join(struct.pack(">H", g) for g in groups)
     entries = b"".join(struct.pack(">HH", g, 4) + b"\x00" * 4 for g in shares)
     exts = ext(0x0000, b"\x00") + ext(0x000A, grp) + ext(0x0033, struct.pack(">H", len(entries)) + entries)
-    body = (b"\x03\x03" + b"\x11" * 32 + b"\x20" + b"\x22" * 32 + struct.pack(">H", 2) + b"\x13\x01"
-            + b"\x01\x00" + struct.pack(">H", len(exts)) + exts)
+    body = (
+        b"\x03\x03"
+        + b"\x11" * 32
+        + b"\x20"
+        + b"\x22" * 32
+        + struct.pack(">H", 2)
+        + b"\x13\x01"
+        + b"\x01\x00"
+        + struct.pack(">H", len(exts))
+        + exts
+    )
     hs = b"\x01" + len(body).to_bytes(3, "big") + body
     return b"\x16\x03\x01" + struct.pack(">H", len(hs)) + hs
 

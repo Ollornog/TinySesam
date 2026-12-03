@@ -11,6 +11,7 @@ The example asks for an action, sends the browser to TinySesam, comes back, pick
  5. Rejected at TinySesam: back with `result=rejected`, nothing happens.
  6. The own rule again: the owner changed between asking and coming back — confirmed, checked, but not carried out.
 """
+
 import importlib.util
 import os
 import re
@@ -32,7 +33,9 @@ RETURN = "https://app.example.com/approvals/return"
 PW = "a long probe password 4711"
 CSRF = "csrfProbeToken0123456789abcdefgh"
 
-spec = importlib.util.spec_from_file_location("example_approvals", os.path.join(ROOT, "examples", "approvals", "app.py"))
+spec = importlib.util.spec_from_file_location(
+    "example_approvals", os.path.join(ROOT, "examples", "approvals", "app.py")
+)
 example = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(example)
 
@@ -41,11 +44,23 @@ def ok(name):
     print(f"  ✓ {name}")
 
 
-auth = TinySesam(TinySesamConfig(
-    lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), base_url=BASE,
-    passkey_enabled=False, oidc_enabled=False, approvals_enabled=True,
-    apps={example.APP_ID: {"account": "svc-example", "name": {"en": "Example"},
-                           "approvals": {"types": example.TYPES, "return_urls": [RETURN]}}}))
+auth = TinySesam(
+    TinySesamConfig(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        base_url=BASE,
+        passkey_enabled=False,
+        oidc_enabled=False,
+        approvals_enabled=True,
+        apps={
+            example.APP_ID: {
+                "account": "svc-example",
+                "name": {"en": "Example"},
+                "approvals": {"types": example.TYPES, "return_urls": [RETURN]},
+            }
+        },
+    )
+)
 auth.set_security("password_min_length_single_factor", 8)
 fastapi_app = FastAPI()
 fastapi_app.include_router(auth.router())
@@ -63,8 +78,9 @@ def api(method, path, body=None):
 
 def browser(uid):
     c = TestClient(fastapi_app, base_url=BASE, follow_redirects=False)
-    c.cookies.set(auth.session_cookie_name, auth.store.create_session(int(uid), 86400, True, "password",
-                                                                       factors=["password"]))
+    c.cookies.set(
+        auth.session_cookie_name, auth.store.create_session(int(uid), 86400, True, "password", factors=["password"])
+    )
     c.cookies.set(auth.csrf_cookie_name, CSRF)
     return c
 
@@ -80,10 +96,18 @@ def decide(c, approve_url, decision="approve"):
     return r.headers["location"]
 
 
-app = example.ExampleApp(api=api, keys=machine.get("/auth/approvals/jwks.json").json(), issuer=BASE, return_url=RETURN,
-                         db_path=os.path.join(tempfile.mkdtemp(), "example.db"), identify=example.demo_identify)
-app.db.executemany("INSERT INTO collection VALUES (?, ?, ?)",
-                   [("c_81f2", "Project Alpha", anna), ("c_77aa", "Holiday photos", anna), ("c_0b5e", "Notes", bert)])
+app = example.ExampleApp(
+    api=api,
+    keys=machine.get("/auth/approvals/jwks.json").json(),
+    issuer=BASE,
+    return_url=RETURN,
+    db_path=os.path.join(tempfile.mkdtemp(), "example.db"),
+    identify=example.demo_identify,
+)
+app.db.executemany(
+    "INSERT INTO collection VALUES (?, ?, ?)",
+    [("c_81f2", "Project Alpha", anna), ("c_77aa", "Holiday photos", anna), ("c_0b5e", "Notes", bert)],
+)
 
 
 def call(method, path, *, user, query="", cookie=""):
@@ -91,8 +115,13 @@ def call(method, path, *, user, query="", cookie=""):
 
     def start_response(status, headers):
         out["status"], out["headers"] = int(status.split()[0]), dict(headers)
-    environ = {"REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": query,
-               "HTTP_COOKIE": "; ".join(c for c in (cookie, f"example_demo_user={user}") if c)}
+
+    environ = {
+        "REQUEST_METHOD": method,
+        "PATH_INFO": path,
+        "QUERY_STRING": query,
+        "HTTP_COOKIE": "; ".join(c for c in (cookie, f"example_demo_user={user}") if c),
+    }
     body = b"".join(app(environ, start_response)).decode()
     return out["status"], out["headers"], body
 
@@ -134,8 +163,16 @@ back = decide(browser(anna), approve_url)
 aid = urlsplit(back).query.split("approval=")[1].split("&")[0]
 picked = api("GET", f"/auth/api/approvals/{aid}")[1]
 fields = {"collection": "c_77aa", "name": "Holiday photos"}
-kw = dict(keys=app.keys, issuer=BASE, app_id="example", expect_type=example.DELETE, expect_fields=fields,
-          expect_sub=anna, expect_nonce=state_cookie.split("=", 1)[1], jti_store=app.remember)
+kw = dict(
+    keys=app.keys,
+    issuer=BASE,
+    app_id="example",
+    expect_type=example.DELETE,
+    expect_fields=fields,
+    expect_sub=anna,
+    expect_nonce=state_cookie.split("=", 1)[1],
+    jti_store=app.remember,
+)
 approval_token.verify(picked["confirmation"], **kw)
 try:
     approval_token.verify(picked["confirmation"], **kw)
@@ -144,8 +181,10 @@ except approval_token.ReplayError:
     pass
 status, _, body = call("GET", "/approvals/return", user=anna, query=urlsplit(back).query, cookie=state_cookie)
 assert status == 409 and "No confirmation (consumed)" in body and "c_77aa" in collections(), (status, body)
-ok("the same return address twice: nothing waits; the same confirmation twice: `replay`; picked up elsewhere: "
-   "nothing to check, nothing done")
+ok(
+    "the same return address twice: nothing waits; the same confirmation twice: `replay`; picked up elsewhere: "
+    "nothing to check, nothing done"
+)
 
 # ══ 4. another browser ═══════════════════════════════════════════════════════════════════════════════════════════
 approve_url, state_cookie = ask(anna, "c_77aa")

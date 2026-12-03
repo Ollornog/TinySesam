@@ -14,6 +14,7 @@ Each safety boundary from the backlog entry is pinned here (and proven by mutati
 
 Real CSRF throughout (the default), so the routes are measured as the browser meets them.
 """
+
 import json
 import os
 import re
@@ -40,8 +41,9 @@ JSON = {"Accept": "application/json"}
 
 try:
     import webauthn as _webauthn
+
     HAS_PASSKEY = True
-except ImportError:          # the browser job installs the core only — the passkey part is skipped there
+except ImportError:  # the browser job installs the core only — the passkey part is skipped there
     HAS_PASSKEY = False
 
 
@@ -57,15 +59,24 @@ class _Verified:
 
 if HAS_PASSKEY:
     _webauthn.verify_registration_response = lambda **kw: _Verified(
-        json.loads(kw["credential"]).get("rawId", "cred-1").encode())
+        json.loads(kw["credential"]).get("rawId", "cred-1").encode()
+    )
     _webauthn.verify_authentication_response = lambda **kw: _Verified()
 
 
 def build(chain, **over):
-    cfg = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False, lang="en",
-               passkey_enabled=False, magiclink_enabled=True, magiclink_self_request=False,
-               base_url=BASE, login_chain=list(chain) if chain is not None else [],
-               rp_id="testserver", origin="http://testserver")
+    cfg = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        lang="en",
+        passkey_enabled=False,
+        magiclink_enabled=True,
+        magiclink_self_request=False,
+        base_url=BASE,
+        login_chain=list(chain) if chain is not None else [],
+        rp_id="testserver",
+        origin="http://testserver",
+    )
     cfg.update(over)
     a = TinySesam(TinySesamConfig(**cfg))
     a.set_security("password_min_length_single_factor", 8)
@@ -75,6 +86,7 @@ def build(chain, **over):
     @app.get("/who")
     def who(u=Depends(a.require_user)):
         return {"u": u["username"]}
+
     return a, app
 
 
@@ -110,8 +122,11 @@ def setup_totp(c, a, next_="/who"):
     assert started.status_code == 200, (started.status_code, started.text[:200])
     secret = re.search(r"class=mono>([A-Z2-7]+)<", started.text).group(1)
     data_next = re.search(r"data-next='([^']*)'", started.text).group(1)
-    r = c.post("/auth/totp/setup", data={"code": pyotp.TOTP(secret).now(), "next": data_next},
-               headers={"X-CSRF-Token": csrf(c, a)})
+    r = c.post(
+        "/auth/totp/setup",
+        data={"code": pyotp.TOTP(secret).now(), "next": data_next},
+        headers={"X-CSRF-Token": csrf(c, a)},
+    )
     return r, secret
 
 
@@ -131,8 +146,7 @@ def age_session(a, c, seconds):
 assert _chain.steps(["password | passkey", "totp"]) == [("password", "passkey"), ("totp",)]
 assert _chain.satisfied(["password|passkey"], ["passkey"], True)
 assert _chain.satisfied(["password|passkey", "totp|passkey"], ["password", "passkey"], True)
-assert not _chain.satisfied(["password|passkey", "totp|passkey"], ["passkey"], False), \
-    "one passkey satisfied two steps"
+assert not _chain.satisfied(["password|passkey", "totp|passkey"], ["passkey"], False), "one passkey satisfied two steps"
 assert not _chain.satisfied(["password", "totp|pin"], ["pin", "password"], True), "strict order lost"
 assert _chain.satisfied(["password", "totp|pin"], ["pin", "password"], False)
 # Legacy chains: the same answers as the old engine.
@@ -140,22 +154,27 @@ assert _chain.satisfied(["password", "totp"], ["password", "totp"], True)
 assert not _chain.satisfied(["password", "totp"], ["totp", "password"], True)
 assert _chain.next_options(["password", "totp"], ["password"]) == ["totp"]
 assert _chain.next_options(["password", "totp"], []) == ["password"]
-assert _chain.next_options(["password|passkey", "passkey"], ["passkey"]) == ["password"], \
+assert _chain.next_options(["password|passkey", "passkey"], ["passkey"]) == ["password"], (
     "the open step must be the one a new factor can still fill"
+)
 assert _chain.uncovered(["password|passkey", "totp|passkey"], {"passkey"}) == [1]
 assert not _chain.assignable(["password", "password"]) and _chain.assignable(["totp|passkey", "passkey"])
 ok("chains: alternatives per step, a factor fills one step, strict order kept, legacy answers unchanged")
 
-for bad, why in ((["password|", "totp"], "empty alternative"), (["", "totp"], "empty step"),
-                 (["password", "password"], "one factor for two steps"),
-                 (["password|bogus"], "unknown name in an alternative")):
+for bad, why in (
+    (["password|", "totp"], "empty alternative"),
+    (["", "totp"], "empty step"),
+    (["password", "password"], "one factor for two steps"),
+    (["password|bogus"], "unknown name in an alternative"),
+):
     try:
         TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "c.db"), login_chain=bad))
     except ConfigError:
         continue
     raise AssertionError(f"config_check let through: {bad} ({why})")
-cfg_ok = TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "c.db"), login_chain=["password|pin", "totp"],
-                         pin_enabled=True)
+cfg_ok = TinySesamConfig(
+    db_path=os.path.join(tempfile.mkdtemp(), "c.db"), login_chain=["password|pin", "totp"], pin_enabled=True
+)
 TinySesam(cfg_ok)
 assert cfg_ok.pin_as_first_factor() is True, "pin as an alternative of the FIRST step is a first factor"
 assert TinySesamConfig(login_chain=["password", "totp|pin"], pin_enabled=True).pin_as_first_factor() is False
@@ -170,7 +189,9 @@ auth.ensure_admin("boss", "boss-pw-123456")
 dave = auth.create_user("dave", email="dave@example.com")
 link = auth.create_signin_link(dave, next="/who")
 c, r = redeem(auth, app, link["url"])
-assert r.status_code == 303 and r.headers.get("location", "<no redirect>").startswith("/auth/setup?next="), r.headers.get("location")
+assert r.status_code == 303 and r.headers.get("location", "<no redirect>").startswith("/auth/setup?next="), (
+    r.headers.get("location")
+)
 assert who(c) is None, "the link alone must not sign in fully"
 assert events(auth, "setup_pass_start"), "the pass leaves no audit line"
 ok("link of an account without factors → /auth/setup, half session")
@@ -185,7 +206,9 @@ ok("setup page: offers the password first (the first step), two steps left")
 r = c.get("/who", headers=JSON)
 assert r.status_code == 401 and r.headers.get("x-tinysesam-factor") == "setup", (r.status_code, r.headers)
 r = c.get("/who", headers={"Accept": "text/html"}, follow_redirects=False)
-assert r.status_code == 307 and r.headers.get("location", "<no redirect>").startswith("/auth/setup"), r.headers.get("location")
+assert r.status_code == 307 and r.headers.get("location", "<no redirect>").startswith("/auth/setup"), r.headers.get(
+    "location"
+)
 assert c.get("/auth/me").status_code == 401
 assert c.get("/auth/account", follow_redirects=False).status_code == 303
 assert c.get(f"{auth.cfg.admin_path}/api/users", headers=JSON).status_code in (401, 403)
@@ -225,13 +248,18 @@ ok("TOTP set up → fully signed in under a new token; recovery codes shown; fir
 # Later: the regular chain, no link needed.
 c2 = TestClient(app)
 c2.get("/auth/login")
-r = c2.post("/auth/login", data={"username": "dave", "password": "dave-first-2468", "next": "/who",
-                                 "_csrf": csrf(c2, auth)}, follow_redirects=False)
-assert r.status_code == 303 and r.headers.get("location", "<no redirect>").startswith("/auth/totp"), r.headers.get("location")
+r = c2.post(
+    "/auth/login",
+    data={"username": "dave", "password": "dave-first-2468", "next": "/who", "_csrf": csrf(c2, auth)},
+    follow_redirects=False,
+)
+assert r.status_code == 303 and r.headers.get("location", "<no redirect>").startswith("/auth/totp"), r.headers.get(
+    "location"
+)
 step = pyotp.TOTP(secret)
 # T-57: the default window no longer takes the NEXT step; this test signs in with it a second time in one step.
 auth.cfg.totp_window = "previous_and_next"
-code = next_code(step)        # the setup consumed the current step
+code = next_code(step)  # the setup consumed the current step
 r = c2.post("/auth/totp", data={"code": code, "next": "/who", "_csrf": csrf(c2, auth)}, follow_redirects=False)
 assert who(c2) == "dave", (r.status_code, r.headers.get("location"))
 ok("afterwards: password + TOTP as usual")
@@ -239,27 +267,40 @@ ok("afterwards: password + TOTP as usual")
 # A link for the now complete account opens no pass (and, without the switch, still redeems as before).
 c3, r = redeem(auth, app, auth.create_signin_link(dave)["url"])
 assert who(c3) is None
-assert c3.get("/auth/setup", follow_redirects=False).headers.get("location", "<no redirect>").startswith(auth.cfg.login_path), \
-    "a complete account must not get a setup pass"
+assert (
+    c3.get("/auth/setup", follow_redirects=False)
+    .headers.get("location", "<no redirect>")
+    .startswith(auth.cfg.login_path)
+), "a complete account must not get a setup pass"
 ok("a complete account's link: no pass (S2: only for what is missing)")
 
 # S2c: the link replaces no factor the account HAS — an admin-set password is typed before the setup.
 sam = auth.create_user("sam", password="sam-start-13579")
 c, r = redeem(auth, app, auth.create_signin_link(sam, next="/who")["url"])
 assert r.headers.get("location", "<no redirect>").startswith(auth.cfg.login_path), r.headers.get("location")
-assert c.get("/auth/setup?next=/who", follow_redirects=False).headers.get("location", "<no redirect>").startswith(auth.cfg.login_path)
+assert (
+    c.get("/auth/setup?next=/who", follow_redirects=False)
+    .headers.get("location", "<no redirect>")
+    .startswith(auth.cfg.login_path)
+)
 r = c.post("/auth/totp/setup/start", data={"_csrf": csrf(c, auth), "next": "/who"}, follow_redirects=False)
-assert r.status_code in (303, 401) and auth.store.get_totp(sam) is None, \
+assert r.status_code in (303, 401) and auth.store.get_totp(sam) is None, (
     f"TOTP set up with the link alone, past the account's password: {r.status_code}"
+)
 r = post_json(c, auth, "/auth/password/set", {"new": "sam-mine-246800"})
-assert r.status_code in (401, 409) and auth._verify_user_password(sam, "sam-start-13579"), \
+assert r.status_code in (401, 409) and auth._verify_user_password(sam, "sam-start-13579"), (
     "the existing password was replaced"
-r = c.post("/auth/login", data={"username": "sam", "password": "sam-start-13579", "next": "/who",
-                                "_csrf": csrf(c, auth)}, follow_redirects=False)
+)
+r = c.post(
+    "/auth/login",
+    data={"username": "sam", "password": "sam-start-13579", "next": "/who", "_csrf": csrf(c, auth)},
+    follow_redirects=False,
+)
 assert r.headers.get("location", "<no redirect>").startswith("/auth/setup"), r.headers.get("location")
 r = post_json(c, auth, "/auth/password/set", {"new": "sam-other-97531"})
-assert r.status_code == 401 and auth._verify_user_password(sam, "sam-start-13579"), \
+assert r.status_code == 401 and auth._verify_user_password(sam, "sam-start-13579"), (
     f"the pass replaced the password the account has: {r.status_code}"
+)
 r, _ = setup_totp(c, auth)
 assert r.json()["ok"] and who(c) == "sam", r.text[:200]
 ok("account with a password: link → own password first → then TOTP (the link replaces nothing it has)")
@@ -272,10 +313,17 @@ auth, app = build(["password", "pin"], pin_enabled=True, pin_login=False, stepup
 erin = auth.create_user("erin", password="erin-pw-123456")
 c = TestClient(app)
 c.get("/auth/login")
-r = c.post("/auth/login", data={"username": "erin", "password": "erin-pw-123456", "next": "/who",
-                                "_csrf": csrf(c, auth)}, follow_redirects=False)
+r = c.post(
+    "/auth/login",
+    data={"username": "erin", "password": "erin-pw-123456", "next": "/who", "_csrf": csrf(c, auth)},
+    follow_redirects=False,
+)
 assert r.status_code == 303 and who(c) is None
-assert c.get("/auth/setup", follow_redirects=False).headers.get("location", "<no redirect>").startswith(auth.cfg.login_path)
+assert (
+    c.get("/auth/setup", follow_redirects=False)
+    .headers.get("location", "<no redirect>")
+    .startswith(auth.cfg.login_path)
+)
 r = post_json(c, auth, "/auth/pin/set", {"pin": "2468"})
 assert r.status_code == 401 and not auth.has_pin(erin), f"half session after a password set a PIN: {r.status_code}"
 ok("a half session from a password sign-in gets no pass (PIN set refused)")
@@ -284,12 +332,16 @@ fred = auth.create_user("fred")
 c, r = redeem(auth, app, auth.create_signin_link(fred)["url"])
 assert "id=ob_password" in c.get("/auth/setup").text
 r = post_json(c, auth, "/auth/pin/set", {"pin": "2468"})
-assert r.status_code == 401 and not auth.has_pin(fred), \
+assert r.status_code == 401 and not auth.has_pin(fred), (
     f"the pass set the PIN (step 2) while it offers the password (step 1): {r.status_code}"
+)
 ok("the pass sets only what it offers NOW (PIN refused while the password is the step)")
 age_session(auth, c, 601)
-assert c.get("/auth/setup", follow_redirects=False).headers.get("location", "<no redirect>").startswith(auth.cfg.login_path), \
-    "an expired pass still shows the setup"
+assert (
+    c.get("/auth/setup", follow_redirects=False)
+    .headers.get("location", "<no redirect>")
+    .startswith(auth.cfg.login_path)
+), "an expired pass still shows the setup"
 r = post_json(c, auth, "/auth/password/set", {"new": "fred-late-24680"})
 assert r.status_code == 401 and not auth.store.get_password_hash(fred), r.status_code
 ok("the pass expires with the step-up window — nothing set afterwards")
@@ -308,8 +360,11 @@ if HAS_PASSKEY:
     c.get("/auth/login")
     begin = c.post("/auth/passkey/login/begin", headers={"X-CSRF-Token": csrf(c, auth)})
     assert begin.status_code == 200
-    r = c.post("/auth/passkey/login/finish?next=/who", json={"id": "cred-gina", "rawId": "cred-gina"},
-               headers={"X-CSRF-Token": csrf(c, auth)})
+    r = c.post(
+        "/auth/passkey/login/finish?next=/who",
+        json={"id": "cred-gina", "rawId": "cred-gina"},
+        headers={"X-CSRF-Token": csrf(c, auth)},
+    )
     assert r.status_code == 200 and who(c) is None, "a passkey alone signed in a two-step chain"
     ok("[password|passkey, totp|passkey]: a passkey alone is not full (engine and real route)")
 
@@ -320,8 +375,9 @@ if HAS_PASSKEY:
     assert "id=ob_password" in page and "id=ob_passkey" in page and "Choose one" in page, page[:400]
     b = c.post("/auth/passkey/register/begin", headers={"X-CSRF-Token": csrf(c, auth)})
     assert b.status_code == 200, (b.status_code, b.text[:200])
-    r = c.post("/auth/passkey/register/finish?next=/who", json={"rawId": "cred-hank"},
-               headers={"X-CSRF-Token": csrf(c, auth)})
+    r = c.post(
+        "/auth/passkey/register/finish?next=/who", json={"rawId": "cred-hank"}, headers={"X-CSRF-Token": csrf(c, auth)}
+    )
     assert r.status_code == 200 and r.json()["next"].startswith("/auth/setup"), (r.status_code, r.text[:200])
     assert who(c) is None, "S3: the passkey set up for step 1 completed step 2 as well"
     page = c.get("/auth/setup?next=/who").text
@@ -337,8 +393,9 @@ if HAS_PASSKEY:
     loc = c.get("/auth/setup?next=/who", follow_redirects=False).headers.get("location", "<no redirect>")
     assert loc.startswith(auth.cfg.login_path), f"the existing passkey must come first: {loc}"
     r = c.post("/auth/totp/setup/start", data={"_csrf": csrf(c, auth)}, follow_redirects=False)
-    assert r.status_code in (303, 401) and auth.store.get_totp(ida) is None, \
+    assert r.status_code in (303, 401) and auth.store.get_totp(ida) is None, (
         f"TOTP set up past the existing passkey: {r.status_code}"
+    )
     c.post("/auth/passkey/login/begin", headers={"X-CSRF-Token": csrf(c, auth)})
     r = c.post("/auth/passkey/login/finish?next=/who", json={"id": "cred-ida"}, headers={"X-CSRF-Token": csrf(c, auth)})
     assert r.status_code == 200 and r.json()["redirect"].startswith("/auth/setup"), r.text[:200]
@@ -363,9 +420,10 @@ r = post_json(c, auth, "/auth/password/set", {"new": "jack-first-2468"})
 assert r.status_code == 401 and not auth.store.get_password_hash(jack), "password set past the TOTP"
 # T-57: the default window no longer takes the NEXT step; this test signs in with it a second time in one step.
 auth.cfg.totp_window = "previous_and_next"
-r = c.post("/auth/totp", data={"code": next_code(sec), "next": "/who",
-                               "_csrf": csrf(c, auth)}, follow_redirects=False)
-assert r.status_code == 303 and r.headers.get("location", "<no redirect>").startswith("/auth/setup"), r.headers.get("location")
+r = c.post("/auth/totp", data={"code": next_code(sec), "next": "/who", "_csrf": csrf(c, auth)}, follow_redirects=False)
+assert r.status_code == 303 and r.headers.get("location", "<no redirect>").startswith("/auth/setup"), r.headers.get(
+    "location"
+)
 r = post_json(c, auth, "/auth/password/set", {"new": "jack-first-2468", "next": "/who"})
 assert r.status_code == 200 and r.json()["next"] == "/who" and who(c) == "jack", r.text[:200]
 ok("account with TOTP, chain [password]: TOTP first, then the password — then full")
@@ -378,12 +436,16 @@ auth, app = build(["password", "totp"], password_reset_enabled=True)
 kim = auth.create_user("kim")
 c, r = redeem(auth, app, auth.create_signin_link(kim)["url"])
 assert "id=ob_password" in c.get("/auth/setup").text
-auth.store.set_disabled(kim, True)                       # a lock that leaves the session row standing
-assert c.get("/auth/setup", follow_redirects=False).headers.get("location", "<no redirect>").startswith(auth.cfg.login_path)
+auth.store.set_disabled(kim, True)  # a lock that leaves the session row standing
+assert (
+    c.get("/auth/setup", follow_redirects=False)
+    .headers.get("location", "<no redirect>")
+    .startswith(auth.cfg.login_path)
+)
 assert post_json(c, auth, "/auth/password/set", {"new": "kim-pw-1234567"}).status_code in (401, 403)
 assert not auth.store.get_password_hash(kim)
 auth.store.set_disabled(kim, False)
-auth.set_disabled(kim, True)                              # the operator's lock ends the sessions
+auth.set_disabled(kim, True)  # the operator's lock ends the sessions
 assert auth.store.get_session(c.cookies.get(auth.session_cookie_name)) is None
 ok("account locked during the pass: no setup page, nothing set")
 
@@ -394,11 +456,21 @@ assert "id=ob_password" in c.get("/auth/setup").text
 reset_tok = auth.create_magic_token("reset_password", user_id=lou)
 other = TestClient(app)
 form = other.get(f"/auth/reset?token={reset_tok}")
-r = other.post("/auth/reset", data={"token": reset_tok, "password": "lou-reset-13579",
-                                    "_csrf": re.search(r"name=_csrf value='([^']*)'", form.text).group(1)},
-               follow_redirects=False)
+r = other.post(
+    "/auth/reset",
+    data={
+        "token": reset_tok,
+        "password": "lou-reset-13579",
+        "_csrf": re.search(r"name=_csrf value='([^']*)'", form.text).group(1),
+    },
+    follow_redirects=False,
+)
 assert r.status_code == 303, (r.status_code, r.text[:200])
-assert c.get("/auth/setup", follow_redirects=False).headers.get("location", "<no redirect>").startswith(auth.cfg.login_path)
+assert (
+    c.get("/auth/setup", follow_redirects=False)
+    .headers.get("location", "<no redirect>")
+    .startswith(auth.cfg.login_path)
+)
 assert post_json(c, auth, "/auth/password/set", {"new": "lou-mine-24680"}).status_code == 401
 ok("password reset during the pass: the pass ends with the sessions")
 
@@ -408,7 +480,7 @@ ok("password reset during the pass: the pass ends with the sessions")
 # =====================================================================================
 auth, app = build(["password", "totp"], magiclink_first_login_only=True)
 mia = auth.create_user("mia")
-spare = auth.create_signin_link(mia)["url"]                # issued while the account is new
+spare = auth.create_signin_link(mia)["url"]  # issued while the account is new
 c, r = redeem(auth, app, auth.create_signin_link(mia, next="/who")["url"])
 post_json(c, auth, "/auth/password/set", {"new": "mia-first-24680"})
 setup_totp(c, auth)
@@ -433,10 +505,14 @@ except ValueError:
     pass
 auth.grant_mfa_enrollment(mia, 30)
 c5, r = redeem(auth, app, auth.create_signin_link(mia, next="/who")["url"])
-assert r.headers.get("location", "<no redirect>").startswith(auth.cfg.login_path), \
+assert r.headers.get("location", "<no redirect>").startswith(auth.cfg.login_path), (
     f"the account HAS a password — the link does not replace it: {r.headers.get('location')}"
-r = c5.post("/auth/login", data={"username": "mia", "password": "mia-first-24680", "next": "/who",
-                                 "_csrf": csrf(c5, auth)}, follow_redirects=False)
+)
+r = c5.post(
+    "/auth/login",
+    data={"username": "mia", "password": "mia-first-24680", "next": "/who", "_csrf": csrf(c5, auth)},
+    follow_redirects=False,
+)
 assert r.headers.get("location", "<no redirect>").startswith("/auth/setup"), r.headers.get("location")
 page = c5.get("/auth/setup?next=/who").text
 assert "id=ob_totp" in page and "id=ob_password" not in page, "the pass offers only the lost TOTP"
@@ -462,14 +538,20 @@ ok("first-login-only: a requested link goes out only to accounts that may use it
 auth, app = build(["password", "totp"], mfa_enrollment="strict")
 pia = auth.create_user("pia")
 c, r = redeem(auth, app, auth.create_signin_link(pia)["url"])
-assert c.get("/auth/setup", follow_redirects=False).headers.get("location", "<no redirect>").startswith(auth.cfg.login_path)
+assert (
+    c.get("/auth/setup", follow_redirects=False)
+    .headers.get("location", "<no redirect>")
+    .startswith(auth.cfg.login_path)
+)
 assert any("via=link" in (e["detail"] or "") for e in events(auth, "mfa_enrollment_denied"))
 ok("mfa_enrollment='strict': the link opens no pass (audit mfa_enrollment_denied via=link)")
 
 auth, app = build(None)
 quin = auth.create_user("quin")
 c, r = redeem(auth, app, auth.create_signin_link(quin, next="/who")["url"])
-assert r.headers.get("location", "<no redirect>") == "/who" and who(c) == "quin", "classic mode: the link signs in as before"
+assert r.headers.get("location", "<no redirect>") == "/who" and who(c) == "quin", (
+    "classic mode: the link signs in as before"
+)
 assert not events(auth, "setup_pass_start")
 ok("without a chain: the link signs in as before, no pass")
 
@@ -480,10 +562,14 @@ auth.set_pin(rosa, "2468")
 assert not auth._session_ok(rosa, ["pin", "password"]) and auth._session_ok(rosa, ["password", "pin"])
 c = TestClient(app)
 c.get("/auth/login")
-r = c.post("/auth/login", data={"username": "rosa", "password": "rosa-pw-1234567", "next": "/who",
-                                "_csrf": csrf(c, auth)}, follow_redirects=False)
-assert r.headers.get("location", "<no redirect>").startswith("/auth/pin"), \
+r = c.post(
+    "/auth/login",
+    data={"username": "rosa", "password": "rosa-pw-1234567", "next": "/who", "_csrf": csrf(c, auth)},
+    follow_redirects=False,
+)
+assert r.headers.get("location", "<no redirect>").startswith("/auth/pin"), (
     f"the alternative the account has (PIN) must be asked, not TOTP: {r.headers.get('location')}"
+)
 r = c.post("/auth/pin", data={"pin": "2468", "next": "/who", "_csrf": csrf(c, auth)}, follow_redirects=False)
 assert who(c) == "rosa", (r.status_code, r.headers.get("location"))
 ok("[password, totp|pin]: strict order kept; the next page is the alternative the account has")

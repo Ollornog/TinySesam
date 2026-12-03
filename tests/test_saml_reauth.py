@@ -8,6 +8,7 @@ from the `AuthnInstant`; the confirmation page's provider button sends `ForceAut
 T-156: an administration action page offers the same forced round, bound to the page's ticket: a stale `AuthnInstant`
 goes back to the page saying so and confirms nothing; a fresh one confirms that one action once.
 """
+
 from __future__ import annotations
 
 import base64
@@ -22,6 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from voraussetzung import braucht_modul  # noqa: E402
+
 braucht_modul("onelogin", extra="saml")
 braucht_modul("cryptography")
 braucht_modul("lxml")
@@ -51,11 +53,19 @@ def ok(name):
 key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 now = dt.datetime.now(dt.timezone.utc)
 name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "idp.example.com")])
-cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(1)
-        .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=30))
-        .sign(key, hashes.SHA256()))
-KEY_PEM = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                            serialization.NoEncryption()).decode()
+cert = (
+    x509.CertificateBuilder()
+    .subject_name(name)
+    .issuer_name(name)
+    .public_key(key.public_key())
+    .serial_number(1)
+    .not_valid_before(now - dt.timedelta(days=1))
+    .not_valid_after(now + dt.timedelta(days=30))
+    .sign(key, hashes.SHA256())
+)
+KEY_PEM = key.private_bytes(
+    serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+).decode()
 CERT_PEM = cert.public_bytes(serialization.Encoding.PEM).decode()
 _n = [0]
 
@@ -72,35 +82,55 @@ def response(rid: str, nameid: str, authn: "list[float] | None") -> str:
     prior, after = iso(t - 60), iso(t + 300)
     statements = "".join(
         f'<saml:AuthnStatement AuthnInstant="{iso(a)}" SessionIndex="_s{_n[0]}"><saml:AuthnContext>'
-        '<saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef>'
-        '</saml:AuthnContext></saml:AuthnStatement>' for a in (authn or []))
+        "<saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef>"
+        "</saml:AuthnContext></saml:AuthnStatement>"
+        for a in (authn or [])
+    )
     xml = (
         '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" '
         f'xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_r{_n[0]}" Version="2.0" '
         f'IssueInstant="{prior}" Destination="{ACS}" InResponseTo="{rid}">'
-        f'<saml:Issuer>{IDP}</saml:Issuer><samlp:Status><samlp:StatusCode '
+        f"<saml:Issuer>{IDP}</saml:Issuer><samlp:Status><samlp:StatusCode "
         'Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>'
         f'<saml:Assertion ID="_a{_n[0]}" Version="2.0" IssueInstant="{prior}"><saml:Issuer>{IDP}</saml:Issuer>'
-        f'<saml:Subject><saml:NameID>{nameid}</saml:NameID><saml:SubjectConfirmation '
+        f"<saml:Subject><saml:NameID>{nameid}</saml:NameID><saml:SubjectConfirmation "
         'Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData '
         f'NotOnOrAfter="{after}" Recipient="{ACS}" InResponseTo="{rid}"/></saml:SubjectConfirmation>'
         f'</saml:Subject><saml:Conditions NotBefore="{prior}" NotOnOrAfter="{after}">'
-        f'<saml:AudienceRestriction><saml:Audience>{SP}</saml:Audience></saml:AudienceRestriction>'
+        f"<saml:AudienceRestriction><saml:Audience>{SP}</saml:Audience></saml:AudienceRestriction>"
         f'</saml:Conditions>{statements}<saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>'
-        f'{nameid}@example.com</saml:AttributeValue></saml:Attribute></saml:AttributeStatement>'
-        '</saml:Assertion></samlp:Response>')
+        f"{nameid}@example.com</saml:AttributeValue></saml:Attribute></saml:AttributeStatement>"
+        "</saml:Assertion></samlp:Response>"
+    )
     doc = etree.fromstring(xml.encode())
     claim = doc.find("{urn:oasis:names:tc:SAML:2.0:assertion}Assertion")
-    doc.replace(claim, etree.fromstring(Utils.add_sign(etree.tostring(claim), KEY_PEM, CERT_PEM,
-                                                       sign_algorithm=K.RSA_SHA256, digest_algorithm=K.SHA256)))
+    doc.replace(
+        claim,
+        etree.fromstring(
+            Utils.add_sign(
+                etree.tostring(claim), KEY_PEM, CERT_PEM, sign_algorithm=K.RSA_SHA256, digest_algorithm=K.SHA256
+            )
+        ),
+    )
     return base64.b64encode(etree.tostring(doc)).decode()
 
 
 def build(**over):
-    cfg = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), rp_name="Test", passkey_enabled=False,
-               oidc_enabled=False, cookie_secure=False, csrf_enabled=False, base_url=BASE, saml_enabled=True,
-               saml_idp_sso_url=IDP, saml_idp_x509cert="".join(CERT_PEM.strip().splitlines()[1:-1]),
-               apikey_enabled=True, stepup_max_age_sec=900, lang="en")
+    cfg = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        csrf_enabled=False,
+        base_url=BASE,
+        saml_enabled=True,
+        saml_idp_sso_url=IDP,
+        saml_idp_x509cert="".join(CERT_PEM.strip().splitlines()[1:-1]),
+        apikey_enabled=True,
+        stepup_max_age_sec=900,
+        lang="en",
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -118,8 +148,9 @@ def start(c, reauth=False):
 
 def acs(c, rid, nameid, authn):
     c.cookies.set(FLOW, rid)
-    return c.post("/auth/saml/acs", data={"SAMLResponse": response(rid, nameid, authn), "RelayState": "/"},
-                  follow_redirects=False)
+    return c.post(
+        "/auth/saml/acs", data={"SAMLResponse": response(rid, nameid, authn), "RelayState": "/"}, follow_redirects=False
+    )
 
 
 def sign_in(auth, app, nameid, authn_age=0):
@@ -137,8 +168,9 @@ def new_access(c):
 def make_stale(auth, c):
     tok = c.cookies.get(auth.session_cookie_name)
     then = int(time.time()) - STALE
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+    )
 
 
 def audited(auth, event):
@@ -161,7 +193,7 @@ rid, request_xml = start(silent, reauth=True)
 assert 'ForceAuthn="true"' in request_xml, request_xml[:300]
 _, plain_xml = start(TestClient(app, base_url=BASE))
 assert 'ForceAuthn="true"' not in plain_xml, "an ordinary sign-in forces the provider to authenticate"
-ok("the confirmation page offers \"Confirm with <provider>\"; only its request carries ForceAuthn=\"true\"")
+ok('the confirmation page offers "Confirm with <provider>"; only its request carries ForceAuthn="true"')
 
 # ---------- the provider ignores ForceAuthn: an old AuthnInstant does not confirm ----------
 make_stale(auth, silent)
@@ -186,18 +218,22 @@ ok("an ordinary round through the running provider session on a stale full sessi
 
 # ---------- without an AuthnStatement nothing is confirmed; two of them: the oldest counts ----------
 rid, _ = start(silent, reauth=True)
-r = acs(silent, rid, "alice", None)          # python3-saml itself refuses an assertion without one (mandatory)
+r = acs(silent, rid, "alice", None)  # python3-saml itself refuses an assertion without one (mandatory)
 assert r.status_code in (400, 401) and new_access(silent) == 403, r.status_code
 rid, _ = start(silent, reauth=True)
 r = acs(silent, rid, "alice", [time.time(), time.time() - 3600])
-assert r.status_code in (400, 401) and new_access(silent) == 403, r.status_code   # refused, or the older one counts
+assert r.status_code in (400, 401) and new_access(silent) == 403, r.status_code  # refused, or the older one counts
 ok("no AuthnStatement → refused, no confirmation; two AuthnStatements → the older one counts (stale)")
 
 # ---------- a local account gets no SAML button ----------
 auth.create_user("dora", password="a long local password 4711")
 c_local = TestClient(app, base_url=BASE)
-assert c_local.post("/auth/login", data={"username": "dora", "password": "a long local password 4711"},
-                    follow_redirects=False).status_code == 303
+assert (
+    c_local.post(
+        "/auth/login", data={"username": "dora", "password": "a long local password 4711"}, follow_redirects=False
+    ).status_code
+    == 303
+)
 assert "id=reauthsaml" not in c_local.get("/auth/reauth").text
 ok("an account without a SAML binding is not offered the SAML button")
 
@@ -232,8 +268,11 @@ def act_round(link, authn_at):
     xml = zlib.decompress(base64.b64decode(query["SAMLRequest"][0]), -15).decode()
     rid = r.cookies.get(FLOW)
     sc.cookies.set(FLOW, rid)
-    return xml, sc.post("/auth/saml/acs", data={"SAMLResponse": response(rid, "sam", [authn_at]),
-                                                "RelayState": query["RelayState"][0]}, follow_redirects=False)
+    return xml, sc.post(
+        "/auth/saml/acs",
+        data={"SAMLResponse": response(rid, "sam", [authn_at]), "RelayState": query["RelayState"][0]},
+        follow_redirects=False,
+    )
 
 
 page, form, link = act_page()
@@ -250,7 +289,9 @@ r = sc.post(form, data={"method": "saml"})
 assert r.status_code == 200 and sauth.store.get_user(vic)["disabled"] == 2, (r.status_code, r.text[-400:])
 assert "amr=saml" in audited(sauth, "admin_action")[0]["detail"]
 assert sc.post(form, data={"method": "saml"}).status_code == 409, "the ticket twice"
-ok("T-156: the action page's SAML button sends ForceAuthn bound to its ticket; a stale AuthnInstant returns to the "
-   "page and confirms nothing; a fresh one confirms that action once")
+ok(
+    "T-156: the action page's SAML button sends ForceAuthn bound to its ticket; a stale AuthnInstant returns to the "
+    "page and confirms nothing; a fresh one confirms that action once"
+)
 
 print("OK test_saml_reauth")

@@ -28,6 +28,7 @@ Deliberately not covered:
   test_csrf.py against the attributes of `issue_csrf`, the panel would need the mounted panel
   (test_adminmount.py).
 """
+
 import importlib.util
 import os
 import re
@@ -58,7 +59,7 @@ def set_cookies(response) -> dict:
 # double-submit to work at all (JS has to read it, see test_csrf.py).
 EXPECTATION = {
     "__Host-tinysesam_session": {"httponly": True, "secure": True, "samesite": "lax", "path": "/"},
-    "__Host-tinysesam_csrf":    {"httponly": False, "secure": True, "samesite": "lax", "path": "/"},
+    "__Host-tinysesam_csrf": {"httponly": False, "secure": True, "samesite": "lax", "path": "/"},
     "__Host-tinysesam_runlock": {"httponly": True, "secure": True, "samesite": "lax", "path": "/"},
 }
 
@@ -70,8 +71,9 @@ def make(**cfg_kw):
     at all (RFC 6265) — the login flow would then break at the CSRF cookie, not at the
     subject under test.
     """
-    kw = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), rp_name="Test",
-              passkey_enabled=False, oidc_enabled=False)
+    kw = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"), rp_name="Test", passkey_enabled=False, oidc_enabled=False
+    )
     kw.update(cfg_kw)
     auth = TinySesam(TinySesamConfig(**kw))
     auth.ensure_admin("admin", "dummy123")
@@ -90,14 +92,16 @@ def login(client, remember="on"):
     """Real login via the router (double-submit). Returns the 303 response unfollowed."""
     html = client.get("/auth/login").text
     field = re.search(r"name=_csrf value='([^']+)'", html).group(1)
-    return client.post("/auth/login",
-                       data={"username": "admin", "password": "dummy123", "next": "/",
-                             "remember": remember, "_csrf": field},
-                       follow_redirects=False)
+    return client.post(
+        "/auth/login",
+        data={"username": "admin", "password": "dummy123", "next": "/", "remember": remember, "_csrf": field},
+        follow_redirects=False,
+    )
 
 
 class _FakeReq:
     """Minimal request stand-in: unlock_resource() reads only .cookies."""
+
     cookies: dict = {}
 
 
@@ -209,18 +213,25 @@ assert sess["_wert"] in ("", '""'), f"logout must empty the cookie value, is: {s
 # A `__Host-` Set-Cookie without Secure is discarded by the browser — the deleting one too. Without the
 # flag the cookie would simply remain after logout.
 assert sess.get("secure") is True and sess.get("path") == "/", sess
-ok("Logout empties the session cookie at the browser (with Secure + Path, otherwise it does not accept the __Host- deletion)")
+ok(
+    "Logout empties the session cookie at the browser (with Secure + Path, otherwise it does not accept the __Host- deletion)"
+)
 
 # ---------- D2. `__Host-` prefix only where the browser allows it (H-1) ----------
 # A `__Host-` cookie cannot be set or shadowed by a neighbouring subdomain — that is the
 # bolt against planted session, CSRF and unlock tokens (F-01, F-02). The browser
 # accepts it only with Secure, without Domain and with Path=/; anywhere else the prefix would mean:
 # no cookie at all.
-for kw, expected in (({}, True), ({"cookie_samesite": "strict"}, True),
-                     ({"cookie_secure": False}, False), ({"cookie_domain": ".example.com"}, False),
-                     ({"cookie_path": "/app"}, False), ({"cookie_host_prefix": False}, False),
-                     # A-7: path "" sends no Path attribute at all — `__Host-` requires Path=/.
-                     ({"cookie_path": ""}, False)):
+for kw, expected in (
+    ({}, True),
+    ({"cookie_samesite": "strict"}, True),
+    ({"cookie_secure": False}, False),
+    ({"cookie_domain": ".example.com"}, False),
+    ({"cookie_path": "/app"}, False),
+    ({"cookie_host_prefix": False}, False),
+    # A-7: path "" sends no Path attribute at all — `__Host-` requires Path=/.
+    ({"cookie_path": ""}, False),
+):
     a, _ = make(**kw)
     names = (a.session_cookie_name, a.csrf_cookie_name, a.resource_cookie_name)
     # The flow cookies (OIDC/SAML/passkey) and the CSRF cookie never set a Domain — they
@@ -241,8 +252,9 @@ for kw, expected in (({}, True), ({"cookie_samesite": "strict"}, True),
     # session with Domain: if it carried a Domain itself, the browser would silently discard it.
     for n in names:
         if n.startswith("__Host-"):
-            assert assigned[n].get("secure") is True and assigned[n].get("path") == "/" \
-                and "domain" not in assigned[n], (n, assigned[n])
+            assert (
+                assigned[n].get("secure") is True and assigned[n].get("path") == "/" and "domain" not in assigned[n]
+            ), (n, assigned[n])
     # No `__Host-` cookie without Path=/ — the browser silently discards that (A-7).
     for n in names:
         assert not n.startswith("__Host-") or assigned[n].get("path") == "/", (kw, n, assigned[n])
@@ -279,13 +291,12 @@ OLD = ("tinysesam_session", "tinysesam_csrf", "tinysesam_runlock")
 
 def deleted(response) -> set:
     """The names this response deletes at the browser (empty value, Max-Age=0)."""
-    return {n for n, c in set_cookies(response).items()
-            if c["_wert"] in ("", '""') and str(c.get("max-age")) == "0"}
+    return {n for n, c in set_cookies(response).items() if c["_wert"] in ("", '""') and str(c.get("max-age")) == "0"}
 
 
 auth, c = make()
 _uid = auth.store.get_user_by_name("admin")["id"]
-_old_session = auth.store.create_session(_uid, 3600, True, "password")   # from the time before the update
+_old_session = auth.store.create_session(_uid, 3600, True, "password")  # from the time before the update
 _old_release = "old-release-before-dem-update"
 auth.store.add_resource_unlock(_old_release, "photos", int(time.time()) + 3600)
 for n in OLD:
@@ -311,8 +322,7 @@ login(c)
 c.cookies.set("tinysesam_runlock", "ALT")
 r = c.get("/auth/logout", follow_redirects=False)
 assert "tinysesam_runlock" in deleted(r) and "__Host-tinysesam_session" in deleted(r), deleted(r)
-assert not {"tinysesam_session", "tinysesam_csrf"} & set(set_cookies(r)), \
-    "only what the browser sent along is deleted"
+assert not {"tinysesam_session", "tinysesam_csrf"} & set(set_cookies(r)), "only what the browser sent along is deleted"
 ok("H-1: logout deletes them likewise — and only those the browser really has")
 
 # Also a sign-out via an app's OWN route (`auth.logout()` directly, without the route class).
@@ -329,8 +339,9 @@ def _own_sign_out(request: Request):
 
 login(c)
 c.cookies.set("tinysesam_session", "ALT")
-assert "tinysesam_session" in deleted(c.post("/own/signout")), \
+assert "tinysesam_session" in deleted(c.post("/own/signout")), (
     "auth.logout() in an own route leaves the legacy names standing"
+)
 ok("H-1: auth.logout() in an own route clears the legacy names too")
 
 # Likewise a step-up via the public method `auth.rotate_session(request, response)` in an
@@ -406,22 +417,24 @@ else:
     import json
     import types
     import webauthn
+
     _real = (webauthn.verify_authentication_response, webauthn.verify_registration_response)
     webauthn.verify_authentication_response = lambda **kw: types.SimpleNamespace(new_sign_count=1)
     webauthn.verify_registration_response = lambda **kw: types.SimpleNamespace(
-        credential_id=b"new", credential_public_key=b"pk", sign_count=0)
+        credential_id=b"new", credential_public_key=b"pk", sign_count=0
+    )
     try:
         auth, c = make(passkey_enabled=True, rp_id="testserver", origin="https://testserver")
     finally:
         webauthn.verify_authentication_response, webauthn.verify_registration_response = _real
-    auth.store.add_webauthn(auth.store.get_user_by_name("admin")["id"], "Y3JlZC10ZXN0", "pk", 0,
-                            ["internal"], "Test")
+    auth.store.add_webauthn(auth.store.get_user_by_name("admin")["id"], "Y3JlZC10ZXN0", "pk", 0, ["internal"], "Test")
     c.get("/auth/login")
     head = {"X-CSRF-Token": c.cookies.get("__Host-tinysesam_csrf"), "Content-Type": "application/json"}
     r = c.post("/auth/passkey/login/begin", headers=head)
     assert r.status_code == 200 and "__Host-tinysesam_waflow" in set_cookies(r), r.text[:120]
-    violations = headers.pruefe_cookie_flags(set_cookies(r), {
-        "__Host-tinysesam_waflow": {"httponly": True, "secure": True, "samesite": "lax", "path": "/"}})
+    violations = headers.pruefe_cookie_flags(
+        set_cookies(r), {"__Host-tinysesam_waflow": {"httponly": True, "secure": True, "samesite": "lax", "path": "/"}}
+    )
     assert not violations, violations
     r = c.post("/auth/passkey/login/finish", content=json.dumps({"id": "Y3JlZC10ZXN0"}), headers=head)
     assert r.status_code == 200 and r.json()["ok"], r.text[:200]
@@ -434,8 +447,7 @@ else:
     head["X-CSRF-Token"] = c.cookies.get("__Host-tinysesam_csrf")
     r = c.post("/auth/passkey/register/begin", headers=head)
     assert r.status_code == 200 and "__Host-tinysesam_waflow" in set_cookies(r), r.text[:120]
-    r = c.post("/auth/passkey/register/finish", content=json.dumps({"id": "new", "response": {}}),
-               headers=head)
+    r = c.post("/auth/passkey/register/finish", content=json.dumps({"id": "new", "response": {}}), headers=head)
     assert r.status_code == 200 and r.json()["ok"], r.text[:200]
     assert "__Host-tinysesam_waflow" in deleted(r), f"flow cookie remains after registration: {set_cookies(r)}"
     ok("Passkey registration: the flow cookie ends likewise")
@@ -469,8 +481,9 @@ def secure_warnings(cookie_secure, base, headers_=None, n=2):
     return [z for z in trap.lines if "cookie_secure=False" in z]
 
 
-assert len(secure_warnings(False, "http://testserver",
-                            {"X-Forwarded-Proto": "https"})) == 1, "TLS proxy in front: exactly one warning"
+assert len(secure_warnings(False, "http://testserver", {"X-Forwarded-Proto": "https"})) == 1, (
+    "TLS proxy in front: exactly one warning"
+)
 assert len(secure_warnings(False, "https://testserver")) == 1, "direct HTTPS: exactly one warning"
 assert secure_warnings(False, "http://testserver") == [], "local without TLS is the permitted case"
 assert secure_warnings(True, "https://testserver") == [], "with Secure there is nothing to report"
@@ -499,12 +512,12 @@ def builds(**kw) -> bool:
 
 assert builds(cookie_secure=False), "cookie_secure=False must remain allowed locally"
 assert builds(cookie_secure=True, https_mode="force"), "the clean prod combination must work"
-assert builds(cookie_secure=False, base_url="https://app.example.com"), \
+assert builds(cookie_secure=False, base_url="https://app.example.com"), (
     "HTTPS base_url + cookie_secure=False is NOT a contradiction — four suites need it"
+)
 ok("allowed: cookie_secure=False locally, cookie_secure=True + https_mode='force' in prod")
 
-assert not builds(cookie_secure=False, https_mode="force"), \
-    "https_mode='force' + cookie_secure=False must be rejected"
+assert not builds(cookie_secure=False, https_mode="force"), "https_mode='force' + cookie_secure=False must be rejected"
 ok("rejected: the app redirects to HTTPS but issues the cookie without Secure")
 
 # A typo in https_mode used to switch the HTTPS enforcement off SILENTLY: only
@@ -518,8 +531,9 @@ ok("https_mode is validated — a typo no longer silently switches the redirect 
 # CSRF off AND SameSite=None: then nothing protects any more (F-03). Each alone remains allowed.
 assert builds(csrf_enabled=False), "csrf_enabled=False alone remains allowed (SameSite=Lax carries)"
 assert builds(cookie_samesite="none", cookie_secure=True), "SameSite=None with CSRF remains allowed"
-assert not builds(csrf_enabled=False, cookie_samesite="none", cookie_secure=True), \
+assert not builds(csrf_enabled=False, cookie_samesite="none", cookie_secure=True), (
     "csrf_enabled=False + cookie_samesite='none' must be rejected"
+)
 ok("rejected: csrf_enabled=False together with cookie_samesite='none' (no CSRF protection left)")
 
 
