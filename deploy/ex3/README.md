@@ -1,5 +1,7 @@
 # Example Ex3: a Node application behind the TinySesam server, surface "hybrid"
 
+> Deutsch: [`README.de.md`](README.de.md)
+
 A Node application (`clients/js/examples/ex3`) behind the TinySesam server with **mixed accounts**: the people of an
 OIDC identity provider (their `team-*` groups become roles, T-102) and local accounts of TinySesam, on the same
 sign-in page. The application draws its **own navigation** — *Documents*, *About* and one link *Account* — and leaves

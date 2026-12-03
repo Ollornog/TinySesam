@@ -1,5 +1,7 @@
 # Example Ex4: a single-page application behind the TinySesam server, surface "headless"
 
+> Deutsch: [`README.de.md`](README.de.md)
+
 A Node application (`clients/js/examples/ex4`) behind the TinySesam server that **draws everything itself** — its
 navigation, its documents and its own settings page. The settings page is a single-page app in the browser
 (`examples/ex4/app.js`): it reads the account's state from `/.tinysesam/account.json` on the application's own host and

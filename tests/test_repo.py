@@ -430,6 +430,32 @@ translation = hygiene.pruefe_uebersetzungs_struktur(ROOT, [("README.md", "i18n/R
 assert not translation, "translation deviates:\n  " + "\n  ".join(translation)
 print("  CHANGELOG categories valid; i18n/README.de.md follows the structure of README.md")
 
+
+def _deploy_readme_pairs(root: str) -> list:
+    """T-169: (README.md, README.de.md) of every example deployment `deploy/ex*/` — the German one lies beside it."""
+    return sorted((os.path.relpath(r, root), os.path.relpath(os.path.join(os.path.dirname(r), "README.de.md"), root))
+                  for r in __import__("glob").glob(os.path.join(root, "deploy", "ex*", "README.md")))
+
+
+_pairs = _deploy_readme_pairs(ROOT)
+assert len(_pairs) >= 3, _pairs
+_deploy_translation = hygiene.pruefe_uebersetzungs_struktur(ROOT, _pairs)
+assert not _deploy_translation, "example deployment without its German README, or one that deviates:\n  " + \
+    "\n  ".join(_deploy_translation)
+# Self-probe: an example deployment without the German README, and one whose German README lacks a section.
+with tempfile.TemporaryDirectory() as _probe:
+    for _name, _de in (("ex8", None), ("ex9", "# Ex9\n")):
+        os.makedirs(os.path.join(_probe, "deploy", _name))
+        with open(os.path.join(_probe, "deploy", _name, "README.md"), "w", encoding="utf-8") as _fh:
+            _fh.write("# Example\n\n## Run it\n")
+        if _de is not None:
+            with open(os.path.join(_probe, "deploy", _name, "README.de.md"), "w", encoding="utf-8") as _fh:
+                _fh.write(_de)
+    _found = hygiene.pruefe_uebersetzungs_struktur(_probe, _deploy_readme_pairs(_probe))
+    assert len(_found) == 2 and "ex8/README.de.md" in _found[0] and "ex9/README.de.md" in _found[1], _found
+print(f"  every example deployment has a German README with the structure of the English one ({len(_pairs)}; "
+      "self-probe: a missing and a short one found)")
+
 # ---------- Every pinned example tag points to the current version ----------
 # Otherwise the docs silently keep recommending an old version: The pin in the compose file and the
 # `pip install` lines in the README do not age along, because nobody runs them.

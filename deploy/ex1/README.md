@@ -1,5 +1,7 @@
 # Example Ex1: a Go application behind the TinySesam server
 
+> Deutsch: [`README.de.md`](README.de.md)
+
 A Go application (`clients/go/examples/ex1`) behind the TinySesam server with **local accounts**: TinySesam signs the
 people in, its admin panel and account page manage them, and the application creates its own members through the
 **account API** — without a line of Python in the application. The server is configured by one file,
