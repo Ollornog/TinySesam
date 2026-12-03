@@ -103,7 +103,7 @@ That was repaired first. Everything else would have been built on sand.
 | Condition | Status |
 |---|---|
 | Ceremonies against real counterparts | met |
-| Release without manual steps | met — since 2026-12-02 ([T-228](T-228-release-without-manual-steps-release-test-case-and.md)) also the release test case before the tag (suite `tests/test_release_case.py`) and the checks after publishing (job `release-verify`); the maintainer only merges the release pull request |
+| Release without manual steps | met — since 2026-12-02 ([T-228](T-228-release-without-manual-steps-release-test-case-and.md)) also the release test case before the tag (suite `tests/test_release_case.py`) and the checks after publishing (job `release-verify`); the maintainer only merges the release pull request; the first run of `release-verify` inside release.yml comes with the next tag ([T-236](T-236-watch-the-first-release-verify-run-at-the-next-rel.md)) |
 | Two minor versions without API breakage | **clock restarts with 0.18.0** |
 | **No open security findings** | **new — see M-7** |
 

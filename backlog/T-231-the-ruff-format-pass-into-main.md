@@ -2,7 +2,7 @@
 id: T-231
 type: Task
 title: "The ruff format pass into main, and `ruff format --check`"
-status: offen
+status: erledigt
 points: 2
 milestone: M-7
 tags: [ci, lint]
