@@ -2,7 +2,7 @@
 id: T-235
 type: Task
 title: "Ex4 follows links.next of the administration data in a browser test"
-status: offen
+status: erledigt
 points: 1
 milestone: M-7
 tags: [tests, headless]
