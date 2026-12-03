@@ -448,7 +448,7 @@ Path 2: one-time token. As long as no admin exists, there is a token that can be
 
 Is there at least one admin? The two bootstrap paths apply only while there is not.
 
-### `admin_overview(user, app_host: 'str', *, base: 'Optional[str]' = None) -> 'Optional[dict]'`
+### `admin_overview(user, app_host: 'str', *, base: 'Optional[str]' = None, limit: 'Optional[int]' = None, after: 'Optional[str]' = None) -> 'Optional[dict]'`
 
 The administration data of an application for a person who administers accounts inside its area (T-106, spec §8b) — what `GET /.tinysesam/admin/accounts.json` answers on the application's host, for an application that draws its own administration page and links every change to an administration action page (T-147).
 
@@ -1108,7 +1108,7 @@ Reads the way back of an action page (spec §8c) from the address the person cam
 
 ### `parse_admin_accounts(data: 'Any') -> 'dict[str, Any]'`
 
-Normalize the answer of `/.tinysesam/admin/accounts.json` (spec §8b) — the administration data an application's page reads in the browser for a person who administers accounts inside its area (`admin.accounts` of `parse_account` names it). `{"app", "links": {"panel"}, "accounts": [...]}`: anything that is no object reads as nothing to show (`app` None, `accounts` `[]`); every account has `id`, `username`, `display_name` (text or None), `source` (texts or None), `roles` and `permissions` (texts, `[]` for no list), `disabled` and `totp` (bool or None) and `actions` — the eight administration actions of §8c, each an href that passes the rule of §8 or None. Unknown members are dropped; every string is text, never markup. Each address is a convenience, not a right: the action page checks the person's rights again.
+Normalize the answer of `/.tinysesam/admin/accounts.json` (spec §8b) — the administration data an application's page reads in the browser for a person who administers accounts inside its area (`admin.accounts` of `parse_account` names it). `{"app", "links": {"panel", "next"}, "accounts": [...]}` (`next`: the next page of the accounts, same-origin, None on the last; T-167): anything that is no object reads as nothing to show (`app` None, `accounts` `[]`); every account has `id`, `username`, `display_name` (text or None), `source` (texts or None), `roles` and `permissions` (texts, `[]` for no list), `disabled` and `totp` (bool or None) and `actions` — the eight administration actions of §8c, each an href that passes the rule of §8 or None. Unknown members are dropped; every string is text, never markup. Each address is a convenience, not a right: the action page checks the person's rights again.
 
 ### `parse_topbar(data: 'Any') -> 'Topbar'`
 

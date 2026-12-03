@@ -5,6 +5,16 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **The administration data in pages, with a fixed number of database queries** (T-167):
+  `/.tinysesam/admin/accounts.json` asked the database about fifteen times per account (106 statements for 7 accounts,
+  781 for 52); now one answer takes 10 for an administrator and 9 for a delegate, however many accounts there are —
+  every row of a kind is read once (`_admin_actions.Batch`; new store queries `Store.confirmed_totp_users`,
+  `Store.role_permissions`, `Store.list_api_keys` without an account). It pages (spec §8b): `?limit=` (default 100,
+  clamped to 1–500) and `?after=<username>`, and `links.next` names the next page (`null` on the last);
+  `TinySesam.admin_overview` takes `limit=` and `after=`. The clients' normalizers (Python `parse_admin_accounts`, Go,
+  Rust, JS, PHP) carry `links.next`; vectors `first-page` and `last-page`, and `unsafe-hrefs` covers `next`.
+  `tests/test_admin_overview_queries.py` holds the count (the same for 3 and 40 more accounts, at most 14), compares
+  every account with the rules for one account and walks the pages.
 - **The unused-dependency check covers the JS gate client** (T-136): `clients/js/knip.json` names its entry files
   (the two exports, the tests, the examples), and the `audit` workflow installs the client's locked dependencies
   (`npm ci --ignore-scripts`) before the check, so knip maps `biome ci` to `@biomejs/biome`. The check reported

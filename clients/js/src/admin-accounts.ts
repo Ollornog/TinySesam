@@ -38,7 +38,8 @@ export interface AdminAccount {
 /** The normalized administration data: `accounts` is always a list. */
 export interface AdminAccounts {
   readonly app: string | null;
-  readonly links: { readonly panel: string | null };
+  /** `panel`: the panel; `next`: the next page of the accounts (same-origin), null on the last page. */
+  readonly links: { readonly panel: string | null; readonly next: string | null };
   readonly accounts: readonly AdminAccount[];
 }
 
@@ -66,7 +67,7 @@ export function parseAdminAccounts(body: string | Uint8Array): AdminAccounts {
   const list = own(data, 'accounts');
   return {
     app: text(data, 'app'),
-    links: { panel: href(group(data, 'links'), 'panel') },
+    links: { panel: href(group(data, 'links'), 'panel'), next: href(group(data, 'links'), 'next') },
     accounts: objects(Array.isArray(list) ? list : []).map((a) => {
       const actions = group(a, 'actions');
       return {

@@ -10,9 +10,10 @@ type AdminAccounts struct {
 	Accounts []AdminAccount `json:"accounts"`
 }
 
-// AdminLinks leads to the panel (nil without its pages).
+// AdminLinks leads to the panel (nil without its pages) and to the next page of the accounts (nil on the last page).
 type AdminLinks struct {
 	Panel *string `json:"panel"`
+	Next  *string `json:"next"`
 }
 
 // AdminAccount is one account the person may administer. ID is the claim ts_id and the header Remote-Id; Source is nil
@@ -54,7 +55,9 @@ func ParseAdminAccounts(body []byte) AdminAccounts {
 	}
 	data, _ := v.(map[string]any)
 	out.App = text(data["app"])
-	out.Links.Panel = href(group(data["links"])["panel"])
+	links := group(data["links"])
+	out.Links.Panel = href(links["panel"])
+	out.Links.Next = href(links["next"])
 	for _, a := range objects(data["accounts"]) {
 		act := group(a["actions"])
 		out.Accounts = append(out.Accounts, AdminAccount{ID: text(a["id"]), Username: text(a["username"]),

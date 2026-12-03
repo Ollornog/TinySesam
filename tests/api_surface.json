@@ -190,7 +190,7 @@
     },
     "admin_overview": {
       "server": "GET /.tinysesam/admin/accounts.json",
-      "sig": "(user, app_host: 'str', *, base: 'Optional[str]' = None) -> 'Optional[dict]'",
+      "sig": "(user, app_host: 'str', *, base: 'Optional[str]' = None, limit: 'Optional[int]' = None, after: 'Optional[str]' = None) -> 'Optional[dict]'",
       "tier": "B"
     },
     "admin_router": {

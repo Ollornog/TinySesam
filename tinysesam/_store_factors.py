@@ -138,6 +138,12 @@ def has_confirmed_totp(self, user_id) -> bool:
     return bool(r and r["confirmed"])
 
 
+def confirmed_totp_users(self) -> set:
+    """The ids of every account with a confirmed authenticator app — `has_confirmed_totp` for many accounts in one
+    query (the administration data, T-167). Never a secret."""
+    return {int(r["user_id"]) for r in self._all("SELECT user_id FROM totp_cred WHERE confirmed=1")}
+
+
 # ---------- Recovery codes ----------
 def delete_recovery_codes(self, user_id):
     self._exec("DELETE FROM recovery_code WHERE user_id=?", (user_id,))

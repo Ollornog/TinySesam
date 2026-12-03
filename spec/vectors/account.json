@@ -8261,7 +8261,8 @@
             }
           ],
           "links": {
-            "panel": "https://auth.example.com/auth/admin"
+            "panel": "https://auth.example.com/auth/admin",
+            "next": null
           }
         }
       },
@@ -8344,7 +8345,8 @@
             }
           ],
           "links": {
-            "panel": "https://auth.example.com/auth/admin"
+            "panel": "https://auth.example.com/auth/admin",
+            "next": null
           }
         }
       }
@@ -8385,7 +8387,8 @@
             }
           ],
           "links": {
-            "panel": "https://auth.example.com/auth/admin"
+            "panel": "https://auth.example.com/auth/admin",
+            "next": null
           }
         }
       },
@@ -8422,7 +8425,106 @@
             }
           ],
           "links": {
-            "panel": "https://auth.example.com/auth/admin"
+            "panel": "https://auth.example.com/auth/admin",
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "id": "first-page",
+      "attack": null,
+      "reason": "The first page of a paged answer (`?limit=1`): `links.next` names the next page on the application's host.",
+      "input": {
+        "answer": {
+          "app": "docs",
+          "accounts": [
+            {
+              "id": "1",
+              "username": "ada",
+              "display_name": "Ada Admin",
+              "source": [
+                "local"
+              ],
+              "roles": [],
+              "disabled": false,
+              "totp": false,
+              "permissions": [],
+              "actions": {
+                "admin_totp_reset": null,
+                "admin_lock": null,
+                "admin_unlock": null,
+                "admin_roles": "https://auth.example.com/auth/act/admin_roles?app=app.example.com&target=1",
+                "admin_key_revoke": null,
+                "admin_program_revoke": null,
+                "admin_session_end": null,
+                "admin_signin_link": null
+              }
+            }
+          ],
+          "links": {
+            "panel": "https://auth.example.com/auth/admin",
+            "next": "/.tinysesam/admin/accounts.json?limit=1&after=ada"
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "admin": {
+          "app": "docs",
+          "accounts": [
+            {
+              "id": "1",
+              "username": "ada",
+              "display_name": "Ada Admin",
+              "source": [
+                "local"
+              ],
+              "roles": [],
+              "disabled": false,
+              "totp": false,
+              "permissions": [],
+              "actions": {
+                "admin_totp_reset": null,
+                "admin_lock": null,
+                "admin_unlock": null,
+                "admin_roles": "https://auth.example.com/auth/act/admin_roles?app=app.example.com&target=1",
+                "admin_key_revoke": null,
+                "admin_program_revoke": null,
+                "admin_session_end": null,
+                "admin_signin_link": null
+              }
+            }
+          ],
+          "links": {
+            "panel": "https://auth.example.com/auth/admin",
+            "next": "/.tinysesam/admin/accounts.json?limit=1&after=ada"
+          }
+        }
+      }
+    },
+    {
+      "id": "last-page",
+      "attack": null,
+      "reason": "The last page (`?limit=1&after=lou`): `links.next` is `null`.",
+      "input": {
+        "answer": {
+          "app": "docs",
+          "accounts": [],
+          "links": {
+            "panel": "https://auth.example.com/auth/admin",
+            "next": null
+          }
+        }
+      },
+      "expected": {
+        "ok": true,
+        "admin": {
+          "app": "docs",
+          "accounts": [],
+          "links": {
+            "panel": "https://auth.example.com/auth/admin",
+            "next": null
           }
         }
       }
@@ -8430,7 +8532,7 @@
     {
       "id": "unsafe-hrefs",
       "attack": "account-href",
-      "reason": "Every `href` that fails the rule of §8 — the panel's and each action's — becomes `null`.",
+      "reason": "Every `href` that fails the rule of §8 — the panel's, the next page's and each action's — becomes `null`.",
       "input": {
         "answer": {
           "app": "docs",
@@ -8515,7 +8617,8 @@
             }
           ],
           "links": {
-            "panel": "javascript:alert(1)"
+            "panel": "javascript:alert(1)",
+            "next": "//evil.example.com/.tinysesam/admin/accounts.json?limit=1&after=lou"
           }
         }
       },
@@ -8598,7 +8701,8 @@
             }
           ],
           "links": {
-            "panel": null
+            "panel": null,
+            "next": null
           }
         }
       }
@@ -8667,7 +8771,8 @@
         "admin": {
           "app": null,
           "links": {
-            "panel": null
+            "panel": null,
+            "next": null
           },
           "accounts": [
             {
@@ -8811,6 +8916,7 @@
           ],
           "links": {
             "panel": "https://auth.example.com/auth/admin",
+            "next": null,
             "config": "/auth/admin#config"
           },
           "hardening": {
@@ -8897,7 +9003,8 @@
             }
           ],
           "links": {
-            "panel": "https://auth.example.com/auth/admin"
+            "panel": "https://auth.example.com/auth/admin",
+            "next": null
           }
         }
       }
@@ -8952,7 +9059,8 @@
         "admin": {
           "app": "docs",
           "links": {
-            "panel": null
+            "panel": null,
+            "next": null
           },
           "accounts": [
             {
@@ -9030,7 +9138,8 @@
         "admin": {
           "app": "docs",
           "links": {
-            "panel": null
+            "panel": null,
+            "next": null
           },
           "accounts": [
             {
@@ -9098,7 +9207,8 @@
         "admin": {
           "app": null,
           "links": {
-            "panel": null
+            "panel": null,
+            "next": null
           },
           "accounts": []
         }
@@ -9149,7 +9259,8 @@
         "admin": {
           "app": "docs",
           "links": {
-            "panel": null
+            "panel": null,
+            "next": null
           },
           "accounts": []
         }
@@ -9167,7 +9278,8 @@
         "admin": {
           "app": null,
           "links": {
-            "panel": null
+            "panel": null,
+            "next": null
           },
           "accounts": []
         }

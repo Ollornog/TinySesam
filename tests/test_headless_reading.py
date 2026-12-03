@@ -214,7 +214,7 @@ ok("R4 who: an administrator and a delegate of this area read; another area's de
 # ══ R5: what the admin data holds ═══════════════════════════════════════════════════════════════════════════════
 auth.store.set_totp(lou, "JBSWY3DPEHPK3PXP", confirmed=True)
 adm = admin_json(client(auth, app, ada)).json()
-assert adm["app"] == "docs" and adm["links"] == {"panel": f"{BASE}/auth/admin"}, adm
+assert adm["app"] == "docs" and adm["links"] == {"panel": f"{BASE}/auth/admin", "next": None}, adm
 by = {a["username"]: a for a in adm["accounts"]}
 assert set(by) == {"ada", "olga", "lou", "wim", "dora", "walt", "nora", "lena"}, sorted(by)
 assert "svc-bot" not in by

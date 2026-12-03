@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/15 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 109/132 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 110/132 erledigt
 
 ## Aufgaben
 
@@ -183,7 +183,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-164](T-164-api-keys-active-counts-expired-keys.md)** api_keys_active counts expired keys · M-3
 * ☑ **[T-165](T-165-ending-a-program-on-the-action-page-renders-the-fu.md)** Ending a program on the action page renders the full account page · M-3
 * ☑ **[T-166](T-166-test-quickstart-runs-acceptance-sh-with-echo-1.md)** test_quickstart runs acceptance.sh with ECHO=1 · M-3
-* ☐ **[T-167](T-167-admin-overview-fewer-queries-and-paging.md)** Admin overview: fewer queries and paging · M-7
+* ☑ **[T-167](T-167-admin-overview-fewer-queries-and-paging.md)** Admin overview: fewer queries and paging · M-7
 * ☐ **[T-168](T-168-ex4-uses-the-js-client-helpers-of-t-158-and-t-161.md)** Ex4 uses the JS client helpers of T-158 and T-161 · M-7
 * ☐ **[T-169](T-169-german-readme-for-each-example-deployment.md)** German README for each example deployment · M-7
 * ☑ **[T-170](T-170-tenant-core-hoster-database-and-the-store-of-a-ten.md)** Tenant core: hoster database and the store of a tenant chosen by host name · M-3

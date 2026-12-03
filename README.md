@@ -1758,7 +1758,9 @@ role names the application in `admin_delegates[role].apps` — reads the **admin
 `/.tinysesam/admin/accounts.json` on the application's host (`account.json` names it in `admin.accounts` exactly for
 them; library: `auth.admin_overview(user, app_host)`): every account the person may administer, with id, names,
 source, roles, lock state, TOTP, the application's permissions and, per administration action, the address of its page
-or `null` where not offered now. Only on an application's host, only with the panel on, only for a full browser session,
+or `null` where not offered now. It comes in pages of at most 100 accounts (`?limit=` up to 500, `?after=<username>`),
+`links.next` names the next page, `null` on the last; one answer asks the database the same few times however many
+accounts there are. Only on an application's host, only with the panel on, only for a full browser session,
 60 reads a minute; reading asks no fresh confirmation (every action page asks its own). Hardening, configuration, the
 admin flag and the role catalog are never part of it — they stay instance-wide in the panel, which stays a link.
 
@@ -3634,7 +3636,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**196 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**197 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

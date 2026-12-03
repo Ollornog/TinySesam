@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Admin overview: fewer queries and paging'
-status: offen
+status: erledigt
 points: 2
 id: T-167
 milestone: M-7

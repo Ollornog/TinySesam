@@ -44,7 +44,10 @@ def api_key_before_pepper(self, raw: str):
                      (hashlib.sha256((raw or "").encode()).hexdigest(),))
 
 
-def list_api_keys(self, user_id):
+def list_api_keys(self, user_id=None):
+    """The API key rows of an account, newest first — of every account with `user_id=None` (T-167)."""
+    if user_id is None:
+        return self._all("SELECT * FROM api_key ORDER BY created_at DESC")
     return self._all("SELECT * FROM api_key WHERE user_id=? ORDER BY created_at DESC", (user_id,))
 
 

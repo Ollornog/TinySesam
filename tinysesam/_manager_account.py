@@ -502,7 +502,8 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
     return view
 
 
-def admin_overview(self, user, app_host: str, *, base: Optional[str] = None) -> Optional[dict]:
+def admin_overview(self, user, app_host: str, *, base: Optional[str] = None, limit: Optional[int] = None,
+                   after: Optional[str] = None) -> Optional[dict]:
     """The administration data of an application for a person who administers accounts inside its area (T-106, spec
     §8b) — what `GET /.tinysesam/admin/accounts.json` answers on the application's host, for an application that
     draws its own administration page and links every change to an administration action page (T-147).
@@ -516,12 +517,15 @@ def admin_overview(self, user, app_host: str, *, base: Optional[str] = None) -> 
     account but service accounts, a delegate those of its scopes, as in the panel's list — with `id` (text, the claim
     `ts_id`), `username`, `display_name`, `source`, `roles`, `disabled`, `totp` (bool, None with TOTP off),
     `permissions` (for this application) and `actions` (each administration action → the address of its page, None
-    where not offered now)), `links.panel` (the panel, None without its UI). Reading only: the admin flag, the owner,
-    the role catalog, hardening and configuration are never part of it and never set by a link."""
+    where not offered now)), `links.panel` (the panel, None without its UI) and `links.next` (T-167: the address of the
+    next page on the application's host, None on the last). One page: the accounts in the panel's order (by
+    username) after the username `after`, at most `limit` (default 100, at most 500; the route's `?limit=&after=`).
+    The database queries do not grow with the number of accounts. Reading only: the admin flag, the owner, the role
+    catalog, hardening and configuration are never part of it and never set by a link."""
     if base is None:
         base = (security.normalize_base(str(self.cfg.base_url or "").strip()) or "").rstrip("/")
     from . import _admin_actions
-    return _admin_actions.overview(self, user, app_host, base)
+    return _admin_actions.overview(self, user, app_host, base, limit=limit, after=after)
 
 
 def _header_lines_error(self, exc) -> None:

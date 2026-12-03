@@ -601,9 +601,10 @@ stays a link; nothing is switched off.
   `403` `cross_site`, `404` `not_found` on a host the installation does not protect, `429` `rate_limited`: 60 reads
   per account and minute); `no-store` and `Vary: Cookie`. Reading asks no fresh confirmation: every action page asks
   one for its action.
-- **What it answers.** `app` (the application id), `links.panel` (the panel, an `href` or `null` without its pages)
-  and `accounts`: every account the person may administer — an administrator every account but service accounts, a
-  delegate the accounts of its scopes, the list of the panel — each with:
+- **What it answers.** `app` (the application id), `links.panel` (the panel, an `href` or `null` without its pages),
+  `links.next` (the next page, see paging; `null` on the last) and `accounts`: every account the person may
+  administer — an administrator every account but service accounts, a delegate the accounts of its scopes, the list
+  of the panel — each with:
 
 | Member | Type | Meaning |
 |---|---|---|
@@ -616,6 +617,14 @@ stays a link; nothing is switched off.
 | `permissions` | list of strings | the account's permissions for this application (§3.4) |
 | `actions` | object | each administration action of §8c (`admin_totp_reset`, `admin_lock`, `admin_unlock`, `admin_roles`, `admin_key_revoke`, `admin_program_revoke`, `admin_session_end`, `admin_signin_link`) → the address of its page for this account (with `app=<host>` and `target=<id>`; the application adds `return` and `state`), or `null` where the person may not do it on this account now |
 
+- **Paging** ([T-167](../backlog/T-167-admin-overview-fewer-queries-and-paging.md)). The accounts come in the
+  panel's order (by username, compared octet by octet in UTF-8), at most `limit` per answer: `?limit=<n>` asks for
+  `n` (clamped to 1–500; anything that is no integer, and no `limit`, gives 100), `?after=<username>` starts after
+  that username (cut to 200 characters). `links.next` is the address of the next page — a path on the application's
+  host, `/.tinysesam/admin/accounts.json?limit=<n>&after=<the last username, percent-encoded>` — and `null` on the
+  last page. A page reads its pages same-origin like the first one; an account renamed or created between two pages
+  can be missing or appear twice, like in any list read in pages. The number of database queries of one answer does
+  not grow with the number of accounts.
 - **Limits.** An `href` in `actions` is a convenience, not a right: the page checks the person's rights again on
   every request and asks a confirmation for that one action. The admin flag, the owner, deletion, the role catalog,
   hardening and the configuration are not part of the answer and never reachable from an application — they stay
@@ -623,9 +632,9 @@ stays a link; nothing is switched off.
   address.
 - **Clients** (T-161, optional like §8a). A client with the account helper offers one function that normalizes the
   body of a `200` answer — the page reads it same-origin in the browser; the function needs no fetch of its own. The
-  normalized result is always `{"app", "links": {"panel"}, "accounts": [...]}`: anything that is no JSON object reads
-  as `{"app": null, "links": {"panel": null}, "accounts": []}`; `app` is text or `null`; `links` that is no object, or
-  a `panel` that fails the rule of §8, gives `panel` `null`; `accounts` that is no list reads as `[]`, an entry that is
+  normalized result is always `{"app", "links": {"panel", "next"}, "accounts": [...]}`: anything that is no JSON
+  object reads as `{"app": null, "links": {"panel": null, "next": null}, "accounts": []}`; `app` is text or `null`;
+  `links` that is no object gives `panel` and `next` `null`, and each of them that fails the rule of §8 is `null`; `accounts` that is no list reads as `[]`, an entry that is
   no object is dropped. Every account has every member of the table: `id`, `username` and `display_name` text or
   `null`; `source` a list of texts or `null` (as `account.source` of §8a); `roles` and `permissions` the string
   entries of a list, `[]` for no list; `disabled` and `totp` a flag or `null`; `actions` always an object with the
