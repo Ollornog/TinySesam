@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Account numbers in the hoster API
-status: offen
+status: erledigt
 id: T-189
 milestone: M-7
 points: 1

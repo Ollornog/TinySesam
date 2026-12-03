@@ -25,6 +25,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **Account numbers in the hoster API** (T-189): `GET /auth/hoster/api/tenants` and `GET /auth/hoster/api/tenants/{id}`
+  add `accounts` (people) and `services` (service accounts) to each tenant, as the hoster panel shows them — counted
+  read-only in the tenant's file, `null` when it cannot be read. The changing routes answer with the tenant fields as
+  before.
 - **Ex4 follows `links.next` in the browser** (T-235): `tests/test_headless_browser.py` gives the administrator more
   accounts than one page of the administration data holds (100) and checks that Ex4's settings page shows the account
   of the second page and asked for it (`?after=`).

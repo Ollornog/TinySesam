@@ -1189,9 +1189,9 @@ cookie or a key of any other tenant is no caller, and on a tenant's host the hos
 
 | Route | Method | Body / query | Answer |
 |---|---|---|---|
-| `GET /auth/hoster/api/tenants` | `list_tenants` | — | `{"tenants": [tenant, …]}` |
+| `GET /auth/hoster/api/tenants` | `list_tenants` | — | `{"tenants": [tenant + numbers, …]}` |
 | `POST /auth/hoster/api/tenants` | `create_tenant` | `{"id", "hosts", "name"?, "quotas"?}` | tenant |
-| `GET /auth/hoster/api/tenants/{id}` | `get_tenant` | — | tenant |
+| `GET /auth/hoster/api/tenants/{id}` | `get_tenant` | — | tenant + numbers |
 | `PUT /auth/hoster/api/tenants/{id}/name` | `rename_tenant` | `{"name"}` | tenant |
 | `PUT /auth/hoster/api/tenants/{id}/state` | `set_tenant_state` | `{"state": "active"\|"locked"\|"archived"}` | tenant |
 | `PUT /auth/hoster/api/tenants/{id}/hosts` | `set_tenant_hosts` | `{"hosts": [primary, …]}` | tenant |
@@ -1204,7 +1204,10 @@ cookie or a key of any other tenant is no caller, and on a tenant's host the hos
 | `GET /auth/hoster/api/events?after=&limit=` | `tenant_events` | last event ID seen, 1–1000 | `{"events": [event, …]}` |
 
 A tenant is `{"id", "name", "state", "hosts", "quotas", "sign_in_methods", "created_at", "changed_at"}` — names and
-numbers, nothing of its accounts. An event is `{"id", "at", "event", "tenant_id", "actor", "data"}` with `tenant.created`, `tenant.renamed`,
+numbers, nothing of its accounts. The two reading routes add the numbers the hoster panel shows (T-189): `"accounts"`
+(accounts of people) and `"services"` (service accounts), counted read-only in the tenant's file — `null` each when the
+file cannot be read; the Python methods `list_tenants` and `get_tenant` give the tenant fields only.
+An event is `{"id", "at", "event", "tenant_id", "actor", "data"}` with `tenant.created`, `tenant.renamed`,
 `tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.sign_in_methods`, `tenant.sign_in`, `tenant.key_rotated`, `tenant.deleted`; the hoster API records the calling service account
 as `actor` (`api:<name>`), and the hoster database keeps the newest 10,000 events. Every answer is JSON with
 `Cache-Control: no-store`; errors are `{"error": <code>, "error_description": …}`: `unauthenticated` 401, `not_hoster`

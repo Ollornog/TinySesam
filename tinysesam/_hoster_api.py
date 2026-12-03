@@ -6,9 +6,9 @@ requests there whose path starts with `/auth/hoster/api` — and only for an **a
 the tenant `hoster`** (the service key with scope `hoster`: whoever holds an account there is the hoster; a person's
 key, a session cookie or a key of any other tenant is no caller):
 
-    GET    /auth/hoster/api/tenants                     list_tenants
+    GET    /auth/hoster/api/tenants                     list_tenants       (+ "accounts", "services"; T-189)
     POST   /auth/hoster/api/tenants                     create_tenant      {"id", "hosts", "name"?, "quotas"?}
-    GET    /auth/hoster/api/tenants/{id}                get_tenant
+    GET    /auth/hoster/api/tenants/{id}                get_tenant         (+ "accounts", "services"; T-189)
     PUT    /auth/hoster/api/tenants/{id}/name           rename_tenant      {"name"}
     PUT    /auth/hoster/api/tenants/{id}/state          set_tenant_state   {"state"}
     PUT    /auth/hoster/api/tenants/{id}/hosts          set_tenant_hosts   {"hosts"}
@@ -150,12 +150,17 @@ def build(tenants, auth) -> Any:
             return error(e)
         return JSONResponse(out, headers=no_store)
 
+    def counted(info: dict) -> dict:
+        """A tenant with the two numbers the hoster panel shows (T-189): `accounts` (people) and `services` (service
+        accounts), counted read-only in its file — None each when the file cannot be read."""
+        return {**info, **tenants._numbers(info["id"])}
+
     prefix = "/auth/hoster/api"
 
     @app.get(prefix + "/tenants")
     async def hoster_tenants(request: Request):
         async def work(actor):
-            return {"tenants": await asyncio.to_thread(tenants.list_tenants)}
+            return {"tenants": await asyncio.to_thread(lambda: [counted(t) for t in tenants.list_tenants()])}
 
         return await run(request, work)
 
@@ -177,7 +182,7 @@ def build(tenants, auth) -> Any:
             info = await asyncio.to_thread(tenants.get_tenant, tenant_id)
             if info is None:
                 raise KeyError(tenant_id)
-            return info
+            return await asyncio.to_thread(counted, info)
 
         return await run(request, work)
 
