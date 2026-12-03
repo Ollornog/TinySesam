@@ -154,3 +154,6 @@ ignore = [
 # never run under `python -O` (B011: `assert False, why`).
 "tests/**" = ["E402", "E702", "E731", "B011"]
 "tools/**" = ["E402"]
+# The gate client names in `__all__` the views and the permission registration it loads on first use from their own
+# modules (`__getattr__`, T-237): a static import would make the two a cycle. `tests/test_gate_client.py` resolves them.
+"tinysesam/gate_client.py" = ["F822"]

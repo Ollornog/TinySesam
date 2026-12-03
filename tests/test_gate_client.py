@@ -126,8 +126,9 @@ ok(
 )
 
 # ---------- the views (spec §8) and the permissions (spec §3.4) load on first use (T-237) ----------
+# ruff's F822 (a name of `__all__` the module does not define) is off for gate_client.py; this check stands in for it.
 # (Mutation probe: an unconditional `from . import _gate_views` in gate_client.py, or a name dropped from `_ELSEWHERE`
-# or from the `TYPE_CHECKING` block → red.)
+# → red.)
 lazy = (
     "import sys\n"
     "from tinysesam import gate_client as gc\n"
@@ -146,14 +147,21 @@ _owner = {name: getattr(gc, name).__module__ for name in gc.__all__ if hasattr(g
 _elsewhere = {n for n, m in _owner.items() if m != "tinysesam.gate_client"}
 assert _elsewhere == set(gc._ELSEWHERE) - {"SIGNED_OUT_ACCOUNT"}, sorted(_elsewhere ^ set(gc._ELSEWHERE))
 assert set(gc._ELSEWHERE) <= set(gc.__all__) and set(gc._ELSEWHERE) <= set(dir(gc))
-_typed = set()
-for _node in ast.walk(ast.parse(pathlib.Path(gc.__file__).read_text(encoding="utf-8"))):
-    if isinstance(_node, ast.If) and getattr(_node.test, "id", "") == "TYPE_CHECKING":
-        _typed |= {a.name for i in _node.body if isinstance(i, ast.ImportFrom) for a in i.names}
-assert _typed == set(gc._ELSEWHERE), sorted(_typed ^ set(gc._ELSEWHERE))
+_defined = set()
+for _node in ast.parse(pathlib.Path(gc.__file__).read_text(encoding="utf-8")).body:
+    if isinstance(_node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        _defined.add(_node.name)
+    elif isinstance(_node, (ast.Assign, ast.AnnAssign)):
+        _defined |= {
+            t.id
+            for t in (_node.targets if isinstance(_node, ast.Assign) else [_node.target])
+            if isinstance(t, ast.Name)
+        }
+_undefined = set(gc.__all__) - _defined
+assert _undefined == set(gc._ELSEWHERE), sorted(_undefined ^ set(gc._ELSEWHERE))
 ok(
-    "gate_client: the views and the permission registration load on first use, not with the client; every name "
-    "re-exported from them is in __all__, in dir() and named for type checkers"
+    "gate_client: the views and the permission registration load on first use, not with the client; the names of "
+    "__all__ it does not define are exactly the ones it loads, each from its module, and in dir()"
 )
 
 # ---------- configuration errors stop the start ----------

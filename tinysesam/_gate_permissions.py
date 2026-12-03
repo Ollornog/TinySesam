@@ -14,15 +14,14 @@ import urllib.request
 from typing import Any
 
 from .errors import ConfigError
-
-
-def _client():
-    """`tinysesam.gate_client`, imported where it is used: the client re-exports this module's names, so an import at
-    the top would make the two a cycle (CodeQL `py/unsafe-cyclic-import`). A relaxation of the client's checks
-    (`tests/_gate_relax.py`) reaches this module through it."""
-    from . import gate_client
-
-    return gate_client
+from .gate_client import (
+    _FETCH_TIMEOUT,
+    _MAX_JWKS_BYTES,
+    GateError,
+    _check_fetch_url,
+    _has_control,
+    _strict_json,
+)
 
 
 #: The application id rule of `apps` and the permission name rule of TinySesam (ADR-17); at most 200 per manifest.
@@ -53,7 +52,7 @@ def register_request(base_url: str, app: str, permissions: Any) -> PermissionReq
     """Check a manifest the way spec §3.4 asks and build the request — no network. `ConfigError` for an application
     id outside the rule, a manifest that is no list of objects, a name outside the rule, a name twice or more than 200
     entries; the server checks the rest (labels, descriptions) again."""
-    base = _client()._check_fetch_url(base_url, "register_permissions").rstrip("/")
+    base = _check_fetch_url(base_url, "register_permissions").rstrip("/")
     if not isinstance(app, str) or not _APP_ID.fullmatch(app):
         raise ConfigError("the application id must match ^[a-z][a-z0-9_]{0,31}$")
     if not isinstance(permissions, list) or len(permissions) > _MAX_PERMISSIONS:
@@ -75,9 +74,8 @@ def register_permissions(base_url: str, app: str, permissions: Any, api_key: str
     Returns TinySesam's answer (`added`, `updated`, `returned`, `orphaned`); `ConfigError` for a manifest the client
     refuses, `RegistrationFailed` for any answer but 200 (`status`). 5-second deadline; the key goes in `X-Api-Key`,
     never in a log."""
-    gc = _client()
     req = register_request(base_url, app, permissions)
-    if not isinstance(api_key, str) or not api_key or gc._has_control(api_key):
+    if not isinstance(api_key, str) or not api_key or _has_control(api_key):
         raise ConfigError("register_permissions: an API key is required")
     data = json.dumps(req.body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
@@ -87,18 +85,18 @@ def register_permissions(base_url: str, app: str, permissions: Any, api_key: str
         headers={"Content-Type": "application/json", "Accept": "application/json", "X-Api-Key": api_key},
     )
     try:
-        with urllib.request.urlopen(request, timeout=gc._FETCH_TIMEOUT) as answer:  # noqa: S310 — https checked above
-            body = answer.read(gc._MAX_JWKS_BYTES + 1)
+        with urllib.request.urlopen(request, timeout=_FETCH_TIMEOUT) as answer:  # noqa: S310 — https checked above
+            body = answer.read(_MAX_JWKS_BYTES + 1)
             status = answer.status
     except urllib.error.HTTPError as e:
         raise RegistrationFailed(f"TinySesam refused the manifest ({e.code})", e.code) from None
     except (OSError, ValueError) as e:
         raise RegistrationFailed(f"TinySesam not reachable ({type(e).__name__})") from None
-    if status != 200 or len(body) > gc._MAX_JWKS_BYTES:
+    if status != 200 or len(body) > _MAX_JWKS_BYTES:
         raise RegistrationFailed(f"unexpected answer ({status})", status)
     try:
-        out = gc._strict_json(body)
-    except gc.GateError:
+        out = _strict_json(body)
+    except GateError:
         raise RegistrationFailed("an answer that is no JSON", status) from None
     if not isinstance(out, dict):
         raise RegistrationFailed("an answer that is no object", status)

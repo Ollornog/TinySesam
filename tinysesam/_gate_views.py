@@ -15,15 +15,16 @@ from collections.abc import Callable, Mapping
 from typing import Any, Optional
 
 from .errors import ConfigError
-
-
-def _client():
-    """`tinysesam.gate_client`, imported where it is used: the client re-exports this module's names, so an import at
-    the top would make the two a cycle (CodeQL `py/unsafe-cyclic-import`). A relaxation of the client's checks
-    (`tests/_gate_relax.py`) reaches this module through it."""
-    from . import gate_client
-
-    return gate_client
+from .gate_client import (
+    _FETCH_TIMEOUT,
+    _MAX_JWKS_BYTES,
+    GateError,
+    _check_fetch_url,
+    _has_control,
+    _is_int,
+    _read_limited,
+    _strict_json,
+)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -97,7 +98,7 @@ class Topbar:
 
 
 def _safe_href(href: Any) -> bool:
-    if not isinstance(href, str) or _client()._has_control(href) or any(c.isspace() for c in href):
+    if not isinstance(href, str) or _has_control(href) or any(c.isspace() for c in href):
         return False
     if href.lower().startswith(("https://", "http://")):
         return True
@@ -171,7 +172,7 @@ def _icon(value: Any) -> Optional[str]:
 
 def _count(value: Any) -> Optional[int]:
     """A count or a time of the top bar and the account overview: a JSON integer from 0 to 2^53 − 1, else None."""
-    return value if _client()._is_int(value) else None
+    return value if _is_int(value) else None
 
 
 def _topbar_approvals(raw: Any) -> Optional[TopbarApprovals]:
@@ -196,18 +197,17 @@ def _tinysesam_cookies(cookie_header: str) -> str:
 def _fetch_json(url: str, what: str, cookie_header: str) -> Any:
     """GET with only TinySesam's cookies of the request, 5-second deadline, 64 KiB; the strict JSON of a 200 answer,
     or None on any failure."""
-    gc = _client()
-    target = gc._check_fetch_url(url, what)
+    target = _check_fetch_url(url, what)
     headers = {"Accept": "application/json"}
     cookies = _tinysesam_cookies(cookie_header or "")
     if cookies:
         headers["Cookie"] = cookies
-    result = gc._read_limited(target, headers, gc._FETCH_TIMEOUT, gc._MAX_JWKS_BYTES)
+    result = _read_limited(target, headers, _FETCH_TIMEOUT, _MAX_JWKS_BYTES)
     if result.error or result.status != 200 or result.body is None:
         return None
     try:
-        return gc._strict_json(result.body)
-    except gc.GateError:
+        return _strict_json(result.body)
+    except GateError:
         return None
 
 

@@ -46,27 +46,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping
-from typing import TYPE_CHECKING, Any, ClassVar, Optional
+from typing import Any, ClassVar, Optional
 
 from .errors import ConfigError
-
-if TYPE_CHECKING:  # loaded on first use at run time (`__getattr__` below), named here for type checkers
-    from ._gate_permissions import PermissionRequest, RegistrationFailed, register_permissions, register_request
-    from ._gate_views import (
-        SIGNED_OUT_ACCOUNT,
-        ActionReturnRefused,
-        Topbar,
-        TopbarApprovals,
-        TopbarFrame,
-        TopbarLink,
-        action_url,
-        fetch_account,
-        fetch_topbar,
-        parse_account,
-        parse_action_return,
-        parse_admin_accounts,
-        parse_topbar,
-    )
 
 __all__ = [
     "DEFAULT_GATE_COOKIE",
@@ -1464,7 +1446,9 @@ def require_account_kind(kind: str) -> Callable[[Callable[..., Any]], Callable[.
 # ---------- the application's views (spec §8) and the permissions (spec §3.4): their own modules ----------
 
 #: Public names that live in a module of their own (T-237), loaded on the first use of one of them: an application that
-#: only identifies requests never loads them. name -> module of the package.
+#: only identifies requests never loads them. name -> module of the package. No static import of them, not even under
+#: `TYPE_CHECKING`: they import the client's helpers, and the two would be an import cycle (CodeQL `py/cyclic-import`);
+#: a type checker sees these names through `__getattr__` (`Any`).
 _ELSEWHERE = {
     **dict.fromkeys(
         (
