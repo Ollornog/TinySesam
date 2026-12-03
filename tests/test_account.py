@@ -327,7 +327,7 @@ ok("Account page replaceable via set_template")
 # R8-6: The user sets key and passkey names themselves, and the account page wrote them raw into
 # innerHTML. A key named <img src=x onerror=…> ran as code — also in the browser of an admin
 # who looks at the page. Every API field that goes into the markup there must pass through esc0.
-from tinysesam.templates import _ACCOUNT_JS  # noqa: E402
+from tinysesam._account_page import _ACCOUNT_JS  # noqa: E402
 
 _fields = _re.findall(r"(\S{0,6})\b([kps])\.(name|prefix|id|method|ip|user_agent)\b", _ACCOUNT_JS)
 _raw = [f"{v}{o}.{f}" for v, o, f in _fields if not v.endswith("esc0(")]
@@ -356,7 +356,7 @@ if _node:
 
     _script = _ACCOUNT_JS.split("<script>", 1)[1].rsplit("</script>", 1)[0].replace(_PP, "")
     # `__TXT__` is the language table, which `render_page` fills in (T-29): do the same, in the page's language.
-    from tinysesam.templates import _account_texts  # noqa: E402
+    from tinysesam._account_page import _account_texts  # noqa: E402
 
     _script = _script.replace("__TXT__", _account_texts(auth))
     _probe = (

@@ -13,7 +13,7 @@ Pinned here:
   (e) a feature that is off loads nothing: with every feature of the registry `tinysesam/_features.py` off, none of
       its building blocks is imported and none of its routes exists after start and a first request; switched on, a
       feature loads its blocks and registers its routes (counter-probe)
-  (f) size: no module in `tinysesam/` has 2,500 lines or more, `manager.py` and `store.py` stay below 2,000 (M-1)
+  (f) size: no module in `tinysesam/` has 2,000 lines or more, `manager.py` and `store.py` stay below 1,500 (M-1)
 
     python tests/run_all.py test_store_parts.py
 """
@@ -249,12 +249,12 @@ r.check(
 all_sizes = {
     str(p.relative_to(PKG)): len(p.read_text(encoding="utf-8").splitlines()) for p in sorted(PKG.rglob("*.py"))
 }
-# The limits are counted on the formatted layout (T-231): the format pass lengthened the package by 14 per cent
-# (`manager.py` by 36), which moved the old 2,000 / 1,500 to 2,500 / 2,000 — no module was split or grown for it.
-too_big = {k: v for k, v in all_sizes.items() if v >= 2500}
+# The limits are counted on the formatted layout (T-231). The format pass lengthened the package by 14 per cent; T-231
+# raised the limits to 2,500 / 2,000 for that, T-237 split the five modules over the old ones and brought them back.
+too_big = {k: v for k, v in all_sizes.items() if v >= 2000}
 r.check(
-    "(f) no module in tinysesam/ has 2,500 lines or more; manager.py and store.py stay below 2,000",
-    not too_big and all_sizes["manager.py"] < 2000 and all_sizes["store.py"] < 2000 and len(all_sizes) >= 60,
+    "(f) no module in tinysesam/ has 2,000 lines or more; manager.py and store.py stay below 1,500",
+    not too_big and all_sizes["manager.py"] < 1500 and all_sizes["store.py"] < 1500 and len(all_sizes) >= 60,
     f"too big: {too_big}, manager.py {all_sizes['manager.py']}, store.py {all_sizes['store.py']}",
 )
 

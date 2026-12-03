@@ -99,19 +99,29 @@ Restart the service afterwards; `pip freeze | grep -i tinysesam` names the commi
 
 The core is split into building blocks, one per feature (T-112); a feature that is switched off loads none of its code.
 
-- `tinysesam/manager.py`: the `TinySesam` class — constructor, class attributes, the index `_PART_METHODS`. Its methods
+- `tinysesam/manager.py`: the `TinySesam` class — constructor, class attributes; the index of its building blocks
+  `_PART_METHODS` lives in `_parts_manager.py` (as `PART_METHODS`, T-237). Its methods
   live in `tinysesam/_manager_<part>.py` (users, API keys, factors, sign-in, account, forward auth, LDAP, SAML, QR, …)
   and load on first use; `_manager_startup.py` holds the constructor's tail (clients of the sign-in methods, start
   checks of existing data), so `manager.py` keeps room below its limit.
 - `tinysesam/store.py`: the SQLite core; the other queries in `tinysesam/_store_<part>.py`, the schema in
-  `_store_schema.py`, loaded the same way.
+  `_store_schema.py`, loaded the same way; the index of the parts in `_parts_store.py`.
+- `tinysesam/templates.py`: the registry of the built-in pages and their shared helpers; the account page in
+  `_account_page.py` (its sections, CSS and script also serve the action pages), loaded on its first render.
+- `tinysesam/router.py`: the routes of the built-in pages; a feature's routes in `_routes_<feature>.py` (forward auth,
+  SAML, trusted browsers, …), registered only when the feature is on.
+- `tinysesam/gate_client.py`: the gate client (identify, guards, middleware); the views of TinySesam's data (top bar,
+  account, administration, action pages, spec §8) in `_gate_views.py` and the permission registration (spec §3.4) in
+  `_gate_permissions.py`; the building blocks all three share (the errors, the strict JSON decoding, the bounded fetch)
+  in `_gate_base.py`. The dependencies run one way — the base imports nothing of the others, the two modules only the
+  base — and `gate_client` re-exports every name with its type (`tests/test_gate_client.py`).
 - `tinysesam/_features.py`: the feature registry — per feature its configuration switch, building blocks and routes.
   A new feature registers here; its routes are added by the router only when the switch is on (as
   `_routes_forward.py` for forward auth), and heavy optional libraries are imported inside its functions.
 - `tinysesam/config_check.py`: every contradiction of a configuration; rules by feature in `_config_check_<part>.py`,
   shared helpers in `_config_check_base.py`.
-- Limits: no module in `tinysesam/` reaches 2,500 lines, `manager.py` and `store.py` stay below 2,000 (counted on
-  the formatted layout, T-231; they were 2,000 and 1,500 before the format pass lengthened the files);
+- Limits: no module in `tinysesam/` reaches 2,000 lines, `manager.py` and `store.py` stay below 1,500 (counted on
+  the formatted layout; T-237 split the modules the format pass of T-231 had pushed over them);
   `tests/test_store_parts.py` checks them, the indexes and that switched-off features load nothing.
 
 ## Style

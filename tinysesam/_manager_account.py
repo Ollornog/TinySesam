@@ -530,7 +530,7 @@ def account_overview(
     pending = self._approvals_pending(row)
     account = f"{base}/auth/account{q}"
     links = {"account": account if cfg.account_enabled else None}
-    # A section's link only where the page has the section (the same conditions as `templates._account`).
+    # A section's link only where the page has the section (the same conditions as `_account_page.page`).
     offered = {
         "sessions": True,
         "totp": totp is not None,

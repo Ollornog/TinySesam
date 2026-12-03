@@ -10,7 +10,7 @@ travel through the application.
 The register (`ACTIONS`) holds every action with its scope (`own`: the own account; `admin`: an account the viewer
 administers, `_admin_actions`, T-147), its step-up class (`window`: the window of a
 fresh confirmation, `_require_fresh`; `each`: one step-up per action, the confirmation of the approvals), the sections of
-the account page it shows (`templates.account_sections`: the page does exactly what the account page does, with the
+the account page it shows (`_account_page.account_sections`: the page does exactly what the account page does, with the
 same script and the same routes behind it) and whether it asks the step-up as it opens (`fresh`; the routes behind it
 ask anyway).
 
@@ -217,14 +217,14 @@ def page(auth, ctx: dict) -> str:
     """An action page (template `action`, replaceable with `auth.set_template("action", fn)`): the heading in the
     application's name, the sections of the action, the way back. ctx: everything of the account page (`user`,
     `methods`, …), the frame of `_area.context`, `action` (the register entry), `available`, `way_back`, `done`."""
-    from . import _area
+    from . import _account_page, _area
     from . import templates as _templates
 
     t = auth.t
     action: Action = ctx["action"]
     if action.scope == "admin":
         return admin_page(auth, ctx)
-    sections = _templates.account_sections(auth, ctx)
+    sections = _account_page.account_sections(auth, ctx)
     body = [_area.heading(auth, ctx, t(f"act.{action.name}"))]
     if ctx.get("available"):
         body += [sections.get(s) or "" for s in action.sections]
@@ -244,11 +244,11 @@ def page(auth, ctx: dict) -> str:
     if ctx.get("available"):
         body.append(
             _DONE_JS
-            + _templates.account_script(
+            + _account_page.account_script(
                 auth, ctx, "location.pathname+(location.search?location.search+'&':'?')+'revoke_others=1'"
             )
         )
-    head = f"<style>{_templates.ACCOUNT_CSS}{_area._CSS}{_CSS}</style>"
+    head = f"<style>{_account_page.ACCOUNT_CSS}{_area._CSS}{_CSS}</style>"
     return _templates._page(
         auth, t(f"act.{action.name}"), "".join(body), card=False, head=head, ctx=ctx, current="account"
     )

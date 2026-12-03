@@ -25,7 +25,7 @@ FEATURES: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "qr_login": ("qr_login_enabled", ("_manager_qr",), ("/auth/qr",)),
     "resource_locks": ("resource_locks_enabled", ("_manager_resource",), ("/auth/resource/",)),
     "ldap": ("ldap_enabled", ("_manager_ldap",), ("/auth/ldap/",)),
-    "saml": ("saml_enabled", ("_manager_saml", "saml_"), ("/auth/saml/",)),
+    "saml": ("saml_enabled", ("_manager_saml", "_routes_saml", "saml_"), ("/auth/saml/",)),
     "oidc": ("oidc_enabled", ("oidc",), ("/auth/oidc/",)),
     "passkeys": ("passkey_enabled", ("webauthn_",), ("/auth/passkey/",)),
     "oauth": ("oauth_enabled", ("oauth", "_store_oauth"), ("/auth/oauth/", "/.well-known/oauth-authorization-server")),

@@ -7,6 +7,7 @@ sources, the WSGI and ASGI middleware with their guards, failing closed, logs wi
 bar fetch, the import without FastAPI, and a seeded property test over mutated tokens. No network beyond loopback.
 """
 
+import ast
 import asyncio
 import base64
 import http.server
@@ -122,6 +123,41 @@ assert package.TinySesam.__name__ == "TinySesam" and "TinySesam" in dir(package)
 ok(
     "tinysesam.gate_client and tinysesam.approval_token import and work without FastAPI; `tinysesam.TinySesam` loads "
     "on first use"
+)
+
+# ---------- the client's modules depend in one direction (T-237) ----------
+# The building blocks (`_gate_base`) import nothing of the client or its two modules; the views (spec §8) and the
+# permission registration (§3.4) import from the building blocks only; the client imports all three and re-exports
+# their names — the same objects. A cycle would be a CodeQL finding (`py/cyclic-import`) and a hidden order of imports.
+# (Mutation probe: `from .gate_client import GateError` in _gate_views.py, or `from . import gate_client` in a function
+# of _gate_base.py → red.)
+_PKG = pathlib.Path(gc.__file__).parent
+
+
+def package_imports(module: str) -> set:
+    """The package modules `tinysesam/<module>.py` imports anywhere (function bodies included, as CodeQL counts them)."""
+    out = set()
+    for node in ast.walk(ast.parse((_PKG / f"{module}.py").read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom) and node.level == 1:
+            out |= {node.module} if node.module else {a.name for a in node.names}
+    return out
+
+
+_GATE = {"gate_client", "_gate_base", "_gate_views", "_gate_permissions"}
+assert package_imports("_gate_base") & _GATE == set(), package_imports("_gate_base")
+assert package_imports("_gate_views") & _GATE == {"_gate_base"}, package_imports("_gate_views")
+assert package_imports("_gate_permissions") & _GATE == {"_gate_base"}, package_imports("_gate_permissions")
+assert package_imports("gate_client") & _GATE == {"_gate_base", "_gate_views", "_gate_permissions"}
+_by_module = {}
+for _name in gc.__all__:
+    _by_module.setdefault(getattr(getattr(gc, _name), "__module__", "tinysesam.gate_client"), set()).add(_name)
+assert {"parse_account", "Topbar", "fetch_topbar"} <= _by_module["tinysesam._gate_views"], _by_module
+assert {"register_permissions", "RegistrationFailed"} <= _by_module["tinysesam._gate_permissions"], _by_module
+assert {"GateError", "MalformedToken", "Expired"} <= _by_module["tinysesam._gate_base"], _by_module
+assert gc.GateError is __import__("tinysesam._gate_base", fromlist=["GateError"]).GateError
+ok(
+    "gate_client: the building blocks import nothing of the client, the views and the permission registration only "
+    "the building blocks; the client re-exports all three"
 )
 
 # ---------- configuration errors stop the start ----------

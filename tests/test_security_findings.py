@@ -967,7 +967,8 @@ r.check("a real page name still works", real_goes, "the list is too narrow")
 # The list in the code must match the pages that render_page really serves — otherwise it
 # silently goes stale again.
 source = "\n".join(
-    (root / "tinysesam" / f).read_text(encoding="utf-8") for f in ("router.py", "manager.py", "admin.py")
+    (root / "tinysesam" / f).read_text(encoding="utf-8")
+    for f in ("router.py", "_routes_saml.py", "manager.py", "admin.py")
 )
 rendered = set(re.findall(r'render_page\(\s*"([a-z_]+)"', source))
 absent = sorted(rendered - set(auth_tpl.PAGES))
@@ -1022,7 +1023,7 @@ r.check(
 
 # Hygiene: no raw text in an HTTPException any more — otherwise the gap grows back by itself.
 raw = []
-for module in ("manager.py", "router.py", "admin.py", "oidc.py", "webauthn_.py", "saml_.py"):
+for module in ("manager.py", "router.py", "_routes_saml.py", "admin.py", "oidc.py", "webauthn_.py", "saml_.py"):
     source = (Path(__file__).resolve().parent.parent / "tinysesam" / module).read_text(encoding="utf-8")
     for nr, line in enumerate(source.splitlines(), 1):
         if re.search(r'HTTPException\(\s*\d+\s*,\s*[fr]?"', line):

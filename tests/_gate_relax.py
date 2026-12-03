@@ -13,7 +13,7 @@ import contextlib
 import hashlib
 import hmac
 
-from tinysesam import gate_client as gc
+from tinysesam import _gate_base, _gate_views, gate_client as gc
 
 
 def _lenient_b64(segment):
@@ -188,6 +188,20 @@ RELAXATIONS = {
 #: Replacements that are built from the original function (wrappers).
 _WRAPPERS = {_alg_verify, _embedded_select}
 
+#: The module a check lives in when it is not `gate_client` itself (T-237): the views of spec §8 and the client's shared
+#: building blocks (the strict JSON decoding) have modules of their own.
+_OWNER = {
+    "_safe_href": _gate_views,
+    "_unique_pairs": _gate_base,
+    "_decode_utf8": _gate_base,
+    "_check_bom": _gate_base,
+    "_json_constant": _gate_base,
+}
+
+
+def _module(attribute):
+    return _OWNER.get(attribute, gc)
+
 
 @contextlib.contextmanager
 def relaxed(*names):
@@ -196,15 +210,17 @@ def relaxed(*names):
     try:
         for name in names:
             for attribute, replacement in RELAXATIONS[name].items():
-                original = getattr(gc, attribute)
+                original = getattr(_module(attribute), attribute)
                 saved.setdefault(attribute, original)
-                setattr(gc, attribute, replacement(original) if replacement in _WRAPPERS else replacement)
+                setattr(
+                    _module(attribute), attribute, replacement(original) if replacement in _WRAPPERS else replacement
+                )
         yield
     finally:
         for attribute, original in saved.items():
-            setattr(gc, attribute, original)
+            setattr(_module(attribute), attribute, original)
 
 
 def snapshot():
     """Every patchable attribute, to prove that `relaxed` restores the module."""
-    return {a: getattr(gc, a) for spec in RELAXATIONS.values() for a in spec}
+    return {a: getattr(_module(a), a) for spec in RELAXATIONS.values() for a in spec}

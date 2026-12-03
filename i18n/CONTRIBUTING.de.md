@@ -88,19 +88,31 @@ Danach den Dienst neu starten; `pip freeze | grep -i tinysesam` nennt den instal
 
 Der Kern ist in Bausteine geteilt, einen je Funktion (T-112); eine abgeschaltete Funktion lädt nichts von ihrem Code.
 
-- `tinysesam/manager.py`: die Klasse `TinySesam` — Konstruktor, Klassenattribute, der Index `_PART_METHODS`. Ihre
+- `tinysesam/manager.py`: die Klasse `TinySesam` — Konstruktor, Klassenattribute; der Index ihrer Bausteine
+  `_PART_METHODS` liegt in `_parts_manager.py` (als `PART_METHODS`, T-237). Ihre
   Methoden liegen in `tinysesam/_manager_<teil>.py` (Konten, API-Keys, Faktoren, Anmeldung, Konto, Forward-Auth, LDAP,
   SAML, QR, …) und laden beim ersten Gebrauch; `_manager_startup.py` hält das Ende des Konstruktors (Clients der
   Anmeldeverfahren, Startprüfungen des Bestands), damit `manager.py` unter seiner Grenze Luft behält.
 - `tinysesam/store.py`: der SQLite-Kern; die übrigen Abfragen in `tinysesam/_store_<teil>.py`, das Schema in
-  `_store_schema.py`, genauso geladen.
+  `_store_schema.py`, genauso geladen; der Index der Teile in `_parts_store.py`.
+- `tinysesam/templates.py`: das Register der eingebauten Seiten und ihre gemeinsamen Helfer; die Kontoseite in
+  `_account_page.py` (ihre Abschnitte, ihr CSS und Skript dienen auch den Aktionsseiten), geladen beim ersten Zeichnen.
+- `tinysesam/router.py`: die Routen der eingebauten Seiten; die Routen einer Funktion in `_routes_<funktion>.py`
+  (Forward-Auth, SAML, vertraute Browser, …), nur bei eingeschalteter Funktion registriert.
+- `tinysesam/gate_client.py`: der Gate-Client (Identifizieren, Wächter, Middleware); die Sichten auf TinySesams Daten
+  (Kopfleiste, Konto, Verwaltung, Aktionsseiten, Spezifikation §8) in `_gate_views.py` und die Registrierung der
+  Berechtigungen (§3.4) in `_gate_permissions.py`; die Grundbausteine, die alle drei teilen (die Fehler, das strikte
+  JSON, der begrenzte Abruf), in `_gate_base.py`. Die Abhängigkeiten laufen in eine Richtung — die Basis importiert
+  nichts von den anderen, die zwei Module nur die Basis —, und `gate_client` re-exportiert jeden Namen mit seinem Typ
+  (`tests/test_gate_client.py`).
 - `tinysesam/_features.py`: das Funktionsregister — je Funktion ihr Schalter in der Konfiguration, ihre Bausteine und
   Routen. Eine neue Funktion trägt sich hier ein; ihre Routen fügt der Router nur bei eingeschaltetem Schalter hinzu
   (wie `_routes_forward.py` für Forward-Auth), und schwere optionale Bibliotheken werden in ihren Funktionen importiert.
 - `tinysesam/config_check.py`: jeder Widerspruch einer Konfiguration; Regeln je Funktion in `_config_check_<teil>.py`,
   gemeinsame Helfer in `_config_check_base.py`.
-- Grenzen: kein Modul in `tinysesam/` erreicht 2.500 Zeilen, `manager.py` und `store.py` bleiben unter 2.000 (auf dem
-  formatierten Zeilenbild gezählt, T-231; vor dem Format-Durchlauf waren es 2.000 und 1.500);
+- Grenzen: kein Modul in `tinysesam/` erreicht 2.000 Zeilen, `manager.py` und `store.py` bleiben unter 1.500 (auf dem
+  formatierten Zeilenbild gezählt; T-237 hat die Module geteilt, die der Format-Durchlauf von T-231 darüber geschoben
+  hatte);
   `tests/test_store_parts.py` prüft sie, die Indizes und dass abgeschaltete Funktionen nichts laden.
 
 ## Stil
