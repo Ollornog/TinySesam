@@ -1014,8 +1014,8 @@ for what, path, old, new, red in (
     (
         "a German log/exception text in the package",
         "tinysesam/ldap_.py",
-        ': search rejected "',
-        ': Suche abgewiesen "',
+        ": search rejected (",
+        ": Suche abgewiesen (",
         True,
     ),
     (

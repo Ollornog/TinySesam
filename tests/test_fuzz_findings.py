@@ -407,7 +407,7 @@ _ENTRY = re.compile(r"^(\d+)\. `(\w+)`", re.M)
 _HEADING = re.compile(r"^# -{5,} (\d+)\.(?:–(\d+)\.)? ", re.M)
 _RUN = re.compile(r'_fuzz\.run\(\s*"(\w+)"')
 _FINDING = re.compile(r"^(\d+)\. ", re.M)
-_LABEL = re.compile(r'^ok\("(\d+)(?:–(\d+))?:', re.M)
+_LABEL = re.compile(r'^ok\(\s*"(\d+)(?:–(\d+))?:', re.M)
 _COUNT = {
     "README.md": re.compile(r"\(Hypothesis, (\d+) targets"),
     "i18n/README.de.md": re.compile(r"\(Hypothesis, (\d+) Ziele"),
@@ -529,7 +529,12 @@ for what, suites, findings, readmes in (
         FINDINGS.replace("\n19. `POST /auth/password`", "\n18. `POST /auth/password`"),
         READMES,
     ),
-    ("a finding without its ok line", SUITES, FINDINGS.replace('ok("19:', 'ok("done:'), READMES),
+    (
+        "a finding without its ok line",
+        SUITES,
+        FINDINGS.replace('    "19: a new password', '    "done: a new password'),
+        READMES,
+    ),
 ):
     assert numbering_problems(suites, findings, readmes), f"self-probe {what}: the broken numbering passed"
 ok(

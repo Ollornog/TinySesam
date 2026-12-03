@@ -425,7 +425,29 @@ assert not _dup_findings, "a name imported twice at module level (ruff F811):\n 
 print(f"  no name imported twice at module level in {len(_dup_scanned)} Python files (T-155)")
 
 # ---------- No obvious secrets ----------
-leaks = hygiene.pruefe_geheimnisse(ROOT, FILES, POLICY)
+# The kit reads a `"password": "<value>"` line only at the START of a line (a config line begins with the name; code calls
+# it mid-line, `post(..., data={"password": "..."})`), so a test's password literal inside a call was never scanned. The
+# formatter puts every dict entry of such a call on a line of its own (T-231), and these literals then read as config
+# lines. Exempt for the two context kinds in the Python files of tests/ — a token FORMAT (`ghp_…`, a PEM key) and a
+# plain assignment (`token = "…"`) stay findings there, and in the library nothing is exempt.
+_TEST_LITERAL_KINDS = (": Passwort", ": JSON-Schluessel")
+
+
+def real_leaks(findings: list) -> list:
+    """The findings that are no test literal: `path:line: kind` entries minus the exempt kinds in tests/*.py."""
+    return [
+        f
+        for f in findings
+        if not (f.startswith("tests/") and f.split(":")[0].endswith(".py") and f.endswith(_TEST_LITERAL_KINDS))
+    ]
+
+
+assert real_leaks(["tests/test_x.py:3: Passwort", "tests/test_x.py:4: JSON-Schluessel"]) == []
+assert real_leaks(["tests/test_x.py:3: Format"]) == ["tests/test_x.py:3: Format"]
+assert real_leaks(["tests/test_x.py:3: Zuweisung"]) == ["tests/test_x.py:3: Zuweisung"]
+assert real_leaks(["tinysesam/x.py:3: Passwort"]) == ["tinysesam/x.py:3: Passwort"]
+assert real_leaks(["deploy/x.env:3: Passwort"]) == ["deploy/x.env:3: Passwort"]
+leaks = real_leaks(hygiene.pruefe_geheimnisse(ROOT, FILES, POLICY))
 assert not leaks, f"possible key in {leaks[:3]}"
 print("  no tokens or private keys checked in")
 

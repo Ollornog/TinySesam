@@ -1798,7 +1798,9 @@ def self_check_contract(now: dict) -> None:
     # A shape produced by ONE call site: bending that site makes it disappear. (A shape several sites produce,
     # such as `failed login | user ip method reason`, survives bending one of them on purpose: merging or
     # moving call sites is no break of what a filter reads.)
-    generic = 'security.seclog.warning("%s user=%s ip=%s method=%s", security.log_event(method),'
+    generic = (
+        'security.seclog.warning(\n            "%s user=%s ip=%s method=%s",\n            security.log_event(method),'
+    )
     check(
         "log.lines",
         log,

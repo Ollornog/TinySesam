@@ -1146,13 +1146,13 @@ def add_routes(auth, r) -> None:
             auth.audit("oauth_authorize_denied", None, ip, f"client={_detail(q.get('client_id'))} error={e.error}")
             return RedirectResponse(
                 srv.redirect_url(
-                    e.redirect_uri,
-                    error=e.error,  # type: ignore[attr-defined]
+                    e.redirect_uri,  # type: ignore[attr-defined]
+                    error=e.error,
                     error_description=e.description,
-                    state=e.state,
+                    state=e.state,  # type: ignore[attr-defined]
                 ),
                 303,
-            )  # type: ignore[attr-defined]
+            )
         # ADR-14: who opened this request — the person's browser itself (`none`) or a page (`cross-site`, …). Kept with
         # the request: the sign-in and reauth round trips in between are same-origin and say nothing about the start.
         params["fetch_site"] = (request.headers.get("sec-fetch-site") or "").strip().lower()[:20]
