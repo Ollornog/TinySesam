@@ -682,10 +682,67 @@ func TestTenantVectors(t *testing.T) {
 		checkTenantResult(t, "tokens/"+v["id"].(string), ident, err, v["expected"].(map[string]any))
 		count++
 	}
-	if count == 0 {
+	hostCount := 0
+	for _, raw := range doc["token_hosts"].([]any) {
+		v := raw.(map[string]any)
+		in := v["input"].(map[string]any)
+		g := tokenGate(t, in["jwks"], "", "", num(t, in["leeway"]), num(t, in["now"]))
+		m, err := checkTenantMap(tenantMap(t, in["tenants"]))
+		if err != nil {
+			t.Fatalf("token_hosts/%s: %v", v["id"], err)
+		}
+		g.tenants = m
+		g.tokenHosts, err = checkTokenHosts(tokenHostMap(in["token_hosts"]), m)
+		if err != nil {
+			t.Fatalf("token_hosts/%s: %v", v["id"], err)
+		}
+		host, _ := in["host"].(string)
+		ident, _, err := g.VerifyHost(context.Background(), in["jws"].(string), host)
+		checkTenantResult(t, "token_hosts/"+v["id"].(string), ident, err, v["expected"].(map[string]any))
+		hostCount++
+	}
+	if count == 0 || hostCount == 0 {
 		t.Fatal("no tenant vectors")
 	}
-	t.Logf("%d tenant vectors", count)
+	t.Logf("%d tenant vectors, %d with token_hosts", count, hostCount)
+}
+
+func tokenHostMap(raw any) map[string]TokenHost {
+	out := map[string]TokenHost{}
+	for host, entry := range raw.(map[string]any) {
+		e := entry.(map[string]any)
+		out[host] = TokenHost{Issuer: e["issuer"].(string), Audience: e["audience"].(string)}
+	}
+	return out
+}
+
+func TestTokenHostsConfig(t *testing.T) {
+	doc := loadVectors(t, "tenant.json")
+	hosts := tokenHostMap(doc["token_hosts_config"])
+	tenants := map[string]string{"acme.example.com": "acme", "beta.example.com": "beta"}
+	jwks := "https://auth.example.com/auth/gate/jwks.json"
+	good := Config{Mode: TokenMode, JWKSURL: jwks, Tenants: tenants, TokenHosts: hosts}
+	if _, err := New(good); err != nil {
+		t.Fatalf("a valid TokenHosts refused: %v", err)
+	}
+	empty := map[string]TokenHost{"acme.example.com": {Issuer: "", Audience: "a"}, "beta.example.com": hosts["beta.example.com"]}
+	twice := map[string]TokenHost{"acme.example.com": hosts["acme.example.com"], "ACME.example.com.": hosts["acme.example.com"],
+		"beta.example.com": hosts["beta.example.com"]}
+	for name, cfg := range map[string]Config{
+		"no tenants":       {Mode: TokenMode, JWKSURL: jwks, TokenHosts: hosts},
+		"fewer tenants":    {Mode: TokenMode, JWKSURL: jwks, TokenHosts: hosts, Tenants: map[string]string{"acme.example.com": "acme"}},
+		"more tenants":     {Mode: TokenMode, JWKSURL: jwks, TokenHosts: hosts, Tenants: map[string]string{"acme.example.com": "acme", "beta.example.com": "beta", "c.example.com": "c"}},
+		"issuer besides":   {Mode: TokenMode, JWKSURL: jwks, TokenHosts: hosts, Tenants: tenants, Issuer: "https://auth.example.com"},
+		"audience besides": {Mode: TokenMode, JWKSURL: jwks, TokenHosts: hosts, Tenants: tenants, Audience: "acme.example.com"},
+		"empty":            {Mode: TokenMode, JWKSURL: jwks, TokenHosts: map[string]TokenHost{}, Tenants: tenants},
+		"empty issuer":     {Mode: TokenMode, JWKSURL: jwks, TokenHosts: empty, Tenants: tenants},
+		"same host twice":  {Mode: TokenMode, JWKSURL: jwks, TokenHosts: twice, Tenants: tenants},
+		"header mode":      {Mode: HeaderMode, TokenHosts: hosts, Tenants: tenants},
+	} {
+		if _, err := New(cfg); err == nil {
+			t.Errorf("TokenHosts accepted: %s", name)
+		}
+	}
 }
 
 func TestTenantConfig(t *testing.T) {

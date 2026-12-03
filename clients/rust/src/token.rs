@@ -4,7 +4,7 @@ use crate::error::{ConfigError, TokenError};
 use crate::identity::{Identity, check_account_kind};
 use crate::keys::{KeySet, PublicKey};
 use crate::strict::{b64url, has_control, json_object};
-use crate::tenant::TenantMap;
+use crate::tenant::{TenantMap, TokenHosts};
 use ed25519_dalek::Signature;
 use serde_json::{Map, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -47,6 +47,7 @@ pub struct TokenConfig {
     audience: String,
     leeway: u32,
     tenants: Option<TenantMap>,
+    hosts: Option<TokenHosts>,
 }
 
 impl TokenConfig {
@@ -68,13 +69,42 @@ impl TokenConfig {
             audience,
             leeway: 0,
             tenants: None,
+            hosts: None,
         })
     }
 
+    /// Issuer and audience per host (spec §3.5, T-199) instead of one pair: one client for many tenant hosts. It
+    /// takes the tenant map, which must name exactly the hosts of `hosts`. The request's host (the `host` of the
+    /// `…_for_host` methods) alone selects the pair, before the token is read; a host outside it is
+    /// [`TokenError::Tenant`]. [`issuer`](Self::issuer) and [`audience`](Self::audience) are empty then.
+    pub fn per_host(tenants: TenantMap, hosts: TokenHosts) -> Result<TokenConfig, ConfigError> {
+        hosts.matches(&tenants)?;
+        Ok(TokenConfig {
+            issuer: String::new(),
+            audience: String::new(),
+            leeway: 0,
+            tenants: Some(tenants),
+            hosts: Some(hosts),
+        })
+    }
+
+    /// The issuer and audience a token for `host` must carry: the configured pair, or with
+    /// [`per_host`](Self::per_host) the host's — `TokenError::Tenant` for a host outside it. Call it before the
+    /// token is read.
+    pub fn expected_for_host(&self, host: Option<&str>) -> Result<(&str, &str), TokenError> {
+        match &self.hosts {
+            Some(hosts) => hosts.select(host).ok_or(TokenError::Tenant),
+            None => Ok((self.issuer.as_str(), self.audience.as_str())),
+        }
+    }
+
     /// Check the tenant (spec §3.5): `ts_tenant` must be the tenant of the request's host (the `host` of the
-    /// `…_for_host` methods), and becomes [`Identity::tenant`]; without a map the claim is never read.
+    /// `…_for_host` methods), and becomes [`Identity::tenant`]; without a map the claim is never read. Not for a
+    /// [`per_host`](Self::per_host) configuration, which has its map already: it stays as it is then.
     pub fn with_tenants(mut self, tenants: TenantMap) -> TokenConfig {
-        self.tenants = Some(tenants);
+        if self.hosts.is_none() {
+            self.tenants = Some(tenants);
+        }
         self
     }
 
@@ -123,11 +153,12 @@ impl TokenConfig {
         now: i64,
         host: Option<&str>,
     ) -> Result<Verified, TokenError> {
+        let (issuer, audience) = self.expected_for_host(host)?;
         key.0
             .verify_strict(token.signing_input.as_bytes(), &token.signature)
             .map_err(|_| TokenError::Signature)?;
         let claims = json_object(&token.payload).ok_or(TokenError::Malformed)?;
-        self.check_claims(&claims, now)?;
+        self.check_claims(&claims, now, issuer, audience)?;
         let mut identity = identity_from_claims(&claims)?;
         if let Some(tenants) = &self.tenants {
             let value = match claims.get("ts_tenant") {
@@ -156,12 +187,19 @@ impl TokenConfig {
         now: i64,
         host: Option<&str>,
     ) -> Result<Verified, TokenError> {
+        self.expected_for_host(host)?; // T-199: the host first, before the token is read
         let token = precheck(jws)?;
         let key = keys.get(token.kid()).ok_or(TokenError::Kid)?.clone();
         self.finish_for_host(token, &key, now, host)
     }
 
-    fn check_claims(&self, c: &Map<String, Value>, now: i64) -> Result<(), TokenError> {
+    fn check_claims(
+        &self,
+        c: &Map<String, Value>,
+        now: i64,
+        issuer: &str,
+        audience: &str,
+    ) -> Result<(), TokenError> {
         use TokenError::Claims as Bad;
         let iss = c.get("iss").and_then(Value::as_str).ok_or(Bad)?;
         let sub = c.get("sub").and_then(Value::as_str).ok_or(Bad)?;
@@ -204,10 +242,10 @@ impl TokenConfig {
         // with the identity claims above).
         let text = |name: &str| c.get(name).and_then(Value::as_str).unwrap_or_default();
         check_account_kind(text("ts_kind"), text("ts_auth")).ok_or(Bad)?;
-        if iss != self.issuer {
+        if iss != issuer {
             return Err(TokenError::Issuer);
         }
-        if !aud.contains(&self.audience.as_str()) {
+        if !aud.contains(&audience) {
             return Err(TokenError::Audience);
         }
         if exp <= nbf || exp - nbf > MAX_LIFETIME {

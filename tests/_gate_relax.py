@@ -180,6 +180,10 @@ RELAXATIONS = {
     "kind_no_consistency": {"_check_kind_consistent": _nothing},
     "groups_no_trim": {"_trim_group": lambda part: part},
     "tenant_any": {"_check_tenant": lambda value, host, tenants: value if isinstance(value, str) else ""},
+    # T-199: an unknown host takes the first host's issuer and audience instead of failing.
+    "token_host_any": {
+        "_check_token_host": lambda host, hosts: hosts.get(gc._request_host(host)) or next(iter(hosts.values()))
+    },
     "tenant_casefold": {"_check_tenant": _tenant_casefold},
     "tenant_claim_loose": {"_check_tenant_claim": lambda claims: claims.get("ts_tenant")},
     "topbar_any_href": {"_safe_href": lambda href: isinstance(href, str)},

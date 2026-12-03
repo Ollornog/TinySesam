@@ -30,6 +30,7 @@ final readonly class Gate
      * @param list<IpPrefix> $proxies
      * @param \Closure(): int $now
      * @param ?array<string, string> $tenants
+     * @param ?array<string, array{string, string}> $tokenHosts
      */
     private function __construct(
         public string $mode,
@@ -44,6 +45,7 @@ final readonly class Gate
         private ?LoggerInterface $logger,
         private \Closure $now,
         private ?array $tenants = null,
+        private ?array $tokenHosts = null,
     ) {
     }
 
@@ -101,9 +103,9 @@ final readonly class Gate
      * Token mode: verify the gate token itself and ignore every Remote-* header. Exactly one of $gateKeys, $jwksUrl
      * and $keySource is required.
      *
-     * @param string $issuer TinySesam's base_url without a trailing slash, exactly
+     * @param string $issuer TinySesam's base_url without a trailing slash, exactly (required unless $tokenHosts)
      * @param string $audience the exact string the proxy names in audience_whitelist, including `|roles=...` when the
-     *                         route requires roles; never derived from the request
+     *                         route requires roles; never derived from the request (required unless $tokenHosts)
      * @param ?list<string> $gateKeys fixed public keys, each the output of `tinysesam gate-key` (standard Base64)
      * @param ?string $jwksUrl the key set address, normally `https://<auth host>/auth/gate/jwks.json`; https, or http
      *                         to a loopback address only
@@ -118,12 +120,16 @@ final readonly class Gate
      * @param ?\Closure(): int $clock the current time in seconds since the epoch, for tests
      * @param ?array<array-key, mixed> $tenants host name => tenant ID (spec section 3.5): ts_tenant must be the
      *                                         tenant of the request's Host
+     * @param ?array<array-key, mixed> $tokenHosts host name => ['issuer' => …, 'audience' => …] instead of $issuer and
+     *                                            $audience (spec section 3.5, T-199): one gate for many tenant hosts;
+     *                                            needs $tenants with the same hosts; the request's Host alone selects
+     *                                            the entry, before the token is read (outside it: `tenant`)
      *
      * @throws ConfigError
      */
     public static function tokenMode(
-        string $issuer,
-        string $audience,
+        string $issuer = '',
+        string $audience = '',
         ?array $gateKeys = null,
         ?string $jwksUrl = null,
         int $leewaySeconds = 0,
@@ -135,8 +141,16 @@ final readonly class Gate
         ?LoggerInterface $logger = null,
         ?\Closure $clock = null,
         ?array $tenants = null,
+        ?array $tokenHosts = null,
     ): self {
-        if ($issuer === '' || $audience === '') {
+        $tenantMap = Tenant::map($tenants);
+        $hosts = null;
+        if ($tokenHosts !== null) {
+            if ($issuer !== '' || $audience !== '') {
+                throw new ConfigError('tokenHosts replaces issuer and audience: give one or the other');
+            }
+            $hosts = Tenant::tokenHosts($tokenHosts, $tenantMap);
+        } elseif ($issuer === '' || $audience === '') {
             throw new ConfigError('token mode needs issuer and audience');
         }
         if ($leewaySeconds < 0 || $leewaySeconds > self::MAX_LEEWAY) {
@@ -192,7 +206,8 @@ final readonly class Gate
             $tokenHeader ?? '',
             $logger,
             $clock ?? time(...),
-            Tenant::map($tenants),
+            $tenantMap,
+            $hosts,
         );
     }
 
@@ -286,10 +301,15 @@ final readonly class Gate
             if ($this->keys === null) {
                 throw new GateError(ErrorClass::Internal, 'verify needs token mode');
             }
+            [$issuer, $audience] = [$this->issuer, $this->audience];
+            if ($this->tokenHosts !== null) {
+                // T-199: the host alone selects issuer and audience, before the token is read.
+                [$issuer, $audience] = Tenant::select($host, $this->tokenHosts);
+            }
             $now = ($this->now)();
             $token = Token::parse($jws);
             $key = $this->keys->lookup($token->kid);
-            $claims = Token::finish($token, $key, $this->issuer, $this->audience, $this->leeway, $now);
+            $claims = Token::finish($token, $key, $issuer, $audience, $this->leeway, $now);
             $identity = Token::identity($claims);
             if ($this->tenants !== null) {
                 try {

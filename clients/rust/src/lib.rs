@@ -71,7 +71,7 @@ pub use remote::{
     MonotonicClock, RemoteKeys,
 };
 pub use source::{GATE_COOKIE, TokenSource};
-pub use tenant::{TENANT_HEADER, TenantMap, request_host};
+pub use tenant::{TENANT_HEADER, TenantMap, TokenHosts, request_host};
 pub use token::{
     ALGORITHM, Claims, MAX_LEEWAY, MAX_LIFETIME, MAX_TOKEN_BYTES, TOKEN_TYPE, TokenConfig,
     TokenVerifier, Unverified, Verified, precheck, unix_now,

@@ -183,6 +183,10 @@ as a person is `token` + `user`. `headerNames.kind` follows a renamed `forward_h
   automation key of the application's service account, scope `permissions:register`; it grants nothing);
   `registerRequest` checks a manifest without sending it (`ConfigError`), a refusal by TinySesam rejects with
   `RegistrationFailed`. `parseAccount` normalizes `permissions` (`app`, `names`).
+- **One token-mode gate for many tenant hosts** (spec §3.5, T-199): `createGate({ mode: 'token', tenants, tokenHosts:
+  { 'acme.example.com': { issuer: 'https://acme.example.com', audience: 'acme.example.com' }, … }, … })` instead of
+  `issuer` and `audience`; `tenants` must name exactly the same hosts. The request's host is looked up first (outside
+  the map: `tenant`, before the token is read), then the token is checked against that host's pair.
 - **Tenants** (spec §3.5): `createGate({ mode: 'header', tenants: { 'acme.example.com': 'acme' } })` (token mode
   alike) checks that `Remote-Tenant` / `ts_tenant` is the tenant of the request's `Host` and fills `identity.tenant`;
   a missing one, another tenant's or a host outside the map is the class `tenant`. Without the map both are ignored.

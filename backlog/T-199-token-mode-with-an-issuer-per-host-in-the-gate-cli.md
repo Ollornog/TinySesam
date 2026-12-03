@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Token mode with an issuer per host in the gate clients
-status: offen
+status: erledigt
 id: T-199
 milestone: M-7
 points: 3

@@ -1,6 +1,7 @@
 package tinysesam
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -65,6 +66,46 @@ func checkTenantMap(m map[string]string) (map[string]string, error) {
 			return nil, configError("Tenants: a value is no tenant ID")
 		}
 		out[key] = tenant
+	}
+	return out, nil
+}
+
+// TokenHost is one entry of Config.TokenHosts (T-199): the issuer and audience a token on that host must carry.
+type TokenHost struct {
+	Issuer   string
+	Audience string
+}
+
+// checkTokenHosts validates Config.TokenHosts against the tenant mapping: the same hosts exactly, no host twice, no
+// empty issuer or audience. The messages name the host, never anything else.
+func checkTokenHosts(m map[string]TokenHost, tenants map[string]string) (map[string]TokenHost, error) {
+	if tenants == nil {
+		return nil, configError("TokenHosts needs Tenants with the same hosts")
+	}
+	if len(m) == 0 {
+		return nil, configError("TokenHosts is empty — leave it nil and set Issuer and Audience")
+	}
+	out := make(map[string]TokenHost, len(m))
+	for host, th := range m {
+		key := RequestHost(host)
+		if key == "" {
+			return nil, configError(fmt.Sprintf("TokenHosts: %q is no host name", host))
+		}
+		if _, dup := out[key]; dup {
+			return nil, configError(fmt.Sprintf("TokenHosts: the host %q twice", key))
+		}
+		if th.Issuer == "" || th.Audience == "" {
+			return nil, configError(fmt.Sprintf("TokenHosts[%q]: Issuer and Audience must not be empty", key))
+		}
+		if _, ok := tenants[key]; !ok {
+			return nil, configError(fmt.Sprintf("TokenHosts and Tenants name different hosts: %q", key))
+		}
+		out[key] = th
+	}
+	for key := range tenants {
+		if _, ok := out[key]; !ok {
+			return nil, configError(fmt.Sprintf("TokenHosts and Tenants name different hosts: %q", key))
+		}
 	}
 	return out, nil
 }

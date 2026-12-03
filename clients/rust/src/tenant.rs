@@ -82,6 +82,73 @@ impl TenantMap {
     }
 }
 
+/// Issuer and audience per host (spec §3.5, T-199): one token-mode client for many tenant hosts. The request's host
+/// alone selects the entry, before the token is read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenHosts(BTreeMap<String, (String, String)>);
+
+impl TokenHosts {
+    /// Entries `(host, issuer, audience)`: at least one, every key a host name, no host twice, no empty or
+    /// control-laden issuer or audience. The messages name the host, never anything else.
+    pub fn new<I, H, S, A>(entries: I) -> Result<TokenHosts, ConfigError>
+    where
+        I: IntoIterator<Item = (H, S, A)>,
+        H: AsRef<str>,
+        S: AsRef<str>,
+        A: AsRef<str>,
+    {
+        let mut out = BTreeMap::new();
+        for (host, issuer, audience) in entries {
+            let key = request_host(host.as_ref());
+            if key.is_empty() {
+                return Err(ConfigError::new(format!(
+                    "token hosts: {:?} is no host name",
+                    host.as_ref()
+                )));
+            }
+            let (issuer, audience) = (issuer.as_ref(), audience.as_ref());
+            let bad = |s: &str| s.is_empty() || s.chars().any(char::is_control);
+            if bad(issuer) || bad(audience) {
+                return Err(ConfigError::new(format!(
+                    "token hosts: {key:?} needs a non-empty issuer and audience"
+                )));
+            }
+            if out
+                .insert(key.clone(), (issuer.to_owned(), audience.to_owned()))
+                .is_some()
+            {
+                return Err(ConfigError::new(format!(
+                    "token hosts: the host {key:?} twice"
+                )));
+            }
+        }
+        if out.is_empty() {
+            return Err(ConfigError::new(
+                "the token hosts are empty — use TokenConfig::new with one issuer and audience",
+            ));
+        }
+        Ok(TokenHosts(out))
+    }
+
+    /// The same hosts as the tenant map, exactly.
+    pub(crate) fn matches(&self, tenants: &TenantMap) -> Result<(), ConfigError> {
+        let only_here = self.0.keys().find(|k| !tenants.0.contains_key(*k));
+        match only_here.or_else(|| tenants.0.keys().find(|k| !self.0.contains_key(*k))) {
+            Some(key) => Err(ConfigError::new(format!(
+                "token hosts and tenant map name different hosts: {key:?}"
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// (issuer, audience) of the request's host — `None` when it is missing or not a key.
+    pub(crate) fn select(&self, host: Option<&str>) -> Option<(&str, &str)> {
+        self.0
+            .get(&request_host(host.unwrap_or_default()))
+            .map(|(i, a)| (i.as_str(), a.as_str()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

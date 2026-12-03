@@ -484,8 +484,68 @@ final class VectorsTest extends TestCase
             });
             $compare("tokens/{$v->id}", $got, $identity, $v->expected);
         }
+        foreach ($doc->token_hosts as $v) {
+            $in = $v->input;
+            $gate = Gate::tokenMode(
+                leewaySeconds: $in->leeway,
+                keySource: new StaticKeys(KeySet::fromJwks(Vectors::encode($in->jwks))),
+                clock: static fn (): int => $in->now,
+                tenants: self::tenantMap($in->tenants),
+                tokenHosts: self::tokenHostMap($in->token_hosts),
+            );
+            $identity = null;
+            $got = Vectors::outcome(static function () use ($gate, $in, &$identity): void {
+                $identity = $gate->verify($in->jws, $in->host)->identity;
+            });
+            $compare("token_hosts/{$v->id}", $got, $identity, $v->expected);
+        }
         self::assertSame([], $problems);
         self::assertGreaterThan(20, \count($doc->headers) + \count($doc->tokens));
+        self::assertGreaterThanOrEqual(8, \count($doc->token_hosts));
+    }
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    private static function tokenHostMap(mixed $raw): array
+    {
+        \assert($raw instanceof \stdClass);
+        $out = [];
+        foreach (get_object_vars($raw) as $host => $entry) {
+            \assert($entry instanceof \stdClass && \is_string($entry->issuer) && \is_string($entry->audience));
+            $out[(string) $host] = ['issuer' => $entry->issuer, 'audience' => $entry->audience];
+        }
+
+        return $out;
+    }
+
+    public function testTokenHostsConfiguration(): void
+    {
+        $doc = Vectors::load('tenant.json');
+        $hosts = self::tokenHostMap($doc->token_hosts_config);
+        $tenants = ['acme.example.com' => 'acme', 'beta.example.com' => 'beta'];
+        $keys = new StaticKeys(KeySet::fromJwks(Vectors::encode($doc->token_hosts[0]->input->jwks)));
+        Gate::tokenMode(keySource: $keys, tenants: $tenants, tokenHosts: $hosts);
+        $bad = [
+            'no tenants' => [null, $hosts, '', ''],
+            'fewer tenants' => [['acme.example.com' => 'acme'], $hosts, '', ''],
+            'more tenants' => [$tenants + ['c.example.com' => 'c'], $hosts, '', ''],
+            'issuer besides' => [$tenants, $hosts, 'https://auth.example.com', ''],
+            'audience besides' => [$tenants, $hosts, '', 'acme.example.com'],
+            'empty' => [$tenants, [], '', ''],
+            'empty issuer' => [$tenants, ['acme.example.com' => ['issuer' => '', 'audience' => 'a']] + $hosts, '', ''],
+            'extra member' => [$tenants, ['acme.example.com' => ['issuer' => 'i', 'audience' => 'a', 'x' => 'y']]
+                + $hosts, '', ''],
+            'same host twice' => [$tenants, $hosts + ['ACME.example.com.' => $hosts['acme.example.com']], '', ''],
+        ];
+        foreach ($bad as $what => [$t, $h, $issuer, $audience]) {
+            try {
+                Gate::tokenMode(issuer: $issuer, audience: $audience, keySource: $keys, tenants: $t, tokenHosts: $h);
+                self::fail("tokenHosts accepted: {$what}");
+            } catch (ConfigError) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     public function testTenantMapConfigurationAndTheRenamedHeader(): void

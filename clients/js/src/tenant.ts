@@ -69,6 +69,67 @@ export function resolveTenants(tenants: unknown): ReadonlyMap<string, string> | 
   return out;
 }
 
+/** One entry of `tokenHosts` (T-199): the issuer and audience a token on that host must carry. */
+export interface TokenHost {
+  readonly issuer: string;
+  readonly audience: string;
+}
+
+/**
+ * Checks `tokenHosts` (spec section 3.5, T-199) against the tenant mapping: at least one entry, every key a host name,
+ * no host twice, exactly issuer and audience (non-empty strings) per host, and the hosts of the mapping exactly. The
+ * messages name the host, never anything else.
+ */
+export function resolveTokenHosts(
+  tokenHosts: unknown,
+  tenants: ReadonlyMap<string, string> | null,
+): ReadonlyMap<string, TokenHost> {
+  if (tenants === null) {
+    throw new ConfigError('tokenHosts needs tenants with the same hosts');
+  }
+  if (typeof tokenHosts !== 'object' || tokenHosts === null || Array.isArray(tokenHosts)) {
+    throw new ConfigError('tokenHosts must be an object host name → { issuer, audience }');
+  }
+  const out = new Map<string, TokenHost>();
+  for (const [host, entry] of Object.entries(tokenHosts)) {
+    const key = requestHost(host);
+    if (key === '') {
+      throw new ConfigError(`tokenHosts: ${JSON.stringify(host)} is no host name`);
+    }
+    if (out.has(key)) {
+      throw new ConfigError(`tokenHosts: the host ${JSON.stringify(key)} twice`);
+    }
+    const e = entry as Record<string, unknown> | null;
+    const members = typeof e === 'object' && e !== null && !Array.isArray(e) ? Object.keys(e).sort() : [];
+    if (members.join() !== 'audience,issuer') {
+      throw new ConfigError(`tokenHosts[${JSON.stringify(key)}]: exactly issuer and audience`);
+    }
+    const { issuer, audience } = e as Record<string, unknown>;
+    if (typeof issuer !== 'string' || issuer === '' || typeof audience !== 'string' || audience === '') {
+      throw new ConfigError(`tokenHosts[${JSON.stringify(key)}]: issuer and audience must be non-empty strings`);
+    }
+    out.set(key, { issuer, audience });
+  }
+  if (out.size === 0) {
+    throw new ConfigError('tokenHosts is empty — leave it out and set issuer and audience');
+  }
+  for (const key of [...out.keys(), ...tenants.keys()]) {
+    if (!out.has(key) || !tenants.has(key)) {
+      throw new ConfigError(`tokenHosts and tenants name different hosts: ${JSON.stringify(key)}`);
+    }
+  }
+  return out;
+}
+
+/** The issuer and audience of the request's host — the host alone selects them; outside the mapping → `tenant`. */
+export function selectTokenHost(host: string | null | undefined, hosts: ReadonlyMap<string, TokenHost>): TokenHost {
+  const found = hosts.get(requestHost(host));
+  if (found === undefined) {
+    throw new GateError('tenant', "the request's host is not in tokenHosts");
+  }
+  return found;
+}
+
 /** The last rule of both modes: the value must be exactly the mapping's tenant of the request's host. */
 export function checkTenant(
   value: string,

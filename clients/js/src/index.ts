@@ -74,7 +74,7 @@ export {
   registerPermissions,
   registerRequest,
 } from './permissions.ts';
-export { DEFAULT_TENANT_HEADER, requestHost } from './tenant.ts';
+export { DEFAULT_TENANT_HEADER, requestHost, type TokenHost } from './tenant.ts';
 export { type Claims, MAX_LEEWAY, MAX_LIFETIME, MAX_TOKEN_BYTES } from './token.ts';
 export {
   fetchTopbar,

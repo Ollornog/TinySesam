@@ -648,5 +648,427 @@
         "error": "claims"
       }
     }
+  ],
+  "token_hosts_config": {
+    "acme.example.com": {
+      "issuer": "https://acme.example.com",
+      "audience": "acme.example.com"
+    },
+    "beta.example.com": {
+      "issuer": "https://beta.example.com",
+      "audience": "beta.example.com"
+    }
+  },
+  "token_hosts": [
+    {
+      "id": "th-valid-acme",
+      "attack": null,
+      "reason": "acme's token on acme's host: its issuer and audience.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2FjbWUuZXhhbXBsZS5jb20iLCJhdWQiOiJhY21lLmV4YW1wbGUuY29tIiwic3ViIjoiMSIsImlhdCI6MTc2NzIyNTYwMCwibmJmIjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDAsImp0aSI6InRoLWFjbWUtMCIsInRzX3VzZXIiOiJhbm5hIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJzZXNzaW9uIiwidHNfa2luZCI6InVzZXIiLCJ0c190ZW5hbnQiOiJhY21lIn0.CBqkHd-hSDLR4ydXjUlLtncUjMJZTxWs7IllWysm0KiOepMfBiVZzVDtzBImiPreFqyL_H_DbqlRXnt_nlC1CA",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "acme.example.com",
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "tenant": "acme"
+      }
+    },
+    {
+      "id": "th-valid-beta",
+      "attack": null,
+      "reason": "beta's token on beta's host, the host in another form (case, port, trailing dot).",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2JldGEuZXhhbXBsZS5jb20iLCJhdWQiOiJiZXRhLmV4YW1wbGUuY29tIiwic3ViIjoiMSIsImlhdCI6MTc2NzIyNTYwMCwibmJmIjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDAsImp0aSI6InRoLWJldGEtMCIsInRzX3VzZXIiOiJhbm5hIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJzZXNzaW9uIiwidHNfa2luZCI6InVzZXIiLCJ0c190ZW5hbnQiOiJiZXRhIn0.mh-TkNKbxluhfwKKdaFSr-1N9LL9Z_NnJn4n95rgGs54g_bm1kPVTJAnoDooeiYvNBX3ZS-4ssu7d2JdO-JDDA",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "BETA.example.com.:443",
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": true,
+        "tenant": "beta"
+      }
+    },
+    {
+      "id": "th-cross-issuer",
+      "attack": "issuer",
+      "reason": "A token for beta's host with beta's audience and tenant, but acme's issuer: refused by the issuer of the host.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2FjbWUuZXhhbXBsZS5jb20iLCJhdWQiOiJiZXRhLmV4YW1wbGUuY29tIiwic3ViIjoiMSIsImlhdCI6MTc2NzIyNTYwMCwibmJmIjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDAsImp0aSI6InRoLWNyb3NzLTAiLCJ0c191c2VyIjoiYW5uYSIsInRzX2dyb3VwcyI6ImVkaXRvcnMiLCJ0c19pZCI6IjEiLCJ0c19hdXRoIjoic2Vzc2lvbiIsInRzX2tpbmQiOiJ1c2VyIiwidHNfdGVuYW50IjoiYmV0YSJ9.U8RGEu76cTSo3jr_C8Hi7BWeC-NQR-aB-45ys4-SpV33MpcWrNnpb4PPdQioznoh7sie6g0swJRZhzBQ6Oc1DA",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "beta.example.com",
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "issuer"
+      }
+    },
+    {
+      "id": "th-acme-on-beta",
+      "attack": "tenant-other-host",
+      "reason": "acme's own token on beta's host: the host's issuer refuses it first.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2FjbWUuZXhhbXBsZS5jb20iLCJhdWQiOiJhY21lLmV4YW1wbGUuY29tIiwic3ViIjoiMSIsImlhdCI6MTc2NzIyNTYwMCwibmJmIjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDAsImp0aSI6InRoLWFjbWUtMCIsInRzX3VzZXIiOiJhbm5hIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJzZXNzaW9uIiwidHNfa2luZCI6InVzZXIiLCJ0c190ZW5hbnQiOiJhY21lIn0.CBqkHd-hSDLR4ydXjUlLtncUjMJZTxWs7IllWysm0KiOepMfBiVZzVDtzBImiPreFqyL_H_DbqlRXnt_nlC1CA",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "beta.example.com",
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "issuer"
+      }
+    },
+    {
+      "id": "th-other-audience",
+      "attack": "audience",
+      "reason": "acme's issuer and tenant with beta's audience on acme's host: the audience refuses it.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2FjbWUuZXhhbXBsZS5jb20iLCJhdWQiOiJiZXRhLmV4YW1wbGUuY29tIiwic3ViIjoiMSIsImlhdCI6MTc2NzIyNTYwMCwibmJmIjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDAsImp0aSI6InRoLWF1ZC0wIiwidHNfdXNlciI6ImFubmEiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3RlbmFudCI6ImFjbWUifQ.bhfY8USOd66icQU7E7RlLdIRm4vIk2v1_zrGZ3GQzVGHmoyEMO0KGeXl-MzuJgH39hmY-ACRLsAwLshGAlo1Dg",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "acme.example.com",
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "audience"
+      }
+    },
+    {
+      "id": "th-tenant-mismatch",
+      "attack": "tenant-other-host",
+      "reason": "acme's issuer and audience but ts_tenant beta: the tenant check refuses it.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2FjbWUuZXhhbXBsZS5jb20iLCJhdWQiOiJhY21lLmV4YW1wbGUuY29tIiwic3ViIjoiMSIsImlhdCI6MTc2NzIyNTYwMCwibmJmIjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDAsImp0aSI6InRoLXRlbmFudC0wIiwidHNfdXNlciI6ImFubmEiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3RlbmFudCI6ImJldGEifQ.o004XteKxq6WuhYH3b1hlN92UgpiRXVE5WCgUawKpdyHmEIAJjhtXDixWCn_GAQcSiEHDS3Ts0U_HgYsPqzODA",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "acme.example.com",
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "th-host-unknown",
+      "attack": "tenant-other-host",
+      "reason": "A host outside the mapping: refused as tenant — the token's claims choose nothing.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2FjbWUuZXhhbXBsZS5jb20iLCJhdWQiOiJhY21lLmV4YW1wbGUuY29tIiwic3ViIjoiMSIsImlhdCI6MTc2NzIyNTYwMCwibmJmIjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDAsImp0aSI6InRoLWFjbWUtMCIsInRzX3VzZXIiOiJhbm5hIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJzZXNzaW9uIiwidHNfa2luZCI6InVzZXIiLCJ0c190ZW5hbnQiOiJhY21lIn0.CBqkHd-hSDLR4ydXjUlLtncUjMJZTxWs7IllWysm0KiOepMfBiVZzVDtzBImiPreFqyL_H_DbqlRXnt_nlC1CA",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "other.example.com",
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "th-host-unknown-malformed",
+      "attack": "tenant-other-host",
+      "reason": "A host outside the mapping is refused before the token is checked: even a malformed token gives tenant.",
+      "input": {
+        "jws": "not.a.token",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "other.example.com",
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "th-host-missing",
+      "attack": "tenant-other-host",
+      "reason": "No Host at all: refused as tenant.",
+      "input": {
+        "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6ImEwMzM1MDdjYTYxYWQ5NzkifQ.eyJpc3MiOiJodHRwczovL2FjbWUuZXhhbXBsZS5jb20iLCJhdWQiOiJhY21lLmV4YW1wbGUuY29tIiwic3ViIjoiMSIsImlhdCI6MTc2NzIyNTYwMCwibmJmIjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDAsImp0aSI6InRoLWFjbWUtMCIsInRzX3VzZXIiOiJhbm5hIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJzZXNzaW9uIiwidHNfa2luZCI6InVzZXIiLCJ0c190ZW5hbnQiOiJhY21lIn0.CBqkHd-hSDLR4ydXjUlLtncUjMJZTxWs7IllWysm0KiOepMfBiVZzVDtzBImiPreFqyL_H_DbqlRXnt_nlC1CA",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": null,
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "tenant"
+      }
+    },
+    {
+      "id": "th-malformed-known-host",
+      "attack": "segments",
+      "reason": "On a host of the mapping the token's own checks come in their order: a malformed token is malformed.",
+      "input": {
+        "jws": "not.a.token",
+        "now": 1767225610,
+        "leeway": 0,
+        "token_hosts": {
+          "acme.example.com": {
+            "issuer": "https://acme.example.com",
+            "audience": "acme.example.com"
+          },
+          "beta.example.com": {
+            "issuer": "https://beta.example.com",
+            "audience": "beta.example.com"
+          }
+        },
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+              "kid": "a033507ca61ad979",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        },
+        "host": "acme.example.com",
+        "tenants": {
+          "acme.example.com": "acme",
+          "beta.example.com": "beta"
+        }
+      },
+      "expected": {
+        "ok": false,
+        "error": "malformed"
+      }
+    }
   ]
 }
