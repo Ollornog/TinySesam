@@ -250,8 +250,10 @@ with `ts_action`, `ts_result` and `state`. An unsafe href, another `returnTo` or
 Back on your page, `parseActionReturn(location.search, state)` reads that way back: `{action, result}` for one of the
 register's actions and results with exactly the state you issued (compared in constant time), `null` for an ordinary
 visit, an `ActionReturnRefused` (`reason` `invalid` or `state`) for anything else — a hint for a message, never a proof.
-The parser is self-contained (`src/action-return.ts`), so a page without a bundler can carry its source; example Ex4
-does.
+The parser is self-contained (`src/action-return.ts`), so a page without a bundler can carry its source. Example Ex4
+shows the other way without a bundler (T-168): its page imports `parseAccount`, `parseAdminAccounts` and
+`parseActionReturn` as module scripts from the client's build (`npm run build`, `dist/`), which its server serves on
+the application's own host — the page normalizes nothing itself.
 
 ## Approval confirmations
 

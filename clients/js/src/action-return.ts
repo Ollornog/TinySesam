@@ -1,7 +1,7 @@
 // The way back of an action page (spec section 8c): the address the person comes back on carries `ts_action`,
 // `ts_result` and `state`. Both declarations below are self-contained — they use no import and no other declaration
-// of this module but each other —, so a page without a bundler can carry their source as it is (example Ex4 does,
-// and the vector test runs that copy too).
+// of this module but each other —, so a page without a bundler or build can carry their source as it is (the vector
+// test runs that copy too). Example Ex4 imports them from the client's build instead (T-168).
 
 /** The way back an action page gave: which action and how it ended — a hint for a message, never a proof. */
 export interface ActionReturn {

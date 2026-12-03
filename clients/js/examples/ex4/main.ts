@@ -11,11 +11,17 @@
 // /.tinysesam/admin/accounts.json — the program keeps no list of accounts and serves no data of its own.
 // The identity comes from the Remote-* headers of the proxy only (spec section 2.1). Bind to loopback or the compose
 // network only: the proxy is the only way in.
+//
+// The page has no bundler (T-168): it reads account.json, the administration data and the way back with the gate
+// client's own functions (parseAccount, parseAdminAccounts, parseActionReturn), imported as module scripts from the
+// client's build — dist/ of `npm run build`, served under /assets/gate/. TS_GATE_DIST names another build directory.
 
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { ActionReturnRefused, createGate, parseActionReturn } from '../../src/index.ts';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createGate } from '../../src/index.ts';
 import { gateMiddleware, identityOf } from '../../src/node.ts';
 
 const APP = 'docs';
@@ -25,10 +31,31 @@ if (process.env.TS_TRUSTED_PROXY) {
 }
 const gate = await createGate({ mode: 'header', trustedProxies: proxies });
 const identify = gateMiddleware(gate);
-// The page has no bundler: it gets the gate client's parser of the way back (spec section 8c) as source in front of
-// its own script. Both declarations are self-contained (src/action-return.ts; the vector test runs this very copy).
-const PARSER = `const tsActionReturn = (() => {\n${ActionReturnRefused}\n${parseActionReturn}\nreturn parseActionReturn;\n})();\n`;
-const SCRIPT = PARSER + readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+// The client's build: every module of dist/, read once at the start — a missing build is an error here, not a page
+// that fails later in the browser. Only these files are served, by name; nothing else of the disk.
+const DIST = process.env.TS_GATE_DIST ?? fileURLToPath(new URL('../../dist/', import.meta.url));
+const MODULES = new Map<string, string>();
+try {
+  for (const name of readdirSync(DIST)) {
+    if (/^[a-z][a-z-]*\.js$/.test(name)) {
+      MODULES.set(name, readFileSync(join(DIST, name), 'utf8'));
+    }
+  }
+} catch {
+  // Reported below with the remedy.
+}
+for (const needed of ['account.js', 'admin-accounts.js', 'action-return.js']) {
+  if (!MODULES.has(needed)) {
+    console.error(`ex4: ${needed} missing in ${DIST} — build the client first: npm ci && npm run build (clients/js)`);
+    process.exit(1);
+  }
+}
+// The page's module script: the client's functions, then the page's own code (examples/ex4/app.js).
+const SCRIPT =
+  "import { parseAccount } from '/assets/gate/account.js';\n" +
+  "import { parseAdminAccounts } from '/assets/gate/admin-accounts.js';\n" +
+  "import { parseActionReturn } from '/assets/gate/action-return.js';\n" +
+  readFileSync(new URL('./app.js', import.meta.url), 'utf8');
 
 /** Text into HTML: every character that could leave the text. */
 function e(s: string): string {
@@ -80,15 +107,26 @@ function page(res: ServerResponse, status: number, title: string, current: strin
       `<link rel=stylesheet href="/.tinysesam/shell.css" nonce="${nonce}"><style nonce="${nonce}">${STYLE}</style>` +
       `</head><body><nav class=nav aria-label="Documents"><b>Documents</b>${link('/', 'Documents')}` +
       `${link('/settings', 'Settings')}</nav><main><h1>${e(title)}</h1>${body}</main>` +
-      (script ? `<script nonce="${nonce}">${script}</script>` : '') +
+      // A module script: its imports (the client's build, same origin) are fetched with this script's nonce.
+      (script ? `<script type=module nonce="${nonce}">${script}</script>` : '') +
       `</body></html>`,
   );
+}
+
+/** A module of the client's build, by name — the page's imports. */
+function gateModule(res: ServerResponse, name: string): void {
+  const body = MODULES.get(name);
+  res.statusCode = body === undefined ? 404 : 200;
+  res.setHeader('content-type', body === undefined ? 'text/plain; charset=utf-8' : 'text/javascript; charset=utf-8');
+  res.setHeader('cache-control', 'no-cache');
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.end(body ?? 'not found');
 }
 
 const server = createServer((req: IncomingMessage, res: ServerResponse) => {
   identify(req, res, () => {
     const id = identityOf(req);
-    const path = (req.url ?? '/').split('?')[0];
+    const path = (req.url ?? '/').split('?')[0] ?? '/';
     if (!id) {
       // Behind the proxy this never happens: forward auth sends the browser to TinySesam's sign-in first.
       page(res, 401, 'Not signed in', '', '<p>Not signed in.</p>');
@@ -99,6 +137,8 @@ const server = createServer((req: IncomingMessage, res: ServerResponse) => {
         return;
       }
       page(res, 200, 'Documents', '/', `${who}<ul><li id=doc-d1>Quarterly report</li></ul>`);
+    } else if (path.startsWith('/assets/gate/')) {
+      gateModule(res, path.slice('/assets/gate/'.length));
     } else if (path === '/settings') {
       // The settings page is drawn in the browser from account.json (app.js); the server sends only the frame.
       const body = '<p id=notice role=status hidden></p><div id=settings aria-live=polite><p>Loading…</p></div>';

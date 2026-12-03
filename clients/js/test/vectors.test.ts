@@ -95,8 +95,8 @@ test('action return vectors', (t) => {
   for (const v of vectors) {
     assert.deepStrictEqual(runActionReturn(parseActionReturn, v), v.expected, `action_returns/${v.id}`);
   }
-  // The copy a page without a bundler carries (example Ex4): the source of both declarations, run where nothing else
-  // of this module or of Node exists, passes the same vectors.
+  // The copy a page without a bundler or build can carry: the source of both declarations, run where nothing else of
+  // this module or of Node exists, passes the same vectors.
   const copy = runInNewContext(`${ActionReturnRefused}\n${parseActionReturn}\nparseActionReturn`, Object.create(null));
   for (const v of vectors) {
     const got = runActionReturn(copy, v);

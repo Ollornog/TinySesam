@@ -155,6 +155,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   job (new leg).
 
 ### Changed
+- **Ex4 reads through the JS client's helpers** (T-168): the settings page of `clients/js/examples/ex4` imports
+  `parseAccount`, `parseAdminAccounts` and `parseActionReturn` as module scripts from the client's build (`npm run
+  build`, `dist/`, served under `/assets/gate/`; `TS_GATE_DIST` names another directory) instead of inlining the
+  parser and normalizing `account.json` itself, and follows `links.next` of the administration data. The image
+  builds the client in a first stage; the CI jobs that start Ex4 install the locked tools (`npm ci`), and
+  `tests/test_headless_browser.py` builds the client into its sandbox and checks that the page imported it.
 - **Top bar with `base_url`: the difference between the component and `auth.topbar()` is named and tested**
   (T-163): with `base_url` set, `topbar.json` (and so the shell component) names TinySesam's own pages as absolute
   addresses on it, because a page on another host reads it, while `auth.topbar(request)` names them as paths, drawn
