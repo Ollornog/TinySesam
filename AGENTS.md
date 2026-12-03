@@ -23,7 +23,7 @@ with their front door: keep the surface small, every feature optional, and prove
 | `tinysesam/templates.py`, `_account_page.py`, `theme.py`, `topbar.py`, `_shell.py`, `dialog.py`, `c22.css` | built-in pages, design tokens (the only place with colour values), top bar (top or side), the shell component `<ts-shell>` (`shell.js`/`shell.css`), own dialogs, C22 adapter |
 | `tinysesam/oidc.py`, `saml_.py`, `ldap_.py`, `webauthn_.py`, `totp.py`, `passwords.py` | sign-in methods; optional ones live behind extras |
 | `tinysesam/oauth.py` | OAuth 2.1 authorization server for MCP clients (ADR-11) |
-| `tinysesam/gate.py`, `gateway.py`, `gate_client.py` | gate token (ADR-9), the ready-to-run OIDC gateway, the gate client for WSGI/ASGI apps without FastAPI (T-86; every check a small function, relaxed one at a time by `tests/_gate_relax.py`; the views of spec §8 in `_gate_views.py`, the permission registration in `_gate_permissions.py`) |
+| `tinysesam/gate.py`, `gateway.py`, `gate_client.py` | gate token (ADR-9), the ready-to-run OIDC gateway, the gate client for WSGI/ASGI apps without FastAPI (T-86; every check a small function, relaxed one at a time by `tests/_gate_relax.py`; the views of spec §8 in `_gate_views.py`, the permission registration in `_gate_permissions.py`, their shared building blocks in `_gate_base.py`) |
 | `tinysesam/vault.py` | encryption of reversible secrets at rest |
 | `tinysesam/messages.py` | UI texts, English plus German translation |
 | `tinysesam/__main__.py`, `_diagnose.py` | CLI `python -m tinysesam` (`passwd`, `backup`, `restore`, `owner`, `unlock`, `keys`, `gate-key`, `diagnose`, …) |

@@ -33,6 +33,7 @@ import json
 from collections.abc import Callable, Mapping
 from typing import Any, Optional
 
+from . import _gate_base as _gb
 from . import gate_client as _gc
 from .errors import ConfigError
 
@@ -233,18 +234,18 @@ def _verify_signature(parsed, public: bytes) -> None:
 
 
 def _is_int(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= _gc._MAX_SAFE_INTEGER
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= _gb._MAX_SAFE_INTEGER
 
 
 def _is_value(value: Any) -> bool:
     """A field value of an entry: a string, an integer within ±(2^53 − 1), a boolean — nothing else."""
     if isinstance(value, bool) or isinstance(value, str):
         return True
-    return isinstance(value, int) and -_gc._MAX_SAFE_INTEGER <= value <= _gc._MAX_SAFE_INTEGER
+    return isinstance(value, int) and -_gb._MAX_SAFE_INTEGER <= value <= _gb._MAX_SAFE_INTEGER
 
 
 def _text(value: Any, limit: int = _MAX_TEXT) -> bool:
-    return isinstance(value, str) and 0 < len(value) <= limit and not _gc._has_control(value)
+    return isinstance(value, str) and 0 < len(value) <= limit and not _gb._has_control(value)
 
 
 def _check_present(claims: dict) -> None:
@@ -380,7 +381,7 @@ class JWKSKeys:
     def __init__(self, url: str):
         import urllib.parse
 
-        target = _gc._check_fetch_url(url, "JWKSKeys")
+        target = _gb._check_fetch_url(url, "JWKSKeys")
         if urllib.parse.urlsplit(target).path.rstrip("/").endswith("/gate/jwks.json"):
             raise ConfigError(
                 "JWKSKeys: that is the GATE key set — confirmations have their own, "
@@ -388,7 +389,7 @@ class JWKSKeys:
             )
         self.url = target
         self._cache = _gc._JWKSCache(
-            lambda: _gc._read_limited(target, {"Accept": "application/json"}, _gc._FETCH_TIMEOUT, _gc._MAX_JWKS_BYTES)
+            lambda: _gb._read_limited(target, {"Accept": "application/json"}, _gb._FETCH_TIMEOUT, _gb._MAX_JWKS_BYTES)
         )
 
     def at(self, now: int) -> "_FetchedLookup":

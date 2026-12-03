@@ -1,9 +1,10 @@
 """The application's views of TinySesam's data, for the gate client (`tinysesam.gate_client`, spec §8): the top bar
 (§8, §8d), the own account (§8a), the administration's accounts (§8b) and the action pages' links and returns (§8c).
 
-T-237: until then part of `gate_client.py`, which re-exports every public name and loads this module on the first use
-of one of them — an application that only identifies requests never loads it. Only the standard library; every check
-is a small function of its own, as in the client (`tests/_gate_relax.py` relaxes them one at a time).
+T-237: until then part of `gate_client.py`, which re-exports every public name. It imports only from the client's
+building blocks (`_gate_base.py`), never from the client itself: the dependencies run one way.
+Only the standard library; every check is a small function of its own, as in the client (`tests/_gate_relax.py`
+relaxes them one at a time).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, Optional
 
 from .errors import ConfigError
-from .gate_client import (
+from ._gate_base import (
     _FETCH_TIMEOUT,
     _MAX_JWKS_BYTES,
     GateError,

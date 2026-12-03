@@ -125,43 +125,39 @@ ok(
     "on first use"
 )
 
-# ---------- the views (spec §8) and the permissions (spec §3.4) load on first use (T-237) ----------
-# ruff's F822 (a name of `__all__` the module does not define) is off for gate_client.py; this check stands in for it.
-# (Mutation probe: an unconditional `from . import _gate_views` in gate_client.py, or a name dropped from `_ELSEWHERE`
-# → red.)
-lazy = (
-    "import sys\n"
-    "from tinysesam import gate_client as gc\n"
-    "loaded = lambda: sorted(m.rsplit('.', 1)[1] for m in sys.modules if m.startswith('tinysesam._gate_'))\n"
-    "gc.GateClient(mode='header')\n"
-    "at_import = loaded()\n"
-    "gc.parse_topbar({})\n"
-    "after_views = loaded()\n"
-    "from tinysesam.gate_client import register_request\n"
-    "print(at_import, after_views, loaded(), sep='|')\n"
-)
-r = subprocess.run([sys.executable, "-c", lazy], cwd=ROOT, capture_output=True, text=True, timeout=60)
-assert r.returncode == 0, r.stderr[-2000:]
-assert r.stdout.strip() == "[]|['_gate_views']|['_gate_permissions', '_gate_views']", r.stdout
-_owner = {name: getattr(gc, name).__module__ for name in gc.__all__ if hasattr(getattr(gc, name), "__module__")}
-_elsewhere = {n for n, m in _owner.items() if m != "tinysesam.gate_client"}
-assert _elsewhere == set(gc._ELSEWHERE) - {"SIGNED_OUT_ACCOUNT"}, sorted(_elsewhere ^ set(gc._ELSEWHERE))
-assert set(gc._ELSEWHERE) <= set(gc.__all__) and set(gc._ELSEWHERE) <= set(dir(gc))
-_defined = set()
-for _node in ast.parse(pathlib.Path(gc.__file__).read_text(encoding="utf-8")).body:
-    if isinstance(_node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        _defined.add(_node.name)
-    elif isinstance(_node, (ast.Assign, ast.AnnAssign)):
-        _defined |= {
-            t.id
-            for t in (_node.targets if isinstance(_node, ast.Assign) else [_node.target])
-            if isinstance(t, ast.Name)
-        }
-_undefined = set(gc.__all__) - _defined
-assert _undefined == set(gc._ELSEWHERE), sorted(_undefined ^ set(gc._ELSEWHERE))
+# ---------- the client's modules depend in one direction (T-237) ----------
+# The building blocks (`_gate_base`) import nothing of the client or its two modules; the views (spec §8) and the
+# permission registration (§3.4) import from the building blocks only; the client imports all three and re-exports
+# their names — the same objects. A cycle would be a CodeQL finding (`py/cyclic-import`) and a hidden order of imports.
+# (Mutation probe: `from .gate_client import GateError` in _gate_views.py, or `from . import gate_client` in a function
+# of _gate_base.py → red.)
+_PKG = pathlib.Path(gc.__file__).parent
+
+
+def package_imports(module: str) -> set:
+    """The package modules `tinysesam/<module>.py` imports anywhere (function bodies included, as CodeQL counts them)."""
+    out = set()
+    for node in ast.walk(ast.parse((_PKG / f"{module}.py").read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom) and node.level == 1:
+            out |= {node.module} if node.module else {a.name for a in node.names}
+    return out
+
+
+_GATE = {"gate_client", "_gate_base", "_gate_views", "_gate_permissions"}
+assert package_imports("_gate_base") & _GATE == set(), package_imports("_gate_base")
+assert package_imports("_gate_views") & _GATE == {"_gate_base"}, package_imports("_gate_views")
+assert package_imports("_gate_permissions") & _GATE == {"_gate_base"}, package_imports("_gate_permissions")
+assert package_imports("gate_client") & _GATE == {"_gate_base", "_gate_views", "_gate_permissions"}
+_by_module = {}
+for _name in gc.__all__:
+    _by_module.setdefault(getattr(getattr(gc, _name), "__module__", "tinysesam.gate_client"), set()).add(_name)
+assert {"parse_account", "Topbar", "fetch_topbar"} <= _by_module["tinysesam._gate_views"], _by_module
+assert {"register_permissions", "RegistrationFailed"} <= _by_module["tinysesam._gate_permissions"], _by_module
+assert {"GateError", "MalformedToken", "Expired"} <= _by_module["tinysesam._gate_base"], _by_module
+assert gc.GateError is __import__("tinysesam._gate_base", fromlist=["GateError"]).GateError
 ok(
-    "gate_client: the views and the permission registration load on first use, not with the client; the names of "
-    "__all__ it does not define are exactly the ones it loads, each from its module, and in dir()"
+    "gate_client: the building blocks import nothing of the client, the views and the permission registration only "
+    "the building blocks; the client re-exports all three"
 )
 
 # ---------- configuration errors stop the start ----------

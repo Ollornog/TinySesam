@@ -101,7 +101,10 @@ Der Kern ist in Bausteine geteilt, einen je Funktion (T-112); eine abgeschaltete
   (Forward-Auth, SAML, vertraute Browser, …), nur bei eingeschalteter Funktion registriert.
 - `tinysesam/gate_client.py`: der Gate-Client (Identifizieren, Wächter, Middleware); die Sichten auf TinySesams Daten
   (Kopfleiste, Konto, Verwaltung, Aktionsseiten, Spezifikation §8) in `_gate_views.py` und die Registrierung der
-  Berechtigungen (§3.4) in `_gate_permissions.py`, re-exportiert und beim ersten Gebrauch eines ihrer Namen geladen.
+  Berechtigungen (§3.4) in `_gate_permissions.py`; die Grundbausteine, die alle drei teilen (die Fehler, das strikte
+  JSON, der begrenzte Abruf), in `_gate_base.py`. Die Abhängigkeiten laufen in eine Richtung — die Basis importiert
+  nichts von den anderen, die zwei Module nur die Basis —, und `gate_client` re-exportiert jeden Namen mit seinem Typ
+  (`tests/test_gate_client.py`).
 - `tinysesam/_features.py`: das Funktionsregister — je Funktion ihr Schalter in der Konfiguration, ihre Bausteine und
   Routen. Eine neue Funktion trägt sich hier ein; ihre Routen fügt der Router nur bei eingeschaltetem Schalter hinzu
   (wie `_routes_forward.py` für Forward-Auth), und schwere optionale Bibliotheken werden in ihren Funktionen importiert.

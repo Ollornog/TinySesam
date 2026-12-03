@@ -112,7 +112,9 @@ The core is split into building blocks, one per feature (T-112); a feature that 
   SAML, trusted browsers, …), registered only when the feature is on.
 - `tinysesam/gate_client.py`: the gate client (identify, guards, middleware); the views of TinySesam's data (top bar,
   account, administration, action pages, spec §8) in `_gate_views.py` and the permission registration (spec §3.4) in
-  `_gate_permissions.py`, re-exported and loaded on the first use of one of their names.
+  `_gate_permissions.py`; the building blocks all three share (the errors, the strict JSON decoding, the bounded fetch)
+  in `_gate_base.py`. The dependencies run one way — the base imports nothing of the others, the two modules only the
+  base — and `gate_client` re-exports every name with its type (`tests/test_gate_client.py`).
 - `tinysesam/_features.py`: the feature registry — per feature its configuration switch, building blocks and routes.
   A new feature registers here; its routes are added by the router only when the switch is on (as
   `_routes_forward.py` for forward auth), and heavy optional libraries are imported inside its functions.

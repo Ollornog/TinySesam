@@ -5,7 +5,7 @@
 # The hook picks tests by NAME of the changed file; a change in spec/ or deploy/forward-auth/ names no test. Two extras:
 #
 # 1. The Python gate client (T-150): a change of the specification spec/, its generators or tinysesam/gate_client.py
-#    (with its modules _gate_views.py and _gate_permissions.py, T-237) runs the client's vector and HTTP suites. The other clients' jobs (client-go, -js, -php, -rust) run in the sprint lane
+#    (with its modules _gate_base.py, _gate_views.py and _gate_permissions.py, T-237) runs the client's vector and HTTP suites. The other clients' jobs (client-go, -js, -php, -rust) run in the sprint lane
 #    on such a change on their own: scripts/_client_scope.sh.
 # 2. The gate-Caddy suite (T-116): a change of the forward-auth templates or the Caddy build runs it — it builds the
 #    Caddy with Docker once and keeps it by content (tests/_gate_caddy_binary.py). Without Docker (or without a module
@@ -30,7 +30,7 @@ for cand in .venv/bin/python "${common%/.git}/.venv/bin/python" "${VIRTUAL_ENV:+
 done
 
 # 1. Python gate client: vectors (spec/vectors against the client and the generators), HTTP and middleware.
-if grep -qE '^(spec/|scripts/_(gate|approval)_vectors\.py$|tinysesam/(gate_client|_gate_views|_gate_permissions)\.py$)' <<<"$changed"; then
+if grep -qE '^(spec/|scripts/_(gate|approval)_vectors\.py$|tinysesam/(gate_client|_gate_base|_gate_views|_gate_permissions)\.py$)' <<<"$changed"; then
     echo "  python gate client: spec/ or the client changed — its vector and HTTP suites"
     if [[ -z "$py" ]]; then
         echo "  python gate client: NOT checked here (no Python with FastAPI) — the PR CI runs the suites" >&2

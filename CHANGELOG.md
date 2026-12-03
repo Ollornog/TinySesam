@@ -11,9 +11,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   moved from `templates.py` to `_account_page.py`, the SAML routes from `router.py` to `_routes_saml.py` (a building
   block of the feature `saml`), the indexes of the building blocks to `_parts_manager.py` and `_parts_store.py`, and the
   gate client's views (top bar, account, administration, action pages) and permission registration to
-  `_gate_views.py` and `_gate_permissions.py`. `tinysesam.gate_client` re-exports every name and loads the two on the
-  first use of one of them — an application that only identifies requests loads neither (`tests/test_gate_client.py`).
-  The public surface is unchanged. The fuzz target `approval_token` (`tests/test_fuzz_tokens.py`) draws the digest
+  `_gate_views.py` and `_gate_permissions.py`, the building blocks they share with the client (the errors, the strict
+  JSON decoding, the bounded fetch) to `_gate_base.py`; the dependencies run one way, and `tinysesam.gate_client`
+  re-exports every name with its type (`tests/test_gate_client.py`). The public surface is unchanged; the gate
+  client's error classes now report the module `tinysesam._gate_base` (`GateError.__module__`). The fuzz target `approval_token` (`tests/test_fuzz_tokens.py`) draws the digest
   claim replaced by other text as a branch of its own: its self-probe (no digest check) had been caught only by chance
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 

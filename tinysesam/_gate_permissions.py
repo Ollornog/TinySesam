@@ -1,7 +1,7 @@
 """Registering an application's permissions with TinySesam, for the gate client (`tinysesam.gate_client`, spec §3.4).
 
-T-237: until then part of `gate_client.py`, which re-exports every public name and loads this module on the first use
-of one of them.
+T-237: until then part of `gate_client.py`, which re-exports every public name. It imports only from the client's
+building blocks (`_gate_base.py`), never from the client itself: the dependencies run one way.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import urllib.request
 from typing import Any
 
 from .errors import ConfigError
-from .gate_client import (
+from ._gate_base import (
     _FETCH_TIMEOUT,
     _MAX_JWKS_BYTES,
     GateError,
