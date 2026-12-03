@@ -1663,7 +1663,7 @@ links = [["Documents", "/"]]
 above "Sign in to <application>" on the gate's sign-in page, beside the name in the frame and on the area. There is no
 look per application beyond name and icon. The area lives on TinySesam's origin, never on the application's behind a
 proxy: an XSS of the application could otherwise post TinySesam's forms. A sign-in link, a reset link, an address-change
-link, an e-mail confirmation (registration) or an invitation (`create_invite(…, app=)`, the panel's `app`) asked for in
+link, an e-mail confirmation (registration) or an invitation (`create_invite(…, app=)`, the select of the panel's invitation form) asked for in
 an application's frame carries that frame in its token: the page the mail opens stands in the same frame.
 
 As a library, the application puts its own layout around TinySesam's pages — the area included — with `page_layout`:
@@ -2927,7 +2927,9 @@ All optional (on/off by config), usable individually and combined, front end rep
   form? Take the base from `auth.public_base(request)` — empty means "no trusted address, abort" —
   never from `str(request.base_url)`.
 - **Registration + invitation:** `allow_signup` (+ `signup_verify_email`, `signup_invite_only`);
-  admin invite `auth.create_invite(email, base_url, roles=…)`. Each mailed link has **its own
+  admin invite `auth.create_invite(email, base_url, roles=…)`, or in the panel: *New user → Invite by link* (with
+  `magiclink_enabled`) takes the address and roles of the form and an app frame for the registration page, and shows
+  the link once (T-157). Each mailed link has **its own
   endpoint**: `/auth/verify/{token}` (address confirmation), `/auth/invite/{token}` (invitation),
   `/auth/reset?token=…` (password reset). They depend on their own feature, not on the magic link —
   turning `magiclink_enabled` off no longer takes confirmation and invitation with it.

@@ -5,6 +5,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **Invitations from the panel, with the application's frame** (T-157): the new-account form of the admin panel
+  offers *Invite by link* (with `magiclink_enabled` and `allow_signup`; a delegate with `invite`): the address and
+  roles of the form, a select of the configured app frames (`forward_apps[host]` with a name and `home` or `links`)
+  for the registration page, the link shown once with a copy button. Until now the field existed only in the JSON
+  API (`POST <admin>/api/invite`, `app`, T-152). `tests/test_browser.py` (`invite_panel`) invites from the panel and
+  registers on the page the link opens, in that application's frame.
 - **The administration data in pages, with a fixed number of database queries** (T-167):
   `/.tinysesam/admin/accounts.json` asked the database about fifteen times per account (106 statements for 7 accounts,
   781 for 52); now one answer takes 10 for an administrator and 9 for a delegate, however many accounts there are —

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Panel field for the app of an invitation
-status: offen
+status: erledigt
 points: 1
 id: T-157
 milestone: M-7
