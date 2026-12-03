@@ -5,6 +5,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- **A German README for every example deployment** (T-169): `deploy/ex1`, `deploy/ex3` and `deploy/ex4` have a
+  `README.de.md` beside the English one (the English stays the reference; both link to each other).
+  `tests/test_repo.py` requires one for every `deploy/ex*/README.md`, with the same heading structure — with a
+  self-probe for a missing and a short one.
 - **Invitations from the panel, with the application's frame** (T-157): the new-account form of the admin panel
   offers *Invite by link* (with `magiclink_enabled` and `allow_signup`; a delegate with `invite`): the address and
   roles of the form, a select of the configured app frames (`forward_apps[host]` with a name and `home` or `links`)

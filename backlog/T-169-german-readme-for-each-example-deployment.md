@@ -1,7 +1,7 @@
 ---
 type: Task
 title: German README for each example deployment
-status: offen
+status: erledigt
 points: 2
 id: T-169
 milestone: M-7
