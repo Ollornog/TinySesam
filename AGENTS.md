@@ -56,8 +56,9 @@ python tests/run_all.py test_core.py     # one suite while you work
 - `tests/test_browser.py` drives headless Chrome against the showcase (console errors, CSP, dialogs, light/dark).
   Without Chrome it skips — a skip is not a green; run it before a UI change goes out. Every browser suite drives
   Chrome through `tests/_cdp.py`; change the signed-in account only with its `switch_account` (it leaves the page
-  first — a request the old page still sends would carry the next account's cookie, T-145), and wait for events in
-  the page (`until`), not for the clock.
+  first — a request the old page still sends would carry the next account's cookie, T-145; `tests/test_repo.py` keeps
+  every DevTools cookie command inside `tests/_cdp.py`, T-233), and wait for events in the page (`until`), not for the
+  clock.
 - `tests/test_repo.py` is the hygiene test: versions agree, no secrets, no private infrastructure, generated files
   current, every Python block of the READMEs, this file and the skill runs, every dotted name in the docs exists, no
   call with a side effect inside an `assert` (CodeQL's `py/side-effect-in-assert`), no module imported both as `import M`

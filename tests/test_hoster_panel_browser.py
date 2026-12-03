@@ -100,23 +100,9 @@ async def click(p: Page, tenant_id: str, action: str) -> None:
     await p.js(f"{row(tenant_id)}.querySelector('[data-on={action}]').click();true")
 
 
-async def answer(p: Page, ok_: bool = True, value=None) -> None:
-    """Answer the panel's own dialog (as `test_browser.py` does): fill in, click, wait until this one is gone."""
-    await p.until("!!document.querySelector('dialog.tsdlg[open]')", "no dialog opened")
-    if value is not None:
-        await p.js(f"document.querySelector('dialog.tsdlg[open] input').value={json.dumps(value)};true")
-    button = ".tsdlg-ok" if ok_ else ".tsdlg-cancel"
-    await p.js(
-        f"{{const d=document.querySelector('dialog.tsdlg[open]');window.__tsAnswered=d;"
-        f"d.querySelector('{button}').click()}}true"
-    )
-    await p.until("!(window.__tsAnswered && window.__tsAnswered.isConnected)", "the dialog did not close")
-
-
 async def main_part(p: Page) -> None:
     console_before, failed_before = len(p.console), len(p.failed)
-    await p.go("about:blank")
-    await p.cmd("Network.setCookie", name=COOKIE, value=TOKEN, domain="hoster.example.test", path="/")
+    await p.switch_account(dict(name=COOKIE, value=TOKEN, domain="hoster.example.test", path="/"))
     # The browser's own dialogs would block the page: count every attempt instead.
     await p.cmd(
         "Page.addScriptToEvaluateOnNewDocument",
@@ -165,33 +151,33 @@ async def main_part(p: Page) -> None:
     )
     await p.until("!!document.querySelector('dialog.tsdlg[open]')", "no message after creating")
     assert "beta" in await p.js("document.querySelector('dialog.tsdlg[open]').innerText")
-    await answer(p)
+    await p.answer()
     await p.until(f"!!{row('beta')}", "the new tenant is not listed")
     assert tenants.get_tenant("beta")["hosts"] == ["beta.example.test", "www.beta.example.test"]
     assert tenants.get_tenant("beta")["quotas"] == {"max_accounts": 5}
     await click(p, "beta", "rename")
-    await answer(p, value="Beta GmbH")
+    await p.answer(value="Beta GmbH")
     await p.until(f"{row('beta')}.innerText.includes('Beta GmbH')", "the new name does not show")
     await click(p, "beta", "lock")
-    await answer(p, ok_=False)
+    await p.answer(ok=False)
     assert tenants.get_tenant("beta")["state"] == "active", "Cancel locked the tenant"
     await click(p, "beta", "lock")
-    await answer(p)
+    await p.answer()
     await p.until(f"{row('beta')}.querySelector('.badge.locked')?.textContent==='locked'", "not shown as locked")
     assert tenants.get_tenant("beta")["state"] == "locked"
     await click(p, "beta", "archive")
-    await answer(p)
+    await p.answer()
     await p.until(f"!!{row('beta')}.querySelector('[data-on=del]')", "no delete button for the archived tenant")
     await click(p, "beta", "del")
-    await answer(p, value="Beta")  # the wrong ID: refused, the panel says why
+    await p.answer(value="Beta")  # the wrong ID: refused, the panel says why
     await p.until("!!document.querySelector('dialog.tsdlg[open]')", "no reason for the refusal")
-    await answer(p)
+    await p.answer()
     assert tenants.get_tenant("beta") is not None, "deleted with a wrong typed ID"
     p.failed = [f for f in p.failed if not (f[0] == 409 and "/panel/tenants/beta" in f[1])]
     await click(p, "beta", "del")
-    await answer(p, value="beta")
+    await p.answer(value="beta")
     await p.until("!!document.querySelector('dialog.tsdlg[open]')", "no message after deleting")
-    await answer(p)
+    await p.answer()
     await p.until(f"!{row('beta')}", "the deleted tenant is still listed")
     assert tenants.get_tenant("beta") is None
     assert await p.js("window.__sysdlg") == 0, "a system dialog was called"
@@ -208,7 +194,7 @@ async def main_part(p: Page) -> None:
     )
 
     # P3 — the hoster session does not open a tenant
-    await p.cmd("Network.setCookie", name=COOKIE, value=TOKEN, domain="acme.example.test", path="/")
+    await p.switch_account(dict(name=COOKIE, value=TOKEN, domain="acme.example.test", path="/"))
     await p.go(ACME + "/auth/account", "!!document.querySelector('input[name=username]')")
     assert (await p.js("location.pathname")) == "/auth/login", await p.js("location.href")
     await clean(p, "acme with the hoster's session", console_before, failed_before)

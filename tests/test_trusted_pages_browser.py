@@ -188,12 +188,12 @@ async def own_pages(p) -> None:
         )
         (row,) = own_auth.store.trust_list(uid)
         assert row["public_key"], "the own TOTP page granted no key-bound trust"
-        await p.cmd("Network.deleteCookies", name=own_auth.session_cookie_name, url=own)
+        await p.switch_account(clear=False, delete=(dict(name=own_auth.session_cookie_name, url=own),))
         await own_password()
         assert await p.js("!!document.getElementById('home')"), "the own sign-in did not skip the code"
         assert await p.csp() == [], "CSP violation on the own pages"
         assert not p.console, f"console errors on the own pages: {p.console[:2]}"
-        await p.cmd("Network.deleteCookies", name=own_auth.session_cookie_name, url=own)
+        await p.switch_account(clear=False, delete=(dict(name=own_auth.session_cookie_name, url=own),))
         await p.go(own + "/login", "!!document.querySelector('input[name=password]')")
         await p.js(
             "new Promise(r=>{const q=indexedDB.deleteDatabase('tinysesam-trust');q.onsuccess=q.onerror=()=>r(1)})"
@@ -252,14 +252,14 @@ async def main() -> None:
                 "arrives HttpOnly, SameSite=Lax, path /"
             )
 
-            await p.cmd("Network.deleteCookies", name=auth.session_cookie_name, url=BASE)
+            await p.switch_account(clear=False, delete=(dict(name=auth.session_cookie_name, url=BASE),))
             await password(p)
             assert await p.js("!!document.getElementById('home')"), await p.js("location.href")
             ok("U2 the next sign-in: the password alone lands on the target, no TOTP page")
 
             (row,) = auth.store.trust_list(UID)
             assert row["public_key"], "no key bound to the trust"
-            await p.cmd("Network.deleteCookies", name=auth.session_cookie_name, url=BASE)
+            await p.switch_account(clear=False, delete=(dict(name=auth.session_cookie_name, url=BASE),))
             await p.go(BASE + "/auth/login?next=/", "!!document.querySelector('input[name=password]')")
             ext = await p.js(
                 "tsTrustDb('get').then(k=>k?[k.type,k.extractable,k.algorithm.name,k.algorithm.namedCurve]:null)"
@@ -306,7 +306,7 @@ async def main() -> None:
             )
             assert await p.js("document.querySelectorAll('#tblist li form').length") == 0
             assert not auth.store.trust_list(UID), "revoke all left a row"
-            await p.cmd("Network.deleteCookies", name=auth.session_cookie_name, url=BASE)
+            await p.switch_account(clear=False, delete=(dict(name=auth.session_cookie_name, url=BASE),))
             await password(p)
             assert await p.js("location.pathname") == "/auth/totp", "trust survived the revocation"
             await clean(p, "after the revocation", 0, 0)

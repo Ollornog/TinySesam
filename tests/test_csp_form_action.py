@@ -33,6 +33,7 @@ braucht_modul("websockets")
 braucht_modul("uvicorn")
 import uvicorn  # noqa: E402
 import websockets  # noqa: E402
+from _cdp import Page  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 
 from tinysesam import TinySesam, TinySesamConfig  # noqa: E402
@@ -153,19 +154,8 @@ def _ws_url():
 
 async def _execution():
     async with websockets.connect(_ws_url(), max_size=None) as ws:
-        n = [0]
-
-        async def cmd(method, **params):
-            n[0] += 1
-            await ws.send(json.dumps({"id": n[0], "method": method, "params": params}))
-            while True:
-                m = json.loads(await ws.recv())
-                if m.get("id") == n[0]:
-                    return m.get("result", {})
-
-        async def js(expr):
-            r = await cmd("Runtime.evaluate", expression=expr, returnByValue=True)
-            return r.get("result", {}).get("value")
+        p = Page(ws)
+        cmd, js = p.cmd, p.js
 
         async def wait_on(check, sec=10):
             for _ in range(int(sec / 0.2)):
@@ -174,7 +164,7 @@ async def _execution():
                 await asyncio.sleep(0.2)
             return False
 
-        await cmd("Page.enable")
+        await p.start()
         # (b) Sign-in with next to the allowed second host
         destination = f"http://localhost:{DESTINATION}/target"
         await cmd("Page.navigate", url=f"{BASE}/auth/login?next={destination}")
@@ -190,8 +180,7 @@ async def _execution():
 
         # (c) injected form to a foreign origin
         # Signed out, otherwise /auth/login redirects — to a page of the test app without CSP, and the probe measures nothing.
-        await cmd("Network.enable")
-        await cmd("Network.clearBrowserCookies")
+        await p.switch_account()
         await cmd("Page.navigate", url=f"{BASE}/auth/login")
         assert await wait_on(lambda: js("!!document.querySelector('input[name=password]')")), await js("location.href")
         before = len(DESTINATION_CALLS)

@@ -456,8 +456,7 @@ async def part_trusted(p: Page) -> None:
     import pyotp
 
     assert TOTP, "X7 set up no authenticator app"
-    await p.go("about:blank")
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await p.go(EX4 + "/settings", "!!document.querySelector('input[name=username]')")
     await p.js(
         f"document.querySelector('input[name=username]').value='lou';"
@@ -567,8 +566,7 @@ async def part_admin(p: Page) -> None:
         [("probe-token-hash-2", "refresh", "mcp", now + 3600)],
     )
     auth.start_session(LOU, "password", ua="Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
-    await p.go("about:blank")
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await p.go(EX4 + "/settings", "!!document.querySelector('input[name=username]')")
     await p.js(
         f"document.querySelector('input[name=username]').value='ada';"
@@ -672,8 +670,7 @@ async def part_delegate(p: Page) -> None:
     """X8: a delegate of the application's area — only its scope, only the links TinySesam offers it."""
     dora = int(auth.create_user("dora", password=PW, roles=["docs-admin"]))
     max_ = int(auth.create_user("max", password=PW, roles=["docs-reader"]))
-    await p.go("about:blank")
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await p.go(EX4 + "/settings", "!!document.querySelector('input[name=username]')")
     await p.js(
         "document.querySelector('input[name=username]').value='dora';"
@@ -720,8 +717,7 @@ async def part_delegate(p: Page) -> None:
 async def part_provider(p: Page) -> None:
     """X9: a provider's account beside the local ones — signs in through the provider and gets what a local reader
     gets: the documents (docs.read through the mapped role), the settings page with its own action pages."""
-    await p.go("about:blank")
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await p.go(EX4 + "/settings", "!!document.querySelector('input[name=username]')")
     await sign_in_with_provider(p, "ivy", f"location.origin==={json.dumps(EX4)}&&{SETTINGS}")
     assert idp.signed_in == ["ivy"], idp.signed_in
@@ -778,8 +774,7 @@ async def part_x(p: Page) -> None:
     console_before, failed_before = len(p.console), len(p.failed)
 
     # X1 ─ the local account signs in through TinySesam's page and lands on the settings page.
-    await p.go("about:blank")
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await p.go(EX4 + "/settings", "!!document.querySelector('input[name=username]')")
     assert (await p.js("location.href")).startswith(f"{AUTH}/auth/login"), await p.js("location.href")
     await p.js(

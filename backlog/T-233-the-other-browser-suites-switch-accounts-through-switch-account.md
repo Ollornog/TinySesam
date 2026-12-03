@@ -2,7 +2,7 @@
 id: T-233
 type: Task
 title: "The other browser suites switch accounts through Page.switch_account"
-status: offen
+status: erledigt
 points: 2
 milestone: M-7
 tags: [tests, browser]

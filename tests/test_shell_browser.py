@@ -191,9 +191,11 @@ PARITY_JS = """(()=>{
 
 
 async def as_user(p: Page, auth, uid: int, url: str) -> None:
-    await p.cmd("Network.clearBrowserCookies")
+    """The browser becomes `uid` (`switch_account` leaves the page first) and opens `url`: the origin the next steps
+    (`view` sets the theme in its localStorage) work on."""
     token, _ = auth.start_session(uid, "password")
-    await p.cmd("Network.setCookie", name=auth.session_cookie_name, value=token, url=url)
+    await p.switch_account(dict(name=auth.session_cookie_name, value=token, url=url))
+    await p.go(url + "/")
 
 
 async def part_a(p: Page) -> None:
@@ -337,8 +339,7 @@ async def part_a(p: Page) -> None:
     # 4. T-107: a provider's account beside the local ones — through the provider, the same rules as rita.
     console_before, failed_before = len(p.console), len(p.failed)
     ex2_auth.cfg.base_url = EX2
-    await p.go("about:blank")
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await p.cmd("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
     await p.go(EX2 + "/auth/login", "!!document.querySelector('input[name=username]')")
     await sign_in_with_provider(p, "ida", f"location.origin==={json.dumps(EX2)}&&!document.getElementById('idp-ida')")
@@ -510,11 +511,8 @@ async def part_b(p: Page) -> None:
     drawn = f"!!document.querySelector('ts-shell')&&!!{root}&&!!{root}.querySelector('.tsbar-btn')"
     console_before, failed_before = len(p.console), len(p.failed)
     for uid, name, want in ((SAM, "sam", "Home,Members,Staff"), (MIA, "mia", "Home")):
-        await p.cmd("Network.clearBrowserCookies")
         token, _ = ex1_auth.start_session(uid, "password")
-        await p.cmd(
-            "Network.setCookie", name=ex1_auth.session_cookie_name, value=token, domain=".example.test", path="/"
-        )
+        await p.switch_account(dict(name=ex1_auth.session_cookie_name, value=token, domain=".example.test", path="/"))
         for width, height in SIZES:
             for theme in ("light", "dark"):
                 await p.go(EX1 + "/")  # the origin for localStorage
@@ -623,8 +621,7 @@ async def part_b(p: Page) -> None:
     ok("B4 the application's icon in the frame (frame.icon): before the name, from TinySesam's origin, loaded (T-151)")
 
     # B5 ─ T-107: a provider's account beside the local ones — through the provider, the links of sam (local staff).
-    await p.go("about:blank")
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await p.go(f"http://{AUTH_HOST}/auth/login", "!!document.querySelector('input[name=username]')")
     await sign_in_with_provider(
         p, "ivo", f"location.origin==={json.dumps('http://' + AUTH_HOST)}&&!document.getElementById('idp-ivo')"
