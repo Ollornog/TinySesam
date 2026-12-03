@@ -135,15 +135,8 @@ DOCS = "!!document.getElementById('doc-d1')"
 AREA = "!!document.querySelector('.tiles .tile')"
 
 
-async def leave(p: Page) -> None:
-    """Off every page of the stack before cookies change: no request of the old page races the new account."""
-    await p.go("about:blank")
-
-
 async def as_cookie(p: Page, token: str) -> None:
-    await leave(p)
-    await p.cmd("Network.clearBrowserCookies")
-    await p.cmd("Network.setCookie", name=auth.session_cookie_name, value=token, domain=".example.test", path="/")
+    await p.switch_account(dict(name=auth.session_cookie_name, value=token, domain=".example.test", path="/"))
 
 
 async def to_area(p: Page) -> None:
@@ -159,8 +152,7 @@ async def part_h(p: Page) -> None:
     console_before, failed_before = len(p.console), len(p.failed)
 
     # H1 ─ the local account signs in through the pages.
-    await leave(p)
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await p.go(EX3 + "/", "!!document.querySelector('input[name=username]')")
     assert (await p.js("location.href")).startswith(f"{AUTH}/auth/login"), await p.js("location.href")
     assert await p.js("document.querySelector('h1').textContent") == "Sign in to Documents"
@@ -235,8 +227,7 @@ async def part_h(p: Page) -> None:
     ok("H2 a tile opens TinySesam's account page in the application's frame")
 
     # H3 ─ the provider's account through the provider, the administrator, an account without the permission.
-    await leave(p)
-    await p.cmd("Network.clearBrowserCookies")
+    await p.switch_account()
     await p.go(EX3 + "/", "!!document.querySelector('input[name=username]')")
     # The first round brings the group team-docs as a role; nothing is assigned to it yet, so the application refuses —
     # as in production, until an administrator assigns docs.read to the imported group (the panel's Permissions).

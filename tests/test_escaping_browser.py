@@ -190,7 +190,7 @@ async def main() -> None:
         async with websockets.connect(chrome.new_tab(), max_size=30_000_000) as ws:
             p = Page(ws)
             await p.start()
-            await p.cmd("Network.setCookie", name=auth.session_cookie_name, value=MIA_SESSION, url=BASE)
+            await p.switch_account(dict(name=auth.session_cookie_name, value=MIA_SESSION, url=BASE))
             await account_page(p)
             await check(p, "the account page", fields=("key8", "pw8", "pk8", "Probe/8"))
             shown = await p.js(SHOWN)
@@ -201,7 +201,7 @@ async def main() -> None:
                 "violation"
             )
 
-            await p.cmd("Network.setCookie", name=auth.session_cookie_name, value=ADA_SESSION, url=BASE)
+            await p.switch_account(dict(name=auth.session_cookie_name, value=ADA_SESSION, url=BASE))
             view = "!!document.getElementById('view')&&document.getElementById('view').innerText"
             await panel(p, "", f"{view}.includes('u8')")
             await check(p, "the panel's account list")
@@ -237,11 +237,11 @@ async def main() -> None:
             # E3 — the self-probe: one escape taken out of each page's own script, the search must find the markup.
             try:
                 PLANTED[:] = [("esc0(k.name)", "k.name"), ("${esc(u.display_name)||", "${u.display_name||")]
-                await p.cmd("Network.setCookie", name=auth.session_cookie_name, value=MIA_SESSION, url=BASE)
+                await p.switch_account(dict(name=auth.session_cookie_name, value=MIA_SESSION, url=BASE))
                 await account_page(p)
                 assert "esc0(k.name)" not in await p.js("document.documentElement.outerHTML"), "the probe missed"
                 assert await scan(p, "the account page (planted)"), "the planted innerHTML went unnoticed"
-                await p.cmd("Network.setCookie", name=auth.session_cookie_name, value=ADA_SESSION, url=BASE)
+                await p.switch_account(dict(name=auth.session_cookie_name, value=ADA_SESSION, url=BASE))
                 await panel(p, f"#user/{MIA}", f"{view}.includes('key8')")
                 assert "${esc(u.display_name)||" not in await p.js("document.documentElement.outerHTML"), (
                     "the probe missed"

@@ -517,6 +517,40 @@ runner = read("tests", "run_all.py")
 assert 'glob.glob(os.path.join(HERE, "test_*.py"))' in runner, "run_all no longer collects automatically"
 print(f"  {len(suites)} suites, all covered by the collective run")
 
+
+# ---------- A browser suite changes cookies only through tests/_cdp.py (T-145, T-233) ----------
+# A cookie changed under an open page races the page's own requests: one it sends next goes out with the next account's
+# cookie, or with none (T-145, S6 #425). `Page.switch_account` leaves the page first; every cookie command of the
+# DevTools protocol lives in tests/_cdp.py and nowhere else.
+_COOKIE_COMMAND = re.compile(r"Network\.(clearBrowserCookies|setCookie|setCookies|deleteCookies)\b")
+
+
+def cookie_commands(source: str) -> list:
+    """Line numbers of every DevTools cookie command in `source`."""
+    return [n for n, line in enumerate(source.splitlines(), 1) if _COOKIE_COMMAND.search(line)]
+
+
+# Self-probe: the forms the suites used are caught, `switch_account` and a cookie of a plain HTTP client are not.
+assert cookie_commands('await p.cmd("Network.clearBrowserCookies")\n') == [1]
+assert cookie_commands('x = 1\nawait cmd("Network.setCookie", name="a", value="b")\n') == [2]
+assert cookie_commands('await p.cmd("Network.deleteCookies", name="a", url=BASE)\n') == [1]
+assert cookie_commands("await p.switch_account(dict(name='a', value='b', url=BASE))\nc.cookies.set('a', 'b')\n") == []
+_cookie_findings = [
+    f"{f}:{n}"
+    for f in FILES
+    # tests/_cdp.py holds the commands; this file holds the self-probes above.
+    if f.startswith("tests/")
+    and f.endswith(".py")
+    and f not in ("tests/_cdp.py", "tests/test_repo.py")
+    and os.path.isfile(os.path.join(ROOT, f))
+    for n in cookie_commands(read(f))
+]
+assert not _cookie_findings, (
+    "a DevTools cookie command outside tests/_cdp.py — change accounts with Page.switch_account (T-233):\n  "
+    + "\n  ".join(_cookie_findings[:20])
+)
+print("  browser suites change cookies only through tests/_cdp.py (Page.switch_account)")
+
 # ---------- No private infrastructure in the public repo ----------
 # The dividing line is **identity versus infrastructure**, not "my name occurs".
 # Allowed and partly legally required: author, imprint address, licence, repo URL,
