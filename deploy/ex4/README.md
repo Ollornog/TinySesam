@@ -14,7 +14,7 @@ one file, `tinysesam.toml` (`TINYSESAM_CONFIG`, T-97).
 |---|---|
 | `tinysesam` | the server, built from this checkout |
 | `caddy` | the proxy with forward auth, built from `deploy/forward-auth/caddy-gate`, using `deploy/quickstart/Caddyfile` |
-| `app` | the Node program: the identity from the `Remote-*` headers (header mode), the settings page as static script |
+| `app` | the Node program: the identity from the `Remote-*` headers (header mode), the settings page as a module script with the gate client's build |
 
 ## Run it
 
@@ -53,6 +53,11 @@ the role `docs-reader` at every sign-in — and goes at the next one when the pr
   `account.json` in the browser — same-origin through the proxy, never server-side with the person's cookie — and
   builds every link from its member `actions` (and `sessions.items[].end`), adding `return` (its settings page) and
   `state` (a value it issued and checks when the person comes back).
+- **The gate client in the browser, without a bundler** (T-168): the page reads `account.json`, the administration
+  data and the way back only through the JS client's own functions — `parseAccount`, `parseAdminAccounts`,
+  `parseActionReturn` —, imported as module scripts from the client's build (`npm run build`, `dist/`), which the
+  program serves under `/assets/gate/` on its own host; the image builds it in a first stage. The page normalizes
+  nothing itself: every member is there, every href checked or `null`.
 - **The way back**: `ts_action`, `ts_result` (`done`, `cancelled`, `unavailable`) and `state` in the query. The page
   shows a message only for a `state` it issued and reads `account.json` again — the result is a hint, not a proof.
 - **Ending one session**: every other session of the account has an *End* link to the action page `session_end` with
@@ -68,7 +73,7 @@ the role `docs-reader` at every sign-in — and goes at the next one when the pr
   administrator, or a holder of the delegate role `docs-admin` (`[admin_delegates.docs-admin]`: the accounts with
   `docs-reader`, area `docs`) — sees an *Administration* section. `account.json` names TinySesam's administration data
   for exactly these people (`admin.accounts`); the page reads `/.tinysesam/admin/accounts.json` in the browser, like
-  `account.json`, and draws every account with the links TinySesam offers for it: lock, unlock, roles, reset the
+  `account.json`, page by page (`links.next`), and draws every account with the links TinySesam offers for it: lock, unlock, roles, reset the
   authenticator app, revoke a key, disconnect a program, end a session, a sign-in link (a delegate gets lock, unlock,
   roles and the sign-in link). The application keeps no list of accounts and serves no data of its own. TinySesam
   names the account, asks for the administrator's password (or code, a passkey, a fresh sign-in at the provider — T-156)

@@ -147,10 +147,19 @@ if NODE:
     LOU = int(auth.create_user("lou", password=PW, roles=["docs-reader"]))
     auth.grant_permission("docs-reader", "docs.read", app="docs", by="test")
 
+    # T-168: Ex4's page imports the gate client's functions from the client's build — built here with the locked
+    # TypeScript (`npm ci` in clients/js, as the CI job does) into the sandbox, never into the tree (`TS_GATE_DIST`).
+    _tsc = ROOT / "clients" / "js" / "node_modules" / ".bin" / "tsc"
+    assert _tsc.exists(), f"{_tsc} missing — run `npm ci --ignore-scripts` in clients/js (Ex4 serves the client's build)"
+    GATE_DIST = os.path.join(_tmp, "gate-dist")
+    _built = subprocess.run([str(_tsc), "-p", "tsconfig.build.json", "--outDir", GATE_DIST, "--declaration", "false",
+                             "--sourceMap", "false"], cwd=ROOT / "clients" / "js", capture_output=True, text=True,
+                            timeout=300)
+    assert _built.returncode == 0, f"building the gate client failed:\n{_built.stdout}{_built.stderr}"
     APP_PORT = free_port()
     _node_log = open(os.path.join(_tmp, "ex4.log"), "w", encoding="utf-8")
     node_proc = subprocess.Popen([NODE, "examples/ex4/main.ts"], cwd=ROOT / "clients" / "js",
-                                 env={**os.environ, "TS_LISTEN": f"127.0.0.1:{APP_PORT}"},
+                                 env={**os.environ, "TS_LISTEN": f"127.0.0.1:{APP_PORT}", "TS_GATE_DIST": GATE_DIST},
                                  stdout=_node_log, stderr=subprocess.STDOUT)
     import socket
     for _ in range(200):
@@ -717,8 +726,13 @@ async def part_x(p: Page) -> None:
     assert sum(m == "navigate" for m, _ in proxy.auth_seen) > 20, "the proxy saw no page views (probe)"
     assert any(t == "/.tinysesam/admin/accounts.json" for _, t in proxy.auth_seen), "the admin data was never read"
     views = sum(m == "navigate" for m, _ in proxy.auth_seen)
+    # T-168: the page reads through the gate client's own functions, imported from the client's build on this host.
+    gate = sorted({r.split("\n", 1)[0].split(" ")[1] for r in proxy.seen if r.startswith("GET /assets/gate/")})
+    assert {"/assets/gate/account.js", "/assets/gate/admin-accounts.js", "/assets/gate/action-return.js"} <= set(gate), \
+        f"the settings page did not import the client's functions: {gate}"
     ok(f"X8 headless: of the {views} page views on TinySesam's origin none opened the panel, the area or the full "
-       "account page; the administration section read /.tinysesam/admin/accounts.json")
+       "account page; the administration section read /.tinysesam/admin/accounts.json; the page imported the gate "
+       f"client's build ({len(gate)} modules)")
 
     # X9 ─ the provider's account (T-107): through the provider, the same application, the same rules.
     await part_provider(p)
