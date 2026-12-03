@@ -14,7 +14,7 @@ die Anwendung. Den Server richtet eine Datei ein, `tinysesam.toml` (`TINYSESAM_C
 |---|---|
 | `tinysesam` | der Server, gebaut aus diesem Checkout |
 | `caddy` | der Proxy mit Forward-Auth, gebaut aus `deploy/forward-auth/caddy-gate`, mit `deploy/quickstart/Caddyfile` |
-| `app` | das Node-Programm: die Identität aus den `Remote-*`-Headern (Header-Modus), die Einstellungsseite als statisches Skript |
+| `app` | das Node-Programm: die Identität aus den `Remote-*`-Headern (Header-Modus), die Einstellungsseite als Modul-Skript mit dem Build des Gate-Clients |
 
 ## Starten
 
@@ -56,6 +56,11 @@ die Gruppe entzieht.
   liest `account.json` im Browser — gleicher Ursprung über den Proxy, nie serverseitig mit dem Cookie der Person — und
   baut jeden Link aus dessen Mitglied `actions` (und `sessions.items[].end`), mit `return` (ihre Einstellungsseite)
   und `state` (ein Wert, den sie ausgegeben hat und prüft, wenn die Person zurückkommt).
+- **Der Gate-Client im Browser, ohne Bundler** (T-168): Die Seite liest `account.json`, die Verwaltungsdaten und den
+  Weg zurück nur über die eigenen Funktionen des JS-Clients — `parseAccount`, `parseAdminAccounts`,
+  `parseActionReturn` —, als Modul-Skripte aus dem Build des Clients importiert (`npm run build`, `dist/`), den das
+  Programm unter `/assets/gate/` auf seinem eigenen Host ausliefert; das Abbild baut ihn in einer ersten Stufe. Die
+  Seite normalisiert selbst nichts: Jedes Mitglied ist da, jede href geprüft oder `null`.
 - **Der Weg zurück**: `ts_action`, `ts_result` (`done`, `cancelled`, `unavailable`) und `state` in der Query. Die Seite
   zeigt eine Meldung nur für einen `state`, den sie ausgegeben hat, und liest `account.json` neu — das Ergebnis ist ein
   Hinweis, kein Beweis.
@@ -73,8 +78,8 @@ die Gruppe entzieht.
 - **Verwaltung** (T-147, T-106): Eine Person, die Konten im Bereich der Anwendung verwaltet — ein Administrator oder
   ein Inhaber der Delegiertenrolle `docs-admin` (`[admin_delegates.docs-admin]`: die Konten mit `docs-reader`, Bereich
   `docs`) —, sieht einen Abschnitt *Administration*. `account.json` nennt TinySesams Verwaltungsdaten genau diesen
-  Personen (`admin.accounts`); die Seite liest `/.tinysesam/admin/accounts.json` im Browser, wie `account.json`, und
-  zeichnet jedes Konto mit den Links, die TinySesam dafür anbietet: sperren, entsperren, Rollen, die
+  Personen (`admin.accounts`); die Seite liest `/.tinysesam/admin/accounts.json` im Browser, wie `account.json`, Seite
+  für Seite (`links.next`), und zeichnet jedes Konto mit den Links, die TinySesam dafür anbietet: sperren, entsperren, Rollen, die
   Authenticator-App zurücksetzen, einen Schlüssel widerrufen, ein Programm trennen, eine Sitzung beenden, einen
   Anmeldelink (ein Delegierter bekommt sperren, entsperren, Rollen und den Anmeldelink). Die Anwendung führt keine Liste
   von Konten und liefert keine eigenen Daten. TinySesam nennt das Konto, fragt nach dem Passwort des Administrators
