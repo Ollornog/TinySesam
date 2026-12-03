@@ -937,13 +937,22 @@ class Tenants:
         )
         return due + rest[: -(-len(active) // SWEEP_RUNS)]
 
-    def _gc_all(self, now: Optional[float] = None) -> None:
-        """`gc()` of the tenants that are due (the server's housekeeping, every hour; `_gc_due`). A tenant opened only
-        for it is the first to close again; the tenants requests are using keep their place in the set. `now` for
-        tests."""
+    def gc(self) -> dict:
+        """One housekeeping run across the tenants (T-198) — the server's hourly run, for an installation that runs
+        its own scheduler: call it every hour. It cleans every tenant used since the last run and, of the others,
+        those not cleaned within a day — the longest ago first, a share per run, so a day of hourly runs reaches every
+        tenant without opening all files at once; archived tenants never. Returns `{"cleaned": [ID, …], "failed":
+        [ID, …]}`; a failed tenant is logged and due again in the next run. A single tenant's `gc()` stays the way for
+        a cleanup now (`with tenants.open(id) as auth: auth.gc()`)."""
+        return self._gc_all()
+
+    def _gc_all(self, now: Optional[float] = None) -> dict:
+        """`gc()` of the tenants that are due (`_gc_due`). A tenant opened only for it is the first to close again;
+        the tenants requests are using keep their place in the set. `now` for tests."""
         import time
 
         now = time.time() if now is None else now
+        out: dict = {"cleaned": [], "failed": []}
         for tenant_id in self._gc_due(now):
             try:
                 entry = self._acquire(tenant_id, cold=True)
@@ -952,10 +961,13 @@ class Tenants:
                 finally:
                     self._release(entry)
                 self._cleaned[tenant_id] = now
+                out["cleaned"].append(tenant_id)
             except Exception as e:  # noqa: BLE001 — one tenant's failure must not stop the others' housekeeping
+                out["failed"].append(tenant_id)
                 security.seclog.error(
                     "Housekeeping (gc) of the tenant %s failed: %s: %s", tenant_id, type(e).__name__, e
                 )
+        return out
 
     def close(self) -> None:
         """Close every open tenant and the hoster database — idempotent."""

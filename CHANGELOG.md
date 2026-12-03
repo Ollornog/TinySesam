@@ -25,6 +25,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **A public housekeeping hook for tenants** (T-198): `Tenants.gc()` (tier B) runs the server's hourly housekeeping
+  across the tenants — every tenant used since the last run and a share of the others, so a day of hourly runs reaches
+  every tenant — for a library installation with its own scheduler; it answers the tenants cleaned and the ones that
+  failed. The server's own run calls it.
 - **Account numbers in the hoster API** (T-189): `GET /auth/hoster/api/tenants` and `GET /auth/hoster/api/tenants/{id}`
   add `accounts` (people) and `services` (service accounts) to each tenant, as the hoster panel shows them — counted
   read-only in the tenant's file, `null` when it cannot be read. The changing routes answer with the tenant fields as

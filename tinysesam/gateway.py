@@ -570,7 +570,7 @@ class _TenantsServer:
 
         while True:
             try:
-                await asyncio.to_thread(self.tenants._gc_all)
+                await asyncio.to_thread(self.tenants.gc)
             except Exception as e:  # noqa: BLE001 — as `_housekeeping`: the next round retries
                 security.seclog.error("Housekeeping (gc) failed: %s: %s", type(e).__name__, e)
             await asyncio.sleep(GC_INTERVAL_SEC)

@@ -3548,7 +3548,8 @@ Building blocks for pages you build yourself — signatures and descriptions in
   the hoster methods `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`, `set_tenant_state`,
   `set_tenant_hosts`, `set_tenant_quotas`, `set_tenant_sign_in_methods`, `get_tenant_sign_in`,
   `set_tenant_sign_in`, `delete_tenant` and `tenant_events` (served as the hoster API), `export_tenant`,
-  `restore_tenant` and `rotate_tenant_key`.
+  `restore_tenant` and `rotate_tenant_key`; `Tenants.gc` (the hourly housekeeping across the tenants, for an
+  installation with its own scheduler; the server runs it itself).
 - **Your own routes and extension points:** `client_ip` (the real client address behind
   `trusted_proxies`), `json_body` (JSON body with the CSRF check for cookie clients), `browser_path`
   (links to TinySesam pages under a mount prefix), `flow_cookie_name`, `t` (translated text in

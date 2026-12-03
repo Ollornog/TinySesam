@@ -106,13 +106,23 @@ built.clear()
 with tenants.open("t0001"):
     pass
 built.clear()
-tenants._gc_all(now=NOW + T.SWEEP_RUNS * 3600 - 1)
+run = tenants._gc_all(now=NOW + T.SWEEP_RUNS * 3600 - 1)
 # t0500 failed every time, so it is due again in every run — the next round retries it.
 assert cleaned == ["t0001", "t0500"] and built == ["t0500"], (cleaned, built)
+assert run == {"cleaned": ["t0001"], "failed": ["t0500"]}, run
 ok(
     "within the day only a tenant used since the last run is cleaned (it was open, not opened again) and the one whose "
     "housekeeping failed (retried every run)"
 )
+
+# The public hook (T-198): a library installation with its own scheduler calls `Tenants.gc()` — the same run.
+cleaned.clear()
+with tenants.open("t0002"):
+    pass
+run = tenants.gc()
+assert set(run) == {"cleaned", "failed"} and "t0002" in run["cleaned"], run
+assert run["failed"] == ["t0500"] and sorted(cleaned) == sorted(run["cleaned"] + run["failed"]), (run, cleaned)
+ok("Tenants.gc() (T-198): the public hourly run — the tenants cleaned and the ones that failed, by ID")
 
 TinySesam.gc = real_gc
 tenants.close()

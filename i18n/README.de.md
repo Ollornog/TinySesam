@@ -3639,7 +3639,8 @@ Bausteine für Seiten, die du selbst baust — Signaturen und Beschreibungen in
   `Tenants.close`; die Hoster-Methoden `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`,
   `set_tenant_state`, `set_tenant_hosts`, `set_tenant_quotas`, `set_tenant_sign_in_methods`, `get_tenant_sign_in`,
   `set_tenant_sign_in`, `delete_tenant` und `tenant_events` (als Hoster-API ausgeliefert), `export_tenant`,
-  `restore_tenant` und `rotate_tenant_key`.
+  `restore_tenant` und `rotate_tenant_key`; `Tenants.gc` (die stündliche Aufräumrunde über die Mandanten, für eine
+  Installation mit eigenem Zeitplaner; der Server fährt sie selbst).
 - **Eigene Routen und Erweiterungspunkte:** `client_ip` (die echte Client-Adresse hinter
   `trusted_proxies`), `json_body` (JSON-Body mit CSRF-Prüfung für Cookie-Clients), `browser_path` (Links
   auf TinySesam-Seiten unter einem Montage-Präfix), `flow_cookie_name`, `t` (übersetzter Text in
