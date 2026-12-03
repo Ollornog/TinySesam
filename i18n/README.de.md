@@ -1703,7 +1703,7 @@ links = [["Documents", "/"]]
 Bereich. Ein Aussehen je Anwendung über Name und Icon hinaus gibt es nicht. Der Bereich liegt auf TinySesams Ursprung,
 nie auf dem der Anwendung hinter einem Proxy: Ein XSS der Anwendung könnte sonst TinySesams Formulare absenden. Ein
 Anmelde-, Rücksetz- oder Adresswechsel-Link, eine E-Mail-Bestätigung (Registrierung) oder eine Einladung
-(`create_invite(…, app=)`, `app` im Panel), die im Rahmen einer Anwendung angefordert wurden, tragen diesen Rahmen im
+(`create_invite(…, app=)`, die Auswahl im Einladungsformular des Panels), die im Rahmen einer Anwendung angefordert wurden, tragen diesen Rahmen im
 Token: Die Seite, die die Mail öffnet, steht im selben Rahmen.
 
 Als Bibliothek legt die Anwendung mit `page_layout` ihr eigenes Layout um TinySesams Seiten — den Bereich eingeschlossen:
@@ -3001,7 +3001,9 @@ Alles optional (per Config an/aus), einzeln und kombiniert nutzbar, Frontend üb
   `auth.public_base(request)` — leer heißt „keine vertrauenswürdige Adresse, abbrechen" — und
   nie aus `str(request.base_url)`.
 - **Registrierung + Einladung:** `allow_signup` (+ `signup_verify_email`, `signup_invite_only`);
-  Admin-Einladung `auth.create_invite(email, base_url, roles=…)`.
+  Admin-Einladung `auth.create_invite(email, base_url, roles=…)` oder im Panel: *Neuer Benutzer → Per Link einladen*
+  (mit `magiclink_enabled`) nimmt Adresse und Rollen des Formulars und einen App-Rahmen für die Registrierungsseite und
+  zeigt den Link einmal (T-157).
   Jeder verschickte Link hat **seinen eigenen Endpunkt**: `/auth/verify/{token}` (Adresse bestätigen),
   `/auth/invite/{token}` (Einladung), `/auth/reset?token=…` (Passwort zurücksetzen). Sie hängen an
   ihrer eigenen Funktion, nicht am Magic-Link — `magiclink_enabled=False` nimmt Bestätigung und

@@ -179,6 +179,40 @@ for _ in range(100):
 else:
     raise RuntimeError("T-34 app does not start")
 
+# T-157: an app for the panel's invitation form — invitations need sign-in links and a registration page
+# (`allow_signup`, a route registered at the start), which no other app here has together; an app frame for the
+# registration page. Its own cookie prefix: cookies do not tell ports apart.
+_t157_sock = _server_socket()
+T157 = f"http://127.0.0.1:{_t157_sock.getsockname()[1]}"
+_t157_db = os.path.join(tempfile.mkdtemp(), "t157.db")
+t157 = _TinySesam(_TinySesamConfig(
+    db_path=_t157_db, cookie_secure=False, cookie_prefix="tst157_", passkey_enabled=False, lang="en", base_url=T157,
+    magiclink_enabled=True, allow_signup=True, signup_invite_only=True, available_roles=["writer"],
+    forward_apps={"team.example.com": {"name": "Example Team Space", "home": "/", "links": [("Spaces", "/spaces")]},
+                  "plain.example.com": {"name": "Plain"}}))
+t157.set_security("password_min_length_single_factor", 8)
+t157.ensure_admin("ines", "ines-pw-123456")
+_t157_app = _FastAPI()
+_t157_app.include_router(t157.router())
+
+
+@_t157_app.get("/", include_in_schema=False)
+def _t157_home():
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse("<!doctype html><link rel=icon href=\"data:,\"><title>t157</title><p>home</p>")
+
+
+_t157_server = uvicorn.Server(uvicorn.Config(_t157_app, log_level="critical"))
+threading.Thread(target=lambda: _t157_server.run(sockets=[_t157_sock]), daemon=True).start()
+for _ in range(100):
+    try:
+        urllib.request.urlopen(f"{T157}/auth/login", timeout=1)
+        break
+    except Exception:
+        time.sleep(0.1)
+else:
+    raise RuntimeError("T-157 app does not start")
+
 # T-36: a fourth app with the OAuth authorization server — consent page and device list in a real browser.
 # The "program" is played by a small loopback listener that only records the callback.
 _t36_sock = _server_socket()
@@ -623,6 +657,7 @@ async def run():
         await provisioning_panel(p)
         await approvals_page(p)
         await app_frame(p)
+        await invite_panel(p)
 
 
 async def t33_alternatives(p):
@@ -2813,6 +2848,48 @@ async def _app_frame(p):
           "tap targets ≥ 44 px, no sideways scrolling, no CSP violation (strict CSP)")
 
 
+async def invite_panel(_first):
+    """T-157 in a real browser on the T-157 app (strict CSP, real CSRF), in a tab of its own: the new-account form of
+    the panel offers an invitation with a select of the configured app frames (only frames: a host without `home` or
+    `links` is not offered); the invitation made there carries the roles and the app, its link is shown once with a
+    copy button, and the registration page it opens stands in that app's frame with the invited address."""
+    async with _chrome.tab(page=Page) as p:
+        ines = t157.store.get_user_by_name("ines")["id"]
+        token, _ = t157.start_session(ines, "password")
+        await p.switch_account(dict(name=t157.session_cookie_name, value=token, url=T157))
+        await p.go(T157 + "/auth/admin#new", "!!document.getElementById('nap')")
+        options = await p.js("[...document.querySelectorAll('#nap option')].map(o=>o.value+'='+o.textContent).join('|')")
+        assert options == "=No application|team.example.com=Example Team Space", options
+        await p.js("document.getElementById('ne').value='nils@example.com';"
+                   "document.querySelector('#pkn input[type=checkbox][value=writer]').click();"
+                   "document.getElementById('nap').value='team.example.com';"
+                   "document.querySelector('[data-on=mkinvite]').click();true")
+        await p.until("!!document.getElementById('lkinv')", "the invitation link was not shown")
+        url = await p.js("document.getElementById('lkinv').value")
+        assert url.startswith(T157 + "/auth/invite/"), url
+        assert "shown only now" in await p.js("document.getElementById('ino').innerText")
+        assert await p.csp() == [], await p.csp()
+        # Signed out, the link opens the registration page in the app's frame.
+        await p.switch_account()
+        await p.go(url, "!!document.querySelector('form') && location.pathname.endsWith('/auth/register')")
+        frame = await p.js("(document.querySelector('header.tsframe')||{textContent:''}).textContent")
+        assert "Example Team Space" in frame, f"the registration page stands in no frame: {frame!r}"
+        assert await p.js("document.querySelector('input[name=email]').value") == "nils@example.com"
+        await p.js("{const f=document.querySelector('form[action*=\"/auth/register\"]');f.username.value='nils';"
+                   "f.password.value='nils-pw-123456';"
+                   "f.querySelector('button[type=submit]').click()}true")
+        await p.until("!location.pathname.endsWith('/auth/register') || !!document.querySelector('.notice.error')",
+                      "the registration gave no answer")
+        assert t157.store.get_user_by_name("nils") is not None, \
+            f"the invitation did not register: {await p.js('document.body.innerText')!r}"
+        assert t157.user_roles(t157.store.get_user_by_name("nils")) == ["writer"], "the invitation lost its role"
+        assert await p.csp() == [], await p.csp()
+        assert not p.console, f"console errors: {p.console[:2]}"
+        assert not p.failed, f"broken requests: {p.failed[:3]}"
+    print("  panel invitation: a select of the app frames, the link shown once, the registration page in that frame, "
+          "the role carried into the account (strict CSP)")
+
+
 try:
     asyncio.run(run())
     print("OK test_browser")
@@ -2831,3 +2908,5 @@ finally:
     shutil.rmtree(os.path.dirname(_t33_db), ignore_errors=True)
     shutil.rmtree(os.path.dirname(_t34_db), ignore_errors=True)
     shutil.rmtree(os.path.dirname(_t36_db), ignore_errors=True)
+    _t157_server.should_exit = True
+    shutil.rmtree(os.path.dirname(_t157_db), ignore_errors=True)

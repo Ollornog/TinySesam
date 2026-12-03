@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/15 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 112/132 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 113/132 erledigt
 
 ## Aufgaben
 
@@ -173,7 +173,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-154](T-154-codeql-py-unused-global-variable-on-urls-and-hashe.md)** CodeQL py/unused-global-variable on _URLS_AND_HASHES in test_english_code.py · M-7
 * ☑ **[T-155](T-155-duplicate-import-of-security-in-tinysesam-router-p.md)** Duplicate import of security in tinysesam/router.py · M-7
 * ☑ **[T-156](T-156-administration-action-confirmed-by-passkey-or-prov.md)** Administration action confirmed by passkey or provider sign-in · M-4
-* ☐ **[T-157](T-157-panel-field-for-the-app-of-an-invitation.md)** Panel field for the app of an invitation · M-7
+* ☑ **[T-157](T-157-panel-field-for-the-app-of-an-invitation.md)** Panel field for the app of an invitation · M-7
 * ☑ **[T-158](T-158-gate-clients-parse-the-return-of-an-action-page.md)** Gate clients parse the return of an action page · M-2
 * ☑ **[T-159](T-159-client-http-tests-stale-comment-about-dropped-memb.md)** Client HTTP tests: stale comment about dropped members · M-7
 * ☑ **[T-160](T-160-passkey-start-warning-and-operations-promise-a-sta.md)** Passkey start warning and OPERATIONS promise a start that the router build refuses · M-7

@@ -1157,8 +1157,21 @@ _KEYS = (
     "usage_links usage_approvals usage_permissions perms_btn perms_title perms_hint perms_none perm_col perm_danger "
     "perm_orphaned perm_suspended perm_delete perm_suggested confirm.perm_delete perm_role_removed perm_withdraw "
     "src_idp idp_mark import_title import_hint import_skipped skip_config skip_catalog skip_case skip_accounts "
-    "skip_ladder skip_invalid skip_full import_missing import_over role_sources role_by_hand"
+    "skip_ladder skip_invalid skip_full import_missing import_over role_sources role_by_hand "
+    "invite invite_hint invite_app invite_no_app invite_btn invite_once invite_mailed"
 ).split()
+
+
+def _invite_frames(auth) -> list:
+    """`[{host, name}]` of every app frame (`forward_apps[host]` with a name and `home` or `links`) — what the panel's
+    invitation form offers for `create_invite(app=)` (T-157), sorted by name."""
+    apps = auth.cfg.forward_apps if isinstance(getattr(auth.cfg, "forward_apps", None), dict) else {}
+    out = []
+    for host in apps:
+        frame = auth._frame_of(host) if isinstance(host, str) else None
+        if frame:
+            out.append({"host": frame["host"], "name": frame["name"]})
+    return sorted(out, key=lambda f: (f["name"].lower(), f["host"]))
 
 
 def panel_texts(auth) -> dict:
@@ -1232,6 +1245,10 @@ def render_panel(auth, base: str, warn: str = "", prefix: str = "", viewer=None,
             .replace("__REQMAIL__", "true" if (cfg.signup_require_email or
                                               cfg.login_identifier == "email") else "false")
             .replace("__LINKS__", "true" if cfg.magiclink_enabled else "false")
+            # T-157: invitations need the link (`magiclink_enabled`, the route) and a registration page to open
+            # (`allow_signup`); the frames an invitation's registration page can stand in (`create_invite(app=)`).
+            .replace("__INVITE__", "true" if (cfg.magiclink_enabled and cfg.allow_signup) else "false")
+            .replace("__FRAMES__", json.dumps(_invite_frames(auth), ensure_ascii=False).replace("<", "\\u003c"))
             .replace("__LINKTTL__", str(int(cfg.magiclink_ttl_min)))
             .replace("__OAUTH__", "true" if cfg.oauth_enabled else "false")
             .replace("__APPPW__", "true" if auth.app_password_hosts() else "false")
@@ -1392,6 +1409,8 @@ const PERMS=!SCOPE||(CAN("permissions")&&SCOPE.apps.length>0);  // the permissio
 const REQMAIL=__REQMAIL__;                             // config.signup_require_email (e-mail required)
 const L=__I18N__;                                      // texts in config.lang — see messages.py
 const LINKS=__LINKS__;                                 // config.magiclink_enabled: admin may issue sign-in links
+const INVITE=__INVITE__;                               // magiclink_enabled and allow_signup: invitations (T-157)
+const FRAMES=__FRAMES__;                               // app frames an invitation's registration page can stand in: [{host,name}]
 const LINKTTL=__LINKTTL__;                             // config.magiclink_ttl_min: default validity of a link
 const OAUTH=__OAUTH__;                                 // config.oauth_enabled: tab "connected programs" (T-36)
 const APPPW=__APPPW__;                                 // an application takes app passwords: tab "app passwords" (T-66)
@@ -1651,7 +1670,18 @@ function newform(){
     <input id=nd aria-label="${esc(L["f.display_name"])}" placeholder="${esc(L["f.display_name"])}"><input id=np type=password autocomplete=new-password aria-label="${esc(L["f.password"])}" placeholder="${esc(L["f.password"])}"></div>
     ${SCOPE?"":`<div class=row><label class=mr12><input type=checkbox id=na> ${esc(L["f.admin"])}</label><label><input type=checkbox id=ns> ${esc(L["f.service"])}</label></div>`}
     <h2>${esc(L["sec.access"])}</h2>${picker("pkn",[])}
-    <div class=row><button ${on("mkuser")}>${esc(L.create)}</button></div></section>`)}
+    <div class=row><button ${on("mkuser")}>${esc(L.create)}</button></div>
+    ${INVITE&&CAN("invite")?`<h2>${esc(L.invite)}</h2><div class="muted small">${esc(L.invite_hint)}</div>
+    <div class=row>${FRAMES.length?`<select id=nap aria-label="${esc(L.invite_app)}"><option value="">${esc(L.invite_no_app)}</option>${FRAMES.map(f=>`<option value="${esc(f.host)}">${esc(f.name)}</option>`).join("")}</select>`:""}
+    <button class=sec ${on("mkinvite")}>${esc(L.invite_btn)}</button></div><div id=ino></div>`:""}</section>`)}
+// T-157: an invitation from the form — the address (optional) and the roles above, the app frame of the registration
+// page; the link is shown once, like a sign-in link.
+async function mkinvite(){const b={email:ne.value.trim()||null,roles:collect("pkn",[])};if(!SCOPE)b.is_admin=na.checked;
+  const s=document.getElementById("nap");if(s&&s.value)b.app=s.value;
+  const r=await p("/api/invite",b);if(rejected(r))return;
+  document.getElementById("ino").innerHTML=`<div class="muted small">${esc(r.emailed?L.invite_mailed:L.invite_once)}</div>
+    <div class="row lkcopy"><input id=lkinv readonly class=w280 aria-label="${esc(L.invite)}" value="${esc(r.url)}">
+      <button class=sec ${on("copylink","inv")}>${esc(L.copy)}</button><span id=lksinv class=lkstate role=status aria-live=polite></span></div>`}
 async function mkuser(){const b={username:nu.value,email:ne.value,password:np.value,display_name:nd.value||null,roles:collect("pkn",[])};
   // A delegate's form has no admin/service box (T-74); the fields stay out of the body altogether.
   if(!SCOPE){b.is_admin=na.checked;b.is_service=ns.checked}
@@ -1766,7 +1796,7 @@ async function audit(){const a=await g("/api/audit?limit=120");
 
 // One delegated listener for all buttons, including those loaded later via innerHTML. Only names
 // from ACT are callable — data-on selects an action, it does not name arbitrary code.
-const ACT={go,nav,mkuser,own,dis,pw,ren,saveroles,keys,mkkey,mksvc,revk,revs,savesec,pks,delpk,totpreset,totpwin,trustrevoke,deluser,link,revdev,revsvc,revap,adopt,release,restore,mkrole,delrole,mkentry,delentry,permset,permdel,permdrop,copylink};
+const ACT={go,nav,mkuser,mkinvite,own,dis,pw,ren,saveroles,keys,mkkey,mksvc,revk,revs,savesec,pks,delpk,totpreset,totpwin,trustrevoke,deluser,link,revdev,revsvc,revap,adopt,release,restore,mkrole,delrole,mkentry,delentry,permset,permdel,permdrop,copylink};
 document.addEventListener("click",e=>{const el=e.target.closest("[data-on]");
   if(!el||!ACT[el.dataset.on])return;ACT[el.dataset.on](...JSON.parse(el.dataset.a||"[]"))});
 // Back/forward to an account or the new-account form also from another tab.
