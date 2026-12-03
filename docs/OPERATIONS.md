@@ -1284,7 +1284,18 @@ the panel does not exist (`404`).
   nothing on. Every change is checked like a configuration first (`invalid` with the finding, nothing stored) —
   including an allowance that would leave a tenant without a way to sign in. It takes effect at the tenant's next
   request. Without allowance and choice a tenant, and `main` of an existing installation, signs in exactly as
-  configured. SAML stays per instance.
+  configured. SAML stays per instance. A provider left out keeps the stored one also while its method is off
+  (T-187): switching `ldap` off and on again keeps the directory.
+- **The tenant's administrators choose too (T-187).** The admin panel of every tenant has a tab **Sign-in**
+  (`GET`/`POST <admin>/api/sign_in`, administrators only, a fresh confirmation for every change): the methods the
+  hoster allows as boxes, "as configured" or an own choice, and what the sign-in pages offer now. It calls
+  `set_tenant_sign_in` with the methods only — **an own OIDC provider or LDAP directory is still set by the hoster**
+  (a provider is a server the instance connects to; a customer must not point it into the hoster's network, T-239):
+  choosing `oidc` or `ldap` uses the hoster's provider or the instance's, a body with `oidc`/`ldap` is refused, and
+  going back to "as configured" is refused while the hoster has set a provider (it would drop it). A choice that would
+  leave the tenant without a way in is refused like any other (`invalid`); one that locks out an account using a method
+  switched off is the tenant's — the hoster sets it back with `set_tenant_sign_in(id, None)`. Events: `tenant.sign_in`
+  with `admin:<name>` in the hoster database, `sign_in_changed` in the tenant's audit log.
 - **Lifecycle (T-177).** `active`, `locked`, `archived` in either direction; the reserved tenants stay `active`.
   - *locked*: every request on the tenant's hosts gets `403` (`{"detail": "Tenant locked"}`) — no sign-in, no session
     counts, no forward-auth answer, so the applications behind the gate are closed too. The data stay; unlocked, the

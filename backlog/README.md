@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/16 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 125/137 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 126/138 erledigt
 
 ## Aufgaben
 
@@ -203,7 +203,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-184](T-184-lint-configuration-for-tests.md)** Lint configuration for tests · M-3
 * ☑ **[T-185](T-185-rotate-the-key-of-a-tenant.md)** Rotate the key of a tenant · M-4
 * ☑ **[T-186](T-186-rate-limit-for-the-hoster-api.md)** Rate limit for the hoster API · M-4
-* ☐ **[T-187](T-187-tenant-administrators-choose-their-sign-in-in-thei.md)** Tenant administrators choose their sign-in in their own admin panel · M-7
+* ☑ **[T-187](T-187-tenant-administrators-choose-their-sign-in-in-thei.md)** Tenant administrators choose their sign-in in their own admin panel · M-7
 * ☑ **[T-188](T-188-the-hoster-panel-shows-and-edits-sign-in-methods.md)** The hoster panel shows and edits sign_in_methods · M-7
 * ☑ **[T-189](T-189-account-numbers-in-the-hoster-api.md)** Account numbers in the hoster API · M-7
 * ☐ **[T-190](T-190-export-and-restore-of-a-tenant-through-the-hoster.md)** Export and restore of a tenant through the hoster API · M-7
@@ -251,6 +251,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-236](T-236-watch-the-first-release-verify-run-at-the-next-rel.md)** Watch the first release-verify run at the next release tag · M-5
 * ☑ **[T-237](T-237-split-the-modules-that-the-format-pass-pushed-over.md)** Split the modules that the format pass pushed over the old size limits · M-7
 * ☐ **[T-238](T-238-hygiene-mirrors-codeql-cyclic-import-and-unused-global.md)** Hygiene check mirrors CodeQL py/unsafe-cyclic-import and py/unused-global-variable · M-7
+* ☐ **[T-239](T-239-tenant-admins-set-their-own-provider-with-an-outbo.md)** Tenant admins set their own OIDC/LDAP provider, with an outbound guard · M-7
 
 ## Fehler
 

@@ -2026,7 +2026,8 @@ schreiben (B-31). Die reservierten Mandanten `main` und `hoster`
 lassen sich nicht löschen und bleiben aktiv. Jeder Mandant meldet auf seine Art an, im Rahmen dessen, was der Hoster
 erlaubt: `Tenants.set_tenant_sign_in_methods` (die Liste des Hosters), `Tenants.set_tenant_sign_in` (die Verfahren
 des Mandanten und sein eigener OIDC-Anbieter oder sein LDAP-Verzeichnis, das Geheimnis mit dem Schlüssel des
-Mandanten verschlüsselt) und `Tenants.get_tenant_sign_in` (T-174). Mit `hoster_host` verwalten die Administratoren des Hosters —
+Mandanten verschlüsselt) und `Tenants.get_tenant_sign_in` (T-174); die Administratoren eines Mandanten wählen seine
+Verfahren im Reiter „Anmeldung“ ihres Admin-Panels, einen eigenen Anbieter richtet weiter der Hoster ein (T-187). Mit `hoster_host` verwalten die Administratoren des Hosters —
 Administratoren des Mandanten `hoster`, der erste über `tinysesam tenants admin` — die Mandanten im Browser unter
 `/auth/hoster` auf diesem Host: nur Namen, Zustand und Zahlen, nie die Konten eines Mandanten (T-173,
 `docs/OPERATIONS.md` „The hoster panel“). Als Weiterleitungsziel vertraut ein Mandant nur seinen eigenen Hostnamen —
@@ -3738,7 +3739,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**197 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**199 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht

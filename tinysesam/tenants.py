@@ -353,6 +353,11 @@ class Tenants:
             auth._tenant_watch = _base.KeyWatch(self._hoster, self._instance, tenant_id, generation, path)
         auth._tenant_quota = lambda: self._hoster.quotas(tenant_id)  # read fresh at every account (T-172)
         auth._tenant_hosts = list(info["hosts"])  # the hosts its gate tokens are for (T-176)
+        # Its administrators choose its sign-in in its admin panel (T-187, `_admin_sign_in`): its own two hoster methods.
+        auth._tenant_sign_in = (
+            lambda: self.get_tenant_sign_in(tenant_id),
+            lambda methods, actor: self.set_tenant_sign_in(tenant_id, methods, actor=actor),
+        )
         if tenant_id != MAIN:
             if self._gate is None:  # `main` opens first at every start (`__init__`)
                 raise ConfigError("the gate key of the instance is not loaded — the tenant main opens first")

@@ -406,6 +406,8 @@ class TinySesam(metaclass=_BuildingBlocks):
     _tenant_quota: Any = None
     #: The tenant's host names (T-176), primary first: the hosts its gate tokens are issued for; None without tenants.
     _tenant_hosts: Any = None
+    #: `Tenants` gives a tenant its own get/set of its sign-in (T-187): the admin panel's tab "Sign-in".
+    _tenant_sign_in: Any = None
     #: The instance's gate keyring (T-176, ADR-20 point 9: one gate key per instance), lent by `Tenants`; None: own.
     _tenant_gate_keyring: Any = None
 

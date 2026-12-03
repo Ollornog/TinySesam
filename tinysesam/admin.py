@@ -1123,6 +1123,11 @@ def build_admin_router(auth) -> APIRouter:
 
     _admin_permissions.register(ar, auth, team, auth.json_body)
 
+    if "_tenant_sign_in" in auth.__dict__:  # T-187: a tenant's administrators choose its sign-in (a building block)
+        from . import _admin_sign_in
+
+        _admin_sign_in.register(ar, auth, guard, auth.json_body)
+
     @ar.post("/api/security")
     async def security_set(request: Request):
         me = guard(request)
@@ -1376,8 +1381,17 @@ def render_panel(auth, base: str, warn: str = "", prefix: str = "", viewer=None,
         # Last: the top bar (account name) and the dialog building block (T-35) carry texts of their own; no
         # later replace may touch them.
         .replace("__BAR__", bar)
-        .replace("__DIALOG__", _dialog.assets(auth))
+        .replace("__DIALOG__", _dialog.assets(auth) + _sign_in_tab(auth))
     )
+
+
+def _sign_in_tab(auth) -> str:
+    """The tab "Sign-in" of a tenant (T-187), only on a tenant's instance."""
+    if "_tenant_sign_in" not in auth.__dict__:
+        return ""
+    from . import _admin_sign_in
+
+    return _admin_sign_in.assets(auth)
 
 
 _PAGE = r"""<!doctype html><html lang=__LANG__><head><meta charset=utf-8>
@@ -1530,6 +1544,7 @@ const APPPW=__APPPW__;                                 // an application takes a
 const SVC=__SVC__;                                     // config.oauth_service_clients: pair services (T-60)
 const RESOURCES=__RESOURCES__;                         // config.oauth_resources: what a service may be paired for
 const TABS=SCOPE?[["users",L["tab.users"]]]:[["users",L["tab.users"]],["sessions",L["tab.sessions"]]].concat(OAUTH?[["devices",L["tab.devices"]]]:[]).concat(APPPW?[["apppw",L["tab.app_passwords"]]]:[]).concat([["security",L["tab.security"]],["audit",L["tab.audit"]]]);
+if(!SCOPE&&window.tsSignInTab)TABS.splice(TABS.length-2,0,["signin",tsSignInTab.label]);  // a tenant's sign-in (T-187)
 let cur="users";
 // H2 (T-45): the panel demands a fresh confirmation (`admin_require_mfa`). A tab left open past the
 // window gets 403 + X-TinySesam-Reauth — go to the reauth page and come back here instead of failing.
@@ -1559,7 +1574,7 @@ const esc=s=>(s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;","
 const on=(f,...a)=>`data-on="${f}" data-a="${esc(JSON.stringify(a))}"`;
 const dt=t=>t?new Date(t*1000).toLocaleString(L.locale):"—";
 function tabs(){document.getElementById("tabs").innerHTML=TABS.map(([k,l])=>`<div class="tab ${k==cur?'on':''}" ${on("go",k)}>${esc(l)}</div>`).join("")}
-function go(k){cur=k;tabs();if(location.hash)history.replaceState(null,"",location.pathname+location.search);({users:users,sessions:sessions,devices:devices,apppw:apppw,security:security,audit:audit})[k]()}
+function go(k){cur=k;tabs();if(location.hash)history.replaceState(null,"",location.pathname+location.search);({users:users,sessions:sessions,devices:devices,apppw:apppw,security:security,audit:audit,signin:()=>tsSignInTab.show({V,g,p,rejected,esc})})[k]()}
 const V=h=>document.getElementById("view").innerHTML=h;
 
 // ---------- Accounts: a slim list, a detail page per account (`#user/<id>`), a form for a new one (`#new`) ----------

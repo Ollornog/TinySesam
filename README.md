@@ -1972,7 +1972,8 @@ and write a value again that raced the rotation (B-31). The reserved tenants `ma
 cannot be deleted and stay active. Each tenant signs in its own way within what the hoster allows:
 `Tenants.set_tenant_sign_in_methods` (the hoster's list), `Tenants.set_tenant_sign_in` (the tenant's methods and its
 own OIDC provider or LDAP directory, the secret encrypted with the tenant's key) and `Tenants.get_tenant_sign_in`
-(T-174). With `hoster_host` the hoster's administrators — administrators of the tenant
+(T-174); a tenant's administrators choose its methods in the tab "Sign-in" of its admin panel, an own provider stays
+the hoster's (T-187). With `hoster_host` the hoster's administrators — administrators of the tenant
 `hoster`, the first one from `tinysesam tenants admin` — manage the tenants in the browser at `/auth/hoster` on that
 host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"). A
 tenant trusts only its own host names as redirect targets — `trusted_redirect_hosts` stays `main`'s; an application
@@ -3642,7 +3643,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**197 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**199 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).
