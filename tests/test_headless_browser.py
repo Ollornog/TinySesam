@@ -727,7 +727,7 @@ async def part_x(p: Page) -> None:
     assert any(t == "/.tinysesam/admin/accounts.json" for _, t in proxy.auth_seen), "the admin data was never read"
     views = sum(m == "navigate" for m, _ in proxy.auth_seen)
     # T-168: the page reads through the gate client's own functions, imported from the client's build on this host.
-    gate = sorted({r.split(" ", 2)[1] for r in proxy.seen if r.startswith("GET /assets/gate/")})
+    gate = sorted({r.split("\n", 1)[0].split(" ")[1] for r in proxy.seen if r.startswith("GET /assets/gate/")})
     assert {"/assets/gate/account.js", "/assets/gate/admin-accounts.js", "/assets/gate/action-return.js"} <= set(gate), \
         f"the settings page did not import the client's functions: {gate}"
     ok(f"X8 headless: of the {views} page views on TinySesam's origin none opened the panel, the area or the full "
