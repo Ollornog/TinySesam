@@ -842,7 +842,10 @@ own nonce and defines `<ts-shell>`; the element fetches `topbar.json` beside it,
 and draws the bar of TinySesam's pages in its shadow DOM — the markup of `topbar.py`, the same CSS, so the application's
 CSS does not reach it. A strict CSP needs only the nonce on the `<script>`. On an application's host with an app frame
 (`forward_apps[host]` with `home`/`links`) it shows "‹ name" back to `home`, the frame's links and *Security*, framed.
-"Sign out" is a link to TinySesam's sign-out page there (the page does not hold TinySesam's CSRF token). The answer's
+"Sign out" is a link to TinySesam's sign-out page there (the page does not hold TinySesam's CSRF token). With
+`base_url` set, the component names TinySesam's own pages (account, panel, approvals, sign-out) as absolute addresses on
+it — `topbar.json` is read on other hosts too — while `auth.topbar(request)` names them as paths, since it is drawn on
+a page of the app TinySesam is mounted in; on purpose, and the only difference (T-163). The answer's
 part `frame` and the details: spec §8d of [`spec/gate-client.md`](https://github.com/Ollornog/TinySesam/blob/main/spec/gate-client.md).
 [`deploy/ex1`](https://github.com/Ollornog/TinySesam/blob/main/deploy/ex1/README.md) (Go, server, shell on top) and
 [`examples/ex2/app.py`](https://github.com/Ollornog/TinySesam/blob/main/examples/ex2/app.py) (Python, library, shell at

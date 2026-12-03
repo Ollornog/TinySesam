@@ -1,7 +1,7 @@
 ---
 type: Task
 title: 'Top bar parity with base_url: absolute links in topbar.json, paths in topbar()'
-status: offen
+status: erledigt
 points: 2
 id: T-163
 milestone: M-7

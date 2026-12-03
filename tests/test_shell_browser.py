@@ -80,8 +80,8 @@ assert ex2.provider_from_env({}) == {}, "Ex2 without the provider's variables mu
 ex2_idp.users["ida"] = {"sub": "ida-sub", "preferred_username": "ida", "email": "ida@example.test",
                         "email_verified": True, "groups": _ex2_groups[:1]}
 ex2_app, ex2_auth = ex2.build(os.path.join(tempfile.mkdtemp(), "ex2.db"), **_ex2_provider)
-# OIDC wants a base_url at construction; A1–A3 compare the component with topbar() without one, as Ex2 runs by default
-# (with one, topbar.json names absolute addresses). A4 sets it to the served address for the provider's round.
+# OIDC wants a base_url at construction; A1–A3 compare the component with topbar() without one, as Ex2 runs by default,
+# and A1 once more with one (T-163: then topbar.json names absolute addresses). A4 sets it for the provider's round.
 ex2_auth.cfg.base_url = ""
 for role in ("docs-reader", "docs-editor"):
     ex2_auth.grant_permission(role, "docs.read", app="docs", by="test")
@@ -176,6 +176,25 @@ async def part_a(p: Page) -> None:
         assert await p.csp() == [], await p.csp()
     ok("A1 the component from /auth/shell.js draws the markup of auth.topbar() (topbar.py) for two accounts — "
        "the only difference by design is the sign-out (link instead of form)")
+    # T-163: with base_url, topbar.json names TinySesam's own pages as absolute addresses (an application on another
+    # host reads it too), auth.topbar() as paths (it is drawn on a page of the app TinySesam is mounted in). That is
+    # the whole difference: the component's markup with the origin of base_url taken off is topbar.py's.
+    ex2_auth.cfg.base_url = EX2
+    try:
+        await as_user(p, ex2_auth, EDDI, EX2)
+        await p.go(EX2 + "/parity", "!!(document.querySelector('ts-shell').shadowRoot||{}).querySelector"
+                                    "&&!!document.querySelector('ts-shell').shadowRoot.querySelector('.tsbar-btn')")
+        py, js = json.loads(await p.js(PARITY_JS))
+        absolute = js.count(f'href="{EX2}/')
+        assert absolute >= 1, f"with base_url the component names no absolute address: {js[:600]}"
+        assert EX2 not in py, f"with base_url auth.topbar() names an absolute address: {py[:600]}"
+        assert py == js.replace(f'href="{EX2}/', 'href="/'), \
+            f"with base_url the component differs from topbar.py beyond the origin\n  python: {py[:600]}\n  js:     {js[:600]}"
+        assert await p.csp() == [], await p.csp()
+    finally:
+        ex2_auth.cfg.base_url = ""
+    ok(f"A1 with base_url: the component names TinySesam's pages as absolute addresses ({absolute} links), "
+       "auth.topbar() as paths — the markup is the same with the origin taken off (spec §8d)")
 
     # 2. Ex2 at both widths, light and dark: the side bar, its links by role and permission.
     console_before, failed_before = len(p.console), len(p.failed)

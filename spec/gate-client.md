@@ -750,7 +750,11 @@ browser does everything.
   `current`: the path of the page shown; the link to it carries `aria-current="page"`.
 - **Differences to TinySesam's own pages, on purpose.** "Sign out" is a link to `logout.href` (TinySesam's sign-out
   page) — a form would need TinySesam's CSRF token, which the application's page does not hold —, and without an app
-  frame the name leads to `/` of the page's own origin.
+  frame the name leads to `/` of the page's own origin. With `base_url` set, the answer names TinySesam's own pages
+  (`account`, `admin_panel`, `approvals`, `logout`) as absolute addresses on its origin, because a page on another host
+  reads it; the library's bar (`auth.topbar`, drawn on a page of the application TinySesam is mounted in) names the
+  same pages as paths. Beyond that the component draws the library's markup
+  ([T-163](../backlog/T-163-top-bar-parity-with-base-url-absolute-links-in-top.md)).
 
 The member `frame` of the answer of §8 (always present; the clients normalize it since T-143):
 
