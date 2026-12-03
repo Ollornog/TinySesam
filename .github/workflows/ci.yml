@@ -55,9 +55,8 @@ jobs:
 
   # ruff (T-197): the rule set of pyproject.toml over every Python file of the tree, the kit's files excluded. A few
   # seconds, so it runs in every lane, the sprint lane and the text lane included. The tool from its own environment,
-  # pinned with hashes (.github/lint/requirements.txt), not from the environment it checks. `ruff format --check` is
-  # not part of it yet: the format pass comes after the sprint (T-231), until then pyproject.toml excludes every file
-  # from formatting.
+  # pinned with hashes (.github/lint/requirements.txt), not from the environment it checks. `ruff format --check` runs
+  # beside `ruff check` since the format pass (T-231): a file that is not formatted fails the job.
   lint:
     name: lint (ruff)
     runs-on: ubuntu-latest
@@ -75,6 +74,8 @@ jobs:
           "$RUNNER_TEMP/lint/bin/pip" install --require-hashes --no-deps -r .github/lint/requirements.txt
       - name: ruff check
         run: '"$RUNNER_TEMP/lint/bin/ruff" check --output-format github .'
+      - name: ruff format --check
+        run: '"$RUNNER_TEMP/lint/bin/ruff" format --check .'
 
   # Full run with all extras over the managed matrix — the last THREE stable
   # minors (PO 2026-09-22). The versions do NOT live here: they are managed

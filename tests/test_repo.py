@@ -3330,8 +3330,9 @@ print(f"  CodeQL and Scorecard: {len(_rows)} accepted findings recorded, rows co
 # at the same version.
 
 
-def ruff_problems(ci: str, check: str, lock: str) -> list:
-    """What keeps ruff from running as T-197 set it up — [] when the CI job, the aggregate and check.sh run it."""
+def ruff_problems(ci: str, check: str, lock: str, pyproject: str) -> list:
+    """What keeps ruff from running as T-197 and T-231 set it up — [] when the CI job, the aggregate and check.sh run
+    `ruff check` and `ruff format --check`, and no file is excluded from formatting."""
     problems = []
     job = re.search(r"^  lint:\n(?:    .*\n|\n)+", ci + "\n", re.M)
     body = job.group(0) if job else ""
@@ -3339,8 +3340,10 @@ def ruff_problems(ci: str, check: str, lock: str) -> list:
         problems.append("ci.yml: no job `lint`")
     if "--require-hashes" not in body or ".github/lint/requirements.txt" not in body:
         problems.append("ci.yml: the job `lint` does not install ruff with hashes from .github/lint/requirements.txt")
-    if not re.search(r"ruff\"? check\b", body):
+    if not re.search(r"bin/ruff\"? check\b", body):
         problems.append("ci.yml: the job `lint` does not run `ruff check`")
+    if not re.search(r"bin/ruff\"? format --check\b", body):
+        problems.append("ci.yml: the job `lint` does not run `ruff format --check`")
     if "if:" in body:
         problems.append("ci.yml: the job `lint` has a condition — it runs in every lane")
     ok_job = re.search(r"^  suite-ok:\n(?:    .*\n|\n)+", ci + "\n", re.M)
@@ -3354,26 +3357,50 @@ def ruff_problems(ci: str, check: str, lock: str) -> list:
         or ".github/lint/requirements.txt" not in check
     ):
         problems.append("scripts/check.sh: no `ruff check` at the pinned version")
+    if not re.search(r'^\s*(?:RUFF_CACHE_DIR=\S+ )?"\$RUFF_ENV/bin/ruff" format --check \.', check, re.M):
+        problems.append("scripts/check.sh: no `ruff format --check` at the pinned version")
+    if re.search(r"^\[tool\.ruff\.format\]\n(?:(?!\[).*\n)*?exclude\s*=", pyproject, re.M):
+        problems.append("pyproject.toml: [tool.ruff.format] excludes files — every Python file is formatted (T-231)")
     return problems
 
 
 _ci, _check, _lock = read(".github/workflows/ci.yml"), read("scripts/check.sh"), read(".github/lint/requirements.txt")
-assert ruff_problems(_ci, _check, _lock) == [], ruff_problems(_ci, _check, _lock)
+_pyproject = read("pyproject.toml")
+assert ruff_problems(_ci, _check, _lock, _pyproject) == [], ruff_problems(_ci, _check, _lock, _pyproject)
 for _what, _args in (
-    ("no lint job", (_ci.replace("\n  lint:\n", "\n  lint-off:\n"), _check, _lock)),
-    ("ruff from the index", (_ci.replace("--require-hashes ", ""), _check, _lock)),
+    ("no lint job", (_ci.replace("\n  lint:\n", "\n  lint-off:\n"), _check, _lock, _pyproject)),
+    ("ruff from the index", (_ci.replace("--require-hashes ", ""), _check, _lock, _pyproject)),
     (
         "lint only in some lanes",
-        (_ci.replace("    name: lint (ruff)\n", "    name: lint (ruff)\n    if: false\n"), _check, _lock),
+        (_ci.replace("    name: lint (ruff)\n", "    name: lint (ruff)\n    if: false\n"), _check, _lock, _pyproject),
     ),
-    ("not required", (_ci.replace("needs: [classify, full, lint]", "needs: [classify, full]"), _check, _lock)),
-    ("no hash", (_ci, _check, re.sub(r"--hash=sha256:[0-9a-f]+", "", _lock))),
-    ("check.sh without ruff", (_ci, _check.replace('"$RUFF_ENV/bin/ruff" check .', "true"), _lock)),
+    (
+        "not required",
+        (_ci.replace("needs: [classify, full, lint]", "needs: [classify, full]"), _check, _lock, _pyproject),
+    ),
+    ("no hash", (_ci, _check, re.sub(r"--hash=sha256:[0-9a-f]+", "", _lock), _pyproject)),
+    ("check.sh without ruff", (_ci, _check.replace('"$RUFF_ENV/bin/ruff" check .', "true"), _lock, _pyproject)),
+    (
+        "no check in the job lint (its step name is not the call)",
+        (_ci.replace('"$RUNNER_TEMP/lint/bin/ruff" check --output-format github .', "true"), _check, _lock, _pyproject),
+    ),
+    (
+        "no format check in the job lint",
+        (_ci.replace('"$RUNNER_TEMP/lint/bin/ruff" format --check .', "true"), _check, _lock, _pyproject),
+    ),
+    (
+        "no format check in check.sh",
+        (_ci, _check.replace('"$RUFF_ENV/bin/ruff" format --check .', "true"), _lock, _pyproject),
+    ),
+    (
+        "every Python file excluded from formatting",
+        (_ci, _check, _lock, _pyproject.replace('line-ending = "lf"\n', 'line-ending = "lf"\nexclude = ["*.py"]\n')),
+    ),
 ):
     assert ruff_problems(*_args), f"self-probe {_what}: passed"
 print(
-    "  ruff: the CI job lint (required through suite-ok, hashed lock list) and scripts/check.sh run it; "
-    "self-probes (6) caught"
+    "  ruff: the CI job lint (required through suite-ok, hashed lock list) and scripts/check.sh run check and format "
+    "--check, no file is excluded from formatting; self-probes (10) caught"
 )
 
 # Kit 0.22.0 (M-1, stage 3): Has every check before it SEEN something? A check over an

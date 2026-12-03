@@ -155,6 +155,17 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   job (new leg).
 
 ### Changed
+- **The Python tree is formatted with ruff, and `ruff format --check` guards it** (T-231): one commit formats every
+  Python file at the pinned ruff (`exclude = ["*.py"]` is gone from `[tool.ruff.format]`; `.git-blame-ignore-revs`
+  keeps `git blame` past it), the CI job `lint` and `scripts/check.sh` run `ruff format --check` beside `ruff check`, and
+  `tests/test_repo.py` (`ruff_problems`) requires both and an unexcluded tree, with four more self-probes. What the
+  formatter moved that the repository reads as text was adapted: the `# type: ignore` of a wrapped call in `oauth.py`,
+  two mutation anchors and the `ok(` pattern of the fuzz findings, and the secret scan reads a test's password literal,
+  now alone on its line, as a test literal (token formats and plain assignments still count; nothing is exempt outside
+  `tests/`). The fields of `TinySesamConfig` stay as written between `# fmt: off` and `# fmt: on`, because
+  `scripts/_config_docs.py` reads that class line by line. Reformatting changes the lines CodeQL fingerprints: the
+  eleven accepted Python alerts whose line changed were dismissed again with the reason of their predecessor
+  (`.github/codeql/accepted.md`).
 - **Ex4 reads through the JS client's helpers** (T-168): the settings page of `clients/js/examples/ex4` imports
   `parseAccount`, `parseAdminAccounts` and `parseActionReturn` as module scripts from the client's build (`npm run
   build`, `dist/`, served under `/assets/gate/`; `TS_GATE_DIST` names another directory) instead of inlining the

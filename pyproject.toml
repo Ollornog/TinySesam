@@ -124,10 +124,10 @@ include = ["*.py", "*.pyi", "**/pyproject.toml"]
 extend-exclude = ["tests/_kit", "scripts/_backlog.py", "scripts/_release_automatik.py", "scripts/_abhaengigkeiten.py"]
 force-exclude = true
 
-# The format settings the format pass (T-231) will apply: ruff's defaults at 120 columns. Until that pass every Python
-# file is excluded, so `ruff format --check` (which the kit's hook runs on changed files once CI names ruff) checks
-# nothing yet — the pass goes into main on its own after the sprint, with the CodeQL alerts it moves (T-231), which
-# also removes this `exclude`.
+# The format settings of the format pass (T-231): ruff's defaults at 120 columns. `ruff format --check` runs in the CI job
+# `lint`, in scripts/check.sh and, on the changed files, in the kit's pre-push hook. A block that must keep its layout
+# (the fields of `TinySesamConfig`, which scripts/_config_docs.py reads line by line) sits between `# fmt: off` and
+# `# fmt: on`.
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
