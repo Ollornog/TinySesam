@@ -183,6 +183,7 @@ class Tenants:
         # The hoster database comes into being when tenants are switched on; `main` is the installation's own file.
         self._hoster = HosterStore(self._hoster_db)
         try:
+            self._recover_restores()
             self._check_keys()
             self._register_main()
             # `main` opens before any other tenant: its gate keyring is the instance's (T-176).
@@ -195,6 +196,13 @@ class Tenants:
         except BaseException:
             self.close()
             raise
+
+    def _recover_restores(self) -> None:
+        """A restore a stop left behind (T-240) is finished at start — before any tenant opens."""
+        for tenant_id in self._hoster.tenant_ids():
+            done = _files.recover(self._hoster, self._instance, self._path(tenant_id), tenant_id)
+            if done:
+                security.seclog.warning("Tenants: the restore of the tenant %s was interrupted — %s", tenant_id, done)
 
     # ---------- the registry ----------
     def _register_main(self) -> None:
@@ -887,11 +895,8 @@ class Tenants:
             found = _files.check_backup(source, ring)
             with self._opening:  # no request or `open` builds it while its file and key change
                 self._drop(tenant_id, in_use_ok=False)
-                if ring is not None:
-                    self._hoster.replace_keys(
-                        tenant_id, [self._wrap(tenant_id, i, k.material) for i, k in enumerate(ring.keys)]
-                    )
-                _files.replace_file(source, self._path(tenant_id))
+                # T-240: a stop at any point leaves the old or the new state, both readable.
+                _files.restore_steps(self._hoster, self._instance, source, self._path(tenant_id), tenant_id, ring)
             self._event("tenant.restored", tenant_id, actor, **found)
         return found
 

@@ -233,6 +233,106 @@ def key_step(a, store) -> dict:
         hoster.close()
 
 
+#: The suffixes of a restore in progress beside a tenant's file (T-240): the copy waiting for its rename and the marker
+#: that names the keys before and after.
+RESTORE_COPY = ".restore-new"
+RESTORE_MARK = ".restore-mark"
+
+
+def _crash_point(step: str) -> None:
+    """A place where a restore may stop (T-240): tests raise here to prove every stop leaves a tenant that opens."""
+
+
+def _write_atomic(path: str, text: str) -> None:
+    between = path + ".tmp"
+    fd = os.open(between, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(between, path)
+
+
+def _set_keys(hoster, instance, tenant_id: str, keys: list) -> None:
+    hoster.replace_keys(tenant_id, [wrap(instance, tenant_id, i, k.material) for i, k in enumerate(keys)])
+
+
+def restore_steps(hoster, instance, source: str, db: str, tenant_id: str, ring) -> None:
+    """Replace a tenant's file and keys so that a stop at any point leaves the old or the new state, both readable
+    (T-240) — the library, the hoster API and the command line share it. `ring` is the export's keyring (None: `main`,
+    whose key is the instance key, only the file changes).
+
+    1. the backup is copied beside the file (`<db>.restore-new`, flushed);
+    2. a marker (`<db>.restore-mark`) names the key IDs before and after;
+    3. the tenant gets both keyrings in one transaction — the export's first (it writes), the old ones behind: the old
+       file and the new one both read;
+    4. the copy takes the file's place in one rename;
+    5. the old key IDs leave (one transaction) and the marker goes.
+    `recover` finishes a restore a stop left behind: before the rename back to the old keys, after it on to the new."""
+    import json
+
+    copy, mark = db + RESTORE_COPY, db + RESTORE_MARK
+    from .store import Store
+
+    shutil.copyfile(source, copy)
+    try:
+        os.chmod(copy, Store.FILE_PERMISSIONS)
+    except OSError:
+        pass  # a file system without Unix permissions — the copy itself is complete
+    with open(copy, "rb") as fh:
+        os.fsync(fh.fileno())
+    _crash_point("copied")
+    if ring is None:
+        _swap(copy, db)
+        return
+    old = ring_of(instance, tenant_id, hoster.wrapped_keys(tenant_id))
+    _write_atomic(mark, json.dumps({"old": old.kids(), "new": ring.kids()}))
+    _crash_point("marked")
+    new_kids = set(ring.kids())
+    _set_keys(hoster, instance, tenant_id, list(ring.keys) + [k for k in old.keys if k.kid not in new_kids])
+    _crash_point("both keys")
+    _swap(copy, db)
+    _crash_point("swapped")
+    _set_keys(hoster, instance, tenant_id, list(ring.keys))
+    _crash_point("new keys")
+    os.remove(mark)
+
+
+def _swap(copy: str, db: str) -> None:
+    """The copy in the file's place: -wal/-shm of the old file away first, then one rename."""
+    for rest in ("-wal", "-shm"):
+        if os.path.exists(db + rest):
+            os.remove(db + rest)
+    os.replace(copy, db)
+
+
+def recover(hoster, instance, db: str, tenant_id: str) -> Optional[str]:
+    """Finish a restore a stop left behind (T-240), at start: with the copy still there the rename never happened —
+    the copy goes and the tenant keeps its old keys; without it the new file is in place — the old keys go. A copy
+    without a marker (a stop right after copying) goes too. Returns what it did, or None."""
+    import json
+
+    copy, mark = db + RESTORE_COPY, db + RESTORE_MARK
+    if not os.path.exists(mark):
+        if os.path.exists(copy):
+            os.remove(copy)
+            return "removed an unfinished copy"
+        return None
+    with open(mark, encoding="utf-8") as fh:
+        kids = json.load(fh)
+    current = ring_of(instance, tenant_id, hoster.wrapped_keys(tenant_id))
+    if os.path.exists(copy):
+        keep, done = set(kids["old"]), "back to the state before the restore"
+        os.remove(copy)
+    else:
+        keep, done = set(kids["new"]), "finished the restore"
+    kept = [k for k in current.keys if k.kid in keep]
+    if kept and len(kept) != len(current.keys):
+        _set_keys(hoster, instance, tenant_id, kept)
+    os.remove(mark)
+    return done
+
+
 def replace_file(source: str, db: str) -> None:
     """The order of `tinysesam restore`: -wal/-shm away first, then the copy (mode 0600) — atomically in place."""
     from .store import Store
@@ -374,12 +474,9 @@ def run(argv: list, prog: str = "tinysesam tenants", passwd=None) -> int:
 
         hoster = HosterStore(hoster_db)
         try:
-            if new_ring is not None:
-                instance = instance_vault(cfg.db_path, cfg.secrets_key_file)
-                hoster.replace_keys(
-                    a.tenant, [wrap(instance, a.tenant, i, k.material) for i, k in enumerate(new_ring.keys)]
-                )
-            replace_file(a.source, db)
+            instance = instance_vault(cfg.db_path, cfg.secrets_key_file)
+            recover(hoster, instance, db, a.tenant)  # a restore a stop left behind first (T-240)
+            restore_steps(hoster, instance, a.source, db, a.tenant, new_ring)
             hoster.add_event("tenant.restored", a.tenant, "cli", found)
         finally:
             hoster.close()
