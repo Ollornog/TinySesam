@@ -248,14 +248,17 @@ jobs:
           cache: false
       # T-104, T-105: tests/test_hybrid_browser.py and tests/test_headless_browser.py run examples Ex3 and Ex4 (Node >=
       # 22.18 runs their TypeScript directly) behind the forward-auth proxy; without Node the suites are red, never skipped.
+      # (and `pages`, T-168: see the next step).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
-        if: matrix.suite == 'hybrid' || matrix.suite == 'headless'
+        if: matrix.suite == 'hybrid' || matrix.suite == 'headless' || matrix.suite == 'pages'
         with:
           node-version: lts/*
       # T-168: Ex4's page imports the gate client's functions from the client's build; tests/test_headless_browser.py
-      # builds it into its sandbox with the locked TypeScript of clients/js.
+      # builds it into its sandbox with the locked TypeScript of clients/js. The `pages` leg needs it too: its hygiene
+      # test runs the pre-push hook of the sprint lane, which runs the changed suites — test_headless_browser.py among
+      # them when it changed.
       - name: JS client tools (locked)
-        if: matrix.suite == 'headless'
+        if: matrix.suite == 'headless' || matrix.suite == 'pages'
         working-directory: clients/js
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Dependencies
