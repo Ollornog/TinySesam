@@ -2175,7 +2175,7 @@ for _stack in ("deploy/forward-auth/docker-compose.yml", "deploy/quickstart/dock
     _names = re.findall(r"^  ([a-z0-9_-]+):\s*$", _services, re.M)
     _blocks = re.split(r"^  [a-z0-9_-]+:\s*$", _services, flags=re.M)[1:]
     assert len(_names) == len(_blocks) >= 2, _names
-    for name, block in zip(_names, _blocks):
+    for name, block in zip(_names, _blocks, strict=True):
         assert "<<: *hardening" in block, f"{_stack}: service `{name}` without hardening (<<: *hardening)"
         assert "cap_add" not in block or re.search(r"cap_add: \[NET_BIND_SERVICE\]", block), (
             f"{_stack}: service `{name}` takes back more than NET_BIND_SERVICE"
@@ -3103,7 +3103,7 @@ try:
                     raise AssertionError(
                         f"{_file}, Block {_nr}: `{_source.splitlines()[0]}…` cannot even be "
                         f"evaluated — {type(_e).__name__}: {_e}"
-                    )
+                    ) from _e
                 _cfg.db_path = os.path.join(_tmp.mkdtemp(), "example.db")
                 try:
                     with _cl.redirect_stderr(_io.StringIO()):  # first-admin token to the operator
@@ -3119,7 +3119,7 @@ try:
                         f"{_file}, Block {_nr}: the example does not build.\n  {_source[:90]}…\n  "
                         f"ConfigError: {str(_e)[:300]}\n  (Whoever copies it does not get past the "
                         f"first line — like the `pip install` above.)"
-                    )
+                    ) from _e
                 _built += 1
 finally:
     _seclog.setLevel(_before)

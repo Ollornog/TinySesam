@@ -18,6 +18,7 @@ What it proves:
 
 from __future__ import annotations
 
+import itertools
 import os
 import sys
 import tempfile
@@ -224,7 +225,7 @@ events = tenants.tenant_events()
 kinds = [e["event"] for e in events]
 assert kinds[0] == "tenant.created" and events[0]["tenant_id"] == "acme" and events[0]["actor"] == "probe"
 assert {"tenant.renamed", "tenant.state", "tenant.hosts", "tenant.quotas", "tenant.deleted"} <= set(kinds), kinds
-assert all(e["id"] < f["id"] for e, f in zip(events, events[1:]))
+assert all(e["id"] < f["id"] for e, f in itertools.pairwise(events))
 deleted = next(e for e in events if e["event"] == "tenant.deleted")
 assert (
     deleted["actor"] == "probe"

@@ -430,7 +430,7 @@ def german_ui_nodes(path: str, tree) -> set:
     out = set()
     for n in ast.walk(tree):
         if isinstance(n, ast.Dict):
-            for k, v in zip(n.keys, n.values):
+            for k, v in zip(n.keys, n.values, strict=True):
                 if isinstance(k, ast.Constant) and k.value == "de":
                     out |= _within(v)
         if isinstance(n, (ast.Assign, ast.AnnAssign)):

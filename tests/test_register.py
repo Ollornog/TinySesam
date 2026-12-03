@@ -228,7 +228,7 @@ os.remove(db)
 for _mode in ("both", "username"):
     db, auth, app, sent, c = build(allow_signup=True, signup_verify_email=True, login_identifier=_mode)
     auth.create_user("victim", password="supergeheim-long-enough", email="taken@example.com")
-    _reg = lambda n, e: (
+    _reg = lambda n, e, c=c: (
         c.post(
             "/auth/register", data={"username": n, "password": "supergeheim-long-enough", "email": e, "next": "/"}
         ).status_code

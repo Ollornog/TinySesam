@@ -130,7 +130,7 @@ def entries(ladders, known) -> list:
         if hit is not None:
             keys[hit[0]].setdefault(hit[2], None)
     out = []
-    for ladder, found in zip(ladders, keys):
+    for ladder, found in zip(ladders, keys, strict=True):
         rows = []
         for key in sorted(found):
             own = [v["role"].replace(PLACEHOLDER, key) for v in ladder["levels"]]
@@ -145,7 +145,7 @@ def view(ladders, known, lang: str = "en") -> list:
     without an entry among `known` is left out."""
     ladders = usable(ladders)
     out = []
-    for ladder, rows in zip(ladders, entries(ladders, known)):
+    for ladder, rows in zip(ladders, entries(ladders, known), strict=True):
         if rows:
             out.append(
                 {

@@ -803,7 +803,11 @@ try:
         forged_tok = {"X-TinySesam-Gate-Token": signed(aud="wiki.example.com")}
 
         caddy_logs = dict(
-            zip((PORT_TOK, PORT_TOKP), ("forward-auth-Caddyfile.gate-token.log", "forward-auth-Caddyfile-token.log"))
+            zip(
+                (PORT_TOK, PORT_TOKP),
+                ("forward-auth-Caddyfile.gate-token.log", "forward-auth-Caddyfile-token.log"),
+                strict=True,
+            )
         )
 
         def t84_evidence(port, path):
@@ -1017,7 +1021,7 @@ try:
         try:
             st, h, a = request("/late-1", {"__Host-tinysesam_gate": fresh}, port=PORT_LATE)
         except OSError as e:  # a timeout of the request: Caddy hangs
-            raise AssertionError(f"a request with a gate token hangs while the key set answers 404: {e!r}")
+            raise AssertionError(f"a request with a gate token hangs while the key set answers 404: {e!r}") from e
         assert time.monotonic() - t0 < 7, f"took {time.monotonic() - t0:.1f}s"
         assert st == 404 and a is None, (st, a)  # the way back got the 404 as well; never the application
         _not_yet.shutdown()

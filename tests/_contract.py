@@ -139,7 +139,7 @@ def _handler_params(fn, path: str) -> list:
         + list(fn.args.kw_defaults)
     )
     result = []
-    for arg, default in zip(args, defaults):
+    for arg, default in zip(args, defaults, strict=True):
         ann = arg.annotation
         ann_name = (
             ann.id if isinstance(ann, ast.Name) else (ann.attr if isinstance(ann, ast.Attribute) else "")
@@ -370,7 +370,7 @@ def _reason_values(sources: dict) -> set:
     for k in ast.walk(tree):
         if not isinstance(k, ast.Dict):
             continue
-        for kk, vv in zip(k.keys, k.values):
+        for kk, vv in zip(k.keys, k.values, strict=True):
             if not (isinstance(kk, ast.Constant) and kk.value == "X-TinySesam-Reason"):
                 continue
             if isinstance(vv, ast.Constant) and isinstance(vv.value, str):
@@ -394,7 +394,7 @@ def contract_atoms(sources: dict) -> list:
     """The atoms of the forward/gate contract that are not a route: headers, reasons, inputs, cookies."""
     atoms = set()
     # 1. Every `X-TinySesam-*` header name that appears in code (docstrings excluded), in any spelling.
-    for file, text in sources.items():
+    for text in sources.values():
         for k in _strings(ast.parse(text)):
             for raw in re.findall(r"(?i)x-tinysesam-[a-z]+(?:-[a-z]+)*", k.value):
                 atoms.add(f"header:{canonical_header(raw)}")
@@ -467,7 +467,7 @@ def loggers_static(sources: dict) -> list:
 
 def _formatter_strings(sources: dict) -> list:
     out = set()
-    for file, text in sources.items():
+    for text in sources.values():
         for k in ast.walk(ast.parse(text)):
             if (
                 isinstance(k, ast.Call)
@@ -509,7 +509,7 @@ def log_atoms(sources: dict, not_login_methods=(), root: str = ROOT) -> list:
     atoms = {f"format:{f}" for f in _formatter_strings(sources)}
     words = log_event_words(root)
     found = set()
-    for file, text in sorted(sources.items()):
+    for _, text in sorted(sources.items()):
         for call, local in S.seclog_calls(text):
             for v in S.format_variants(call, local):
                 word = next((w for w in sorted(words, key=len, reverse=True) if v.startswith(w + " ")), None)

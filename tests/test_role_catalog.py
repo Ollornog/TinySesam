@@ -114,10 +114,10 @@ assert auth.create_role("editor", actor=auth.store.get_user(boss)) == {"name": "
 assert code(lambda: auth.create_role("Editor")) == "exists"
 # (Mutation: drop `config_names` in `_check_new` → "staff" accepted → red.)
 for owned in ("staff", "STAFF", "lead", "admin", "__admin__"):
-    assert code(lambda: auth.create_role(owned)) == "in_config", owned
+    assert code(lambda owned=owned: auth.create_role(owned)) == "in_config", owned
 # (Mutation: `name_problem` returns None → each of these accepted → red.)
 for bad in ("a,b", " x", "x ", "", "ad\x01min", "a\u202eb", "a\u200bb", "a\u0085b", "x" * 65):
-    assert code(lambda: auth.create_role(bad)) == "invalid", repr(bad)
+    assert code(lambda bad=bad: auth.create_role(bad)) == "invalid", repr(bad)
 assert code(lambda: auth.create_role("x" * 64)) is None
 # A role that would make an ambiguous role level entry (`a-read` with `coll:a-read` of `a`).
 # (Mutation: drop `_ladder_conflict` → accepted → red.)

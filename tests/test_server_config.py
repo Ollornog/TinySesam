@@ -202,7 +202,7 @@ ok("without TINYSESAM_CONFIG the gateway still requires its variables (OIDC pres
 # (f) a key that is no field, broken TOML, a missing file: a start error that says what to do
 message = refused("password_enabeld = true\n", "password_enabeld", "did you mean 'password_enabled'")
 refused('base_url = "x"\n[apps\n', "not valid TOML")
-for text, path in (("", os.path.join(TMP, "nothing-here.toml")),):
+for path in (os.path.join(TMP, "nothing-here.toml"),):
     with Env(TINYSESAM_CONFIG=path):
         try:
             gateway.config_from_env()

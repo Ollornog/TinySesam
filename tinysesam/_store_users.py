@@ -517,7 +517,9 @@ def identifier_limits(self, user) -> dict:
             for w in (self._slot(user, f"{kind}_attempt_from"), self._slot(user, f"{kind}_audit_from"))
         )
         if bucket in from_:
-            values = tuple(None if a is None or b is None else min(a, b) for a, b in zip(from_[bucket], values))
+            values = tuple(
+                None if a is None or b is None else min(a, b) for a, b in zip(from_[bucket], values, strict=True)
+            )
         from_[bucket] = values
     return from_
 

@@ -145,7 +145,7 @@ def clients_from_env() -> dict:
         try:
             loaded = json.loads(raw)
         except ValueError as e:
-            raise SystemExit(f"TINYSESAM_OIDC_CLIENTS is not valid JSON: {e}")
+            raise SystemExit(f"TINYSESAM_OIDC_CLIENTS is not valid JSON: {e}") from e
         if not isinstance(loaded, dict):
             raise SystemExit(
                 "TINYSESAM_OIDC_CLIENTS must be an object: "
@@ -194,8 +194,8 @@ def _number(name: str) -> int:
     value = os.environ.get(name, "").strip()
     try:
         return int(value)
-    except ValueError:
-        raise SystemExit(f"{name}={value!r}: expected a whole number")
+    except ValueError as e:
+        raise SystemExit(f"{name}={value!r}: expected a whole number") from e
 
 
 def _topbar_links(name: str = "TINYSESAM_TOPBAR_LINKS") -> list:
@@ -213,7 +213,7 @@ def _topbar_links(name: str = "TINYSESAM_TOPBAR_LINKS") -> list:
     try:
         value = json.loads(raw)
     except ValueError as e:
-        raise SystemExit(f"{name} is not valid JSON: {e}")
+        raise SystemExit(f"{name} is not valid JSON: {e}") from e
     if not isinstance(value, list) or not all(
         isinstance(z, list)
         and len(z) in (2, 3)
@@ -239,7 +239,7 @@ def _json_object(name: str) -> dict:
     try:
         value = json.loads(raw)
     except ValueError as e:
-        raise SystemExit(f"{name} is not valid JSON: {e}")
+        raise SystemExit(f"{name} is not valid JSON: {e}") from e
     if not isinstance(value, dict):
         raise SystemExit(f'{name} must be an object: {{"app.example.com": {{…}}}}')
     return value
@@ -329,7 +329,7 @@ def config_from_env() -> TinySesamConfig:
         try:
             return config_from_file(path, environment_overlay())
         except FileError as e:
-            raise SystemExit(str(e))
+            raise SystemExit(str(e)) from e
 
     def req(key):
         v = os.environ.get(key)

@@ -151,7 +151,7 @@ def register_passkey_routes(router, auth):
             # A refused answer is the browser's or the authenticator's, not a server fault: 400 instead of a 500
             # with a stack trace. The exception type goes to the audit line, never its text (it can carry the request).
             auth.audit("passkey_create_failed", u["username"], auth.client_ip(request), f"reason={type(e).__name__}")
-            raise HTTPException(400, auth.t("api.passkey_reg_failed"))
+            raise HTTPException(400, auth.t("api.passkey_reg_failed")) from e
         try:
             transports = _json.loads(body).get("response", {}).get("transports")
         except Exception:
@@ -259,7 +259,7 @@ def register_passkey_routes(router, auth):
             auth.audit(
                 "passkey_failed", str(owner["username"]) if owner else None, ip_raw, f"reason={type(e).__name__}"
             )
-            raise HTTPException(400, auth.t("api.passkey_unknown"))
+            raise HTTPException(400, auth.t("api.passkey_unknown")) from e
         auth.store.update_webauthn_signcount(row["id"], v.new_sign_count)
         # client_ip, not request.client.host: behind a reverse proxy the peer is the
         # proxy. The raw peer IP would otherwise end up in the session list and in the log — and

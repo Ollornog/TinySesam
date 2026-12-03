@@ -94,7 +94,7 @@ def register(ar, auth, team, json_body_of) -> None:
             else:
                 changed = auth.revoke_permission(role, perm, app=app_id, by=str(me["username"]))
         except ValueError as e:
-            raise HTTPException(409, auth.t("api.invalid", reason=str(e)))
+            raise HTTPException(409, auth.t("api.invalid", reason=str(e))) from e
         return {"ok": True, "changed": changed}
 
     @ar.post("/api/permissions/delete")
@@ -109,7 +109,7 @@ def register(ar, auth, team, json_body_of) -> None:
         try:
             done = auth.delete_permission(perm, app=app_id, by=str(me["username"]))
         except ValueError as e:
-            raise HTTPException(409, auth.t("api.invalid", reason=str(e)))
+            raise HTTPException(409, auth.t("api.invalid", reason=str(e))) from e
         if not done:
             raise HTTPException(404, auth.t("api.not_found"))
         return {"ok": True}

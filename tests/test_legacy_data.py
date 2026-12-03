@@ -415,7 +415,7 @@ def nginx_app_cookie(file: str, cookie: str) -> str:
     ):
         hit = re.match(pattern.replace("(?<", "(?P<"), values[source])
         values[destination] = (
-            re.sub(r"\$(\w+)", lambda m: hit.group(m.group(1)) or "", replacement) if hit else values[default]
+            re.sub(r"\$(\w+)", lambda m, hit=hit: hit.group(m.group(1)) or "", replacement) if hit else values[default]
         )
     return values.get("ts_app_cookie", cookie)
 

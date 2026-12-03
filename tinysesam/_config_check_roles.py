@@ -471,7 +471,7 @@ def _role_level_ladders(config, error: list, warnings: list) -> None:
     known = [r for r in getattr(config, "available_roles", None) or [] if isinstance(r, str)]
     known_set = set(known)
     graph = delegation_graph(getattr(config, "admin_delegates", None))
-    for ladder, rows in zip(good, _role_levels.entries(good, known)):
+    for ladder, rows in zip(good, _role_levels.entries(good, known), strict=True):
         for row in rows:
             for i, role in enumerate(row["own"]):
                 hit = _role_levels.assign(good, role) if role in known_set else None
@@ -509,7 +509,7 @@ def ladder_coverage(config, known) -> list:
     known = [r for r in known or [] if isinstance(r, str)]
     known_set = set(known)
     out = []
-    for ladder, rows in zip(good, _role_levels.entries(good, known)):
+    for ladder, rows in zip(good, _role_levels.entries(good, known), strict=True):
         if not rows:
             out.append(
                 _t(

@@ -2080,7 +2080,7 @@ def contract_names(file: dict, sources: dict, root: str = ROOT, messages=None) -
             pairs.append((f"TinySesamConfig.{f.name} (default)", f.default))
     catalog = _msg.MESSAGES if messages is None else messages
     ids, placeholder = set(), set()
-    for language, texts in catalog.items():
+    for texts in catalog.values():
         ids |= set(texts)
         for t in texts.values():
             placeholder |= set(re.findall(r"\{(\w+)\}", t))

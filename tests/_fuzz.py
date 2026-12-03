@@ -161,7 +161,7 @@ def must_fail(name: str, strategy, check, seeds=(), examples: int = SHORT_EXAMPL
             raise
         raise AssertionError(f"self-probe {name}: the broken stand-in passed — the target checks nothing")
     finally:
-        for var, value in zip((BUDGET_VARIABLE, TARGETS_VARIABLE), saved):
+        for var, value in zip((BUDGET_VARIABLE, TARGETS_VARIABLE), saved, strict=True):
             if value is not None:
                 os.environ[var] = value
 

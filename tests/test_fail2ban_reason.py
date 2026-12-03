@@ -340,7 +340,7 @@ with _Recording() as m:
     ck.get("/auth/me", headers={"X-API-Key": "tsk_" + "x" * 40})
 zk = [z for z in m.lines() if "api key denied" in z]
 assert len(zk) == 2, m.lines()
-for z, reason in zip(zk, ("revoked", "unknown")):
+for z, reason in zip(zk, ("revoked", "unknown"), strict=True):
     assert re.fullmatch(rf"WARNING api key denied user=\S+ ip={re.escape(IP2)} reason={reason}", z), z
     assert "grund=" not in z and not _hits(JAIL, z) and not _hits(JAIL_CHECK, z), z
 ok("(2) API key denied: `api key denied user=… ip=… reason=revoked|unknown` (no ban, cause under reason=)")

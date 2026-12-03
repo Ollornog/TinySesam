@@ -56,7 +56,7 @@ def jobs_of(text):
     """{job id: its text} — the jobs sit two spaces deep under the top-level `jobs:`."""
     body = text.split("\njobs:\n", 1)[1]
     parts = re.split(r"^  ([A-Za-z0-9_-]+):\s*$", body, flags=re.M)
-    return dict(zip(parts[1::2], parts[2::2]))
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
 def without_comments(job):
