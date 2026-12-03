@@ -985,11 +985,11 @@ def register_oidc_routes(router, auth):
                     email_verified=bool(proven_mail),
                     name_source="oidc",
                 )
-            except errors.ConfigError:
+            except errors.ConfigError as e:
                 # The identifier of the identity already belongs to someone locally. Fail-closed: no account
                 # that overwrites a foreign identifier — the operator links by hand.
                 auth.audit("oidc_ident_taken", str(mail or username or sub or "?"), auth.client_ip(request))
-                raise HTTPException(409, auth.t("api.idp_ident_taken"))
+                raise HTTPException(409, auth.t("api.idp_ident_taken")) from e
             auth.store.link_oidc(issuer, sub, uid)
         elif mail and proof_explicit:
             # Existing account: what the provider SAYS TODAY about ITS address replaces the note.

@@ -96,13 +96,13 @@ def register_routes(r, auth) -> None:
             app = caller(auth, request, app_id, "permissions:register")
             try:
                 body = security.json_body(await request.body())
-            except Exception:
-                raise PermissionApiError("invalid", 400, 'a JSON list of permissions or {"permissions": [...]}')
+            except Exception as e:
+                raise PermissionApiError("invalid", 400, 'a JSON list of permissions or {"permissions": [...]}') from e
             manifest = body.get("permissions") if isinstance(body, dict) else body
             try:
                 out = auth.register_permissions(app, manifest)
             except ValueError as e:
-                raise PermissionApiError("invalid", 400, str(e)[:300])
+                raise PermissionApiError("invalid", 400, str(e)[:300]) from e
         except PermissionApiError as e:
             return error(e)
         return JSONResponse({"app": app, **out}, headers={"Cache-Control": "no-store"})

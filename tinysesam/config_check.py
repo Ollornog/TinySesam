@@ -1393,7 +1393,7 @@ def _proxies_and_passkey(config, error: list, warnings: list) -> None:
             )
         )
     else:
-        for origin, host in zip(origins, hosts):
+        for origin, host in zip(origins, hosts, strict=True):
             if not (host == rp_id or host.endswith("." + rp_id)):
                 error.append(
                     _t(

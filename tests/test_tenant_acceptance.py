@@ -538,7 +538,7 @@ def own(asgi, tenants, kit):
     t = kit.tenant
     me = kit.signed_in(asgi).get("/auth/me")
     assert me.status_code == 200 and me.json()["username"] == "ann", (t, me.status_code)
-    for name, cookies, headers in carried(kit)[1:3]:
+    for name, _cookies, headers in carried(kit)[1:3]:
         me = client(asgi, t).get("/auth/me", headers=headers)
         assert me.status_code == 200 and me.json()["username"] == "ann", (t, name, me.status_code)
     # The access token at each resource on the tenant's own hosts (T-193): main's configured one on its application

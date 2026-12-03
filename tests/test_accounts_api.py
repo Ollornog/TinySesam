@@ -230,7 +230,7 @@ shared = create(c, key, roles=["example-member"]).json()["id"]
 auth.store._exec("UPDATE users SET roles=? WHERE id=?", (json.dumps(["example-member", "staff"]), shared))
 v = c.get(f"/auth/api/users/{shared}", headers=H(key)).json()
 assert v["roles"] == ["example-member"] and v["other_roles"] is True and "staff" not in json.dumps(v), v
-for path, body in (("/disable", None), ("/signin-link", None)):
+for path in ("/disable", "/signin-link"):
     r = c.post(f"/auth/api/users/{shared}{path}", headers=H(key, anna))
     assert r.status_code == 409 and r.json()["error"] == "account_shared", (path, r.text)
 r = c.patch(f"/auth/api/users/{shared}", headers=H(key, anna), json={"display_name": "New"})

@@ -62,7 +62,7 @@ def remote_tag(repo: str, remote: str, name: str) -> tuple[str, str] | None:
     commit; for an annotated one `ls-remote` lists the peeled `^{}` line as well."""
     ref = f"refs/tags/{name}"
     lines = git(repo, "ls-remote", remote, ref, ref + "^{}").split()
-    found = dict(zip(lines[1::2], lines[0::2]))
+    found = dict(zip(lines[1::2], lines[0::2], strict=True))
     if ref not in found:
         return None
     return found[ref], found.get(ref + "^{}", found[ref])

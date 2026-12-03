@@ -1319,7 +1319,7 @@ _moody.mode = "healthy"
 try:
     _info_p = _auth_p._check_ldap("alice", "pw")
 except DirectoryNotReachable as _e_p:
-    raise AssertionError(f"after a probe with a foreign exception nobody asks any more: {_e_p}")
+    raise AssertionError(f"after a probe with a foreign exception nobody asks any more: {_e_p}") from _e_p
 assert _info_p, _info_p
 # The same if the probe only loses its own request (`RequestAborted`, see below): no
 # proof of an outage, but none of the return either — the next sign-in asks again.
@@ -1341,7 +1341,7 @@ _moody.mode = "healthy"
 try:
     _info_p = _auth_p._check_ldap("alice", "pw")
 except DirectoryNotReachable as _e_p:
-    raise AssertionError(f"after an aborted probe nobody asks any more: {_e_p}")
+    raise AssertionError(f"after an aborted probe nobody asks any more: {_e_p}") from _e_p
 assert _info_p, _info_p
 ok("Outage flag: if the probe ends with a foreign exception or an abort, the next one asks again")
 

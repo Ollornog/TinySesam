@@ -14,6 +14,7 @@ import hashlib
 import os
 import base64
 import hmac
+import itertools
 import logging
 from typing import Optional
 
@@ -256,7 +257,7 @@ def _trivial(pw: str) -> bool:
     s = pw.lower()
     if len(set(s)) <= 1:
         return True
-    steps = {ord(b) - ord(a) for a, b in zip(s, s[1:])}
+    steps = {ord(b) - ord(a) for a, b in itertools.pairwise(s)}
     if steps in ({1}, {-1}) or (s.isdigit() and (steps <= {1, -9} or steps <= {-1, 9})):
         return True
     # One block, several times in a row: `s` is contained in itself shifted by less than its

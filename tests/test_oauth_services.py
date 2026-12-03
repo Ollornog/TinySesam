@@ -291,7 +291,7 @@ for secret in (json.dumps(pub).encode(), base64.urlsafe_b64decode(pub["x"] + "==
         raw_jws(
             {"alg": "HS256", "kid": key["kid"]},
             claims_for(cid),
-            sign_with=lambda m: hmac.new(secret, m, hashlib.sha256).digest(),
+            sign_with=lambda m, secret=secret: hmac.new(secret, m, hashlib.sha256).digest(),
         ),
         "algorithm_not_allowed",
     )

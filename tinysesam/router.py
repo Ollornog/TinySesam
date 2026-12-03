@@ -450,7 +450,7 @@ def build_router(auth) -> APIRouter:
                     try:
                         auth.set_pin(setup["id"], b.get("pin"))
                     except ValueError as e:
-                        raise HTTPException(400, str(e))
+                        raise HTTPException(400, str(e)) from e
                     auth.audit("pin_set", setup["username"], auth.client_ip(request), "setup_pass=1")
                     token = auth._setup_record(request, "pin")
                     return _setup_answer(request, setup["id"], token, str(b.get("next") or ""))
@@ -481,7 +481,7 @@ def build_router(auth) -> APIRouter:
             try:
                 auth.set_pin(u["id"], b.get("pin"))
             except ValueError as e:
-                raise HTTPException(400, str(e))
+                raise HTTPException(400, str(e)) from e
             auth.audit("pin_set", u["username"])
             return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}  # B1-7
 
@@ -1300,7 +1300,7 @@ def build_router(auth) -> APIRouter:
             try:
                 new = auth.change_username(u["id"], b.get("username"), auth.client_ip(request))
             except ValueError as e:
-                raise HTTPException(400, str(e))
+                raise HTTPException(400, str(e)) from e
             return {"ok": True, "username": new}
 
     if cfg.self_service_email_change:
@@ -1316,12 +1316,12 @@ def build_router(auth) -> APIRouter:
                 send = auth.request_email_change(
                     u["id"], b.get("email"), auth.public_base(request), app=(auth._frame(request) or {}).get("host", "")
                 )
-            except ConfigError:
+            except ConfigError as e:
                 # First: `ConfigError` IS a `ValueError` (CodeQL py/unreachable-except). In
                 # the reverse order the message about the base address went out as response text.
-                raise HTTPException(400, auth.t("api.no_mail"))
+                raise HTTPException(400, auth.t("api.no_mail")) from e
             except ValueError as e:
-                raise HTTPException(400, str(e))
+                raise HTTPException(400, str(e)) from e
             # The same answer whether a link goes out or not (taken address, throttle) —
             # and sending only after the response (R4-05): no running time as an oracle.
             # If the queue is full, the token expires (`send.discard`): a link that was never
@@ -1702,7 +1702,7 @@ def build_router(auth) -> APIRouter:
                     kind=str(b.get("kind") or "automation"),
                 )
             except (ConfigError, ValueError, TypeError) as e:
-                raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
+                raise HTTPException(400, auth.t("api.invalid", reason=str(e))) from e
 
         @r.post("/auth/apikeys/{key_id}/revoke")
         def apikeys_revoke(request: Request, key_id: int):
@@ -1738,7 +1738,7 @@ def build_router(auth) -> APIRouter:
                     u["id"], b.get("name"), hosts=b.get("hosts"), expires_days=b.get("expires_days")
                 )
             except (ConfigError, ValueError, TypeError) as e:
-                raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
+                raise HTTPException(400, auth.t("api.invalid", reason=str(e))) from e
 
         @r.post("/auth/app-passwords/{pw_id}/revoke")
         async def app_passwords_revoke(request: Request, pw_id: int):
@@ -1811,7 +1811,7 @@ def _mail_base(auth, request) -> str:
     except ConfigError as e:
         if security.report_once("mail_basis"):
             security.seclog.error("Cannot send a link, request answered with 503: %s", e)
-        raise HTTPException(503, auth.t("api.base_missing"))
+        raise HTTPException(503, auth.t("api.base_missing")) from e
 
 
 def _key_kind(k) -> str:

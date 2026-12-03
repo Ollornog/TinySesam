@@ -260,7 +260,7 @@ def _setting_read_paths(sources):
             for kind in _ast.iter_child_nodes(node):
                 parents[kind] = node
 
-        def function(k):
+        def function(k, parents=parents):
             while k in parents:
                 k = parents[k]
                 if isinstance(k, (_ast.FunctionDef, _ast.AsyncFunctionDef)):

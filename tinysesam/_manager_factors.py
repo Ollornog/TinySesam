@@ -1257,8 +1257,8 @@ async def json_body(self, request: Request) -> dict:
     (header X-CSRF-Token) for cookie-based clients; API-key requests are exempt."""
     try:
         data = security.json_body(await request.body())
-    except Exception:
-        raise HTTPException(400, self.t("api.json_invalid"))
+    except Exception as e:
+        raise HTTPException(400, self.t("api.json_invalid")) from e
     if not isinstance(data, dict):
         raise HTTPException(400, self.t("api.json_object"))
     if self.cfg.csrf_enabled and not self._csrf_dispensable(request):

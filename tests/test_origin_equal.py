@@ -274,7 +274,8 @@ for origin in (Local(), Oidc(), Saml()):
 
 local = records["local"]
 for name in ("oidc", "saml"):
-    for mine, theirs in zip(records[name], local):
+    # Not strict: the first differing result names itself; the lengths are compared after it.
+    for mine, theirs in zip(records[name], local, strict=False):
         assert mine == theirs, f"{name} differs from local at {mine[0]!r}: {mine} vs {theirs}"
     assert len(records[name]) == len(local)
 print("    " + " · ".join(f"{r[0]}={r[1:]}" for r in local))
@@ -284,7 +285,7 @@ assert local[-2][1:] == (200, "consumed") and local[-1][1] is True
 ok("the approval stays pending without, with a stale or a wrong step-up, and is executed once after the right one")
 
 # A provider confirmation of one approval does not confirm a second one, for OIDC and SAML alike.
-for origin, who in ((Oidc(), "olga"), (Saml(), "sami")):
+for origin in (Oidc(), Saml()):
     c = browser()
     origin.sign_in(c)
     uid = session_user(c)

@@ -5,6 +5,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- **Four bugbear rules enforced** (T-232): `ruff check` now runs with B904, B905, B023 and B007 (out of `ignore` in
+  `pyproject.toml`). Every `raise` inside an `except` names its cause (`from e`, 41 places, 36 in the library);
+  `zip()` takes `strict=True` where both sides must be equally long (the role ladders and their entries, the passkey
+  origins and their hosts, the sign-in watermarks), `itertools.pairwise` for neighbour pairs (the password sequence
+  check), `strict=False` with its reason in one test; closures in tests bind their loop variable (16 places — each was
+  called inside its own round, so no test checked the wrong value); unused loop variables are gone.
 - **The modules over the old size limits are split** (T-237): the format pass (T-231) had pushed five modules over the
   limits of M-1, which T-231 raised to 2,500 / 2,000 lines. Split along their seams, every module of `tinysesam/` is
   back below 2,000 lines and `manager.py` and `store.py` below 1,500 (`tests/test_store_parts.py`): the account page

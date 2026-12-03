@@ -249,7 +249,7 @@ assert caps == [201, 201, 201, 429], caps  # all three are younger than an autho
 # A full cap no longer locks everyone out for a day (attack round 2026-11-21, A-4): the longest-unused registration
 # older than an authorization request gives way; one with a grant never does.
 _ids = [r_["client_id"] for r_ in auth_cap.store._all("SELECT client_id FROM oauth_client ORDER BY rowid")]
-for _age, _cid in zip((3000, 2000, 1000), _ids):
+for _age, _cid in zip((3000, 2000, 1000), _ids, strict=True):
     auth_cap.store._exec("UPDATE oauth_client SET created_at=created_at-? WHERE client_id=?", (_age, _cid))
 _c4 = TestClient(c_cap.app, base_url="http://testserver", follow_redirects=False, client=("192.0.2.77", 50000))
 _r4 = register(_c4)

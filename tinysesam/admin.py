@@ -549,7 +549,7 @@ def build_admin_router(auth) -> APIRouter:
             # reply as there, instead of a 500.
             raise HTTPException(
                 409, auth.t("api.email_taken" if getattr(e, "field", None) == "email" else "api.user_exists")
-            )
+            ) from e
         if b.get("password") and not b.get("is_service") and cfg.admin_password_must_change:
             # T-46 (ASVS 6.4.1): the admin chose this password, so it is a start secret — the first
             # password sign-in asks for an own one.
@@ -816,10 +816,10 @@ def build_admin_router(auth) -> APIRouter:
         try:
             if not auth.set_owner(uid, bool(b.get("owner", True))):
                 raise HTTPException(404, auth.t("api.not_found"))
-        except StateError:
-            raise HTTPException(400, auth.t("api.last_owner"))
-        except ConfigError:
-            raise HTTPException(400, auth.t("api.owner_inactive"))
+        except StateError as e:
+            raise HTTPException(400, auth.t("api.last_owner")) from e
+        except ConfigError as e:
+            raise HTTPException(400, auth.t("api.owner_inactive")) from e
         return {"ok": True}
 
     @ar.post("/api/users/{uid}/username")
@@ -843,7 +843,7 @@ def build_admin_router(auth) -> APIRouter:
         try:
             new = auth.change_username(uid, raw, auth.client_ip(request), by_operator=True)
         except ValueError as e:
-            raise HTTPException(400, str(e))
+            raise HTTPException(400, str(e)) from e
         return {"ok": True, "username": new}
 
     @ar.post("/api/users/{uid}/delete")
@@ -857,8 +857,8 @@ def build_admin_router(auth) -> APIRouter:
         try:
             if not auth.delete_user(uid):
                 raise HTTPException(404, auth.t("api.not_found"))
-        except StateError:
-            raise HTTPException(409, auth.t("api.last_admin_delete"))
+        except StateError as e:
+            raise HTTPException(409, auth.t("api.last_admin_delete")) from e
         return {"ok": True}
 
     # ---------- API keys (per user) ----------
@@ -891,7 +891,7 @@ def build_admin_router(auth) -> APIRouter:
                 uid, name=b.get("name"), expires_days=b.get("expires_days"), roles=b.get("roles")
             )
         except (ConfigError, ValueError, TypeError) as e:
-            raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
+            raise HTTPException(400, auth.t("api.invalid", reason=str(e))) from e
 
     @ar.post("/api/keys/{kid}/revoke")
     def key_revoke(request: Request, kid: int):
@@ -981,7 +981,7 @@ def build_admin_router(auth) -> APIRouter:
                     uid, name=b.get("name"), resources=b.get("resources"), roles=b.get("roles")
                 )
             except (ConfigError, ValueError, TypeError) as e:
-                raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
+                raise HTTPException(400, auth.t("api.invalid", reason=str(e))) from e
 
         @ar.post("/api/oauth/services/{client_id}/revoke")
         def oauth_service_revoke(request: Request, client_id: str):
@@ -1047,7 +1047,7 @@ def build_admin_router(auth) -> APIRouter:
                 raise  # a setup error (base address) stays what it was, not an input error
             except ValueError as e:
                 # `ttl_min` outside 1…`signin_link_max_ttl_min` or not a number: the admin's input, not a 500.
-                raise HTTPException(400, str(e))
+                raise HTTPException(400, str(e)) from e
             return {"url": res["url"], "emailed": bool(email and auth.mail_configured())}
 
     # ---------- Sign-in link without mail (T-33) ----------
@@ -1073,11 +1073,11 @@ def build_admin_router(auth) -> APIRouter:
             # The audit line (`signin_link_issue`, admin as actor=) is written by `create_signin_link`.
             try:
                 return auth.create_signin_link(uid, ttl_min=b.get("ttl_min"))
-            except ConfigError:
+            except ConfigError as e:
                 # Only `base_url` builds the address (R4-01) — missing it is the setup, not the input.
-                raise HTTPException(503, auth.t("api.base_missing"))
+                raise HTTPException(503, auth.t("api.base_missing")) from e
             except ValueError as e:
-                raise HTTPException(400, str(e))
+                raise HTTPException(400, str(e)) from e
 
     # ---------- Shared resource secrets ----------
     if cfg.resource_locks_enabled:
@@ -1101,7 +1101,7 @@ def build_admin_router(auth) -> APIRouter:
             try:
                 auth.set_resource_secret(name, b["secret"], kind=b.get("kind") or "pin", label=b.get("label"))
             except ValueError as e:
-                raise HTTPException(400, str(e))
+                raise HTTPException(400, str(e)) from e
             log(request, "resource_set", name)
             return {"ok": True}
 
@@ -1144,7 +1144,7 @@ def build_admin_router(auth) -> APIRouter:
         try:
             checked = {k: security.check_hardening(k, v) for k, v in values.items()}
         except ValueError as e:
-            raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
+            raise HTTPException(400, auth.t("api.invalid", reason=str(e))) from e
         for k, v in checked.items():
             auth.set_security(k, v)
         afterwards = auth.all_security()

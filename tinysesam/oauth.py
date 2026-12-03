@@ -1341,7 +1341,7 @@ def add_routes(auth, r) -> None:
                     int(user["id"]), name=b.get("name"), resources=b.get("resources"), roles=b.get("roles")
                 )
             except ConfigError as e:
-                raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
+                raise HTTPException(400, auth.t("api.invalid", reason=str(e))) from e
 
         @r.post("/auth/oauth/services/{client_id}/revoke")
         async def own_service_revoke(request: Request, client_id: str):

@@ -142,7 +142,7 @@ print("  ✓ analyses of main: the newest of the category and the one at the mer
 WF = (ROOT / ".github/workflows/codeql.yml").read_text(encoding="utf-8")
 body = WF.split("\njobs:\n", 1)[1]
 parts = re.split(r"^  ([A-Za-z0-9_-]+):\s*$", body, flags=re.M)
-JOBS = dict(zip(parts[1::2], parts[2::2]))
+JOBS = dict(zip(parts[1::2], parts[2::2], strict=True))
 assert re.search(r"^  pull_request:\n(?:\s+#.*\n)*    branches: \[main, \"sprint/\*\"\]$", WF, re.M), (
     "codeql.yml: no pull_request trigger for main and sprint/*"
 )

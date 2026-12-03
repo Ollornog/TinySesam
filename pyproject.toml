@@ -144,9 +144,6 @@ select = ["E4", "E7", "E9", "F", "W", "B", "PLE", "ISC001", "YTT", "T10", "LOG",
           "RUF006", "RUF008", "RUF009", "RUF016", "RUF018", "RUF024", "RUF026", "RUF028", "RUF030", "RUF034"]
 ignore = [
     "B008",   # FastAPI's dependency idiom: `Depends()`, `Form()` in a default argument is how the framework works
-    # Measured with findings, fixed in T-232 and then taken out of this list: exception chaining in `except` (B904),
-    # `zip()` without `strict=` (B905), closures over a loop variable (B023), an unused loop variable (B007).
-    "B904", "B905", "B023", "B007",
 ]
 
 [tool.ruff.lint.per-file-ignores]

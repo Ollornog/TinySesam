@@ -2,7 +2,7 @@
 id: T-232
 type: Task
 title: "Fix the bugbear findings B904, B905, B023, B007 and take them out of the ignore list"
-status: offen
+status: erledigt
 points: 3
 milestone: M-7
 tags: [lint]

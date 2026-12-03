@@ -661,8 +661,8 @@ class Provisioning:
         self.spend(app, "disable")
         try:
             outcome = self._panel().app_lock(int(row["id"]), lock)
-        except HTTPException:
-            raise ProvisioningError("not_found", 404)
+        except HTTPException as e:
+            raise ProvisioningError("not_found", 404) from e
         if outcome == "operator":
             raise ProvisioningError("disabled_by_operator", 409, "only the operator lifts this lock")
         return self.view(app, self.store.get_user(int(row["id"])))
@@ -787,8 +787,8 @@ def register_routes(r, auth) -> None:
     async def body_of(request: Request):
         try:
             return security.json_body(await request.body())
-        except Exception:
-            raise ProvisioningError("invalid", 400, "a JSON object")
+        except Exception as e:
+            raise ProvisioningError("invalid", 400, "a JSON object") from e
 
     @r.get("/auth/api/provisioning")
     def provisioning_info(request: Request):

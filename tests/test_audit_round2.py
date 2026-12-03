@@ -1722,7 +1722,7 @@ def _calls_outside(method: str, recipient, permitted: set, sources=None) -> list
     for path_name, text in sources:
         tree = _ast.parse(text)
 
-        def go(node, klass=None, function=None):
+        def go(node, klass=None, function=None, path_name=path_name):
             for kind in _ast.iter_child_nodes(node):
                 k, f = klass, function
                 if isinstance(kind, _ast.ClassDef):

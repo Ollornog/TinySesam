@@ -123,8 +123,8 @@ def statements(auth, call) -> int:
 small, small_viewers, _ = make(3)
 large, large_viewers, _ = make(40)
 for who in ("admin", "delegate"):
-    a = statements(small, lambda: small.admin_overview(small_viewers[who], APP))
-    b = statements(large, lambda: large.admin_overview(large_viewers[who], APP))
+    a = statements(small, lambda who=who: small.admin_overview(small_viewers[who], APP))
+    b = statements(large, lambda who=who: large.admin_overview(large_viewers[who], APP))
     n_small = len(small.admin_overview(small_viewers[who], APP)["accounts"])
     n_large = len(large.admin_overview(large_viewers[who], APP)["accounts"])
     assert n_large > n_small + 15, (who, n_small, n_large)

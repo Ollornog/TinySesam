@@ -257,7 +257,7 @@ def main(argv):
         for i in start_order(files, jobs):
             if os.path.exists(files[i]):
                 running[i] = pool.submit(run_suite, files[i])
-        for path, future in zip(files, running):
+        for path, future in zip(files, running, strict=True):
             name = os.path.basename(path)
             if future is None:
                 print(f"  ??   {name} (not found)", flush=True)

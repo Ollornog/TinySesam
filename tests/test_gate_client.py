@@ -248,7 +248,7 @@ assert hm.identify(heads, peer="198.51.100.3").id == "1"
 assert hm.identify(heads, peer="::ffff:127.0.0.1").is_session()
 assert hm.identify(list(heads.items()), peer="::1").has_role("editors")
 for peer in (None, "", "192.0.2.1", "2001:db8::1", "garbage"):
-    refused(lambda: hm.identify(heads, peer=peer), "untrusted_peer")
+    refused(lambda peer=peer: hm.identify(heads, peer=peer), "untrusted_peer")
 renamed = gc.GateClient(mode="header", header_names={"user": "X-Auth-User", "auth": "X-Auth-Kind"})
 got = renamed.identify({"X-Auth-User": "anna", "X-Auth-Kind": "session", "Remote-User": "admin", "Remote-Kind": "user"})
 assert got.user == "anna" and got.is_session(), got
@@ -488,7 +488,7 @@ for size, verdict in ((gc._MAX_JWKS_BYTES + 1, "key_unavailable"), (gc._MAX_JWKS
     s = Server(lambda h, srv, pad=pad: send_json(h, jwks_doc("A"), extra=pad))
     c = jwks_client(s.url)
     if verdict:
-        refused(lambda: c.verify(live), verdict)
+        refused(lambda c=c: c.verify(live), verdict)
     else:
         assert c.verify(live)[0].user == "anna"
     s.close()

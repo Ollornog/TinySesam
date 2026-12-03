@@ -232,7 +232,7 @@ try:
                 break
             time.sleep(0.2)
 
-        def curl(*args):
+        def curl(*args, resolve=resolve):
             r = subprocess.run(["curl", "-s", "-i", *resolve, *args], capture_output=True, text=True, timeout=30)
             head = r.stdout.split("\r\n\r\n", 1)[0]
             status = int(head.split(" ", 2)[1]) if head.startswith("HTTP/") else 0
