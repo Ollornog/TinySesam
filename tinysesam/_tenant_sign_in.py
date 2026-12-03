@@ -101,19 +101,20 @@ def checked(methods, oidc, ldap, allowed: list) -> Optional[dict]:
 
 
 def keep_stored(choice: Optional[dict], stored: Optional[dict], cfg) -> Optional[dict]:
-    """What a change leaves out stays: a chosen method's provider not given keeps the stored one, a provider's secret
-    not given keeps the stored secret — a form need not show either to change something else. A chosen `oidc` or
-    `ldap` without a provider of the tenant's or the instance's is `invalid`."""
+    """What a change leaves out stays: a provider not given keeps the stored one — also while its method is not chosen
+    (T-187: switching `ldap` off and on again keeps the directory the hoster set), a provider's secret not given keeps
+    the stored secret — a form need not show either to change something else. A chosen `oidc` or `ldap` without a
+    provider of the tenant's or the instance's is `invalid`."""
     if choice is None:
         return choice
     stored = stored or {}
     for kind, key in SECRETS.items():
-        if kind not in choice["methods"]:
-            continue
         if kind not in choice and stored.get(kind):
             choice[kind] = dict(stored[kind])
         elif kind in choice and key not in choice[kind] and (stored.get(kind) or {}).get(key):
             choice[kind][key] = stored[kind][key]
+        if kind not in choice["methods"]:
+            continue
         if kind not in choice and not getattr(cfg, f"{kind}_enabled"):
             raise Refused(
                 "invalid", f"sign-in: {kind} needs a provider — the tenant's own ({kind}: …) or the instance's"

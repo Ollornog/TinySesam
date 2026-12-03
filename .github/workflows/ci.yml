@@ -282,6 +282,12 @@ jobs:
         run: python tests/test_hoster_panel_browser.py
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
+      # T-187: a tenant's administrator chooses its sign-in in the tab "Sign-in" of its admin panel.
+      - name: Browser test of a tenant's sign-in
+        if: matrix.suite == 'pages'
+        run: python tests/test_tenant_sign_in_browser.py
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
       # T-209: "trust this browser" on the TOTP page and the account page's list of trusted browsers.
       - name: Browser test of trusted browsers
         if: matrix.suite == 'pages'

@@ -72,6 +72,7 @@ BROWSER_SUITES = (
     "test_shell_browser.py",
     "test_hybrid_browser.py",
     "test_hoster_panel_browser.py",
+    "test_tenant_sign_in_browser.py",
     "test_trusted_pages_browser.py",
     "test_escaping_browser.py",
 )

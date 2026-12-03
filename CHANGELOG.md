@@ -30,6 +30,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **Tenant administrators choose their sign-in in their own admin panel** (T-187): the tab "Sign-in"
+  (`GET`/`POST <admin>/api/sign_in`, a building block loaded only on a tenant) shows the methods the hoster allows, the
+  tenant's choice and what its sign-in pages offer, and sets the methods through `set_tenant_sign_in` — administrators
+  only, a fresh confirmation for every change, events `tenant.sign_in` (`admin:<name>`) and `sign_in_changed`. **An own
+  OIDC provider or LDAP directory is still set by the hoster**: a body with `oidc`/`ldap` is refused, and going back to
+  the configured sign-in is refused while the hoster's provider would be dropped (an outbound guard for providers set by
+  a tenant: T-239). `set_tenant_sign_in` keeps a stored provider also while its method is not chosen (before, switching
+  `ldap` off dropped the directory). Browser test `tests/test_tenant_sign_in_browser.py` (CI job `browser`, `pages`).
 - **The hoster panel shows and edits the allowed sign-in methods** (T-188): a column lists the sign-in methods the
   hoster allows each tenant ("as configured" for none), and the button "Sign-in" sets them —
   `PUT /auth/hoster/panel/tenants/{id}/sign_in_methods` calls `set_tenant_sign_in_methods` like the hoster API, with
