@@ -17,12 +17,16 @@ key, a session cookie or a key of any other tenant is no caller):
     GET    /auth/hoster/api/tenants/{id}/sign_in        get_tenant_sign_in
     PUT    /auth/hoster/api/tenants/{id}/sign_in        set_tenant_sign_in {"methods", "oidc"?, "ldap"?}
     POST   /auth/hoster/api/tenants/{id}/key/rotate     rotate_tenant_key  (no body; T-206)
+    POST   /auth/hoster/api/tenants/{id}/export         export_tenant      (no body; a sealed package, T-190)
+    PUT    /auth/hoster/api/tenants/{id}/restore        restore_tenant     (the package as the body; T-190)
     DELETE /auth/hoster/api/tenants/{id}?confirm={id}   delete_tenant
     GET    /auth/hoster/api/events?after=&limit=        tenant_events
 
 JSON only, `Cache-Control: no-store`, errors as `{"error": <code>, "error_description": …}` like the account and the
 permission API: `unauthenticated` 401, `not_hoster` 403, `not_found` 404, `invalid` 400, `taken`, `reserved`,
-`not_archived`, `confirm`, `in_use`, `not_allowed` 409, `too_many` 429. The events name the calling service account as
+`not_archived`, `confirm`, `in_use`, `not_allowed`, `key_mismatch`, `other_tenant` 409, `too_large` 413, `too_many` 429.
+Export and restore (T-190, `_hoster_transfer`) move one tenant as a package sealed with the instance key, never a key
+in clear, under a budget of their own per key and hour. The events name the calling service account as
 `actor`.
 
 The key rotation (T-206) is the library's `rotate_tenant_key` (T-185): a new vault key for the tenant, every secret of
@@ -40,10 +44,12 @@ request, the constants are the defaults.
 from __future__ import annotations
 
 import asyncio
+import os
+import shutil
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import security
 from ._hoster_store import Refused
@@ -63,13 +69,15 @@ STATUS = {
     "confirm": 409,
     "in_use": 409,
     "not_allowed": 409,
+    "key_mismatch": 409,
+    "other_tenant": 409,
 }
 
 
 class HosterApiError(Exception):
-    def __init__(self, code: str, status: int, detail: str = ""):
+    def __init__(self, code: str, status: int, detail: str = "", retry: int = 60):
         super().__init__(code)
-        self.code, self.status, self.detail = code, status, detail
+        self.code, self.status, self.detail, self.retry = code, status, detail, retry
 
 
 def caller(auth, request: Request) -> str:
@@ -99,7 +107,9 @@ def build(tenants, auth) -> Any:
         if e.detail:
             body["error_description"] = e.detail
         return JSONResponse(
-            body, status_code=e.status, headers={**no_store, **({"Retry-After": "60"} if e.status == 429 else {})}
+            body,
+            status_code=e.status,
+            headers={**no_store, **({"Retry-After": str(e.retry)} if e.status == 429 else {})},
         )
 
     def budget(name: str, default: int) -> int:
@@ -234,6 +244,81 @@ def build(tenants, auth) -> Any:
             return await asyncio.to_thread(lambda: tenants.rotate_tenant_key(tenant_id, actor=actor))
 
         return await run(request, work)
+
+    # ---------- export and restore of one tenant (T-190) ----------
+    from . import _hoster_transfer as transfer
+
+    def transfer_gate(request: Request) -> str:
+        """The caller as on every route, then the transfer budget of its key (per hour, export and restore together)."""
+        throttle(request)
+        actor = caller(auth, request)
+        key = auth._extract_api_key(request)
+        throttle(request, key)
+        most = budget("hoster_api_transfer_per_key_hour", transfer.PER_KEY_HOUR)
+        if not auth.rl.allow(f"hoster_api_transfer:{auth.store.token_digest(key, 'apikey')}", most, 3600):
+            raise HosterApiError("too_many", 429, f"at most {most} exports and restores per hour and key", retry=3600)
+        return "api:" + actor
+
+    def refused(e: Refused) -> HosterApiError:
+        return HosterApiError(e.code, STATUS.get(e.code, 400), str(e)[:300])
+
+    @app.post(prefix + "/tenants/{tenant_id}/export")
+    async def hoster_export(request: Request, tenant_id: str):
+        try:
+            actor = transfer_gate(request)
+            try:
+                await asyncio.to_thread(transfer.check_tenant, tenants, tenant_id)
+                pieces = await asyncio.to_thread(transfer.export_pieces, tenants, tenant_id, actor)
+            except Refused as e:
+                raise refused(e) from None
+            except KeyError:
+                raise HosterApiError("not_found", 404) from None
+        except HosterApiError as e:
+            return error(e)
+        return StreamingResponse(
+            pieces,
+            media_type="application/octet-stream",
+            headers={**no_store, "Content-Disposition": f'attachment; filename="{tenant_id}.tstx"'},
+        )
+
+    @app.put(prefix + "/tenants/{tenant_id}/restore")
+    async def hoster_restore(request: Request, tenant_id: str):
+        folder = None
+        try:
+            actor = transfer_gate(request)
+            try:
+                await asyncio.to_thread(transfer.check_tenant, tenants, tenant_id)
+                most = budget("hoster_api_restore_max_mib", transfer.RESTORE_MAX_MIB) << 20
+                length = request.headers.get("content-length", "")
+                if length.isdigit() and int(length) > most:
+                    raise transfer.TooLarge(most)
+                folder = await asyncio.to_thread(transfer.workspace, tenants)
+                db = os.path.join(folder, "tenant.db")
+                opener = transfer.Opener(tenants._instance, tenant_id, db, db + ".key", most)
+                try:
+                    async for chunk in request.stream():
+                        opener.feed(chunk)  # counted before it is kept: beyond `most` nothing more is read
+                    opener.finish()
+                finally:
+                    opener.close()
+                try:
+                    out = await asyncio.to_thread(
+                        lambda: tenants.restore_tenant(tenant_id, db, key_file=db + ".key", actor=actor)
+                    )
+                except Refused as e:  # its reasons name the files: the caller sees "the package", never a path
+                    raise Refused(e.code, str(e).replace(db, "the package").replace(folder, "")) from None
+            except transfer.TooLarge as e:
+                raise HosterApiError("too_large", 413, f"a package of at most {e.most >> 20} MiB") from None
+            except Refused as e:
+                raise refused(e) from None
+            except KeyError:
+                raise HosterApiError("not_found", 404) from None
+        except HosterApiError as e:
+            return error(e)
+        finally:
+            if folder is not None:
+                shutil.rmtree(folder, ignore_errors=True)
+        return JSONResponse(out, headers=no_store)
 
     @app.delete(prefix + "/tenants/{tenant_id}")
     async def hoster_delete(request: Request, tenant_id: str):

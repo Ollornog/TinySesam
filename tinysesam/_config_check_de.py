@@ -1648,11 +1648,13 @@ _DE: dict[str, str] = {
     ),
     (
         "tenants: a table with hoster_db (and optionally directory, open_max, hoster_host, hoster_api_per_address_minute, "
-        "hoster_api_per_key_minute) — or empty"
+        "hoster_api_per_key_minute, hoster_api_transfer_per_key_hour, hoster_api_restore_max_mib) — or empty"
     ): (
         "tenants: eine Tabelle mit hoster_db (und wahlweise directory, open_max, hoster_host, "
-        "hoster_api_per_address_minute, hoster_api_per_key_minute) — oder leer"
+        "hoster_api_per_address_minute, hoster_api_per_key_minute, hoster_api_transfer_per_key_hour, "
+        "hoster_api_restore_max_mib) — oder leer"
     ),
+    "tenants.{key}={v!r}: a whole number from 1 to {limit}": "tenants.{key}={v!r}: eine ganze Zahl von 1 bis {limit}",
     "tenants.{key}={v!r}: requests per minute, a whole number from 1 to {limit}": "tenants.{key}={v!r}: Anfragen je Minute, eine ganze Zahl von 1 bis {limit}",
     (
         "tenants.hoster_api_per_key_minute={k} is above hoster_api_per_address_minute={a}: the address is counted first, "
