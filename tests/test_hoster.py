@@ -35,6 +35,8 @@ from tinysesam.config_check import tenant_findings  # noqa: E402
 PW = "a long hoster password 4711"
 PROXY = ("127.0.0.1", 50000)
 FIELDS = {"id", "name", "state", "hosts", "quotas", "sign_in_methods", "created_at", "changed_at"}
+#: The two numbers the hoster API adds when it reads a tenant (T-189).
+NUMBERS = {"accounts", "services"}
 
 
 def ok(name):
@@ -307,7 +309,9 @@ def api_vectors(asgi, tenants, label):
         assert client(asgi, host).get(path, headers={"X-API-Key": main_key}).status_code == 404, (label, host)
     r = hc.get(path, headers=auth)
     assert r.status_code == 200 and [t["id"] for t in r.json()["tenants"]] == ["acme", "hoster", "main"], r.text
-    assert all(set(t) == FIELDS for t in r.json()["tenants"])
+    assert all(set(t) == FIELDS | NUMBERS for t in r.json()["tenants"])
+    numbers = {t["id"]: (t["accounts"], t["services"]) for t in r.json()["tenants"]}
+    assert numbers == {"acme": (0, 0), "hoster": (1, 1), "main": (0, 1)}, (label, numbers)
     assert hc.get(path, headers={"Authorization": f"Bearer {key}"}).status_code == 200
     ok(
         f"{label}: callers — no key, unknown, revoked, a key of tenant main, a person's key, a human key and a session "
@@ -349,7 +353,7 @@ def api_vectors(asgi, tenants, label):
         assert code is None or r.json()["error"] == code, (label, url, r.json())
         assert r.headers.get("cache-control") == "no-store"
         if status == 200 and method != "delete":
-            assert set(r.json()) == FIELDS, r.json()
+            assert set(r.json()) == (FIELDS | NUMBERS if method == "get" else FIELDS), (method, url, r.json())
     assert not os.path.exists(os.path.join(tenants._directory, "beta.db"))
     ev = hc.get("/auth/hoster/api/events", headers=auth).json()["events"]
     mine = [e for e in ev if e["tenant_id"] == "beta"]
@@ -372,6 +376,23 @@ def api_vectors(asgi, tenants, label):
         f"{label}: {len(calls)} calls — create, get, rename, state, hosts, quotas, delete, events with their codes; the "
         "events name the calling service account; answers carry the tenant fields only"
     )
+
+    # The numbers (T-189): accounts of people and service accounts, as the hoster panel shows them — counted from the
+    # tenant's file, nothing else of it; a file that cannot be read gives None, not zero.
+    with tenants.open("acme") as a:
+        a.create_user(f"count-{len(label)}", password=PW)
+        a.create_service(f"count-svc-{len(label)}")
+    one = hc.get(path + "/acme", headers=auth).json()
+    listed = {t["id"]: t for t in hc.get(path, headers=auth).json()["tenants"]}["acme"]
+    assert (one["accounts"], one["services"]) == (1, 1) and listed == one, (label, one, listed)
+    acme_db = tenants._path("acme")
+    os.rename(acme_db, acme_db + ".away")
+    try:
+        gone = hc.get(path + "/acme", headers=auth).json()
+    finally:
+        os.rename(acme_db + ".away", acme_db)
+    assert (gone["accounts"], gone["services"]) == (None, None), (label, gone)
+    ok(f"{label}: tenants carry their numbers (T-189) — accounts and services, None when the file cannot be read")
 
     # The key rotation (T-206): the library's rotate_tenant_key over HTTP — a new key, the secret still reads, the old
     # key retired, the event names the caller; never a key in the answer.
