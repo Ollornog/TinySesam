@@ -317,6 +317,7 @@ def overview(auth, viewer, app_host: str, base: str, limit=None, after=None) -> 
     page = rows[:limit]
     sources = auth.store.account_sources([int(r["id"]) for r in page]) if page else {}
     batch = Batch(auth) if page else None
+    totp_ids = batch.totp if batch else set()
     permissions = _permissions(auth, app)
     accounts = []
     for row in page:
@@ -330,7 +331,7 @@ def overview(auth, viewer, app_host: str, base: str, limit=None, after=None) -> 
                          "display_name": row["display_name"] or row["username"],
                          "source": sources.get(uid, ["local"]), "roles": [str(r) for r in auth.user_roles(row)],
                          "disabled": bool(row["disabled"]),
-                         "totp": uid in batch.totp if cfg.totp_enabled else None,
+                         "totp": uid in totp_ids if cfg.totp_enabled else None,
                          "permissions": permissions(row), "actions": acts})
     panel = f"{base}{cfg.admin_path}" if cfg.admin_ui_enabled else None
     following = (f"{DATA_PATH}?limit={limit}&after={quote(page[-1]['username'], safe='')}"
