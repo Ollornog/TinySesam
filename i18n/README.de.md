@@ -861,7 +861,10 @@ Cookies des Browsers, und zeichnet die Leiste von TinySesams Seiten in sein Shad
 dasselbe CSS, das CSS der Anwendung erreicht sie nicht. Eine strikte CSP braucht nur die Nonce am `<script>`. Auf dem
 Host einer Anwendung mit App-Rahmen (`forward_apps[host]` mit `home`/`links`) zeigt sie „‹ Name“ zurück zu `home`, die
 Links des Rahmens und *Sicherheit*, gerahmt. „Abmelden“ ist dort ein Link auf TinySesams Abmeldeseite (die Seite hält
-TinySesams CSRF-Token nicht). Der Teil `frame` der Antwort und die Einzelheiten: Spezifikation §8d in
+TinySesams CSRF-Token nicht). Mit gesetzter `base_url` nennt die Komponente TinySesams eigene Seiten (Konto, Panel,
+Freigaben, Abmelden) als absolute Adressen darauf — `topbar.json` wird auch auf anderen Hosts gelesen —, während
+`auth.topbar(request)` sie als Pfade nennt, weil sie auf einer Seite der Anwendung gezeichnet wird, in die TinySesam
+eingehängt ist; mit Absicht und der einzige Unterschied (T-163). Der Teil `frame` der Antwort und die Einzelheiten: Spezifikation §8d in
 [`spec/gate-client.md`](https://github.com/Ollornog/TinySesam/blob/main/spec/gate-client.md).
 [`deploy/ex1`](https://github.com/Ollornog/TinySesam/blob/main/deploy/ex1/README.md) (Go, Server, Hülle oben) und
 [`examples/ex2/app.py`](https://github.com/Ollornog/TinySesam/blob/main/examples/ex2/app.py) (Python, Bibliothek, Hülle

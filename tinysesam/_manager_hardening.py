@@ -715,7 +715,9 @@ def topbar(self, request: Request, *, nonce: str = "", current: str = "", layout
     `nonce`: the page's CSP nonce for its `<script>`; empty = none. `current`: "account", "admin" or a link path of
     `topbar_links` — that entry gets `aria-current=page`. `layout` (T-103): "top" or "side" (the same bar as a side
     bar; the page gives way by itself); empty = `shell_layout`. The CSRF cookie: `ensure_csrf(request, response)`
-    on the response, as for every own form."""
+    on the response, as for every own form. TinySesam's own pages are paths with the mount prefix (the bar is drawn in
+    the app TinySesam is mounted in) — `topbar_data`, `/auth/topbar.json` and the shell component name them as
+    absolute addresses on `base_url` (T-163, spec §8d)."""
     if layout and layout not in _topbar.LAYOUTS:
         raise ValueError(f"layout={layout!r}: \"top\" or \"side\"")
     viewer = self.session_user(request)

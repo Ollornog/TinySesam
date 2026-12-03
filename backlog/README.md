@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/15 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 110/132 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 112/132 erledigt
 
 ## Aufgaben
 
@@ -179,7 +179,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-160](T-160-passkey-start-warning-and-operations-promise-a-sta.md)** Passkey start warning and OPERATIONS promise a start that the router build refuses · M-7
 * ☑ **[T-161](T-161-gate-clients-normalise-events-api-keys-and-admin-d.md)** Gate clients normalise events, API keys and admin data of account.json · M-2
 * ☑ **[T-162](T-162-example-deployments-ex1-and-ex4-with-an-identity-p.md)** Example deployments Ex1 and Ex4 with an identity provider · M-2
-* ☐ **[T-163](T-163-top-bar-parity-with-base-url-absolute-links-in-top.md)** Top bar parity with base_url: absolute links in topbar.json, paths in topbar() · M-7
+* ☑ **[T-163](T-163-top-bar-parity-with-base-url-absolute-links-in-top.md)** Top bar parity with base_url: absolute links in topbar.json, paths in topbar() · M-7
 * ☑ **[T-164](T-164-api-keys-active-counts-expired-keys.md)** api_keys_active counts expired keys · M-3
 * ☑ **[T-165](T-165-ending-a-program-on-the-action-page-renders-the-fu.md)** Ending a program on the action page renders the full account page · M-3
 * ☑ **[T-166](T-166-test-quickstart-runs-acceptance-sh-with-echo-1.md)** test_quickstart runs acceptance.sh with ECHO=1 · M-3

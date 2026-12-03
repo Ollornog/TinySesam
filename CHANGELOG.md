@@ -144,6 +144,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   job (new leg).
 
 ### Changed
+- **Top bar with `base_url`: the difference between the component and `auth.topbar()` is named and tested**
+  (T-163): with `base_url` set, `topbar.json` (and so the shell component) names TinySesam's own pages as absolute
+  addresses on it, because a page on another host reads it, while `auth.topbar(request)` names them as paths, drawn
+  in the app TinySesam is mounted in. Kept on purpose and written down in spec §8d, both READMEs and the docstring;
+  `tests/test_shell_browser.py` A1 now also compares both with `base_url` set — the same markup once the origin is
+  taken off the component's links, and at least one absolute link there.
 - Test kit 0.82.0 → 0.85.0 (`repokit sync`): the pre-push hook finds packages in deeper folders and
   single-file modules for the import path and reads a binary file without extension quietly.
 - Rust gate client: `pin-project-lite` 0.2.18 → 0.2.19 (0.2.18 was yanked; `cargo audit` refuses yanked crates).
