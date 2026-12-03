@@ -1,7 +1,7 @@
 ---
 type: Task
 title: The hoster panel shows and edits sign_in_methods
-status: offen
+status: erledigt
 id: T-188
 milestone: M-7
 points: 2

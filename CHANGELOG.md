@@ -30,6 +30,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **The hoster panel shows and edits the allowed sign-in methods** (T-188): a column lists the sign-in methods the
+  hoster allows each tenant ("as configured" for none), and the button "Sign-in" sets them —
+  `PUT /auth/hoster/panel/tenants/{id}/sign_in_methods` calls `set_tenant_sign_in_methods` like the hoster API, with
+  its check (known methods, the tenant's configuration must still start) and its reason in the panel's own dialog.
 - **A public housekeeping hook for tenants** (T-198): `Tenants.gc()` (tier B) runs the server's hourly housekeeping
   across the tenants — every tenant used since the last run and a share of the others, so a day of hourly runs reaches
   every tenant — for a library installation with its own scheduler; it answers the tenants cleaned and the ones that

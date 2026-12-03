@@ -1249,9 +1249,11 @@ tinysesam tenants admin --config /etc/tinysesam/server.toml olga   # owner of th
 It creates the account if it is missing, makes it an owner of the tenant `hoster` (never of `main`) and sets its
 password with the rules of `tinysesam passwd` (`--stdin` for scripts). Further hoster administrators are created in
 the admin panel of the tenant `hoster` (`https://<hoster_host>/auth/admin`). The panel lists every tenant — ID, name,
-state, host names, quota and two numbers, the accounts of people and the service accounts, counted read-only in the
-tenant's file — and creates, renames, locks, archives, puts back into service and deletes (with the ID typed again)
-through the same methods as the hoster API; its events name the administrator (`panel:<name>`). What it never shows
+state, host names, quota, the sign-in methods the hoster allows it ("as configured" when the list is empty) and two
+numbers, the accounts of people and the service accounts, counted read-only in the tenant's file — and creates,
+renames, sets the host names, the quota and the allowed sign-in methods (T-188, a list separated by commas), locks,
+archives, puts back into service and deletes (with the ID typed again) through the same methods as the hoster API,
+with its checks and its reasons; its events name the administrator (`panel:<name>`). What it never shows
 or does: an account, an address, a secret or an audit row of a tenant, and acting as a tenant's administrator — a
 session of the tenant `hoster` is unknown in every other tenant's database, so it opens nothing there; every tenant has
 administrators of its own. An API key is no panel caller (the hoster API is the way for keys), and on any other host

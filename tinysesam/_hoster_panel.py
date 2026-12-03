@@ -12,10 +12,12 @@ not exist (404). It calls the hoster methods of `Tenants` directly, with `actor=
     PUT    /auth/hoster/panel/tenants/{id}/state        set_tenant_state   {"state"}
     PUT    /auth/hoster/panel/tenants/{id}/hosts        set_tenant_hosts   {"hosts"}
     PUT    /auth/hoster/panel/tenants/{id}/quotas       set_tenant_quotas  {"quotas"}
+    PUT    /auth/hoster/panel/tenants/{id}/sign_in_methods set_tenant_sign_in_methods {"sign_in_methods"} (T-188)
     DELETE /auth/hoster/panel/tenants/{id}?confirm={id} delete_tenant
 
-What a hoster administrator sees of a tenant: ID, name, state, host names, quotas, times and two numbers — accounts of
-people and service accounts. Never an account, a secret or an audit row of a tenant, and no way to act as a tenant's
+What a hoster administrator sees of a tenant: ID, name, state, host names, quotas, the sign-in methods it allows the
+tenant (T-188; none listed: the instance's configuration), times and two numbers — accounts of people and service
+accounts. Never an account, a secret or an audit row of a tenant, and no way to act as a tenant's
 administrator: the panel has no route that reaches into a tenant's accounts, and a session of the tenant `hoster` is
 unknown in every other tenant's database.
 
@@ -37,7 +39,7 @@ from . import dialog as _dialog
 from . import security as _security
 from . import topbar as _topbar
 from ._hoster_api import STATUS, HosterApiError
-from ._hoster_store import Refused
+from ._hoster_store import SIGN_IN_METHODS, Refused
 from .router import hardened_route
 from .templates import brand, favicon_link, inject_nonce
 from .theme import TOKENS, c22_css, c22_head, theme_head
@@ -51,8 +53,9 @@ PAGE_MAX = 100
 #: The panel texts (`hoster.<key>` in `messages.py`).
 _KEYS = (
     "title note new f.id f.hosts f.name f.max create th.id th.name th.state th.hosts th.accounts th.services "
-    "th.quota th.actions state.active state.locked state.archived reserved btn.rename btn.hosts btn.quota btn.lock "
-    "btn.unlock btn.archive btn.activate btn.delete prompt.rename prompt.hosts prompt.quota confirm.lock "
+    "th.quota th.sign_in th.actions state.active state.locked state.archived reserved btn.rename btn.hosts btn.quota "
+    "btn.sign_in btn.lock btn.unlock btn.archive btn.activate btn.delete prompt.rename prompt.hosts prompt.quota "
+    "prompt.sign_in sign_in_any confirm.lock "
     "confirm.archive confirm.activate prompt.delete created deleted no_limit more empty err"
 ).split()
 
@@ -63,7 +66,10 @@ def is_panel_path(path: str) -> bool:
 
 
 def texts(auth) -> dict:
-    return {k: auth.t(f"hoster.{k}") for k in _KEYS}
+    """The panel's texts; the question for the sign-in methods names the known ones (`SIGN_IN_METHODS`)."""
+    out = {k: auth.t(f"hoster.{k}") for k in _KEYS}
+    out["prompt.sign_in"] = out["prompt.sign_in"].replace("{methods}", ", ".join(SIGN_IN_METHODS))
+    return out
 
 
 def build(tenants, auth) -> FastAPI:
@@ -154,6 +160,11 @@ def build(tenants, auth) -> FastAPI:
     router.put(PANEL_PATH + "/panel/tenants/{tenant_id}/state")(setter("state", tenants.set_tenant_state))
     router.put(PANEL_PATH + "/panel/tenants/{tenant_id}/hosts")(setter("hosts", tenants.set_tenant_hosts))
     router.put(PANEL_PATH + "/panel/tenants/{tenant_id}/quotas")(setter("quotas", tenants.set_tenant_quotas))
+    # T-188: the library's method, as the hoster API calls it — the same check (known methods, the tenant's
+    # configuration must still start), the same refusals.
+    router.put(PANEL_PATH + "/panel/tenants/{tenant_id}/sign_in_methods")(
+        setter("sign_in_methods", tenants.set_tenant_sign_in_methods)
+    )
 
     @router.delete(PANEL_PATH + "/panel/tenants/{tenant_id}")
     async def panel_delete(request: Request, tenant_id: str, confirm: str = ""):
@@ -303,7 +314,8 @@ function row(t){
   const reserved=t.id==="main"||t.id==="hoster";
   const acts=[`<button class=sec ${on("rename",t.id)}>${esc(L["btn.rename"])}</button>`,
     `<button class=sec ${on("hosts",t.id)}>${esc(L["btn.hosts"])}</button>`,
-    `<button class=sec ${on("quota",t.id)}>${esc(L["btn.quota"])}</button>`];
+    `<button class=sec ${on("quota",t.id)}>${esc(L["btn.quota"])}</button>`,
+    `<button class=sec ${on("signin",t.id)}>${esc(L["btn.sign_in"])}</button>`];
   if(!reserved){
     if(t.state==="active")acts.push(`<button class=sec ${on("lock",t.id)}>${esc(L["btn.lock"])}</button>`,
       `<button class=sec ${on("archive",t.id)}>${esc(L["btn.archive"])}</button>`);
@@ -321,6 +333,7 @@ function row(t){
     `<td class=num data-label="${esc(L["th.accounts"])}">${esc(num(t.accounts))}</td>`+
     `<td class=num data-label="${esc(L["th.services"])}">${esc(num(t.services))}</td>`+
     `<td class=num data-label="${esc(L["th.quota"])}">${esc(quota)}</td>`+
+    `<td class=signin data-label="${esc(L["th.sign_in"])}">${(t.sign_in_methods||[]).length?`<span class=hosts>${t.sign_in_methods.map(m=>`<code>${esc(m)}</code>`).join("")}</span>`:`<span class=muted>${esc(L.sign_in_any)}</span>`}</td>`+
     `<td class=acts>${acts.join("")}</td></tr>`}
 function draw(){
   document.getElementById("rows").innerHTML=ROWS.map(row).join("");
@@ -340,6 +353,8 @@ const ACT={
     if(v!==null&&await put(id,"hosts",hostsOf(v)))load()},
   async quota(id){const q=find(id).quotas.max_accounts;const v=await tsPrompt(fill(L["prompt.quota"],id),q?String(q):"",{type:"number"});
     if(v===null)return;const n=v.trim();if(await put(id,"quotas",n?{max_accounts:Number(n)}:{}))load()},
+  async signin(id){const v=await tsPrompt(fill(L["prompt.sign_in"],id),(find(id).sign_in_methods||[]).join(", "));
+    if(v!==null&&await put(id,"sign_in_methods",hostsOf(v)))load()},
   async lock(id){if(await tsConfirm(fill(L["confirm.lock"],id),{danger:true})&&await put(id,"state","locked"))load()},
   async archive(id){if(await tsConfirm(fill(L["confirm.archive"],id),{danger:true})&&await put(id,"state","archived"))load()},
   async activate(id){if(await tsConfirm(fill(L["confirm.activate"],id))&&await put(id,"state","active"))load()},
@@ -356,7 +371,7 @@ document.getElementById("new-form").addEventListener("submit",async e=>{e.preven
   if(j){f.reset();tsAlert(fill(L.created,j.id));load()}});
 for(const [id,key] of [["new-title","new"],["l-id","f.id"],["l-hosts","f.hosts"],["l-name","f.name"],["l-max","f.max"],["create","create"]])
   document.getElementById(id).textContent=L[key];
-document.getElementById("head").innerHTML=["th.id","th.name","th.state","th.hosts","th.accounts","th.services","th.quota","th.actions"]
+document.getElementById("head").innerHTML=["th.id","th.name","th.state","th.hosts","th.accounts","th.services","th.quota","th.sign_in","th.actions"]
   .map(k=>`<th>${esc(L[k])}</th>`).join("");
 load();
 </script>

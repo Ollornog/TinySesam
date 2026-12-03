@@ -6,8 +6,8 @@ What it proves:
   administrator → 403, an API key (also an administrator's or a service key) → 403, a change without CSRF → 403;
 - what a hoster administrator sees of a tenant: the tenant fields plus two numbers (accounts of people, service
   accounts), counted right — never a username, address or audit row of a tenant;
-- create, rename, state, host names, quotas and delete through the panel, with their refusals; the events name the
-  administrator (`panel:<name>`);
+- create, rename, state, host names, quotas, the allowed sign-in methods (T-188, the hoster API's check) and delete
+  through the panel, with their refusals; the events name the administrator (`panel:<name>`);
 - a session of the tenant `hoster` is refused on every route of a tenant (each route answers it exactly as it answers no
   cookie at all) — while the tenant's own session is accepted there (the self-probe);
 - switching tenants off: the reserved `hoster` does not count — allowed with `main` and `hoster`, refused with a
@@ -182,6 +182,7 @@ def panel_vectors(asgi, tenants, label, make=factory):
         API + "/{tenant_id}/hosts",
         API + "/{tenant_id}/name",
         API + "/{tenant_id}/quotas",
+        API + "/{tenant_id}/sign_in_methods",
         API + "/{tenant_id}/state",
     ], paths
     ok(
@@ -203,6 +204,11 @@ def panel_vectors(asgi, tenants, label, make=factory):
         ("put", API + "/beta/hosts", {"hosts": ["beta.example.com", "b.example.org"]}, 200),
         ("put", API + "/beta/hosts", {"hosts": ["acme.example.com"]}, 409),
         ("put", API + "/beta/quotas", {"quotas": {"max_accounts": 3}}, 200),
+        ("put", API + "/beta/sign_in_methods", {"sign_in_methods": ["totp", "password"]}, 200),
+        ("put", API + "/beta/sign_in_methods", {"sign_in_methods": ["password", "fax"]}, 400),
+        ("put", API + "/beta/sign_in_methods", {"sign_in_methods": "password"}, 400),
+        ("put", API + "/beta/sign_in_methods", {}, 400),
+        ("put", API + "/nope/sign_in_methods", {"sign_in_methods": []}, 404),
         ("delete", API + "/beta?confirm=beta", None, 409),
         ("put", API + "/beta/state", {"state": "archived"}, 200),
         ("delete", API + "/beta?confirm=Beta", None, 409),
@@ -216,6 +222,14 @@ def panel_vectors(asgi, tenants, label, make=factory):
             assert set(r.json()) == FIELDS, r.json()
         if status >= 400 and status != 400:
             assert r.json().get("detail"), (url, r.text)
+        if url.endswith("/sign_in_methods") and status == 200:
+            # T-188: stored as the library and the hoster API store it — known methods, sorted, no repeats.
+            assert r.json()["sign_in_methods"] == ["password", "totp"], r.json()
+            assert tenants.get_tenant("beta")["sign_in_methods"] == ["password", "totp"]
+        if url.endswith("/sign_in_methods") and status == 400 and body and "fax" in str(body):
+            # The hoster API's check and its reason (the library's text), not a bare "did not work".
+            assert "unknown 'fax'" in r.json()["detail"], r.text
+            assert tenants.get_tenant("beta")["sign_in_methods"] == ["password", "totp"], "a refused list was stored"
     assert tenants.get_tenant("beta") is None
     mine = [e for e in tenants.tenant_events(after=0, limit=1000) if e["tenant_id"] == "beta"]
     assert [e["event"] for e in mine] == [
@@ -224,12 +238,14 @@ def panel_vectors(asgi, tenants, label, make=factory):
         "tenant.state",
         "tenant.hosts",
         "tenant.quotas",
+        "tenant.sign_in_methods",
         "tenant.state",
         "tenant.deleted",
     ], mine
     assert {e["actor"] for e in mine} == {"panel:hana"}, mine
     ok(
-        f"{label}: {len(calls)} panel calls — create, rename, state, host names, quotas, delete with their refusals; "
+        f"{label}: {len(calls)} panel calls — create, rename, state, host names, quotas, sign-in methods (T-188), "
+        "delete with their refusals; "
         "the events name the hoster administrator"
     )
 

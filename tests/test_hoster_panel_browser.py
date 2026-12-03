@@ -7,7 +7,8 @@ comes by session cookie; a customer tenant `acme` holds accounts whose names mus
   P1 the panel at 375 and 1280 px, light and dark: the tenants with name, state (as a word, not a colour alone), host
      names and the two numbers; strict CSP, no console error, no broken request, no sideways scrolling, tap targets
      of 44 px; nothing of acme's accounts on the page.
-  P2 create a tenant with the form (own dialog says so), rename it, lock it, archive it, delete it with its typed ID —
+  P2 create a tenant with the form (own dialog says so), rename it, allow it sign-in methods (T-188: an unknown one
+     refused with its reason), lock it, archive it, delete it with its typed ID —
      every question in the panel's own dialogs, none of the browser's; the hoster database follows each step.
   P3 a hoster session in the browser does not open acme: acme's account page sends it to acme's sign-in.
 
@@ -122,7 +123,7 @@ async def main_part(p: Page) -> None:
             ids = await p.js("[...document.querySelectorAll('#rows tr')].map(r=>r.dataset.tenant).join()")
             assert ids == "acme,hoster,main", f"{where}: {ids}"
             acme = await p.js(f"{row('acme')}.innerText")
-            for part in ("ACME", "active", "acme.example.test", "20"):
+            for part in ("ACME", "active", "acme.example.test", "20", "as configured"):
                 assert part in acme, f"{where}: {part!r} not in {acme!r}"
             nums = await p.js(f"[...{row('acme')}.querySelectorAll('td.num')].map(t=>t.textContent).join()")
             assert nums == "2,0,20", f"{where}: numbers {nums}"
@@ -158,6 +159,26 @@ async def main_part(p: Page) -> None:
     await click(p, "beta", "rename")
     await p.answer(value="Beta GmbH")
     await p.until(f"{row('beta')}.innerText.includes('Beta GmbH')", "the new name does not show")
+    # T-188: the sign-in methods the hoster allows — the question names the known ones; an unknown one is refused with
+    # the hoster API's reason and nothing is stored; the allowed ones show in the row.
+    await click(p, "beta", "signin")
+    await p.until("!!document.querySelector('dialog.tsdlg[open]')", "no question for the sign-in methods")
+    asked = await p.js("document.querySelector('dialog.tsdlg[open]').innerText")
+    assert "beta" in asked and "passkey, password, totp" in asked, asked
+    await p.answer(value="password, fax")
+    await p.until("!!document.querySelector('dialog.tsdlg[open]')", "no reason for the refused method")
+    reason = await p.js("document.querySelector('dialog.tsdlg[open]').innerText")
+    assert "unknown 'fax'" in reason, reason
+    await p.answer()
+    assert tenants.get_tenant("beta")["sign_in_methods"] == [], "a refused list was stored"
+    p.failed = [f for f in p.failed if not (f[0] == 400 and "/panel/tenants/beta/sign_in_methods" in f[1])]
+    await click(p, "beta", "signin")
+    await p.answer(value="totp, password")
+    await p.until(
+        f"[...{row('beta')}.querySelectorAll('td.signin code')].map(c=>c.textContent).join()==='password,totp'",
+        "the allowed sign-in methods do not show",
+    )
+    assert tenants.get_tenant("beta")["sign_in_methods"] == ["password", "totp"]
     await click(p, "beta", "lock")
     await p.answer(ok=False)
     assert tenants.get_tenant("beta")["state"] == "active", "Cancel locked the tenant"
@@ -188,7 +209,8 @@ async def main_part(p: Page) -> None:
     actors = {e["actor"] for e in tenants.tenant_events(after=0, limit=1000) if e["tenant_id"] == "beta"}
     assert actors == {"panel:hana"}, actors
     ok(
-        "P2 create (with the form), rename, lock (Cancel changes nothing), archive and delete with the typed ID (a "
+        "P2 create (with the form), rename, sign-in methods (T-188, an unknown one refused with its reason), lock "
+        "(Cancel changes nothing), archive and delete with the typed ID (a "
         "wrong one refused with its reason) — all in the panel's own dialogs, never the browser's; the reserved tenants "
         "offer no state change; the events name the hoster administrator"
     )
