@@ -22,6 +22,7 @@ A move to another signature algorithm — a hybrid post-quantum one, once JOSE h
 
     python tests/run_all.py test_crypto_agility.py
 """
+
 from __future__ import annotations
 
 import base64
@@ -87,21 +88,43 @@ def error_class(fn) -> str:
 # Keys of the next algorithms, as a key set would publish them.
 ec_private = ec.generate_private_key(ec.SECP256R1())
 _n = ec_private.public_key().public_numbers()
-EC_ENTRY = {"kty": "EC", "crv": "P-256", "x": b64u(_n.x.to_bytes(32, "big")), "y": b64u(_n.y.to_bytes(32, "big")),
-            "alg": "ES256", "use": "sig", "kid": "ec-next"}
+EC_ENTRY = {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": b64u(_n.x.to_bytes(32, "big")),
+    "y": b64u(_n.y.to_bytes(32, "big")),
+    "alg": "ES256",
+    "use": "sig",
+    "kid": "ec-next",
+}
 #: RFC 9964 §6: `AKP` with the public key in `pub` (ML-DSA-65: 1952 bytes). Placeholder bytes — the verifiers must skip
 #: the entry by its type, so its content is never parsed as a key.
-AKP_ENTRY = {"kty": "AKP", "alg": "ML-DSA-65", "pub": b64u(hashlib.shake_256(b"ml-dsa-65 placeholder").digest(1952)),
-             "use": "sig", "kid": "mldsa-next"}
+AKP_ENTRY = {
+    "kty": "AKP",
+    "alg": "ML-DSA-65",
+    "pub": b64u(hashlib.shake_256(b"ml-dsa-65 placeholder").digest(1952)),
+    "use": "sig",
+    "kid": "mldsa-next",
+}
 
 # ---------------------------------------------------------------- gate token
 private = Ed25519PrivateKey.generate()
 public = gate.public_raw(private)
-token = gate.issue(private, iss=ISS, aud=AUD, sub="7", ttl=300, now=NOW,
-                   claims={"user": "anna", "id": "7", "auth": "session", "kind": "user"})
+token = gate.issue(
+    private,
+    iss=ISS,
+    aud=AUD,
+    sub="7",
+    ttl=300,
+    now=NOW,
+    claims={"user": "anna", "id": "7", "auth": "session", "kind": "user"},
+)
 h = header(token)
-r.check("(a) gate token: the header names alg, typ and kid; kid = SHA-256 of the public key (16 hex)",
-        h == {"alg": "EdDSA", "typ": gate.TOKEN_TYPE, "kid": hashlib.sha256(public).hexdigest()[:16]}, str(h))
+r.check(
+    "(a) gate token: the header names alg, typ and kid; kid = SHA-256 of the public key (16 hex)",
+    h == {"alg": "EdDSA", "typ": gate.TOKEN_TYPE, "kid": hashlib.sha256(public).hexdigest()[:16]},
+    str(h),
+)
 r.check("(a) control: the gate token verifies", gate.check(public, token, aud=AUD, iss=ISS, now=NOW) is not None)
 lookup = {h["kid"]: public}.__getitem__
 
@@ -113,31 +136,54 @@ def gate_verify(jws, keys=lookup):
 r.check("(a) control: the gate client verifies it", error_class(lambda: gate_verify(token)) == "ok")
 for alg in ("none", "HS256", "ES256", "ES384", "Ed25519", "ML-DSA-65", "ML-DSA-65-Ed25519"):
     forged = with_header(token, alg=alg)
-    r.check(f"(b) gate token with alg {alg}: gate.check and the gate client refuse it at the algorithm step",
-            gate.check(public, forged, aud=AUD, iss=ISS, now=NOW) is None
-            and error_class(lambda f=forged: gate_verify(f)) == "header")
+    r.check(
+        f"(b) gate token with alg {alg}: gate.check and the gate client refuse it at the algorithm step",
+        gate.check(public, forged, aud=AUD, iss=ISS, now=NOW) is None
+        and error_class(lambda f=forged: gate_verify(f)) == "header",
+    )
 
 # (c) A second algorithm in the same format: ES256 over the gate token's exact signing input, raw r‖s (RFC 7518 §3.4).
-_signing = b64u(json.dumps({"alg": "ES256", "typ": gate.TOKEN_TYPE, "kid": "ec-next"}, separators=(",", ":")).encode()) \
-    + "." + token.split(".")[1]
+_signing = (
+    b64u(json.dumps({"alg": "ES256", "typ": gate.TOKEN_TYPE, "kid": "ec-next"}, separators=(",", ":")).encode())
+    + "."
+    + token.split(".")[1]
+)
 _r, _s = decode_dss_signature(ec_private.sign(_signing.encode("ascii"), ec.ECDSA(hashes.SHA256())))
 es256_token = _signing + "." + b64u(_r.to_bytes(32, "big") + _s.to_bytes(32, "big"))
-r.check("(c) an ES256 token in the gate format parses (header, kid, 64-byte signature) and is refused as `header`",
-        error_class(lambda: gate_verify(es256_token)) == "header"
-        and gate.check(public, es256_token, aud=AUD, iss=ISS, now=NOW) is None)
-r.check("(c) control: the ES256 token itself is well-formed — with alg EdDSA in its header it fails at the key, not "
-        "at parsing", error_class(lambda: gate_verify(with_header(es256_token, alg="EdDSA"))) == "kid")
+r.check(
+    "(c) an ES256 token in the gate format parses (header, kid, 64-byte signature) and is refused as `header`",
+    error_class(lambda: gate_verify(es256_token)) == "header"
+    and gate.check(public, es256_token, aud=AUD, iss=ISS, now=NOW) is None,
+)
+r.check(
+    "(c) control: the ES256 token itself is well-formed — with alg EdDSA in its header it fails at the key, not "
+    "at parsing",
+    error_class(lambda: gate_verify(with_header(es256_token, alg="EdDSA"))) == "kid",
+)
 
-_published = {"keys": [AKP_ENTRY, EC_ENTRY, {"kty": "OKP", "crv": "Ed25519", "x": b64u(public), "kid": h["kid"],
-                                             "alg": "EdDSA", "use": "sig"}]}
+_published = {
+    "keys": [
+        AKP_ENTRY,
+        EC_ENTRY,
+        {"kty": "OKP", "crv": "Ed25519", "x": b64u(public), "kid": h["kid"], "alg": "EdDSA", "use": "sig"},
+    ]
+}
 _keys = gc._parse_jwks(_published)
-r.check("(d) gate client: an EC and an AKP (ML-DSA-65) key next to the Ed25519 key are skipped, the Ed25519 key "
-        "stays usable", list(_keys) == [h["kid"]], str(list(_keys)))
-r.check("(d) gate client: today's token verifies against that key set",
-        error_class(lambda: gate_verify(token, _keys.__getitem__)) == "ok")
+r.check(
+    "(d) gate client: an EC and an AKP (ML-DSA-65) key next to the Ed25519 key are skipped, the Ed25519 key "
+    "stays usable",
+    list(_keys) == [h["kid"]],
+    str(list(_keys)),
+)
+r.check(
+    "(d) gate client: today's token verifies against that key set",
+    error_class(lambda: gate_verify(token, _keys.__getitem__)) == "ok",
+)
 _server_jwks = {"keys": [{"kty": "OKP", "crv": "Ed25519", "x": b64u(public), "kid": h["kid"], "alg": "EdDSA"}]}
-r.check("(a) the published entry names kty, crv, alg and kid — what a client needs to choose by key type",
-        set(_server_jwks["keys"][0]) >= {"kty", "crv", "alg", "kid"})
+r.check(
+    "(a) the published entry names kty, crv, alg and kid — what a client needs to choose by key type",
+    set(_server_jwks["keys"][0]) >= {"kty", "crv", "alg", "kid"},
+)
 
 # ---------------------------------------------------------------- approval confirmation
 _vectors = json.loads((ROOT / "spec" / "vectors" / "approval.json").read_text(encoding="utf-8"))
@@ -152,19 +198,36 @@ def approval(jws, jwks):
             return False
         seen.add(jti)
         return True
+
     e = _valid["expect"]
-    return at.verify(jws, keys=jwks, issuer=_valid["issuer"], app_id=_valid["app_id"], expect_type=e["type"],
-                     expect_fields=e["fields"], expect_sub=e["sub"], expect_nonce=e.get("nonce"), jti_store=store,
-                     now=_valid["now"], leeway=_valid["leeway"])
+    return at.verify(
+        jws,
+        keys=jwks,
+        issuer=_valid["issuer"],
+        app_id=_valid["app_id"],
+        expect_type=e["type"],
+        expect_fields=e["fields"],
+        expect_sub=e["sub"],
+        expect_nonce=e.get("nonce"),
+        jti_store=store,
+        now=_valid["now"],
+        leeway=_valid["leeway"],
+    )
 
 
-r.check("(a) approval confirmation: header alg EdDSA, typ and kid",
-        set(header(_valid["jws"])) == {"alg", "typ", "kid"} and header(_valid["jws"])["alg"] == "EdDSA")
-r.check("(d) approval check: today's confirmation verifies with an EC and an AKP key in the approval key set",
-        error_class(lambda: approval(_valid["jws"], {"keys": [AKP_ENTRY, EC_ENTRY, *_valid["jwks"]["keys"]]})) == "ok")
+r.check(
+    "(a) approval confirmation: header alg EdDSA, typ and kid",
+    set(header(_valid["jws"])) == {"alg", "typ", "kid"} and header(_valid["jws"])["alg"] == "EdDSA",
+)
+r.check(
+    "(d) approval check: today's confirmation verifies with an EC and an AKP key in the approval key set",
+    error_class(lambda: approval(_valid["jws"], {"keys": [AKP_ENTRY, EC_ENTRY, *_valid["jwks"]["keys"]]})) == "ok",
+)
 for alg in ("none", "HS256", "ES256", "ML-DSA-65"):
-    r.check(f"(b) approval confirmation with alg {alg} is refused at the algorithm step",
-            error_class(lambda a=alg: approval(with_header(_valid["jws"], alg=a), _valid["jwks"])) == "header")
+    r.check(
+        f"(b) approval confirmation with alg {alg} is refused at the algorithm step",
+        error_class(lambda a=alg: approval(with_header(_valid["jws"], alg=a), _valid["jwks"])) == "header",
+    )
 
 # ---------------------------------------------------------------- OAuth service assertion (private_key_jwt, ADR-13)
 claims = {"iss": "svc", "sub": "svc", "aud": ISS, "iat": NOW, "exp": NOW + 60, "jti": "j1"}
@@ -180,18 +243,29 @@ def assertion(tok, key) -> str:
     return "ok"
 
 
-r.check("(e) OAuth service assertion: Ed25519 and ES256 verify side by side, each with its kid in the header",
-        assertion(ed_tok, ed) == "ok" and assertion(es_tok, es) == "ok"
-        and header(ed_tok)["alg"] == "Ed25519" and header(es_tok)["alg"] == "ES256"
-        and header(ed_tok).get("kid") and header(es_tok).get("kid"))
-r.check("(e) the algorithm list is a table of (alg → key type), not the header's word",
-        svc.ALGORITHMS == {"Ed25519": ("OKP", "Ed25519"), "EdDSA": ("OKP", "Ed25519"), "ES256": ("EC", "P-256")},
-        str(svc.ALGORITHMS))
-r.check("(b) an ES256 assertion against an Ed25519 key is refused (alg must belong to the stored key's type)",
-        assertion(es_tok, ed) != "ok" and assertion(with_header(ed_tok, alg="ES256"), ed) != "ok")
+r.check(
+    "(e) OAuth service assertion: Ed25519 and ES256 verify side by side, each with its kid in the header",
+    assertion(ed_tok, ed) == "ok"
+    and assertion(es_tok, es) == "ok"
+    and header(ed_tok)["alg"] == "Ed25519"
+    and header(es_tok)["alg"] == "ES256"
+    and header(ed_tok).get("kid")
+    and header(es_tok).get("kid"),
+)
+r.check(
+    "(e) the algorithm list is a table of (alg → key type), not the header's word",
+    svc.ALGORITHMS == {"Ed25519": ("OKP", "Ed25519"), "EdDSA": ("OKP", "Ed25519"), "ES256": ("EC", "P-256")},
+    str(svc.ALGORITHMS),
+)
+r.check(
+    "(b) an ES256 assertion against an Ed25519 key is refused (alg must belong to the stored key's type)",
+    assertion(es_tok, ed) != "ok" and assertion(with_header(ed_tok, alg="ES256"), ed) != "ok",
+)
 for alg in ("none", "HS256", "ES384", "RS256", "ML-DSA-65", "ML-DSA-44-Ed25519"):
-    r.check(f"(b) an assertion with alg {alg} is refused before verification",
-            assertion(with_header(ed_tok, alg=alg), ed) != "ok")
+    r.check(
+        f"(b) an assertion with alg {alg} is refused before verification",
+        assertion(with_header(ed_tok, alg=alg), ed) != "ok",
+    )
 
 # ---------------------------------------------------------------- OIDC ID token (the provider's key set)
 from joserfc import jwt as _jwt  # noqa: E402
@@ -199,9 +273,15 @@ from joserfc.jwk import KeySet, RSAKey  # noqa: E402
 
 rsa = RSAKey.generate_key(2048, {"kid": "k1"})
 oidc = OIDCClient("https://id.example.com", "cid", "secret", "openid")
-oidc._meta, oidc._meta_when = {"issuer": "https://id.example.com", "jwks_uri": "https://id.example.com/jwks",
-                               "token_endpoint": "https://id.example.com/token",
-                               "authorization_endpoint": "https://id.example.com/auth"}, time.time()
+oidc._meta, oidc._meta_when = (
+    {
+        "issuer": "https://id.example.com",
+        "jwks_uri": "https://id.example.com/jwks",
+        "token_endpoint": "https://id.example.com/token",
+        "authorization_endpoint": "https://id.example.com/auth",
+    },
+    time.time(),
+)
 id_claims = {"iss": "https://id.example.com", "aud": "cid", "sub": "u1", "iat": NOW, "exp": NOW + 600}
 id_token = _jwt.encode({"alg": "RS256", "kid": "k1"}, id_claims, rsa)
 
@@ -219,22 +299,33 @@ try:
     _mixed_kids = sorted(k.kid for k in _mixed.keys)
 except Exception as e:  # noqa: BLE001
     _mixed, _mixed_kids = None, f"import failed: {type(e).__name__}: {e}"
-r.check("(d) OIDC: a provider key set with an ML-DSA-65 (AKP) key loads — the AKP entry is skipped (joserfc #104)",
-        _mixed_kids == ["ec-next", "k1"], str(_mixed_kids))
-r.check("(d) OIDC: today's RS256 ID token verifies against that mixed set",
-        _mixed is not None and oidc_error(id_token, _mixed) == "ok")
-r.check("(b) OIDC: only asymmetric algorithms are allowed, none of them post-quantum yet",
-        all(a.startswith(("RS", "PS", "ES", "Ed")) for a in OIDCClient.ID_TOKEN_ALGS)
-        and "ML-DSA-65" not in OIDCClient.ID_TOKEN_ALGS)
+r.check(
+    "(d) OIDC: a provider key set with an ML-DSA-65 (AKP) key loads — the AKP entry is skipped (joserfc #104)",
+    _mixed_kids == ["ec-next", "k1"],
+    str(_mixed_kids),
+)
+r.check(
+    "(d) OIDC: today's RS256 ID token verifies against that mixed set",
+    _mixed is not None and oidc_error(id_token, _mixed) == "ok",
+)
+r.check(
+    "(b) OIDC: only asymmetric algorithms are allowed, none of them post-quantum yet",
+    all(a.startswith(("RS", "PS", "ES", "Ed")) for a in OIDCClient.ID_TOKEN_ALGS)
+    and "ML-DSA-65" not in OIDCClient.ID_TOKEN_ALGS,
+)
 for alg in ("none", "HS256", "ML-DSA-65"):
-    r.check(f"(b) OIDC: an ID token with alg {alg} is refused",
-            oidc_error(with_header(id_token, alg=alg), KeySet.import_key_set({"keys": [rsa.as_dict(private=False)]}))
-            != "ok")
+    r.check(
+        f"(b) OIDC: an ID token with alg {alg} is refused",
+        oidc_error(with_header(id_token, alg=alg), KeySet.import_key_set({"keys": [rsa.as_dict(private=False)]}))
+        != "ok",
+    )
 
 # ---------------------------------------------------------------- passkeys: the COSE algorithm stays with the key
 _src = (ROOT / "tinysesam" / "webauthn_.py").read_text(encoding="utf-8")
-r.check("(f) the stored passkey is the authenticator's COSE key, unchanged (bytes_to_base64url(v.credential_public_key))",
-        "bytes_to_base64url(v.credential_public_key)" in _src)
+r.check(
+    "(f) the stored passkey is the authenticator's COSE key, unchanged (bytes_to_base64url(v.credential_public_key))",
+    "bytes_to_base64url(v.credential_public_key)" in _src,
+)
 try:
     import cbor2
     from webauthn.helpers import decode_credential_public_key
@@ -242,7 +333,9 @@ except ModuleNotFoundError:
     r.skip("(f) the COSE key names its algorithm", "extra [passkey] or cbor2 missing — a skip is not a green")
 else:
     _cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: _n.x.to_bytes(32, "big"), -3: _n.y.to_bytes(32, "big")})
-    r.check("(f) the stored COSE key names its algorithm (label 3 → ES256, -7), read back by the library",
-            decode_credential_public_key(_cose).alg == -7)
+    r.check(
+        "(f) the stored COSE key names its algorithm (label 3 → ES256, -7), read back by the library",
+        decode_credential_public_key(_cose).alg == -7,
+    )
 
 sys.exit(r.done())

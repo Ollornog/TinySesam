@@ -15,6 +15,7 @@ Methods of `TinySesam`, loaded on first use (T-112). The rows live in the store 
 other than a revocation is `Store.end_trust` in the core (password, PIN, TOTP, sessions, lock) or the cascade of the
 account.
 """
+
 from __future__ import annotations
 
 import json
@@ -70,8 +71,14 @@ form.requestSubmit(ev.submitter||undefined)})})})();
 """
 #: Browser and system names for the label on the account page — a hint for the person, never used to decide.
 _BROWSERS = (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
-_SYSTEMS = (("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iOS"), ("Windows", "Windows"), ("Mac OS", "macOS"),
-            ("Linux", "Linux"))
+_SYSTEMS = (
+    ("Android", "Android"),
+    ("iPhone", "iOS"),
+    ("iPad", "iOS"),
+    ("Windows", "Windows"),
+    ("Mac OS", "macOS"),
+    ("Linux", "Linux"),
+)
 
 
 def _trust_cookie(self) -> str:
@@ -117,8 +124,11 @@ def _trust_skip(self, request: Request, token: str, user_id) -> Optional[str]:
     if not s or s["mfa_ok"] or int(s["user_id"]) != int(user_id):
         return None
     done = json.loads(s["factors_done"] or "[]")
-    if (FACTOR in done or self._next_login_step(user_id, done, setup=self._setup_session(s)) != "totp"
-            or not self.store.has_confirmed_totp(user_id)):
+    if (
+        FACTOR in done
+        or self._next_login_step(user_id, done, setup=self._setup_session(s)) != "totp"
+        or not self.store.has_confirmed_totp(user_id)
+    ):
         return None
     account = self.store.get_user(user_id)
     if account is None or not self._trust_offered(account):
@@ -133,8 +143,13 @@ def _trust_skip(self, request: Request, token: str, user_id) -> Optional[str]:
     self.store.trust_touch(row["id"])
     ip = self.client_ip(request)
     self.audit("trusted_browser_used", account["username"], ip, f"id={int(row['id'])}")
-    security.seclog.info("%s user=%s ip=%s method=%s", security.LOG_TRUST_SKIP,
-                         security.for_log(str(account["username"])), security.for_log(ip), FACTOR)
+    security.seclog.info(
+        "%s user=%s ip=%s method=%s",
+        security.LOG_TRUST_SKIP,
+        security.for_log(str(account["username"])),
+        security.for_log(ip),
+        FACTOR,
+    )
     new = self._complete_step(token, FACTOR) or token
     # Never a fresh confirmation (`_require_fresh`, `require_mfa`, the panel): the session is signed in, but the
     # skipped step confirmed nothing now — new access asks the reauth page as after any older sign-in.
@@ -155,19 +170,36 @@ def _trust_issue(self, request: Request, user_id, public_key: str = "") -> Optio
         self.audit("trusted_browser_refused", account["username"], self.client_ip(request), "reason=no_key")
         return None
     import secrets
+
     days = int(self.cfg.mfa_remember_days)
     raw = secrets.token_urlsafe(32)
-    tid = self.store.trust_add(int(user_id), self.store.token_digest(raw, "trusted"), int(time.time()) + days * 86400,
-                               self._trust_label(request.headers.get("user-agent")), key)
-    self.audit("trusted_browser_added", account["username"], self.client_ip(request),
-               f"id={tid} days={days} key={'yes' if key else 'no'}")
+    tid = self.store.trust_add(
+        int(user_id),
+        self.store.token_digest(raw, "trusted"),
+        int(time.time()) + days * 86400,
+        self._trust_label(request.headers.get("user-agent")),
+        key,
+    )
+    self.audit(
+        "trusted_browser_added",
+        account["username"],
+        self.client_ip(request),
+        f"id={tid} days={days} key={'yes' if key else 'no'}",
+    )
     return raw
 
 
 def _trust_set_cookie(self, response, raw: str) -> None:
     """The trust cookie in `response`: HttpOnly, host-only (`__Host-` over HTTPS), SameSite=Lax, path `/`, for the days."""
-    response.set_cookie(self._trust_cookie(), raw, max_age=int(self.cfg.mfa_remember_days) * 86400, httponly=True,
-                        secure=self.cfg.cookie_secure, samesite="lax", path="/")
+    response.set_cookie(
+        self._trust_cookie(),
+        raw,
+        max_age=int(self.cfg.mfa_remember_days) * 86400,
+        httponly=True,
+        secure=self.cfg.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
 
 
 def _trust_key(self, value) -> str:
@@ -175,6 +207,7 @@ def _trust_key(self, value) -> str:
     if not isinstance(value, str) or not 0 < len(value) <= 256:
         return ""
     from cryptography.hazmat.primitives.asymmetric import ec
+
     try:
         key = self._trust_spki(value)
     except (ValueError, TypeError):
@@ -193,6 +226,7 @@ def _trust_challenge(self, request: Request) -> Optional[str]:
     """A fresh one-time challenge for the key-bound trust the request's cookie names (T-208) — None without one. The
     challenge lives `CHALLENGE_TTL` seconds and names the row; `_trust_proven` consumes it."""
     import secrets
+
     raw = request.cookies.get(self._trust_cookie()) or ""
     if not raw or len(raw) > 128:
         return None
@@ -222,6 +256,7 @@ def _trust_proven(self, request: Request, row) -> bool:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
     try:
         raw = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
         key = self._trust_spki(row["public_key"])
@@ -247,13 +282,16 @@ def _trust_script_file(self, request: Request) -> str:
 def _trust_fill(self, js: str) -> str:
     """The page script with this configuration's names: the challenge route, the proof and CSRF cookies, the forms."""
     import json as _json
+
     secure = "; secure" if self.cfg.cookie_secure else ""
-    return (js.replace("__CHALLENGE__", _json.dumps("__TS_P__/auth/trusted-browsers/challenge"))
-            .replace("__PROOF__", _json.dumps(self._trust_proof_cookie()))
-            .replace("__CSRF__", _json.dumps(self.csrf_cookie_name))
-            .replace("__SECURE__", _json.dumps(secure))
-            .replace("__PREFIX__", _json.dumps(SIGNED_PREFIX.decode("ascii")))
-            .replace("__FORMS__", _json.dumps([self.cfg.login_path, "/auth/pin"])))
+    return (
+        js.replace("__CHALLENGE__", _json.dumps("__TS_P__/auth/trusted-browsers/challenge"))
+        .replace("__PROOF__", _json.dumps(self._trust_proof_cookie()))
+        .replace("__CSRF__", _json.dumps(self.csrf_cookie_name))
+        .replace("__SECURE__", _json.dumps(secure))
+        .replace("__PREFIX__", _json.dumps(SIGNED_PREFIX.decode("ascii")))
+        .replace("__FORMS__", _json.dumps([self.cfg.login_path, "/auth/pin"]))
+    )
 
 
 def _trust_script(self, kind: str) -> str:
@@ -272,10 +310,17 @@ def _trusted_view(self, request: Optional[Request], user_id) -> list:
     (T-212), which leaves out the `id`."""
     known = request is not None and self._trust_cookie_here(request)
     here = self._trusted_row(request, user_id) if known else None
-    return [{"id": int(r["id"]), "label": r["label"] or "—", "created_at": int(r["created_at"]),
-             "expires_at": int(r["expires_at"]), "last_used": r["last_used"],
-             "current": (bool(here and int(here["id"]) == int(r["id"])) if known else None)}
-            for r in self.store.trust_list(user_id)]
+    return [
+        {
+            "id": int(r["id"]),
+            "label": r["label"] or "—",
+            "created_at": int(r["created_at"]),
+            "expires_at": int(r["expires_at"]),
+            "last_used": r["last_used"],
+            "current": (bool(here and int(here["id"]) == int(r["id"])) if known else None),
+        }
+        for r in self.store.trust_list(user_id)
+    ]
 
 
 def _trust_cookie_here(self, request: Request) -> bool:
@@ -294,8 +339,12 @@ def _trust_revoke(self, request: Request, user_id, trust_id=None, *, by: str = "
     """Revoke one trusted browser (`trust_id`) or all of the account (None); audit `trusted_browser_revoked`."""
     n = self.store.trust_revoke(int(user_id), trust_id)
     account = self.store.get_user(user_id)
-    self.audit("trusted_browser_revoked", account["username"] if account else None, self.client_ip(request),
-               f"uid={int(user_id)} {'id=' + str(int(trust_id)) if trust_id is not None else 'all'} n={n} by={by}")
+    self.audit(
+        "trusted_browser_revoked",
+        account["username"] if account else None,
+        self.client_ip(request),
+        f"uid={int(user_id)} {'id=' + str(int(trust_id)) if trust_id is not None else 'all'} n={n} by={by}",
+    )
     return n
 
 
@@ -304,6 +353,7 @@ def _trust_section(self, ctx: dict) -> str:
     all" — forms with the CSRF field that work without script; the page's script sends them and reloads (T-212: the
     action page `trusted_browsers` stays itself and marks its way back as done), like a program's revocation."""
     from . import templates as _t
+
     items = ctx.get("trusted")
     if items is None:
         return ""
@@ -311,30 +361,43 @@ def _trust_section(self, ctx: dict) -> str:
 
     def when(ts) -> str:
         return time.strftime("%Y-%m-%d", time.gmtime(int(ts))) if ts else "—"
+
     action = "__TS_P__/auth/trusted-browsers/revoke"
-    lines = "".join(
-        f"<li id=tb_{int(b['id'])}><b>{e(b['label'])}</b>"
-        + (f" <span class=badge>{e(t('acc.trusted_here'))}</span>" if b["current"] else "")
-        + f"<br><small class=msg>{e(t('acc.trusted_since'))} {e(when(b['created_at']))} · "
-        f"{e(t('acc.trusted_until'))} {e(when(b['expires_at']))} · {e(t('acc.device_last'))} {e(when(b['last_used']))}"
-        f"</small><form method=post class=tbrevoke action='{action}'>{_t._cf(ctx)}"
-        f"<input type=hidden name=id value='{int(b['id'])}'>"
-        f"<button type=submit class=warn>{e(t('acc.trusted_revoke'))}</button></form></li>"
-        for b in items) or f"<li>{e(t('acc.trusted_none'))}</li>"
-    every = (f"<form method=post class=tbrevoke action='{action}'>{_t._cf(ctx)}<input type=hidden name=all value=1>"
-             f"<button type=submit class=warn id=tb_all>{e(t('acc.trusted_revoke_all'))}</button></form>"
-             if items else "")
-    return (f"<div class=sec><h2 id=trusted>{e(t('acc.trusted'))}</h2>"
-            f"<p class='msg evhint'>{e(t('acc.trusted_hint', days=int(self.cfg.mfa_remember_days)))}</p>"
-            f"<ul id=tblist>{lines}</ul>{every}</div>")
+    lines = (
+        "".join(
+            f"<li id=tb_{int(b['id'])}><b>{e(b['label'])}</b>"
+            + (f" <span class=badge>{e(t('acc.trusted_here'))}</span>" if b["current"] else "")
+            + f"<br><small class=msg>{e(t('acc.trusted_since'))} {e(when(b['created_at']))} · "
+            f"{e(t('acc.trusted_until'))} {e(when(b['expires_at']))} · {e(t('acc.device_last'))} {e(when(b['last_used']))}"
+            f"</small><form method=post class=tbrevoke action='{action}'>{_t._cf(ctx)}"
+            f"<input type=hidden name=id value='{int(b['id'])}'>"
+            f"<button type=submit class=warn>{e(t('acc.trusted_revoke'))}</button></form></li>"
+            for b in items
+        )
+        or f"<li>{e(t('acc.trusted_none'))}</li>"
+    )
+    every = (
+        f"<form method=post class=tbrevoke action='{action}'>{_t._cf(ctx)}<input type=hidden name=all value=1>"
+        f"<button type=submit class=warn id=tb_all>{e(t('acc.trusted_revoke_all'))}</button></form>"
+        if items
+        else ""
+    )
+    return (
+        f"<div class=sec><h2 id=trusted>{e(t('acc.trusted'))}</h2>"
+        f"<p class='msg evhint'>{e(t('acc.trusted_hint', days=int(self.cfg.mfa_remember_days)))}</p>"
+        f"<ul id=tblist>{lines}</ul>{every}</div>"
+    )
 
 
 def _trust_spki(self, value: str):
     """A public key from base64url SubjectPublicKeyInfo (as WebCrypto exports `spki`), read as PEM."""
     import base64
     from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
     raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-    return load_pem_public_key(b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(raw) + b"-----END PUBLIC KEY-----\n")
+    return load_pem_public_key(
+        b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(raw) + b"-----END PUBLIC KEY-----\n"
+    )
 
 
 def _trust_label(self, user_agent) -> str:

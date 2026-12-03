@@ -7,6 +7,7 @@ assertion to /auth/saml/acs → here check signature/conditions, read attributes
 Kept minimal: HTTP redirect for SSO, HTTP POST for the ACS; wantAssertionsSigned. For signing
 own AuthnRequests / encryption an SP cert/key could be added.
 """
+
 from __future__ import annotations
 
 from . import errors
@@ -22,8 +23,9 @@ def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":
     up to 0.18.0, a `ModuleNotFoundError: onelogin` in the middle of the sign-in — for the operator
     a defect, when only one word was missing in the install command."""
     return errors.MissingExtra(
-        "The extra [saml] is not installed (pip install 'tinysesam[saml]') — "
-        f"missing: {e.name or 'onelogin'}.", extra="saml")
+        f"The extra [saml] is not installed (pip install 'tinysesam[saml]') — missing: {e.name or 'onelogin'}.",
+        extra="saml",
+    )
 
 
 def request_context(base: str, path: str, form=None, query=None) -> dict:
@@ -47,16 +49,20 @@ def request_context(base: str, path: str, form=None, query=None) -> dict:
     If it is already contained in the path (ASGI mount), it is not appended twice.
     """
     from urllib.parse import urlsplit
+
     parts = urlsplit(str(base or ""))
     prefix = (parts.path or "").rstrip("/")
     away = str(path or "/")
     if prefix and not away.startswith(prefix + "/") and away != prefix:
         away = prefix + away
     host = parts.netloc or ""
-    return {"https": "on" if parts.scheme == "https" else "off",
-            "http_host": host, "script_name": away,
-            "get_data": dict(query or {}),
-            "post_data": {k: v for k, v in (form or {}).items()}}
+    return {
+        "https": "on" if parts.scheme == "https" else "off",
+        "http_host": host,
+        "script_name": away,
+        "get_data": dict(query or {}),
+        "post_data": {k: v for k, v in (form or {}).items()},
+    }
 
 
 #: Keys in the store's flow table (H1, ASVS 6.8.3). The request ID of every AuthnRequest this server sent, until
@@ -133,8 +139,11 @@ class SAMLClient:
         url = auth.login(return_to=return_to, force_authn=bool(force_authn))
         request_id = auth.get_last_request_id()
         if self.store is not None and request_id:
-            self.store.put_flow(REQUEST_FLOW + request_id, {"reauth": bool(force_authn), "asked": int(_time.time())},
-                                ttl=REQUEST_TTL_SEC)
+            self.store.put_flow(
+                REQUEST_FLOW + request_id,
+                {"reauth": bool(force_authn), "asked": int(_time.time())},
+                ttl=REQUEST_TTL_SEC,
+            )
         return url, request_id
 
     def process(self, req: dict, base_url: str, request_id: str = ""):
@@ -153,12 +162,16 @@ class SAMLClient:
         import secrets as _secrets
 
         from . import security
+
         auth = self._auth(req, base_url)
         auth.process_response(request_id=request_id or None)
         if auth.get_errors() or not auth.is_authenticated():
-            security.seclog.warning("SAML response rejected: errors=%s reason=%s authenticated=%s",
-                                    auth.get_errors(), auth.get_last_error_reason(),
-                                    auth.is_authenticated())
+            security.seclog.warning(
+                "SAML response rejected: errors=%s reason=%s authenticated=%s",
+                auth.get_errors(),
+                auth.get_last_error_reason(),
+                auth.is_authenticated(),
+            )
             return None
         # The library checks `InResponseTo` ONLY if it is present at all (python3-saml
         # 1.16, response.py: `if in_response_to is not None and request_id is not None`).
@@ -172,7 +185,9 @@ class SAMLClient:
                 "AuthnRequest (%s). Either never requested (IdP-initiated is not "
                 "supported) or the flow cookie did not come along — with cookie_secure=False "
                 "the browser does not send it on the IdP's cross-site POST.",
-                irt, "no ID supplied" if not request_id else "different ID")
+                irt,
+                "no ID supplied" if not request_id else "different ID",
+            )
             return None
         flow: dict = {}
         if self.store is not None:
@@ -180,8 +195,13 @@ class SAMLClient:
             if redeemed is None:
                 return None
             flow = redeemed
-        return {"nameid": auth.get_nameid(), "attrs": auth.get_attributes() or {},
-                "authn_instant": authn_instant(auth), "reauth": bool(flow.get("reauth")), "asked": flow.get("asked")}
+        return {
+            "nameid": auth.get_nameid(),
+            "attrs": auth.get_attributes() or {},
+            "authn_instant": authn_instant(auth),
+            "reauth": bool(flow.get("reauth")),
+            "asked": flow.get("asked"),
+        }
 
     def _redeem_once(self, auth, request_id: str) -> "dict | None":
         """Each AuthnRequest is answered once, each assertion is accepted once (H1, ASVS 6.8.3).
@@ -199,11 +219,14 @@ class SAMLClient:
         import time as _time
 
         from . import security
+
         flow = self.store.pop_flow(REQUEST_FLOW + request_id)
         if flow is None:
             security.seclog.warning(
                 "SAML response rejected: the AuthnRequest %r was not sent by this server, has expired or has "
-                "already been answered (replay)", request_id)
+                "already been answered (replay)",
+                request_id,
+            )
             return None
         assertion_id = str(auth.get_last_assertion_id() or "")
         if not assertion_id:
@@ -211,6 +234,7 @@ class SAMLClient:
             return None
         try:
             from onelogin.saml2.constants import OneLogin_Saml2_Constants
+
             drift = int(OneLogin_Saml2_Constants.ALLOWED_CLOCK_DRIFT)
         except (ImportError, AttributeError, TypeError, ValueError):
             drift = 300
@@ -241,6 +265,7 @@ def authn_instant(auth) -> "int | None":
     try:
         from onelogin.saml2.utils import OneLogin_Saml2_Utils
         from onelogin.saml2.xml_utils import OneLogin_Saml2_XML
+
         doc = auth.get_last_response_xml()
         aid = str(auth.get_last_assertion_id() or "")
         if not doc or not aid:
@@ -250,8 +275,11 @@ def authn_instant(auth) -> "int | None":
         assertions = [a for a in root.iter(f"{{{ns}}}Assertion") if a.get("ID") == aid]
         if len(assertions) != 1:
             return None
-        found = [OneLogin_Saml2_Utils.parse_SAML_to_time(s.get("AuthnInstant"))
-                 for s in assertions[0].findall(f"{{{ns}}}AuthnStatement") if s.get("AuthnInstant")]
+        found = [
+            OneLogin_Saml2_Utils.parse_SAML_to_time(s.get("AuthnInstant"))
+            for s in assertions[0].findall(f"{{{ns}}}AuthnStatement")
+            if s.get("AuthnInstant")
+        ]
     except Exception:  # noqa: BLE001 — unreadable is "missing": no fresh confirmation, never an error page
         return None
     if not found:

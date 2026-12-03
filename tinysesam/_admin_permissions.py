@@ -8,6 +8,7 @@ permissions are shown with the roles that held them (suspended); an administrato
 that left the configuration and the catalog (B-19) get a column of their own, marked, for administrators to withdraw
 them. Every change is audited (`permission_granted`, `permission_revoked`, `permission_deleted` with the actor).
 """
+
 from __future__ import annotations
 
 from fastapi import HTTPException, Request
@@ -60,8 +61,15 @@ def register(ar, auth, team, json_body_of) -> None:
         idp = sorted(r["name"] for r in auth.store.catalog_roles() if r.get("source") and r["name"] in roles)
         # B-19: roles that left the configuration and the catalog but still hold (suspended) assignments — their own
         # columns, for administrators only (an area administrator manages known roles), to withdraw them.
-        removed = sorted({r for a in out for p in a["permissions"] for r in p["roles"] + p["suspended_roles"]}
-                         - set(known) - {"admin"}) if roles_ok is None else []
+        removed = (
+            sorted(
+                {r for a in out for p in a["permissions"] for r in p["roles"] + p["suspended_roles"]}
+                - set(known)
+                - {"admin"}
+            )
+            if roles_ok is None
+            else []
+        )
         return {"apps": out, "roles": roles, "idp_roles": idp, "removed_roles": removed, "area": apps_ok is not None}
 
     @ar.post("/api/permissions/assign")
@@ -79,7 +87,7 @@ def register(ar, auth, team, json_body_of) -> None:
         if row is None:
             raise HTTPException(404, auth.t("api.not_found"))
         if row["danger"]:
-            auth._require_fresh(request, me)          # a dangerous permission: a fresh confirmation, for everyone
+            auth._require_fresh(request, me)  # a dangerous permission: a fresh confirmation, for everyone
         try:
             if on:
                 changed = auth.grant_permission(role, perm, app=app_id, by=str(me["username"]))
@@ -92,7 +100,7 @@ def register(ar, auth, team, json_body_of) -> None:
     @ar.post("/api/permissions/delete")
     async def permissions_delete(request: Request):
         me, apps_ok, _ = actor(request)
-        if apps_ok is not None:                        # deleting is the administrators'
+        if apps_ok is not None:  # deleting is the administrators'
             raise HTTPException(403, auth.t("api.admin"))
         b = await json_body_of(request)
         app_id, perm = b.get("app"), b.get("permission")

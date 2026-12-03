@@ -24,6 +24,7 @@ for the named reason. A check that cannot fail proves nothing.
 
 Without the tags in the clone the suite fails (as the baseline test): `git fetch --tags origin`.
 """
+
 from __future__ import annotations
 
 import json
@@ -68,7 +69,9 @@ def previous_release(version: str, tags: list[str], at_head: list[str]) -> str:
     head = set(at_head)
     found = [t for t in tags if RELEASE_TAG.match(t) and t not in head and semver(t) <= semver(version)]
     if not found:
-        raise LookupError(f"no release tag up to {version} besides HEAD's — a clone without tags? git fetch --tags origin")
+        raise LookupError(
+            f"no release tag up to {version} besides HEAD's — a clone without tags? git fetch --tags origin"
+        )
     return max(found, key=semver)
 
 
@@ -138,20 +141,30 @@ def made_by(tag: str, work: str) -> dict:
     tenants = os.path.join(work, "origin", "tenants")
     os.makedirs(single, mode=0o700)
     os.makedirs(tenants, mode=0o700)
-    made = subprocess.run([sys.executable, "-c", MAKE, tree, os.path.join(single, "auth.db"), tenants, PW, SECRET,
-                           SECRET_TENANT], cwd=work, capture_output=True, text=True, timeout=300,
-                          env={**os.environ, "PYTHONPATH": tree})
+    made = subprocess.run(
+        [sys.executable, "-c", MAKE, tree, os.path.join(single, "auth.db"), tenants, PW, SECRET, SECRET_TENANT],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        env={**os.environ, "PYTHONPATH": tree},
+    )
     assert made.returncode == 0, f"the code of {tag} could not make its databases:\n{made.stderr[-3000:]}"
     out = json.loads(made.stdout.strip().splitlines()[-1])
-    assert out["version"] == tag.removeprefix("v") and out["file"].startswith(tree), \
+    assert out["version"] == tag.removeprefix("v") and out["file"].startswith(tree), (
         f"the child process did not run the code of {tag}: {out['version']} from {out['file']}"
+    )
     return {**out, "single": single, "tenants": tenants}
 
 
 def tenants_cfg(folder: str) -> TinySesamConfig:
-    return TinySesamConfig(db_path=os.path.join(folder, "auth.db"), passkey_enabled=False, apikey_enabled=True,
-                           base_url="https://auth.example.com",
-                           tenants={"hoster_db": os.path.join(folder, "hoster.db")})
+    return TinySesamConfig(
+        db_path=os.path.join(folder, "auth.db"),
+        passkey_enabled=False,
+        apikey_enabled=True,
+        base_url="https://auth.example.com",
+        tenants={"hoster_db": os.path.join(folder, "hoster.db")},
+    )
 
 
 def check_single(made: dict, src: str, work: str) -> None:
@@ -185,15 +198,23 @@ def check_tenants(made: dict, src: str, work: str) -> None:
         with ten.open("main") as m:
             carol = m.find_user("carol")
             assert carol and carol["id"] == made["mid"], f"tenants: carol is gone from main: {carol}"
-            assert verify_password(PW, m.store.get_password_hash(carol["id"])), "tenants: carol's password does not verify"
+            assert verify_password(PW, m.store.get_password_hash(carol["id"])), (
+                "tenants: carol's password does not verify"
+            )
             assert m.find_user("bob") is None, "tenants: isolation — acme's account bob is visible in main"
     assert stamp(os.path.join(folder, "auth.db")) == Store.SCHEMA_VERSION, "tenants: main not at the current schema"
-    assert stamp(os.path.join(folder, "hoster.db")) == HOSTER_SCHEMA_VERSION, \
+    assert stamp(os.path.join(folder, "hoster.db")) == HOSTER_SCHEMA_VERSION, (
         f"tenants: hoster at schema {stamp(os.path.join(folder, 'hoster.db'))}, expected {HOSTER_SCHEMA_VERSION}"
+    )
 
 
-def check_refusal(made: dict, src: dict, work: str, drop_single: tuple[str, ...] = ("auth.db.key",),
-                  drop_tenants: tuple[str, ...] = ("auth.db.key",)) -> None:
+def check_refusal(
+    made: dict,
+    src: dict,
+    work: str,
+    drop_single: tuple[str, ...] = ("auth.db.key",),
+    drop_tenants: tuple[str, ...] = ("auth.db.key",),
+) -> None:
     """Without the instance key neither installation opens — `ConfigError`, not a fresh key over unreadable data.
     `drop_*` name the files taken away (the self-probe leaves one in place)."""
     single = copy_install(src["single"], os.path.join(work, "refusal-single"))
@@ -203,8 +224,9 @@ def check_refusal(made: dict, src: dict, work: str, drop_single: tuple[str, ...]
     for name in drop_tenants:
         os.remove(os.path.join(folder, name))
     try:
-        auth = TinySesam(TinySesamConfig(db_path=os.path.join(single, "auth.db"), passkey_enabled=False,
-                                         apikey_enabled=True))
+        auth = TinySesam(
+            TinySesamConfig(db_path=os.path.join(single, "auth.db"), passkey_enabled=False, apikey_enabled=True)
+        )
     except ConfigError:
         pass
     else:
@@ -232,9 +254,9 @@ def red(check, *args, contains: str, **kw) -> None:
 
 
 # ---------------------------------------------------------------- which release
-assert previous_release("0.34.0", ["v0.33.0", "v0.34.0", "v0.3.0"], []) == "v0.34.0"       # a pull request
-assert previous_release("0.35.0", ["v0.33.0", "v0.34.0", "v0.10.0"], []) == "v0.34.0"      # the release pull request
-assert previous_release("0.35.0", ["v0.34.0", "v0.35.0"], ["v0.35.0"]) == "v0.34.0"        # the tag run
+assert previous_release("0.34.0", ["v0.33.0", "v0.34.0", "v0.3.0"], []) == "v0.34.0"  # a pull request
+assert previous_release("0.35.0", ["v0.33.0", "v0.34.0", "v0.10.0"], []) == "v0.34.0"  # the release pull request
+assert previous_release("0.35.0", ["v0.34.0", "v0.35.0"], ["v0.35.0"]) == "v0.34.0"  # the tag run
 assert previous_release("0.35.0", ["v0.34.0", "v0.35.0-rc.1", "v0.36.0", "clients/go/v0.35.0", "x"], []) == "v0.34.0"
 try:
     previous_release("0.35.0", ["v0.35.0"], ["v0.35.0"])
@@ -251,13 +273,17 @@ TAG = previous_release(__version__, tags, at_head)
 # ---------------------------------------------------------------- the release test case
 work = tempfile.mkdtemp(prefix="ts-release-case-")
 made = made_by(TAG, work)
-ok(f"{TAG} made a single installation (schema {stamp(os.path.join(made['single'], 'auth.db'))}) and one with "
-   f"tenants main + acme (hoster schema {stamp(os.path.join(made['tenants'], 'hoster.db'))})")
+ok(
+    f"{TAG} made a single installation (schema {stamp(os.path.join(made['single'], 'auth.db'))}) and one with "
+    f"tenants main + acme (hoster schema {stamp(os.path.join(made['tenants'], 'hoster.db'))})"
+)
 check_single(made, made["single"], os.path.join(work, "ok"))
 ok(f"single: schema {Store.SCHEMA_VERSION}, password, TOTP secret and the API key of {TAG} work")
 check_tenants(made, made["tenants"], os.path.join(work, "ok"))
-ok(f"tenants: main and acme at schema {Store.SCHEMA_VERSION}, hoster {HOSTER_SCHEMA_VERSION}; acme's password, vault "
-   "value and API key work; neither tenant sees the other's account")
+ok(
+    f"tenants: main and acme at schema {Store.SCHEMA_VERSION}, hoster {HOSTER_SCHEMA_VERSION}; acme's password, vault "
+    "value and API key work; neither tenant sees the other's account"
+)
 check_refusal(made, made, os.path.join(work, "ok"))
 ok("counter-probe: without the instance key both installations are refused with ConfigError")
 
@@ -302,8 +328,10 @@ red(check_tenants, made, bad, os.path.join(broken, "4"), contains="isolation")
 # 5. The instance key left in place, once per installation: the counter-probe must say which one opened.
 red(check_refusal, made, made, os.path.join(broken, "5"), drop_single=(), contains="single installation opened")
 red(check_refusal, made, made, os.path.join(broken, "5b"), drop_tenants=(), contains="tenants opened")
-ok("self-probes: a foreign key file, a deleted API key, a swapped tenant file, a deleted tenant vault value, an "
-   "account across tenants and a refusal with the key in place each turn the check red")
+ok(
+    "self-probes: a foreign key file, a deleted API key, a swapped tenant file, a deleted tenant vault value, an "
+    "account across tenants and a refusal with the key in place each turn the check red"
+)
 
 shutil.rmtree(work, ignore_errors=True)
 print(f"test_release_case: all green (previous release {TAG})")

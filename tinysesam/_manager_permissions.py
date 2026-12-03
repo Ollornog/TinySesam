@@ -9,6 +9,7 @@ intersection. An administrator holds no permission by the flag alone unless `adm
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as `self`,
 exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 from typing import Optional
@@ -48,12 +49,18 @@ def _sync_permissions(self, app: str, source: str, permissions) -> dict:
     specs = [_permissions.normalized(p) for p in permissions]
     others = self.store.active_permission_count(app, source)
     if others + len(specs) > _permissions.MAX_PER_APP:
-        raise ValueError(f"register_permissions({app!r}): {others + len(specs)} permissions together with the other "
-                         f"manifest — at most {_permissions.MAX_PER_APP} per application")
+        raise ValueError(
+            f"register_permissions({app!r}): {others + len(specs)} permissions together with the other "
+            f"manifest — at most {_permissions.MAX_PER_APP} per application"
+        )
     out = self.store.sync_permissions(app, source, specs)
     if any(out.values()):
-        self.audit("permissions_registered", None, None,
-                   f"app={app} source={source} " + " ".join(f"{k}={','.join(v)}" for k, v in out.items() if v))
+        self.audit(
+            "permissions_registered",
+            None,
+            None,
+            f"app={app} source={source} " + " ".join(f"{k}={','.join(v)}" for k, v in out.items() if v),
+        )
     return out
 
 
@@ -100,6 +107,7 @@ def require_permission(self, permission: str, *, app: str, mfa: bool = False):
         if not self.has_permission(u, permission, app=app):
             raise HTTPException(403, self.t("api.permission", permission=permission))
         return u
+
     return dep
 
 
@@ -115,6 +123,7 @@ def _known_roles(self) -> set:
     list changed in place (`available_roles.remove(…)`) is seen at the next look — `validate()` after the change, as
     for every runtime change of the configuration."""
     from . import _role_catalog, config_check
+
     configured = {r for _, r in config_check.configured_roles(self.cfg) if isinstance(r, str)}
     known = (configured | set(_role_catalog.catalog_names(self.store))) - set(_role_catalog.RESERVED)
     seen = self.__dict__.get("_roles_seen")
@@ -143,14 +152,23 @@ def _suspend_removed_role_permissions(self, known: Optional[set] = None) -> list
         return rows
     fresh = [r for r in rows if r["suspended"]]
     if fresh:
-        self.audit("permissions_suspended", None, None, "reason=role_removed " + " ".join(
-            f"{r['role']}:{r['app']}/{r['name']}" for r in fresh[:20]) + (" …" if len(fresh) > 20 else ""))
+        self.audit(
+            "permissions_suspended",
+            None,
+            None,
+            "reason=role_removed "
+            + " ".join(f"{r['role']}:{r['app']}/{r['name']}" for r in fresh[:20])
+            + (" …" if len(fresh) > 20 else ""),
+        )
     security.seclog.warning(
         "%d permission assignment(s) of role(s) no longer in the configuration or the catalog: %s%s. They grant "
         "nothing (suspended; a role created again under the same name does not take them over). Withdraw them in the "
         "admin panel (Permissions) or with auth.revoke_permission(role, permission, app=…); assign anew to give them "
-        "back.", len(rows), ", ".join(security.for_log(f"{r['role']} → {r['app']}/{r['name']}") for r in rows[:10]),
-        " (more follow)" if len(rows) > 10 else "")
+        "back.",
+        len(rows),
+        ", ".join(security.for_log(f"{r['role']} → {r['app']}/{r['name']}") for r in rows[:10]),
+        " (more follow)" if len(rows) > 10 else "",
+    )
     return rows
 
 
@@ -163,7 +181,9 @@ def grant_permission(self, role: str, permission: str, *, app: str, by: Optional
         raise ValueError(f"grant_permission: {role!r} is no role of this installation (configuration or catalog)")
     outcome = self.store.grant_role_permission(role, app, str(permission), by)
     if outcome in ("missing", "orphaned"):
-        raise ValueError(f"grant_permission: {permission!r} of {app!r} is {'not declared' if outcome == 'missing' else 'orphaned'}")
+        raise ValueError(
+            f"grant_permission: {permission!r} of {app!r} is {'not declared' if outcome == 'missing' else 'orphaned'}"
+        )
     if outcome == "ok":
         self.audit("permission_granted", by, None, f"app={app} permission={permission} role={role}")
     return outcome == "ok"

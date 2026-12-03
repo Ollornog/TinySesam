@@ -12,6 +12,7 @@ builds it from deploy/forward-auth/caddy-gate/Dockerfile and sets the variable �
 the binary is required. Without the variable the suite builds it itself when Docker is there (T-116, cached by content,
 tests/_gate_caddy_binary.py) and reports “skipped” naming the missing tool when it is not.
 """
+
 import base64
 import http.server
 import json
@@ -39,6 +40,7 @@ if not CADDY and not os.environ.get("CI"):
     # without Docker the skip names the missing tool. CI sets the variable itself (and without it, a job
     # of CI that has Docker anyway must not build here).
     from _gate_caddy_binary import ensure_binary  # noqa: E402
+
     CADDY, _why = ensure_binary()
     braucht(CADDY, f"Caddy with caddy-jwt missing: {_why}")
 braucht(CADDY, "TINYSESAM_GATE_CADDY not set (in CI the job gate-caddy builds it)")
@@ -74,13 +76,24 @@ def listening_socket():
 
 # ---------- TinySesam ----------
 _tmp = tempfile.mkdtemp()
-auth = TinySesam(TinySesamConfig(
-    csrf_enabled=False, lang="de", db_path=os.path.join(_tmp, "t.db"), rp_name="Test",
-    passkey_enabled=False, oidc_enabled=False, cookie_secure=False, forward_auth_enabled=True,
-    base_url=ISS, trusted_redirect_hosts=["app.example.com", "dav.example.com"], gate_token_enabled=True,
-    # A second application that takes app passwords (T-66) — the F1 section below uses one of its passwords at
-    # app.example.com.
-    forward_apps={"dav.example.com": {"name": "Files", "app_passwords": True}}))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=os.path.join(_tmp, "t.db"),
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        forward_auth_enabled=True,
+        base_url=ISS,
+        trusted_redirect_hosts=["app.example.com", "dav.example.com"],
+        gate_token_enabled=True,
+        # A second application that takes app passwords (T-66) — the F1 section below uses one of its passwords at
+        # app.example.com.
+        forward_apps={"dav.example.com": {"name": "Files", "app_passwords": True}},
+    )
+)
 auth.ensure_admin("admin", "dummy123")
 uid = auth.create_user("anna", "dummy123", roles=["editors"])
 auth.store._exec("UPDATE users SET display_name=? WHERE id=?", ("Anna Ärger", uid))
@@ -95,6 +108,7 @@ async def count(request: Request, call_next):
     if request.url.path == "/auth/forward":
         FORWARD["n"] += 1
     return await call_next(request)
+
 
 ts_app.include_router(auth.router())
 _ts_sock = listening_socket()
@@ -111,8 +125,9 @@ class Application(http.server.BaseHTTPRequestHandler):
     def _response(self):
         n = int(self.headers.get("Content-Length") or 0)
         raw = {k: v for k, v in self.headers.items()}
-        b = json.dumps({"path": self.path, "method": self.command,
-                        "body": self.rfile.read(n).decode(), "header": raw}).encode()
+        b = json.dumps(
+            {"path": self.path, "method": self.command, "body": self.rfile.read(n).decode(), "header": raw}
+        ).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Set-Cookie", "app_own=1; Path=/")
@@ -147,9 +162,11 @@ SHARE = "^/(s|public/share)/"
 #: The site lines of each template as they stand in the file. The quickstart (deploy/quickstart) names its sites from
 #: the environment and selects HSTS through `import tls-{$TS_TLS}` — measured here in mode `acme` (HSTS, no `tls`
 #: line), its TLS modes themselves in tests/test_quickstart.py.
-SITES = {"Caddyfile.gate": ("\nauth.example.com {", "\napp.example.com {"),
-         "Caddyfile": ("\nauth.example.com {", "\napp.example.com {"),
-         "../quickstart/Caddyfile": ("\nhttps://{$TS_AUTH_HOST} {", "\nhttps://{$TS_APP_HOST}:{$TS_APP_PORT:443} {")}
+SITES = {
+    "Caddyfile.gate": ("\nauth.example.com {", "\napp.example.com {"),
+    "Caddyfile": ("\nauth.example.com {", "\napp.example.com {"),
+    "../quickstart/Caddyfile": ("\nhttps://{$TS_AUTH_HOST} {", "\nhttps://{$TS_APP_HOST}:{$TS_APP_PORT:443} {"),
+}
 
 
 def start_caddy(templates_file="Caddyfile.gate", upstream=None, suffix="", transform=None):
@@ -164,8 +181,12 @@ def start_caddy(templates_file="Caddyfile.gate", upstream=None, suffix="", trans
     template = (ROOT / "deploy/forward-auth" / templates_file).read_text(encoding="utf-8")
     if transform:
         template = transform(template)
-    name = (os.path.basename(os.path.dirname(templates_file) or "forward-auth") + "-" + os.path.basename(templates_file)
-            + suffix)
+    name = (
+        os.path.basename(os.path.dirname(templates_file) or "forward-auth")
+        + "-"
+        + os.path.basename(templates_file)
+        + suffix
+    )
     auth_site, app_site = SITES[templates_file]
     foreign = []
     for _ in range(5):
@@ -185,15 +206,26 @@ def start_caddy(templates_file="Caddyfile.gate", upstream=None, suffix="", trans
         file = os.path.join(_tmp, name)
         with open(file, "w", encoding="utf-8") as f:
             f.write(text)
-        env = {**os.environ, "TS_GATE_ISSUER": ISS,
-               "TS_SHARE_PREFIX": SHARE, "TS_TLS": "acme", "TS_AUTH_HOST": "auth.example.com",
-               "TS_AUTH_UPSTREAM": upstream or TS, "TS_APP_UPSTREAM": APP, "XDG_DATA_HOME": _tmp,
-               "XDG_CONFIG_HOME": _tmp}
+        env = {
+            **os.environ,
+            "TS_GATE_ISSUER": ISS,
+            "TS_SHARE_PREFIX": SHARE,
+            "TS_TLS": "acme",
+            "TS_AUTH_HOST": "auth.example.com",
+            "TS_AUTH_UPSTREAM": upstream or TS,
+            "TS_APP_UPSTREAM": APP,
+            "XDG_DATA_HOME": _tmp,
+            "XDG_CONFIG_HOME": _tmp,
+        }
         # Popen gives the child its own copy of the file descriptor — the parent process's one
         # may be closed right away.
         with open(os.path.join(_tmp, name + ".log"), "w") as log:
-            p = subprocess.Popen([CADDY, "run", "--config", file, "--adapter", "caddyfile"],
-                                 stdout=log, stderr=subprocess.STDOUT, env=env)
+            p = subprocess.Popen(
+                [CADDY, "run", "--config", file, "--adapter", "caddyfile"],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env=env,
+            )
         for _ in range(100):
             if p.poll() is not None:
                 break
@@ -202,8 +234,10 @@ def start_caddy(templates_file="Caddyfile.gate", upstream=None, suffix="", trans
                 return p, port
             if seen == "foreign":
                 foreign.append(_port_owner.evidence(port))
-                print(f"  ! {name}: a foreign listener on port {port} beside Caddy (pid {p.pid}), next port\n"
-                      f"{foreign[-1]}")
+                print(
+                    f"  ! {name}: a foreign listener on port {port} beside Caddy (pid {p.pid}), next port\n"
+                    f"{foreign[-1]}"
+                )
                 break
             time.sleep(0.1)
         p.kill()
@@ -241,7 +275,6 @@ def _probe_readiness():
     return "a second SO_REUSEPORT listener on Caddy's port reads as foreign, the port alone as ready"
 
 
-
 class _WithoutRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
         return None
@@ -256,8 +289,9 @@ def request(path, cookies=None, head=None, method="GET", body=None, port=None):
     h = {"Host": f"app.example.com:{port}", **(head or {})}
     if cookies:
         h["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
-    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=h, method=method,
-                                 data=body.encode() if body is not None else None)
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}", headers=h, method=method, data=body.encode() if body is not None else None
+    )
     try:
         r = _opener.open(req, timeout=10)
     except urllib.error.HTTPError as e:
@@ -292,9 +326,9 @@ try:
 
     # ---------- session, no gate cookie yet: way back, new token ----------
     from fastapi.testclient import TestClient  # noqa: E402
+
     tc = TestClient(ts_app)
-    tc.post("/auth/login", data={"username": "anna", "password": "dummy123", "next": "/"},
-            follow_redirects=False)
+    tc.post("/auth/login", data={"username": "anna", "password": "dummy123", "next": "/"}, follow_redirects=False)
     session = {auth.session_cookie_name: tc.cookies.get(auth.session_cookie_name)}
     assert session[auth.session_cookie_name]
     before = FORWARD["n"]
@@ -307,31 +341,43 @@ try:
     assert a["method"] == "POST" and a["body"] == "field=value", a
     assert a["header"].get("Remote-User") == "anna", a["header"]
     assert "tinysesam" not in (a["header"].get("Cookie") or ""), a["header"].get("Cookie")
-    ok("session without gate cookie → way back: 200, POST including body, new gate cookie, "
-       "Remote-User from the browser overwritten, TinySesam cookies removed")
+    ok(
+        "session without gate cookie → way back: 200, POST including body, new gate cookie, "
+        "Remote-User from the browser overwritten, TinySesam cookies removed"
+    )
 
     # ---------- H1: identity headers of the browser never reach the application ----------
     # Measured 2026-11-20 with Caddy 2.11.9 (suspicion from the security review: the plain and the home-network
     # template do not strip Remote-* up front like the gate template, they rely on `request_header` in
     # handle_response). Result: an EMPTY value from TinySesam (Anna has no address) overwrites the browser's
     # value with "" — closed. Pinned here for both the plain template and the gate template's way back.
-    forged = {"Remote-User": "admin", "Remote-Groups": "admin", "Remote-Email": "chef@example.com",
-              "Remote-Name": "Chef", "Remote-Id": "1", "Remote-Auth": "oauth", "Remote-Kind": "service",
-              # T-176: a tenant comes only from TinySesam (this one has none, so none arrives).
-              "Remote-Tenant": "beta",
-              # T-84: a gate token in the header comes only from the proxy, and only in token mode (off here).
-              "X-TinySesam-Gate-Token": "forged.by.client"}
+    forged = {
+        "Remote-User": "admin",
+        "Remote-Groups": "admin",
+        "Remote-Email": "chef@example.com",
+        "Remote-Name": "Chef",
+        "Remote-Id": "1",
+        "Remote-Auth": "oauth",
+        "Remote-Kind": "service",
+        # T-176: a tenant comes only from TinySesam (this one has none, so none arrives).
+        "Remote-Tenant": "beta",
+        # T-84: a gate token in the header comes only from the proxy, and only in token mode (off here).
+        "X-TinySesam-Gate-Token": "forged.by.client",
+    }
     # F1 towards the application: a target the browser made up never reaches it (measured for every template below).
     target_forged = {"X-Original-URL": "https://evil.example/", "X-Original-URI": "/evil"}
-    for port, was in ((PORT, "gate template, way back"), (PORT_PLAIN, "plain template"),
-                      (PORT_QUICK, "quickstart template")):
+    for port, was in (
+        (PORT, "gate template, way back"),
+        (PORT_PLAIN, "plain template"),
+        (PORT_QUICK, "quickstart template"),
+    ):
         st, h, a = request("/h1", session, forged, port=port)
         hd = a["header"] if a else {}
         assert st == 200 and hd.get("Remote-User") == "anna" and hd.get("Remote-Groups") == "editors", (was, st, hd)
         assert hd.get("Remote-Email", "") == "" and hd.get("Remote-Id") == str(uid), (was, hd)
         assert utf8(hd.get("Remote-Name")) == "Anna Ärger", (was, hd.get("Remote-Name"))
-        assert hd.get("Remote-Auth") == "session", (was, hd.get("Remote-Auth"))       # T-75, the browser said oauth
-        assert hd.get("Remote-Kind") == "user", (was, hd.get("Remote-Kind"))          # spec v2, the browser said service
+        assert hd.get("Remote-Auth") == "session", (was, hd.get("Remote-Auth"))  # T-75, the browser said oauth
+        assert hd.get("Remote-Kind") == "user", (was, hd.get("Remote-Kind"))  # spec v2, the browser said service
         assert "remote-tenant" not in {k.lower() for k in hd}, (was, "the client's Remote-Tenant (T-176)", hd)
         assert "x-tinysesam-gate-token" not in {k.lower() for k in hd}, (was, "a gate token header in header mode", hd)
         st, h, a = request("/h1-target", session, target_forged, port=port)
@@ -340,9 +386,11 @@ try:
         assert h.get("Strict-Transport-Security") == "max-age=31536000; includeSubDomains", (was, dict(h))
         st, h, _ = request("/h1", None, forged, port=port)
         assert st == 302 and h.get("Strict-Transport-Security") == "max-age=31536000; includeSubDomains", (was, st)
-    ok("H1: Remote-* sent by the browser (also Remote-Email against an empty value, Remote-Kind: service) → "
-       "TinySesam's values reach the application — plain, quickstart and gate way back; HSTS on 200 and on the redirect; "
-       "no X-TinySesam-Gate-Token in header mode, not even the client's (T-84)")
+    ok(
+        "H1: Remote-* sent by the browser (also Remote-Email against an empty value, Remote-Kind: service) → "
+        "TinySesam's values reach the application — plain, quickstart and gate way back; HSTS on 200 and on the redirect; "
+        "no X-TinySesam-Gate-Token in header mode, not even the client's (T-84)"
+    )
 
     # ---------- A-3: the client's credentials never reach the application ----------
     # Attack round 2026-11-21: every template passed `Authorization` on, and an API key (valid at every host and at
@@ -352,30 +400,40 @@ try:
     # path. The fast path (gate cookie) follows below.
     api_key = auth.create_api_key(uid, name="a3", expires_days=1)["key"]
     creds = {"Authorization": "Basic not-for-the-app", "X-Api-Key": "tsk_not-for-the-app"}
-    for port, was in ((PORT, "gate template, way back"), (PORT_PLAIN, "plain template"),
-                      (PORT_QUICK, "quickstart template")):
+    for port, was in (
+        (PORT, "gate template, way back"),
+        (PORT_PLAIN, "plain template"),
+        (PORT_QUICK, "quickstart template"),
+    ):
         # T-75 (A6): the client also claims `Remote-Auth: session` — the application must see `apikey`.
-        for path, cookies, head in (("/a3", session, creds),
-                                    ("/a3-key", None, {"Authorization": f"Bearer {api_key}", "Remote-Auth": "session"}),
-                                    ("/a3-key2", None, {"X-Api-Key": api_key, "Remote-Auth": "session"}),
-                                    ("/s/a3-share", None, creds)):
+        for path, cookies, head in (
+            ("/a3", session, creds),
+            ("/a3-key", None, {"Authorization": f"Bearer {api_key}", "Remote-Auth": "session"}),
+            ("/a3-key2", None, {"X-Api-Key": api_key, "Remote-Auth": "session"}),
+            ("/s/a3-share", None, creds),
+        ):
             if path.startswith("/s/") and port == PORT_QUICK:
-                continue                                    # the quickstart has no share exception
+                continue  # the quickstart has no share exception
             st, h, a = request(path, cookies, head, port=port)
             hd = {k.lower(): v for k, v in (a["header"] if a else {}).items()}
             assert st == 200, (was, path, st)
             assert "authorization" not in hd and "x-api-key" not in hd, (was, path, hd)
             if path.startswith("/a3-key"):
-                assert hd.get("remote-user") == "anna", (was, path, hd)      # the key DID sign in at the check
+                assert hd.get("remote-user") == "anna", (was, path, hd)  # the key DID sign in at the check
                 assert hd.get("remote-auth") == "apikey", (was, path, hd.get("remote-auth"))
                 assert hd.get("remote-kind") == "user", (was, path, hd.get("remote-kind"))
-    ok("A-3: Authorization and X-Api-Key never reach the application — session, an API key alone (it still signs in "
-       "at the check), share path; plain, quickstart and gate way back")
+    ok(
+        "A-3: Authorization and X-Api-Key never reach the application — session, an API key alone (it still signs in "
+        "at the check), share path; plain, quickstart and gate way back"
+    )
 
     # ---------- Remote-Kind (spec v2): a service account's key says `service`, a forged value never arrives ----------
     bot_key = auth.create_api_key(bot, name="kind", expires_days=1)["key"]
-    for port, was in ((PORT, "gate template, way back"), (PORT_PLAIN, "plain template"),
-                      (PORT_QUICK, "quickstart template")):
+    for port, was in (
+        (PORT, "gate template, way back"),
+        (PORT_PLAIN, "plain template"),
+        (PORT_QUICK, "quickstart template"),
+    ):
         st, h, a = request("/kind-bot", None, {"X-Api-Key": bot_key, "Remote-Kind": "user"}, port=port)
         hd = {k.lower(): v for k, v in (a["header"] if a else {}).items()}
         assert st == 200 and hd.get("remote-user") == "backup-bot" and hd.get("remote-kind") == "service", (was, st, hd)
@@ -385,8 +443,10 @@ try:
         if port != PORT_QUICK:
             st, h, a = request("/s/kind-share", None, {"Remote-Kind": "service", "Remote-User": "admin"}, port=port)
             assert st == 200 and not {"remote-kind", "remote-user"} & {k.lower() for k in a["header"]}, (was, a)
-    ok("Remote-Kind: a service account's API key → service (the client said user); a person's session → user, never "
-       "the client's service; nothing on the share path — plain, quickstart and gate way back")
+    ok(
+        "Remote-Kind: a service account's API key → service (the client said user); a person's session → user, never "
+        "the client's service; nothing on the share path — plain, quickstart and gate way back"
+    )
 
     # ---------- T-58: a header MISSING from the answer reaches the application as nothing ----------
     # Before 2026-11-20 the templates set every Remote-* from `{rp.header.…}` unconditionally; when TinySesam's answer
@@ -395,8 +455,11 @@ try:
     # header only when the answer carries it.
     auth.cfg.forward_headers = {"user": "Remote-User", "groups": "Remote-Groups"}
     try:
-        for port, was in ((PORT, "gate template, way back"), (PORT_PLAIN, "plain template"),
-                          (PORT_QUICK, "quickstart template")):
+        for port, was in (
+            (PORT, "gate template, way back"),
+            (PORT_PLAIN, "plain template"),
+            (PORT_QUICK, "quickstart template"),
+        ):
             st, h, a = request("/t58", session, forged, port=port)
             hd = a["header"] if a else {}
             assert st == 200 and hd.get("Remote-User") == "anna" and hd.get("Remote-Groups") == "editors", (was, st, hd)
@@ -407,8 +470,10 @@ try:
             assert hd.get("Remote-Kind") == "user", (was, hd.get("Remote-Kind"))
     finally:
         auth.cfg.forward_headers = {}
-    ok("T-58: forward_headers without email/name/id → the application gets no such header — neither placeholder text "
-       "nor the browser's forgery (plain, quickstart, gate way back)")
+    ok(
+        "T-58: forward_headers without email/name/id → the application gets no such header — neither placeholder text "
+        "nor the browser's forgery (plain, quickstart, gate way back)"
+    )
 
     # ---------- Attack round B, F1: an X-Original-URL from the browser does not move the check to another host ----------
     # Caddy passes every header of the browser on to /auth/forward. Up to 0.25 TinySesam preferred an absolute
@@ -417,16 +482,24 @@ try:
     # skipped. Two layers now, each enough on its own: the templates remove X-Original-URL/-URI before the
     # sub-request, and TinySesam refuses a request whose X-Original-URL disagrees with X-Forwarded-Host.
     app_pw = auth.create_app_password(uid, "Phone", hosts=["dav.example.com"])["secret"]
-    spoof = {"X-Original-URL": "https://dav.example.com/", "X-Original-URI": "/",
-             "Authorization": "Basic " + base64.b64encode(f"anna:{app_pw}".encode()).decode()}
+    spoof = {
+        "X-Original-URL": "https://dav.example.com/",
+        "X-Original-URI": "/",
+        "Authorization": "Basic " + base64.b64encode(f"anna:{app_pw}".encode()).decode(),
+    }
     handle = auth.store.session_hash(session[auth.session_cookie_name])
-    for port, was in ((PORT, "gate template, way back"), (PORT_PLAIN, "plain template"),
-                      (PORT_QUICK, "quickstart template")):
+    for port, was in (
+        (PORT, "gate template, way back"),
+        (PORT_PLAIN, "plain template"),
+        (PORT_QUICK, "quickstart template"),
+    ):
         before = FORWARD["n"]
         st, h, a = request("/f1-app-password", None, spoof, port=port)
         assert st != 200 and a is None and FORWARD["n"] == before + 1, (
             f"{was}: the app password of dav.example.com opened app.example.com via X-Original-URL",
-            st, a and a["header"].get("Remote-User"))
+            st,
+            a and a["header"].get("Remote-User"),
+        )
         auth.store.gate_sign_out(handle, "app.example.com")
         try:
             st, h, a = request("/f1-signed-out", session, {"X-Original-URL": "https://dav.example.com/"}, port=port)
@@ -434,8 +507,10 @@ try:
         finally:
             auth.store.gate_resume(handle, "app.example.com")
         assert request("/f1-back", session, port=port)[0] == 200, was
-    ok("F1: X-Original-URL from the browser → the app password of dav.example.com does not open app.example.com, "
-       "and “signed out here only” holds — plain, quickstart and gate way back")
+    ok(
+        "F1: X-Original-URL from the browser → the app password of dav.example.com does not open app.example.com, "
+        "and “signed out here only” holds — plain, quickstart and gate way back"
+    )
 
     # ---------- OAuth (T-36): the resource metadata of the application's host go to TinySesam, past the gate ----------
     # TinySesam here has no OAuth switched on, so it answers its own 404 — what is measured is the route: not the
@@ -458,8 +533,11 @@ try:
         assert st == 200 and a and a.get("signed_in") is False and a.get("links") == [], (was, st, a)
         # T-91: the own account as data takes the same way — with the cookies, never answered by the application.
         st, h, a = request("/.tinysesam/account.json", session, port=port)
-        assert st == 200 and a and a.get("signed_in") is True and a["account"]["display_name"] == "Anna Ärger", \
-            (was, st, a)
+        assert st == 200 and a and a.get("signed_in") is True and a["account"]["display_name"] == "Anna Ärger", (
+            was,
+            st,
+            a,
+        )
         assert "path" not in a and h.get("Cache-Control") == "no-store", (was, dict(h))
         st, h, a = request("/.tinysesam/account.json", None, port=port)
         assert st == 401, (was, "without a session", st, a)
@@ -467,18 +545,29 @@ try:
         for asset, kind in (("shell.js", "text/javascript"), ("shell.css", "text/css")):
             st, h, a = request(f"/.tinysesam/{asset}", None, port=port)
             assert st == 200 and (h.get("Content-Type") or "").startswith(kind) and a is None, (was, asset, st, a)
-    ok("T-76/T-91/T-103: /.tinysesam/topbar.json, /.tinysesam/account.json and the shell component "
-       "(/.tinysesam/shell.js, shell.css) on the application's host reach TinySesam with the browser's cookies "
-       "(account.json 401 without) — plain, quickstart and gate template")
+    ok(
+        "T-76/T-91/T-103: /.tinysesam/topbar.json, /.tinysesam/account.json and the shell component "
+        "(/.tinysesam/shell.js, shell.css) on the application's host reach TinySesam with the browser's cookies "
+        "(account.json 401 without) — plain, quickstart and gate template"
+    )
 
     # ---------- with gate cookie: TinySesam is not asked ----------
     with_gate = {**session, "__Host-tinysesam_gate": tok, "other": "1"}
     before = FORWARD["n"]
     for i in range(10):
-        st, h, a = request(f"/asset-{i}.js", with_gate, {"Remote-User": "admin", "Remote-Groups": "admin",
-                                                         "Remote-Email": "chef@example.com", "Remote-Auth": "apikey",
-                                                         "Remote-Kind": "service", "Remote-Tenant": "beta",
-                                                         "X-TinySesam-Gate-Token": "forged.by.client"})
+        st, h, a = request(
+            f"/asset-{i}.js",
+            with_gate,
+            {
+                "Remote-User": "admin",
+                "Remote-Groups": "admin",
+                "Remote-Email": "chef@example.com",
+                "Remote-Auth": "apikey",
+                "Remote-Kind": "service",
+                "Remote-Tenant": "beta",
+                "X-TinySesam-Gate-Token": "forged.by.client",
+            },
+        )
         assert st == 200 and a["path"] == f"/asset-{i}.js", (st, a)
     assert FORWARD["n"] == before, f"{FORWARD['n'] - before} calls to TinySesam despite a valid gate cookie"
     hd = a["header"]
@@ -499,9 +588,11 @@ try:
     assert gate_cookie(h) is None, "no new token is issued on the fast path"
     st, h, a = request("/a3-fast", with_gate, creds)
     assert st == 200 and not {"authorization", "x-api-key"} & {k.lower() for k in a["header"]}, a["header"]
-    ok("valid gate cookie → 10 requests at the application, 0 at TinySesam; identity from the "
-       "token (UTF-8 as with /auth/forward), Remote-* from the browser overwritten, gate cookie removed, no "
-       "X-TinySesam-Gate-Token (header mode; the client's is stripped, T-84)")
+    ok(
+        "valid gate cookie → 10 requests at the application, 0 at TinySesam; identity from the "
+        "token (UTF-8 as with /auth/forward), Remote-* from the browser overwritten, gate cookie removed, no "
+        "X-TinySesam-Gate-Token (header mode; the client's is stripped, T-84)"
+    )
 
     # ---------- caddy-jwt never reads a credential from Authorization (T-119) ----------
     # Without `disable_authorization_fallback` caddy-jwt (jwt.go `Authenticate`) adds the `Authorization` header to its
@@ -515,11 +606,13 @@ try:
     gate_log = os.path.join(_tmp, "forward-auth-Caddyfile.gate.log")
     bearer = "tsk_" + secrets.token_urlsafe(24)
     basic = base64.b64encode(f"anna:{app_pw}".encode()).decode()
-    for head, cookies, want, way_back in (({"Authorization": f"Bearer {bearer}"}, None, 302, 1),
-                                          ({"Authorization": f"Basic {basic}"}, None, 302, 1),
-                                          ({"Authorization": f"Bearer {tok}"}, None, 302, 1),
-                                          ({"Authorization": f"Bearer {bearer}"}, with_gate, 200, 0),
-                                          ({"Authorization": f"Basic {basic}"}, with_gate, 200, 0)):
+    for head, cookies, want, way_back in (
+        ({"Authorization": f"Bearer {bearer}"}, None, 302, 1),
+        ({"Authorization": f"Basic {basic}"}, None, 302, 1),
+        ({"Authorization": f"Bearer {tok}"}, None, 302, 1),
+        ({"Authorization": f"Bearer {bearer}"}, with_gate, 200, 0),
+        ({"Authorization": f"Basic {basic}"}, with_gate, 200, 0),
+    ):
         before = FORWARD["n"]
         st, h, a = request("/no-token-log", cookies, head)
         assert st == want and FORWARD["n"] == before + way_back, (head, cookies, st, FORWARD["n"] - before)
@@ -527,21 +620,34 @@ try:
         assert not a or a["header"].get("Remote-User") == "anna", a
     before = FORWARD["n"]
     assert request("/gate-only", with_gate)[0] == 200 and FORWARD["n"] == before, "counter-check: cookie alone"
-    time.sleep(0.5)                               # Caddy writes its log lines asynchronously
+    time.sleep(0.5)  # Caddy writes its log lines asynchronously
     logged = pathlib.Path(gate_log).read_text(encoding="utf-8", errors="replace")
-    pieces = [bearer, bearer[4:10], bearer[-6:], basic, basic[:8], basic[-6:], app_pw, api_key, api_key[4:10],
-              api_key[-6:]]
+    pieces = [
+        bearer,
+        bearer[4:10],
+        bearer[-6:],
+        basic,
+        basic[:8],
+        basic[-6:],
+        app_pw,
+        api_key,
+        api_key[4:10],
+        api_key[-6:],
+    ]
     # caddy-jwt 1.5.0 logs no `token_string` at all any more; a value from Authorization never.
     assert '"token_string"' not in logged, re.findall(r'"token_string":"[^"]*"', logged)[:3]
     assert not [z for z in pieces if z in logged], [z for z in pieces if z in logged]
-    ok("Authorization is never a token source: Bearer tsk_…, Basic app password and even a valid gate token in "
-       "`Bearer` take the way back without a cookie; next to a valid gate cookie the cookie alone decides (fast path, "
-       "Authorization stripped); the Caddy log holds no piece of any credential")
+    ok(
+        "Authorization is never a token source: Bearer tsk_…, Basic app password and even a valid gate token in "
+        "`Bearer` take the way back without a cookie; next to a valid gate cookie the cookie alone decides (fast path, "
+        "Authorization stripped); the Caddy log holds no piece of any credential"
+    )
 
     # ---------- B-3: `;` and `%3B` in the path ----------
     def raw_a(path, cookies=None):
         """Raw path on the wire, headers of the dummy back (http.client normalises nothing)."""
         import http.client
+
         v = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
         v.putrequest("GET", path, skip_host=True)
         v.putheader("Host", f"app.example.com:{PORT}")
@@ -561,7 +667,9 @@ try:
         for path in semi:
             st, loc, a = raw_a(path, cookies)
             assert st == 200 and a and a["path"] == path, (was, path, st, loc, a)
-    ok(f"B-3: {len(semi)} paths with ; / %3B / &amp; reach the application unchanged — with gate cookie and with session alone")
+    ok(
+        f"B-3: {len(semi)} paths with ; / %3B / &amp; reach the application unchanged — with gate cookie and with session alone"
+    )
     for path in semi:
         st, loc, a = raw_a(path)
         assert st == 302 and a is None, (path, st, loc)
@@ -571,14 +679,20 @@ try:
 
     # ---------- every forgery falls back to the way back ----------
     now = int(time.time())
-    base = gate.check(base64.b64decode(auth.gate_public_key()), tok, aud="app.example.com",
-                         iss=ISS, now=now)
+    base = gate.check(base64.b64decode(auth.gate_public_key()), tok, aud="app.example.com", iss=ISS, now=now)
     assert base
     own = {k[3:]: v for k, v in base.items() if k.startswith("ts_")}
 
     def signed(aud="app.example.com", iss=ISS, ttl=300, now_=None, key_name=None):
-        return gate.issue(key_name or auth._gate_key_name, iss=iss, aud=aud, sub=str(uid),
-                               claims=own, ttl=ttl, now=now if now_ is None else now_)
+        return gate.issue(
+            key_name or auth._gate_key_name,
+            iss=iss,
+            aud=aud,
+            sub=str(uid),
+            claims=own,
+            ttl=ttl,
+            now=now if now_ is None else now_,
+        )
 
     assert request("/x", {"__Host-tinysesam_gate": signed()})[0] == 200, "control: freshly signed"
 
@@ -588,10 +702,18 @@ try:
     # never the literal `{http.auth.user.ts_kind}` (the old placeholder fault of the way back, T-58). A gate client after spec v2
     # refuses such a request (`header`: Remote-Kind missing) until the token expires; the next one carries ts_kind.
     # The client's own Remote-Kind is stripped up front, so it cannot fill the gap.
-    legacy = gate.issue(auth._gate_key_name, iss=ISS, aud="app.example.com", sub=str(uid),
-                        claims={k: v for k, v in own.items() if k != "kind"}, ttl=300, now=now)
-    assert "ts_kind" not in gate.check(base64.b64decode(auth.gate_public_key()), legacy, aud="app.example.com",
-                                       iss=ISS, now=now)
+    legacy = gate.issue(
+        auth._gate_key_name,
+        iss=ISS,
+        aud="app.example.com",
+        sub=str(uid),
+        claims={k: v for k, v in own.items() if k != "kind"},
+        ttl=300,
+        now=now,
+    )
+    assert "ts_kind" not in gate.check(
+        base64.b64decode(auth.gate_public_key()), legacy, aud="app.example.com", iss=ISS, now=now
+    )
     before = FORWARD["n"]
     st, h, a = request("/legacy-token", {"__Host-tinysesam_gate": legacy}, {"Remote-Kind": "service"})
     assert st == 200 and FORWARD["n"] == before, (st, FORWARD["n"] - before)
@@ -599,8 +721,10 @@ try:
     assert kinds in ([], [""]), f"a missing ts_kind reached the application as {kinds!r}"
     assert not [v for v in a["header"].values() if "{http." in v], a["header"]
     assert a["header"].get("Remote-User") == "anna" and a["header"].get("Remote-Auth") == "session", a["header"]
-    ok(f"measured: a gate token without ts_kind takes the fast path, the application gets Remote-Kind as {kinds!r} "
-       "(empty, never placeholder text, never the client's `service`) — a spec v2 client refuses it")
+    ok(
+        f"measured: a gate token without ts_kind takes the fast path, the application gets Remote-Kind as {kinds!r} "
+        "(empty, never placeholder text, never the client's `service`) — a spec v2 client refuses it"
+    )
     k, i, s = tok.split(".")
     cases = {
         # Flip a BYTE of the signature, do not replace the last characters: the last base64 characters
@@ -641,7 +765,10 @@ try:
             text = _token_lines.sub(r"\1\2", text)
             log = os.path.join(_tmp, log_name)
             assert text.count("\napp.example.com {\n") == 1
-            return text.replace("\napp.example.com {\n", f"\napp.example.com {{\n\tlog {{\n\t\toutput file {log}\n\t}}\n", 1)
+            return text.replace(
+                "\napp.example.com {\n", f"\napp.example.com {{\n\tlog {{\n\t\toutput file {log}\n\t}}\n", 1
+            )
+
         return transform
 
     class _Capture(logging.Handler):
@@ -656,19 +783,28 @@ try:
     _ts_logger.addHandler(_capture)
     _ts_logger.setLevel(logging.DEBUG)
     _caddy_tok, PORT_TOK = start_caddy(suffix="-token", transform=_with_token_mode(3, "access-token.log"))
-    _caddy_tokp, PORT_TOKP = start_caddy("Caddyfile", suffix="-token", transform=_with_token_mode(2, "access-plain.log"))
+    _caddy_tokp, PORT_TOKP = start_caddy(
+        "Caddyfile", suffix="-token", transform=_with_token_mode(2, "access-plain.log")
+    )
     seen = set()
     try:
         # Self-probe of the capture: a line of the security logger (the one that writes for fail2ban) reaches it.
         from tinysesam import security as _security
+
         _security.seclog.warning("t84 capture probe")
         assert "t84 capture probe" in _capture.lines, "the capture does not see TinySesam's security log"
-        reader = gate_client.GateClient(mode="token", issuer=ISS, audience="app.example.com",
-                                        gate_keys=[auth.gate_public_key()], token_header="X-TinySesam-Gate-Token")
+        reader = gate_client.GateClient(
+            mode="token",
+            issuer=ISS,
+            audience="app.example.com",
+            gate_keys=[auth.gate_public_key()],
+            token_header="X-TinySesam-Gate-Token",
+        )
         forged_tok = {"X-TinySesam-Gate-Token": signed(aud="wiki.example.com")}
 
-        caddy_logs = dict(zip((PORT_TOK, PORT_TOKP),
-                              ("forward-auth-Caddyfile.gate-token.log", "forward-auth-Caddyfile-token.log")))
+        caddy_logs = dict(
+            zip((PORT_TOK, PORT_TOKP), ("forward-auth-Caddyfile.gate-token.log", "forward-auth-Caddyfile-token.log"))
+        )
 
         def t84_evidence(port, path):
             """What the next red needs (B-27): who listens on the port, the end of that Caddy's log, the last
@@ -676,9 +812,11 @@ try:
             with open(os.path.join(_tmp, caddy_logs[port]), encoding="utf-8", errors="replace") as f:
                 tail = f.read()[-1500:]
             mine = [line for line in _capture.lines if path in line or "forward" in line or "gate" in line]
-            return (f"\n{_port_owner.evidence(port)}\nend of {caddy_logs[port]}:\n{tail}\n"
-                    f"last matching TinySesam log line: {mine[-1] if mine else '(none)'} "
-                    f"(of {len(_capture.lines)}, the last: {_capture.lines[-1] if _capture.lines else '(none)'})")
+            return (
+                f"\n{_port_owner.evidence(port)}\nend of {caddy_logs[port]}:\n{tail}\n"
+                f"last matching TinySesam log line: {mine[-1] if mine else '(none)'} "
+                f"(of {len(_capture.lines)}, the last: {_capture.lines[-1] if _capture.lines else '(none)'})"
+            )
 
         def token_at_app(a):
             values = [v for k, v in a["header"].items() if k.lower() == "x-tinysesam-gate-token"]
@@ -690,15 +828,23 @@ try:
             # (the plain template sets no gate cookie at the browser — there the token goes to the application only)
             st, h, a = request("/t84-back", session, forged_tok, port=port)
             fresh = token_at_app(a) if a else None
-            assert st == 200 and fresh and fresh != forged_tok["X-TinySesam-Gate-Token"], \
-                (was, st, a, t84_evidence(port, "/t84-back"))
-            assert gate_cookie(h) == (fresh if port == PORT_TOK else None), \
-                (was, "not the browser's new token", t84_evidence(port, "/t84-back"))
+            assert st == 200 and fresh and fresh != forged_tok["X-TinySesam-Gate-Token"], (
+                was,
+                st,
+                a,
+                t84_evidence(port, "/t84-back"),
+            )
+            assert gate_cookie(h) == (fresh if port == PORT_TOK else None), (
+                was,
+                "not the browser's new token",
+                t84_evidence(port, "/t84-back"),
+            )
             assert reader.identify(a["header"]).user == "anna", was
             seen.add(fresh)
             # way back over an EXPIRED gate cookie: the fresh token, not the one the request carries
-            st, h, a = request("/t84-expired", {**session, "__Host-tinysesam_gate": cases["expired"]}, forged_tok,
-                               port=port)
+            st, h, a = request(
+                "/t84-expired", {**session, "__Host-tinysesam_gate": cases["expired"]}, forged_tok, port=port
+            )
             fresh = token_at_app(a) if a else None
             assert st == 200 and fresh and fresh != cases["expired"], (was, st, a, t84_evidence(port, "/t84-expired"))
             assert gate_cookie(h) == (fresh if port == PORT_TOK else None), (was, t84_evidence(port, "/t84-expired"))
@@ -706,7 +852,10 @@ try:
             seen.add(fresh)
             # an API key signs in, but a gate token exists only for a session: none, and not the client's
             st, h, a = request("/t84-key", None, {**forged_tok, "Authorization": f"Bearer {api_key}"}, port=port)
-            assert st == 200 and token_at_app(a) is None and a["header"].get("Remote-User") == "anna", (was, a["header"])
+            assert st == 200 and token_at_app(a) is None and a["header"].get("Remote-User") == "anna", (
+                was,
+                a["header"],
+            )
             # the share path: no identity, no token
             st, h, a = request("/s/t84", session, forged_tok, port=port)
             assert st == 200 and token_at_app(a) is None, (was, "share path", a["header"])
@@ -728,8 +877,12 @@ try:
         _ts_logger.removeHandler(_capture)
         _ts_logger.setLevel(_ts_level)
     logs = ""
-    for name in ("access-token.log", "access-plain.log", "forward-auth-Caddyfile.gate-token.log",
-                 "forward-auth-Caddyfile-token.log"):
+    for name in (
+        "access-token.log",
+        "access-plain.log",
+        "forward-auth-Caddyfile.gate-token.log",
+        "forward-auth-Caddyfile-token.log",
+    ):
         with open(os.path.join(_tmp, name), encoding="utf-8", errors="replace") as f:
             logs += f.read()
     assert '"uri":"/t84-back"' in logs and '"uri":"/t84-fast"' in logs, "the access log did not record the requests"
@@ -737,33 +890,47 @@ try:
     assert not leaked, "a gate token in Caddy's log"
     leaked = [s for s in seen if any(s in line or s.split(".")[2] in line for line in _capture.lines)]
     assert not leaked, "a gate token in TinySesam's log"
-    ok(f"T-84 token mode (gate and plain template): the application gets the fresh token on the way back (also over "
-       f"an expired cookie) and exactly the verified cookie on the fast path, a token-mode gate client accepts it; "
-       f"the client's header never, an API key or the share path gets none; {len(seen)} tokens in neither Caddy's "
-       f"access log nor TinySesam's log")
+    ok(
+        f"T-84 token mode (gate and plain template): the application gets the fresh token on the way back (also over "
+        f"an expired cookie) and exactly the verified cookie on the fast path, a token-mode gate client accepts it; "
+        f"the client's header never, an API key or the share path gets none; {len(seen)} tokens in neither Caddy's "
+        f"access log nor TinySesam's log"
+    )
 
     # ---------- T-48/T-53/T-119: the key set (jwk_url), rotation, typ ----------
     # The template fetches TinySesam's key set again (T-119): caddy-jwt 1.5.0 no longer hangs after a failed first
     # fetch (section "failed first fetch" below), and a rotation needs no change at Caddy.
     template = (ROOT / "deploy/forward-auth/Caddyfile.gate").read_text(encoding="utf-8")
-    assert re.search(r"^\s*jwk_url http://\{\$TS_AUTH_UPSTREAM:127\.0\.0\.1:8000\}/auth/gate/jwks\.json$", template,
-                     re.M), "the template should fetch the gate key set"
+    assert re.search(
+        r"^\s*jwk_url http://\{\$TS_AUTH_UPSTREAM:127\.0\.0\.1:8000\}/auth/gate/jwks\.json$", template, re.M
+    ), "the template should fetch the gate key set"
     assert not re.search(r"^\s*sign_key ", template, re.M), "a fixed sign_key beside jwk_url: caddy-jwt takes sign_key"
     assert re.search(r"^\s*disable_authorization_fallback$", template, re.M), "Authorization must not be a token source"
     _mod = (ROOT / "deploy/forward-auth/caddy-gate/go.mod").read_text(encoding="utf-8")
     _cjwt = re.search(r"github\.com/ggicci/caddy-jwt v(\d+)\.(\d+)\.(\d+)", _mod)
-    assert _cjwt and tuple(map(int, _cjwt.groups())) >= (1, 5, 0), \
+    assert _cjwt and tuple(map(int, _cjwt.groups())) >= (1, 5, 0), (
         "caddy-jwt below 1.5.0 hangs on jwk_url and knows no disable_authorization_fallback"
-    head_jwt = base64.urlsafe_b64encode(b'{"alg":"EdDSA","typ":"JWT","kid":"' + auth._gate_keyring.active.kid.encode()
-                                        + b'"}').rstrip(b"=").decode()
+    )
+    head_jwt = (
+        base64.urlsafe_b64encode(b'{"alg":"EdDSA","typ":"JWT","kid":"' + auth._gate_keyring.active.kid.encode() + b'"}')
+        .rstrip(b"=")
+        .decode()
+    )
     body = signed().split(".")[1]
     typ_jwt = f"{head_jwt}.{body}." + gate._b64u(auth._gate_key_name.sign(f"{head_jwt}.{body}".encode()))
     before = FORWARD["n"]
     assert request("/x", {"__Host-tinysesam_gate": typ_jwt})[0] == 200 and FORWARD["n"] == before
-    assert gate.check(base64.b64decode(auth.gate_public_key()), typ_jwt, aud="app.example.com", iss=ISS,
-                      now=int(time.time())) is None
-    ok("typ: caddy-jwt lets a gate-key-signed `typ: JWT` through (it has no typ check, ADR-12) — gate.check refuses it; "
-       "at the proxy the dedicated key and aud separate")
+    assert (
+        gate.check(
+            base64.b64decode(auth.gate_public_key()), typ_jwt, aud="app.example.com", iss=ISS, now=int(time.time())
+        )
+        is None
+    )
+    ok(
+        "typ: caddy-jwt lets a gate-key-signed `typ: JWT` through (it has no typ check, ADR-12) — gate.check refuses it; "
+        "at the proxy the dedicated key and aud separate"
+    )
+
     # Rotation as a restart after `tinysesam keys rotate --purpose gate` leaves it: a new active key, the old one
     # previous. Caddy's cached set still holds only the old key: the old key's token passes; the new key's token names
     # a `kid` Caddy does not know, takes the way back (200 with a session, nobody is signed out) and makes Caddy fetch
@@ -798,22 +965,27 @@ try:
         new_token = signed()
         assert auth.gate_public_key() != old_pub
         before = FORWARD["n"]
-        assert request("/x", {"__Host-tinysesam_gate": old_token}, port=PORT_ROTATE)[0] == 200 and FORWARD["n"] == before
+        assert (
+            request("/x", {"__Host-tinysesam_gate": old_token}, port=PORT_ROTATE)[0] == 200 and FORWARD["n"] == before
+        )
         before = FORWARD["n"]
         st, h, _ = request("/x", {**session, "__Host-tinysesam_gate": new_token}, port=PORT_ROTATE)
         assert st == 200 and FORWARD["n"] == before + 1, (st, FORWARD["n"] - before)
         rotation_tries = until_fast(new_token, PORT_ROTATE)
         before = FORWARD["n"]
-        assert request("/x", {"__Host-tinysesam_gate": old_token}, port=PORT_ROTATE)[0] == 200 and FORWARD["n"] == before, \
-            "the previous key left the set within its overlap"
+        assert (
+            request("/x", {"__Host-tinysesam_gate": old_token}, port=PORT_ROTATE)[0] == 200 and FORWARD["n"] == before
+        ), "the previous key left the set within its overlap"
     finally:
         _caddy_rotate.terminate()
         try:
             _caddy_rotate.wait(timeout=10)
         except subprocess.TimeoutExpired:
             _caddy_rotate.kill()
-    ok(f"rotation with jwk_url: the old key's token keeps the fast path, the new key's token takes the way back once "
-       f"(200 with a session) and then passes without TinySesam (request {rotation_tries}) — Caddy fetched the set by itself")
+    ok(
+        f"rotation with jwk_url: the old key's token keeps the fast path, the new key's token takes the way back once "
+        f"(200 with a session) and then passes without TinySesam (request {rotation_tries}) — Caddy fetched the set by itself"
+    )
 
     # ---------- failed first fetch: TinySesam answers 404 when the first token arrives, then comes up (T-119) ----------
     # caddy-jwt 1.4.0 (`getOrCreateJWKCache`): the first request with a token registered the JWKS URL with jwx's
@@ -844,10 +1016,10 @@ try:
         t0 = time.monotonic()
         try:
             st, h, a = request("/late-1", {"__Host-tinysesam_gate": fresh}, port=PORT_LATE)
-        except OSError as e:          # a timeout of the request: Caddy hangs
+        except OSError as e:  # a timeout of the request: Caddy hangs
             raise AssertionError(f"a request with a gate token hangs while the key set answers 404: {e!r}")
         assert time.monotonic() - t0 < 7, f"took {time.monotonic() - t0:.1f}s"
-        assert st == 404 and a is None, (st, a)             # the way back got the 404 as well; never the application
+        assert st == 404 and a is None, (st, a)  # the way back got the 404 as well; never the application
         _not_yet.shutdown()
         _not_yet.server_close()
         # TinySesam comes up on that port: the way back works, and the gate token reaches the fast path.
@@ -871,16 +1043,20 @@ try:
             _caddy_late.wait(timeout=10)
         except subprocess.TimeoutExpired:
             _caddy_late.kill()
-    ok(f"key set answers 404 when the first gate token arrives: the request returns at once (no hang); once TinySesam "
-       f"listens, the way back issues a new token and the gate token passes the fast path (after {tries} request(s))")
+    ok(
+        f"key set answers 404 when the first gate token arrives: the request returns at once (no hang); once TinySesam "
+        f"listens, the way back issues a new token and the gate token passes the fast path (after {tries} request(s))"
+    )
 
     # ---------- Variant "the application uses FetchTopbar/FetchAccount": only the session cookie gets through ----------
     # The template carries the variant as a comment; here it is put in place exactly as the comment says (both
     # application upstreams behind the gate, never the share path) and measured: the session cookie and the connection
     # cookie reach the application, every other TinySesam cookie and a browser-made placeholder do not, and the
     # forwarded cookie is enough for the server-side helper.
-    _strip = ('header_up Cookie "(^|;)\\s*(__Host-|__Secure-)?tinysesam_[^=;]*=[^;]*" ""\n',
-              'header_up Cookie "^[;\\s]+" ""\n')
+    _strip = (
+        'header_up Cookie "(^|;)\\s*(__Host-|__Secure-)?tinysesam_[^=;]*=[^;]*" ""\n',
+        'header_up Cookie "^[;\\s]+" ""\n',
+    )
 
     def _with_fetch_variant(text):
         variant = re.findall(r"^\t+#   (header_up Cookie .*)$", text, re.M)
@@ -897,11 +1073,16 @@ try:
     try:
         sname, sval = next(iter(session.items()))
         assert sname == "tinysesam_session", sname
-        extra = {"__Host-tinysesam_link": "L", "tinysesam_csrf": "C", "ts-keep.tinysesam_session": "FORGED",
-                 "other": "1"}
+        extra = {
+            "__Host-tinysesam_link": "L",
+            "tinysesam_csrf": "C",
+            "ts-keep.tinysesam_session": "FORGED",
+            "other": "1",
+        }
         before = FORWARD["n"]
-        st, _, a = request("/fetch-fast", {**session, "__Host-tinysesam_gate": signed(now_=int(time.time())),
-                                           **extra}, port=PORT_FETCH)
+        st, _, a = request(
+            "/fetch-fast", {**session, "__Host-tinysesam_gate": signed(now_=int(time.time())), **extra}, port=PORT_FETCH
+        )
         assert st == 200 and FORWARD["n"] == before, (st, FORWARD["n"] - before)
         assert a["header"].get("Cookie") == f"{sname}={sval}; __Host-tinysesam_link=L; other=1", a["header"]
         st, _, a = request("/fetch-back", {**session, **extra}, port=PORT_FETCH)
@@ -917,16 +1098,19 @@ try:
             _caddy_fetch.wait(timeout=10)
         except subprocess.TimeoutExpired:
             _caddy_fetch.kill()
-    ok("variant for FetchTopbar/FetchAccount: fast path and way back pass exactly the session and the connection "
-       "cookie (no CSRF, gate or placeholder cookie), the share path still none; the forwarded cookie signs the "
-       "server-side top bar in")
+    ok(
+        "variant for FetchTopbar/FetchAccount: fast path and way back pass exactly the session and the connection "
+        "cookie (no CSRF, gate or placeholder cookie), the share path still none; the forwarded cookie signs the "
+        "server-side top bar in"
+    )
 
     # ---------- Signing out at the application (T-22): /.tinysesam/* bypasses the gate ----------
     before = FORWARD["n"]
     st, h, _ = request("/.tinysesam/logout?scope=app", session)
     assert st == 303 and h["Location"] == "/", (st, dict(h))
-    assert any(v.startswith("__Host-tinysesam_gate=;") and "Max-Age=0" in v for v in h.get_all("Set-Cookie") or []), \
+    assert any(v.startswith("__Host-tinysesam_gate=;") and "Max-Age=0" in v for v in h.get_all("Set-Cookie") or []), (
         h.get_all("Set-Cookie")
+    )
     assert FORWARD["n"] == before, "the sign-out path must not go through the gate (there is no sign-in to check)"
     st, h, _ = request("/page", session)
     assert st == 302 and "/auth/login?next=" in h["Location"], (st, dict(h))
@@ -940,6 +1124,7 @@ try:
         """Like `request`, but the path goes onto the wire UNCHANGED (http.client normalises
         nothing) — otherwise the test would not check the path tricks at all."""
         import http.client
+
         port = port or PORT
         v = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         v.putrequest("GET", path, skip_host=True)
@@ -955,13 +1140,28 @@ try:
         except ValueError:
             return a.status, None
 
-    unclosed = ["/s/abc", "/s/abc/def.js", "/public/share/x", "/s/abc?x=../../admin", "/s/a.b..c",
-             # B-3: `;` and `%3B` are ordinary characters in a file name. A share download such as
-             # /s/<token>/file_%3B%29.bin must reach the application, not the login.
-             "/s/abc;jsessionid=1", "/s/%3b", "/s/%3B", "/s/a;b.pdf", "/s/a%3Bb.pdf", "/s/file_%3B%29.bin",
-             "/s/tok/file_;).bin", "/s/x;y/z", "/s/x/a.;b", "/s/x/;", "/public/share/a;b",
-             # a literal `%3b` in the file name (raw %253b) is no dot segment either
-             "/s/a%253Bb"]
+    unclosed = [
+        "/s/abc",
+        "/s/abc/def.js",
+        "/public/share/x",
+        "/s/abc?x=../../admin",
+        "/s/a.b..c",
+        # B-3: `;` and `%3B` are ordinary characters in a file name. A share download such as
+        # /s/<token>/file_%3B%29.bin must reach the application, not the login.
+        "/s/abc;jsessionid=1",
+        "/s/%3b",
+        "/s/%3B",
+        "/s/a;b.pdf",
+        "/s/a%3Bb.pdf",
+        "/s/file_%3B%29.bin",
+        "/s/tok/file_;).bin",
+        "/s/x;y/z",
+        "/s/x/a.;b",
+        "/s/x/;",
+        "/public/share/a;b",
+        # a literal `%3b` in the file name (raw %253b) is no dot segment either
+        "/s/a%253Bb",
+    ]
     # Both templates carry the same exception and are measured alike: the gate template (caddy-jwt) and
     # the plain forward_auth template.
     for port, was in ((PORT, "gate template"), (PORT_PLAIN, "plain template")):
@@ -972,54 +1172,96 @@ try:
             assert a["header"].get("Cookie") == "a=1", (was, path, a["header"].get("Cookie"))
             assert a["path"] == path, (was, path, a["path"])
         assert FORWARD["n"] == before, f"{was}: a share path must not ask TinySesam"
-    ok(f"{len(unclosed)} share paths open (also with ; / %3B in the file name), without TinySesam, without identity "
-       "(none from the browser either), without TinySesam cookies — gate template and plain template")
+    ok(
+        f"{len(unclosed)} share paths open (also with ; / %3B in the file name), without TinySesam, without identity "
+        "(none from the browser either), without TinySesam cookies — gate template and plain template"
+    )
 
     # T-20 path tricks, unchanged. Only the two cases `;`/`%3b` as an ordinary character moved to `offen` (B-3);
     # a `;` that makes a dot segment (`..;`, `.;`, `..%3b`, doubly encoded `..%253b`) stays closed.
-    to = ["/s/..;/admin", "/s/%2e%2e;/admin", "/s/..%5cadmin", "/s/..\\admin",
-          "/s%2f..%2fadmin", "/s/abc%00", "/x/../s/abc", "/s/../admin", "/s/./abc", "/S/abc", "//s/abc",
-          "/sx/abc", "/s", "/admin/x.js",
-          # B-3: the dot segment counts with a path parameter — Tomcat/Spring read `..;x` as `..`
-          "/s/.;/x", "/s/..;", "/s/..;jsessionid=1/admin", "/s/x/.;y/z", "/s/..%3b/admin", "/s/..%3B/admin",
-          "/s/%2e%2e%3b/admin", "/s/..%253b/admin", "/s/..%253B/admin", "/s/.%253b/x", "/s/.%2e;/admin",
-          "/s/x/..%00", "/s/a%5Cb", "/s/a%252fb", "/s/a%2500", "/s/a%252e%252e"]
+    to = [
+        "/s/..;/admin",
+        "/s/%2e%2e;/admin",
+        "/s/..%5cadmin",
+        "/s/..\\admin",
+        "/s%2f..%2fadmin",
+        "/s/abc%00",
+        "/x/../s/abc",
+        "/s/../admin",
+        "/s/./abc",
+        "/S/abc",
+        "//s/abc",
+        "/sx/abc",
+        "/s",
+        "/admin/x.js",
+        # B-3: the dot segment counts with a path parameter — Tomcat/Spring read `..;x` as `..`
+        "/s/.;/x",
+        "/s/..;",
+        "/s/..;jsessionid=1/admin",
+        "/s/x/.;y/z",
+        "/s/..%3b/admin",
+        "/s/..%3B/admin",
+        "/s/%2e%2e%3b/admin",
+        "/s/..%253b/admin",
+        "/s/..%253B/admin",
+        "/s/.%253b/x",
+        "/s/.%2e;/admin",
+        "/s/x/..%00",
+        "/s/a%5Cb",
+        "/s/a%252fb",
+        "/s/a%2500",
+        "/s/a%252e%252e",
+    ]
     for port, was in ((PORT, "gate template"), (PORT_PLAIN, "plain template")):
         for path in to:
             before = FORWARD["n"]
             st, _ = raw(path, None, port)
             assert st == 302 and FORWARD["n"] == before + 1, (was, path, st)
-    ok(f"{len(to)} path tricks and neighbouring paths → through the gate (..;, .;, ..%3b, ..%253b, %2e, %5c, NUL, "
-       "/x/../s/, /S/, //s/ …) — gate template and plain template")
+    ok(
+        f"{len(to)} path tricks and neighbouring paths → through the gate (..;, .;, ..%3b, ..%253b, %2e, %5c, NUL, "
+        "/x/../s/, /S/, //s/ …) — gate template and plain template"
+    )
 
     # ---------- Acceptance pattern (T-24): deploy/forward-auth/acceptance.sh against this setup ----------
     # The main Caddy has only seen the old gate key; tokens are signed with the new one since the rotation above.
     until_fast(signed(now_=int(time.time())), PORT)
     import shutil  # noqa: E402
+
     assert shutil.which("bash") and shutil.which("curl"), "acceptance.sh needs bash and curl"
     script = ROOT / "deploy/forward-auth/acceptance.sh"
-    env_a = {**os.environ, "APP": f"http://app.example.com:{PORT}", "SHARE": "/s/abc123",
-             "SESSION": "; ".join(f"{k}={v}" for k, v in session.items()),
-             "CURL_EXTRA": f"--resolve app.example.com:{PORT}:127.0.0.1", "ECHO": "1"}
+    env_a = {
+        **os.environ,
+        "APP": f"http://app.example.com:{PORT}",
+        "SHARE": "/s/abc123",
+        "SESSION": "; ".join(f"{k}={v}" for k, v in session.items()),
+        "CURL_EXTRA": f"--resolve app.example.com:{PORT}:127.0.0.1",
+        "ECHO": "1",
+    }
     a = subprocess.run(["bash", str(script)], env=env_a, capture_output=True, text=True, timeout=120)
     assert a.returncode == 0 and "passed" in a.stdout and "FAIL" not in a.stdout, a.stdout + a.stderr
     lines = [z for z in a.stdout.splitlines() if z.startswith("  ok")]
     assert len(lines) >= 19 and any("HSTS" in z for z in lines), a.stdout
     assert sum("Remote-Kind" in z for z in lines) == 3, a.stdout
-    assert sum("Remote-Permissions" in z for z in lines) == 3, a.stdout       # T-141
-    assert sum("Remote-Tenant" in z for z in lines) == 3, a.stdout            # T-176
+    assert sum("Remote-Permissions" in z for z in lines) == 3, a.stdout  # T-141
+    assert sum("Remote-Tenant" in z for z in lines) == 3, a.stdout  # T-176
     ok(f"acceptance.sh against this setup: {len(lines)} checks passed")
     # Counter-check: the script must turn red when an expectation is wrong — here a path that is
     # closed but is given as a share. Otherwise “passed” would also be the answer of a script that
     # checks nothing.
-    a = subprocess.run(["bash", str(script)], env={**env_a, "SHARE": "/admin/x.js"},
-                       capture_output=True, text=True, timeout=120)
+    a = subprocess.run(
+        ["bash", str(script)], env={**env_a, "SHARE": "/admin/x.js"}, capture_output=True, text=True, timeout=120
+    )
     assert a.returncode == 1 and "FAIL Share path /admin/x.js is open" in a.stdout, a.stdout
     ok("counter-check: a path that is closed, given as share → acceptance.sh red (exit 1)")
     # Counter-check of the Remote-Kind probe: straight at the application, without a proxy that strips, the forged
     # value arrives — the script must say so on both paths.
-    a = subprocess.run(["bash", str(script)], env={**env_a, "APP": f"http://{APP}", "CURL_EXTRA": ""},
-                       capture_output=True, text=True, timeout=120)
+    a = subprocess.run(
+        ["bash", str(script)],
+        env={**env_a, "APP": f"http://{APP}", "CURL_EXTRA": ""},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     assert a.returncode == 1, a.stdout
     assert "FAIL a forged Remote-Kind does not reach the application on the share path" in a.stdout, a.stdout
     assert "FAIL with session: the application gets TinySesam's Remote-Kind, never a forged one" in a.stdout, a.stdout
@@ -1027,19 +1269,20 @@ try:
     assert "FAIL with session: a forged Remote-Permissions never reaches the application" in a.stdout, a.stdout
     assert "FAIL a forged Remote-Tenant does not reach the application on the share path" in a.stdout, a.stdout
     assert "FAIL with session: a forged Remote-Tenant never reaches the application" in a.stdout, a.stdout
-    ok("counter-check: without a stripping proxy acceptance.sh sees the forged Remote-Kind and Remote-Permissions "
-       "(share path and session, T-141)")
+    ok(
+        "counter-check: without a stripping proxy acceptance.sh sees the forged Remote-Kind and Remote-Permissions "
+        "(share path and session, T-141)"
+    )
     tc.post("/auth/gate/resume", data={"next": f"http://app.example.com:{PORT}/"}, follow_redirects=False)
 
     # ---------- the price: revocation only takes effect on expiry ----------
     auth.store.delete_user_sessions(uid)
     assert request("/x", session)[0] == 302
-    assert request("/x", {"__Host-tinysesam_gate": new_token})[0] == 200      # a token of the key Caddy holds
+    assert request("/x", {"__Host-tinysesam_gate": new_token})[0] == 200  # a token of the key Caddy holds
     ok("after signing out: session alone → 302, the gate token applies until its expiry (ADR-9)")
 
     # ---------- Counter-check: without gate the proxy asks every time again ----------
-    tc.post("/auth/login", data={"username": "anna", "password": "dummy123", "next": "/"},
-            follow_redirects=False)
+    tc.post("/auth/login", data={"username": "anna", "password": "dummy123", "next": "/"}, follow_redirects=False)
     session = {auth.session_cookie_name: tc.cookies.get(auth.session_cookie_name)}
     auth.cfg.gate_token_enabled = False
     before = FORWARD["n"]

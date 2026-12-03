@@ -7,6 +7,7 @@ under which names, nothing about their users. Its schema has a stamp of its own 
 `PRAGMA user_version`) and an application ID that tells it apart from a tenant database, so that one is never opened
 as the other.
 """
+
 from __future__ import annotations
 
 import json
@@ -119,7 +120,9 @@ def host_forms(hosts) -> list:
         raise Refused("invalid", f"host names {hosts!r}: a list of host names")
     forms = [host_form(h) for h in hosts]
     if not forms or "" in forms or len(set(forms)) != len(forms):
-        raise Refused("invalid", f"host names {hosts!r}: at least one, each a host name without scheme or port, no repeats")
+        raise Refused(
+            "invalid", f"host names {hosts!r}: at least one, each a host name without scheme or port, no repeats"
+        )
     return forms
 
 
@@ -198,11 +201,15 @@ class HosterStore:
         version = int(self.db.execute("PRAGMA user_version").fetchone()[0] or 0)
         tables = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if app_id != APPLICATION_ID and (tables or version):
-            raise ConfigError(f"tenants.hoster_db={self.path!r} is not a hoster database (a tenant database or another "
-                              "program's file?) — point it at a file of its own; nothing was written.")
+            raise ConfigError(
+                f"tenants.hoster_db={self.path!r} is not a hoster database (a tenant database or another "
+                "program's file?) — point it at a file of its own; nothing was written."
+            )
         if version > HOSTER_SCHEMA_VERSION:
-            raise ConfigError(f"The hoster database {self.path!r} carries schema {version}; this TinySesam version "
-                              f"knows {HOSTER_SCHEMA_VERSION}. It was written by a newer version — update TinySesam.")
+            raise ConfigError(
+                f"The hoster database {self.path!r} carries schema {version}; this TinySesam version "
+                f"knows {HOSTER_SCHEMA_VERSION}. It was written by a newer version — update TinySesam."
+            )
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA secure_delete=ON")
@@ -241,8 +248,9 @@ class HosterStore:
     def lookup_host(self, host: str) -> Optional[tuple]:
         """(tenant ID, state) of a host name — exact match on the stored form, None for an unknown host; one read, what
         a request needs before it opens anything (T-177)."""
-        r = self._one("SELECT h.tenant_id, t.state FROM tenant_host h JOIN tenant t ON t.id = h.tenant_id "
-                      "WHERE h.host=?", (host,))
+        r = self._one(
+            "SELECT h.tenant_id, t.state FROM tenant_host h JOIN tenant t ON t.id = h.tenant_id WHERE h.host=?", (host,)
+        )
         return (r["tenant_id"], r["state"]) if r else None
 
     def states(self) -> dict:
@@ -261,8 +269,12 @@ class HosterStore:
 
     def hosts(self, tenant_id: str) -> list:
         """The host names of a tenant, the primary one first."""
-        return [r["host"] for r in self._all("SELECT host FROM tenant_host WHERE tenant_id=? "
-                                             "ORDER BY is_primary DESC, host", (tenant_id,))]
+        return [
+            r["host"]
+            for r in self._all(
+                "SELECT host FROM tenant_host WHERE tenant_id=? ORDER BY is_primary DESC, host", (tenant_id,)
+            )
+        ]
 
     def tenant_ids(self) -> list:
         return [r["id"] for r in self._all("SELECT id FROM tenant ORDER BY id")]
@@ -270,9 +282,13 @@ class HosterStore:
     def without_alias(self) -> list:
         """The IDs of the tenants in service (not archived) with no host name besides their primary one (T-203) —
         one read."""
-        return [r["id"] for r in self._all(
-            "SELECT t.id FROM tenant t WHERE t.state <> 'archived' AND "
-            "(SELECT COUNT(*) FROM tenant_host h WHERE h.tenant_id = t.id) < 2 ORDER BY t.id")]
+        return [
+            r["id"]
+            for r in self._all(
+                "SELECT t.id FROM tenant t WHERE t.state <> 'archived' AND "
+                "(SELECT COUNT(*) FROM tenant_host h WHERE h.tenant_id = t.id) < 2 ORDER BY t.id"
+            )
+        ]
 
     def key_generation(self, tenant_id: str) -> int:
         """The generation of a tenant's wrapped keys (T-204): one number, raised by every `replace_keys` — what a
@@ -281,23 +297,32 @@ class HosterStore:
         return int(r[0]) if r else 0
 
     # ---------- writing (internal until the hoster methods of T-172) ----------
-    def add_tenant(self, tenant_id: str, hosts: list, name: str = "", wrapped_keys: tuple = (),
-                   quotas: Optional[dict] = None) -> None:
+    def add_tenant(
+        self, tenant_id: str, hosts: list, name: str = "", wrapped_keys: tuple = (), quotas: Optional[dict] = None
+    ) -> None:
         """Register a tenant with its host names (the first is the primary one) and its wrapped vault keys (T-171), in
         one transaction. Raises `ValueError` for a bad ID or host and for a host or ID that is taken."""
         if not valid_tenant_id(tenant_id):
-            raise Refused("invalid", f"tenant ID {tenant_id!r}: lower-case letters, digits and inner hyphens, at most 32")
+            raise Refused(
+                "invalid", f"tenant ID {tenant_id!r}: lower-case letters, digits and inner hyphens, at most 32"
+            )
         forms = host_forms(hosts)
         name, quotas = checked_name(name or ""), checked_quotas(quotas)
         t = _now()
         with self._lock:
             try:
-                self.db.execute("INSERT INTO tenant(id, name, quotas, created_at, changed_at) VALUES (?,?,?,?,?)",
-                                (tenant_id, name, json.dumps(quotas, sort_keys=True), t, t))
-                self.db.executemany("INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,?)",
-                                    [(h, tenant_id, 1 if i == 0 else 0) for i, h in enumerate(forms)])
-                self.db.executemany("INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)",
-                                    [(tenant_id, i, w) for i, w in enumerate(wrapped_keys)])
+                self.db.execute(
+                    "INSERT INTO tenant(id, name, quotas, created_at, changed_at) VALUES (?,?,?,?,?)",
+                    (tenant_id, name, json.dumps(quotas, sort_keys=True), t, t),
+                )
+                self.db.executemany(
+                    "INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,?)",
+                    [(h, tenant_id, 1 if i == 0 else 0) for i, h in enumerate(forms)],
+                )
+                self.db.executemany(
+                    "INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)",
+                    [(tenant_id, i, w) for i, w in enumerate(wrapped_keys)],
+                )
                 self.db.commit()
             except sqlite3.IntegrityError as e:
                 self.db.rollback()
@@ -319,8 +344,9 @@ class HosterStore:
                     raise ValueError(f"host name {form!r} belongs to tenant {owner[0]!r}")
                 self.db.execute("DELETE FROM tenant_host WHERE tenant_id=? AND is_primary=1", (tenant_id,))
                 self.db.execute("DELETE FROM tenant_host WHERE host=?", (form,))
-                self.db.execute("INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,1)",
-                                (form, tenant_id))
+                self.db.execute(
+                    "INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,1)", (form, tenant_id)
+                )
                 self.db.execute("UPDATE tenant SET changed_at=? WHERE id=?", (_now(), tenant_id))
                 self.db.commit()
             except BaseException:
@@ -333,14 +359,20 @@ class HosterStore:
         forms = host_forms(hosts)
         with self._lock:
             try:
-                taken = [r[0] for r in self.db.execute(
-                    f"SELECT host FROM tenant_host WHERE tenant_id<>? AND host IN ({','.join('?' * len(forms))})",
-                    (tenant_id, *forms))]
+                taken = [
+                    r[0]
+                    for r in self.db.execute(
+                        f"SELECT host FROM tenant_host WHERE tenant_id<>? AND host IN ({','.join('?' * len(forms))})",
+                        (tenant_id, *forms),
+                    )
+                ]
                 if taken:
                     raise Refused("taken", f"host name {taken[0]!r} belongs to another tenant")
                 self.db.execute("DELETE FROM tenant_host WHERE tenant_id=?", (tenant_id,))
-                self.db.executemany("INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,?)",
-                                    [(h, tenant_id, 1 if i == 0 else 0) for i, h in enumerate(forms)])
+                self.db.executemany(
+                    "INSERT INTO tenant_host(host, tenant_id, is_primary) VALUES (?,?,?)",
+                    [(h, tenant_id, 1 if i == 0 else 0) for i, h in enumerate(forms)],
+                )
                 self.db.execute("UPDATE tenant SET changed_at=? WHERE id=?", (_now(), tenant_id))
                 self.db.commit()
             except BaseException:
@@ -352,13 +384,15 @@ class HosterStore:
         """Set `name`, `state`, `quotas` or `sign_in_methods` of a tenant (already checked by the caller)."""
         if not columns or not set(columns) <= {"name", "state", "quotas", "sign_in_methods"}:
             raise ValueError(f"columns {sorted(columns)}")
-        values = {k: json.dumps(v, sort_keys=True) if k in ("quotas", "sign_in_methods") else v
-                  for k, v in columns.items()}
+        values = {
+            k: json.dumps(v, sort_keys=True) if k in ("quotas", "sign_in_methods") else v for k, v in columns.items()
+        }
         sets = ", ".join(f"{k}=?" for k in values)
         with self._lock:
             try:
-                self.db.execute(f"UPDATE tenant SET {sets}, changed_at=? WHERE id=?",
-                                (*values.values(), _now(), tenant_id))
+                self.db.execute(
+                    f"UPDATE tenant SET {sets}, changed_at=? WHERE id=?", (*values.values(), _now(), tenant_id)
+                )
                 self.db.commit()
             except BaseException:
                 self.db.rollback()
@@ -373,9 +407,10 @@ class HosterStore:
         """Record a change of the tenant list; the oldest events beyond `EVENTS_KEPT` go."""
         with self._lock:
             try:
-                cur = self.db.execute("INSERT INTO tenant_event(at, event, tenant_id, actor, data) VALUES (?,?,?,?,?)",
-                                      (_now(), event, tenant_id, str(actor or "")[:200],
-                                       json.dumps(data or {}, sort_keys=True)))
+                cur = self.db.execute(
+                    "INSERT INTO tenant_event(at, event, tenant_id, actor, data) VALUES (?,?,?,?,?)",
+                    (_now(), event, tenant_id, str(actor or "")[:200], json.dumps(data or {}, sort_keys=True)),
+                )
                 eid = int(cur.lastrowid or 0)
                 self.db.execute("DELETE FROM tenant_event WHERE id<=?", (eid - EVENTS_KEPT,))
                 self.db.commit()
@@ -386,10 +421,14 @@ class HosterStore:
 
     def events(self, after: int = 0, limit: int = 100) -> list:
         """Events with an ID above `after`, oldest first, at most `limit`."""
-        rows = self._all("SELECT id, at, event, tenant_id, actor, data FROM tenant_event WHERE id>? ORDER BY id "
-                         "LIMIT ?", (int(after), int(limit)))
-        return [{**{k: r[k] for k in ("id", "at", "event", "tenant_id", "actor")}, "data": json.loads(r["data"])}
-                for r in rows]
+        rows = self._all(
+            "SELECT id, at, event, tenant_id, actor, data FROM tenant_event WHERE id>? ORDER BY id LIMIT ?",
+            (int(after), int(limit)),
+        )
+        return [
+            {**{k: r[k] for k in ("id", "at", "event", "tenant_id", "actor")}, "data": json.loads(r["data"])}
+            for r in rows
+        ]
 
     def replace_keys(self, tenant_id: str, wrapped: list) -> None:
         """Replace every wrapped key of a tenant in one transaction (a restore brings the key of its export, T-177) and
@@ -397,8 +436,10 @@ class HosterStore:
         with self._lock:
             try:
                 self.db.execute("DELETE FROM tenant_key WHERE tenant_id=?", (tenant_id,))
-                self.db.executemany("INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)",
-                                    [(tenant_id, i, w) for i, w in enumerate(wrapped)])
+                self.db.executemany(
+                    "INSERT INTO tenant_key(tenant_id, position, wrapped) VALUES (?,?,?)",
+                    [(tenant_id, i, w) for i, w in enumerate(wrapped)],
+                )
                 self.db.execute("UPDATE tenant SET key_generation = key_generation + 1 WHERE id=?", (tenant_id,))
                 self.db.commit()
             except BaseException:
@@ -407,20 +448,25 @@ class HosterStore:
 
     def wrapped_keys(self, tenant_id: str) -> list:
         """The wrapped vault keys of a tenant, the active one first (T-171)."""
-        return [r["wrapped"] for r in self._all("SELECT wrapped FROM tenant_key WHERE tenant_id=? ORDER BY position",
-                                                (tenant_id,))]
+        return [
+            r["wrapped"]
+            for r in self._all("SELECT wrapped FROM tenant_key WHERE tenant_id=? ORDER BY position", (tenant_id,))
+        ]
 
     def all_wrapped_keys(self) -> list:
         """(tenant ID, position, wrapped key) of every tenant — for the check and the rewrap at start."""
-        return [tuple(r) for r in self._all("SELECT tenant_id, position, wrapped FROM tenant_key "
-                                            "ORDER BY tenant_id, position")]
+        return [
+            tuple(r)
+            for r in self._all("SELECT tenant_id, position, wrapped FROM tenant_key ORDER BY tenant_id, position")
+        ]
 
     def rewrap(self, rows: list) -> None:
         """Replace wrapped keys: [(tenant ID, position, wrapped)] in one transaction."""
         with self._lock:
             try:
-                self.db.executemany("UPDATE tenant_key SET wrapped=? WHERE tenant_id=? AND position=?",
-                                    [(w, t, p) for t, p, w in rows])
+                self.db.executemany(
+                    "UPDATE tenant_key SET wrapped=? WHERE tenant_id=? AND position=?", [(w, t, p) for t, p, w in rows]
+                )
                 self.db.commit()
             except BaseException:
                 self.db.rollback()
@@ -455,6 +501,7 @@ def other_tenants(path: str) -> Optional[list]:
     if not os.path.exists(path):
         return None
     from urllib.parse import quote
+
     db = sqlite3.connect(f"file:{quote(os.path.abspath(path))}?mode=ro", uri=True)
     try:
         return [r[0] for r in db.execute("SELECT id FROM tenant WHERE id NOT IN (?, ?) ORDER BY id", RESERVED)]
@@ -471,15 +518,23 @@ def refuse_switch_off(marker: str, db_path: str) -> None:
     `hoster` stay where they are; switching on again finds them."""
     others = other_tenants(marker)
     if others is None:
-        _security.seclog.warning("The database %s was the tenant main of the hoster database %s, which is gone — "
-                                "starting without tenants.", db_path, marker)
+        _security.seclog.warning(
+            "The database %s was the tenant main of the hoster database %s, which is gone — starting without tenants.",
+            db_path,
+            marker,
+        )
         return
     if others:
         shown = ", ".join(others[:10]) + (" …" if len(others) > 10 else "")
-        raise ConfigError(f"The database {db_path} is the tenant main of the hoster database {marker}, which holds "
-                          f"{len(others)} other tenant(s) ({shown}). Switching tenants off would leave them "
-                          "unreachable: keep [tenants] in the configuration (docs/OPERATIONS.md \"Switching tenants "
-                          "on\"), or delete the other tenants first.")
-    logging.getLogger("tinysesam").info("TinySesam: tenants switched off — %s was the only customer tenant (main) of %s; single-tenant mode with "
-             "the same file (the tenant hoster, if any, stays in the hoster database until tenants are on again).",
-             db_path, marker)
+        raise ConfigError(
+            f"The database {db_path} is the tenant main of the hoster database {marker}, which holds "
+            f"{len(others)} other tenant(s) ({shown}). Switching tenants off would leave them "
+            'unreachable: keep [tenants] in the configuration (docs/OPERATIONS.md "Switching tenants '
+            'on"), or delete the other tenants first.'
+        )
+    logging.getLogger("tinysesam").info(
+        "TinySesam: tenants switched off — %s was the only customer tenant (main) of %s; single-tenant mode with "
+        "the same file (the tenant hoster, if any, stays in the hoster database until tenants are on again).",
+        db_path,
+        marker,
+    )

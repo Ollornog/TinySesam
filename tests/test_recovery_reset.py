@@ -1,4 +1,5 @@
 """Batch C: TOTP recovery codes (one-shot) + forgot password (reset by e-mail)."""
+
 import os
 import tempfile
 import re
@@ -15,11 +16,22 @@ def ok(name):
 
 sent = []
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False,
-                                 cookie_secure=False, magiclink_enabled=True, password_reset_enabled=True,
-                                 recovery_code_count=6,
-                                 # Mail links have required a promised address since R4-01.
-                                 base_url="https://auth.example.com"))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        magiclink_enabled=True,
+        password_reset_enabled=True,
+        recovery_code_count=6,
+        # Mail links have required a promised address since R4-01.
+        base_url="https://auth.example.com",
+    )
+)
 auth.set_mailer(lambda to, s, t, html=None: sent.append({"to": to, "text": t}))
 auth.ensure_admin("admin", "dummy123-long-enough")
 uid = auth.store.get_user_by_name("admin")["id"]
@@ -44,7 +56,11 @@ assert len(codes) == 6 and auth.recovery_codes_remaining(uid) == 6
 ok("generate_recovery_codes → 6 Codes")
 
 # login → TOTP step; enter a recovery code instead of TOTP
-c.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/secret"}, follow_redirects=False)
+c.post(
+    "/auth/login",
+    data={"username": "admin", "password": "dummy123-long-enough", "next": "/secret"},
+    follow_redirects=False,
+)
 assert c.get("/secret", headers=JSON).status_code == 401
 r = c.post("/auth/totp", data={"code": codes[0], "next": "/secret"}, follow_redirects=False)
 assert r.status_code == 303 and c.get("/secret", headers=JSON).json() == {"u": "admin"}
@@ -53,7 +69,9 @@ ok("recovery code instead of TOTP → logged in (consumed: 6→5)")
 
 # the same code a second time → invalid
 c.get("/auth/logout")
-c.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/"}, follow_redirects=False)
+c.post(
+    "/auth/login", data={"username": "admin", "password": "dummy123-long-enough", "next": "/"}, follow_redirects=False
+)
 assert c.post("/auth/totp", data={"code": codes[0], "next": "/"}).status_code == 401
 ok("consumed recovery code is invalid (one-shot)")
 
@@ -61,12 +79,12 @@ ok("consumed recovery code is invalid (one-shot)")
 c.post("/auth/totp", data={"code": pyotp.TOTP(secret).now(), "next": "/"}, follow_redirects=False)
 r = c.post("/auth/totp/recovery")
 assert r.status_code == 200 and len(r.json()["codes"]) == 6
-assert auth.recovery_codes_remaining(uid) == 6   # replaces the old ones
+assert auth.recovery_codes_remaining(uid) == 6  # replaces the old ones
 ok("self-service: new recovery codes replace the old ones")
 c.get("/auth/logout")
 
 # ---------- Forgot-Password ----------
-assert "Passwort vergessen" in c.get("/auth/login").text   # link to the login page
+assert "Passwort vergessen" in c.get("/auth/login").text  # link to the login page
 sent.clear()
 # unknown address → generic, no mail
 c.post("/auth/forgot", data={"email": "foreign@example.com"})
@@ -93,9 +111,18 @@ ok("Reset: new password set, token consumed")
 # (password_reset_enabled AND magiclink_enabled) — two things that have nothing to do with each other.
 db_x = os.path.join(tempfile.mkdtemp(), "t.db")
 post_x = []
-ax = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db_x, cookie_secure=False,
-                               passkey_enabled=False, password_reset_enabled=True,
-                               magiclink_enabled=False, base_url="https://auth.example.com"))
+ax = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db_x,
+        cookie_secure=False,
+        passkey_enabled=False,
+        password_reset_enabled=True,
+        magiclink_enabled=False,
+        base_url="https://auth.example.com",
+    )
+)
 ax.set_mailer(lambda to, subject, text, html=None: post_x.append(text))
 ax.create_user("without", "old-secret", email="without@example.com")
 appx = FastAPI()
@@ -105,8 +132,7 @@ assert cx.get("/auth/magic/request").status_code == 404, "magic link is off"
 assert cx.get("/auth/forgot").status_code == 200, "forgot-password remains reachable anyway"
 cx.post("/auth/forgot", data={"email": "without@example.com"})
 tok_x = re.search(r"/auth/reset\?token=([\w\-]+)", post_x[0]).group(1)
-r = cx.post("/auth/reset", data={"token": tok_x, "password": "fresh-passwordxxx"},
-            follow_redirects=False)
+r = cx.post("/auth/reset", data={"token": tok_x, "password": "fresh-passwordxxx"}, follow_redirects=False)
 assert r.status_code == 303
 assert ax._check_password("without", "fresh-passwordxxx")
 os.remove(db_x)
@@ -114,8 +140,17 @@ ok("password reset works without magic link (coupling removed)")
 
 # old password gone, new one works
 c2 = TestClient(app)
-assert c2.post("/auth/login", data={"username": "admin", "password": "dummy123-long-enough"}, follow_redirects=False).status_code == 401
-r = c2.post("/auth/login", data={"username": "admin", "password": "ganzneuespw-long-enough", "next": "/"}, follow_redirects=False)
+assert (
+    c2.post(
+        "/auth/login", data={"username": "admin", "password": "dummy123-long-enough"}, follow_redirects=False
+    ).status_code
+    == 401
+)
+r = c2.post(
+    "/auth/login",
+    data={"username": "admin", "password": "ganzneuespw-long-enough", "next": "/"},
+    follow_redirects=False,
+)
 assert r.status_code == 303
 ok("after reset: old password invalid, new one valid")
 
@@ -128,9 +163,17 @@ ok("after reset: old password invalid, new one valid")
 # (Mutation probe: remove `lift_lockout` in `reset_submit` → 429 instead of 303.)
 db_s = os.path.join(tempfile.mkdtemp(), "t.db")
 post_s = []
-a_s = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db_s, cookie_secure=False,
-                                passkey_enabled=False, password_reset_enabled=True,
-                                base_url="https://auth.example.com"))
+a_s = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db_s,
+        cookie_secure=False,
+        passkey_enabled=False,
+        password_reset_enabled=True,
+        base_url="https://auth.example.com",
+    )
+)
 a_s.set_mailer(lambda to, subject, text, html=None: post_s.append(text))
 a_s.create_user("gesperrt", "old-secret-1xxxxx", email="locked@example.com")
 app_s = FastAPI()
@@ -138,17 +181,19 @@ app_s.include_router(a_s.router())
 c_s = TestClient(app_s, headers={"Accept": "text/html"})
 for _i in range(a_s._sec("max_login_attempts")):
     assert c_s.post("/auth/login", data={"username": "gesperrt", "password": f"forgotten-{_i}"}).status_code == 401
-a_s._record_login("gesperrt", "testclient", False, "totp")       # a slip on the second factor
-assert c_s.post("/auth/login", data={"username": "gesperrt", "password": "old-secret-1xxxxx"}).status_code == 429, \
+a_s._record_login("gesperrt", "testclient", False, "totp")  # a slip on the second factor
+assert c_s.post("/auth/login", data={"username": "gesperrt", "password": "old-secret-1xxxxx"}).status_code == 429, (
     "precondition: the account is locked"
+)
 c_s.post("/auth/forgot", data={"email": "locked@example.com"})
 # The reset mail — not the first: since ASVS 6.3.5 the lockout notice goes out beforehand.
 a_s._notice_outcome.wait()
 tok_s = re.search(r"/auth/reset\?token=([\w\-]+)", next(m for m in post_s if "/auth/reset?token=" in m)).group(1)
-assert c_s.post("/auth/reset", data={"token": tok_s, "password": "new-secret-2xxxxx"},
-                follow_redirects=False).status_code == 303, "the reset itself depends on the lockout"
-r = c_s.post("/auth/login", data={"username": "gesperrt", "password": "new-secret-2xxxxx"},
-             follow_redirects=False)
+assert (
+    c_s.post("/auth/reset", data={"token": tok_s, "password": "new-secret-2xxxxx"}, follow_redirects=False).status_code
+    == 303
+), "the reset itself depends on the lockout"
+r = c_s.post("/auth/login", data={"username": "gesperrt", "password": "new-secret-2xxxxx"}, follow_redirects=False)
 assert r.status_code == 303, f"still locked after the reset: {r.status_code}"
 ok("R4-13/H-10: the reset bypasses the lockout and lifts it")
 # The login above was complete and thus cleared everything anyway (R7-1); the
@@ -156,29 +201,54 @@ ok("R4-13/H-10: the reset bypasses the lockout and lifts it")
 a_s._record_login("gesperrt", "testclient", False, "password")
 a_s._record_login("gesperrt", "testclient", False, "totp")
 away = a_s.lift_lockout(a_s.store.get_user_by_name("gesperrt")["id"], methods=("password",))
-assert away == 1 and a_s.store.count_fails(0, username="gesperrt", method="totp") == 1, \
+assert away == 1 and a_s.store.count_fails(0, username="gesperrt", method="totp") == 1, (
     "the reset also clears failed attempts on the second factor"
-assert any("failed_attempts_discarded=" in (z["detail"] or "") for z in a_s.store.recent_audit(20)
-           if z["event"] == "password_reset"), "the audit log does not say what the reset cleared"
+)
+assert any(
+    "failed_attempts_discarded=" in (z["detail"] or "")
+    for z in a_s.store.recent_audit(20)
+    if z["event"] == "password_reset"
+), "the audit log does not say what the reset cleared"
 ok("…only the password failed attempts, not those of the second factor; the audit log gives the number")
 os.remove(db_s)
 
 
 # ---------- base_url with whitespace (C-2): the link stays clean, an unusable base fails at build time ----------
 from tinysesam.errors import ConfigError as _CfgErr
+
 _db2 = os.path.join(tempfile.mkdtemp(), "t.db")
-_a2 = TinySesam(TinySesamConfig(db_path=_db2, rp_name="T", passkey_enabled=False, oidc_enabled=False,
-                                cookie_secure=False, password_reset_enabled=True,
-                                base_url="https://auth.example.com "))
+_a2 = TinySesam(
+    TinySesamConfig(
+        db_path=_db2,
+        rp_name="T",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        password_reset_enabled=True,
+        base_url="https://auth.example.com ",
+    )
+)
 _post = []
 _a2.set_mailer(lambda to, subject, text, html=None: _post.append(text))
 _a2.create_user("lea", password="dummy12345-long-enough", email="lea@example.com")
 _a2.send_password_reset("lea@example.com", _a2.cfg.base_url)
-assert _post and " " not in _post[0].split("https://auth.example.com", 1)[1].split()[0] \
-    and "https://auth.example.com/auth/reset" in _post[0], _post
+assert (
+    _post
+    and " " not in _post[0].split("https://auth.example.com", 1)[1].split()[0]
+    and "https://auth.example.com/auth/reset" in _post[0]
+), _post
 try:
-    TinySesam(TinySesamConfig(db_path=_db2, rp_name="T", passkey_enabled=False, oidc_enabled=False,
-                              cookie_secure=False, password_reset_enabled=True, base_url="auth.example.com"))
+    TinySesam(
+        TinySesamConfig(
+            db_path=_db2,
+            rp_name="T",
+            passkey_enabled=False,
+            oidc_enabled=False,
+            cookie_secure=False,
+            password_reset_enabled=True,
+            base_url="auth.example.com",
+        )
+    )
     raise AssertionError("base_url without scheme was accepted")
 except _CfgErr as e:
     assert "base_url" in str(e), e
@@ -189,9 +259,19 @@ print("  (C-2) base_url is trimmed, rejected without scheme ok")
 # (Mutation probe: in `verify_recovery_code` directly `return self.store.consume_recovery_code(…)`
 # as before T-13 → red: no audit row, no event.)
 db_r = os.path.join(tempfile.mkdtemp(), "r.db")
-auth_r = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db_r, passkey_enabled=False,
-                                   oidc_enabled=False, cookie_secure=False, recovery_code_count=4,
-                                   password_reset_enabled=True, base_url="https://auth.example.com"))
+auth_r = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db_r,
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        recovery_code_count=4,
+        password_reset_enabled=True,
+        base_url="https://auth.example.com",
+    )
+)
 post_r = []
 auth_r.set_mailer(lambda to, s, t, html=None: post_r.append(t))
 event_r = []
@@ -212,8 +292,12 @@ page_html = cr.get("/auth/account").text
 assert "Nur noch 3 Recovery-Codes" in page_html, "the account page does not show the small remainder"
 auth_r.generate_recovery_codes(uid_r)
 assert "4 Recovery-Codes übrig" in cr.get("/auth/account").text
-assert [e for e, _ in event_r] == ["totp_enabled", "recovery_codes_generated", "recovery_code_used",
-                                   "recovery_codes_generated"], event_r
+assert [e for e, _ in event_r] == [
+    "totp_enabled",
+    "recovery_codes_generated",
+    "recovery_code_used",
+    "recovery_codes_generated",
+], event_r
 ok("B2-7: recovery consumption → audit with remainder, event, display on the account page")
 
 # ---------- R4-14: the self-service reset revokes the API keys ----------
@@ -231,8 +315,10 @@ r = cr.post("/auth/reset", data={"token": tok_r, "password": "a-fresh-passwordxx
 assert r.status_code == 303
 assert auth_r.verify_api_key(key_r)[0] is None, "the API key survives the reset"
 assert auth_r.store.count_active_api_keys(uid_r) == 0
-assert any(z["event"] == "password_reset" and "api_keys_revoked=1" in (z["detail"] or "")
-           for z in auth_r.store.recent_audit(20))
+assert any(
+    z["event"] == "password_reset" and "api_keys_revoked=1" in (z["detail"] or "")
+    for z in auth_r.store.recent_audit(20)
+)
 # Since limit e the reset also reports the collected key revocation — after the password change.
 assert [e for e, _ in event_r[-2:]] == ["password_changed", "api_keys_revoked"], event_r[-2:]
 ok("R4-14: password reset by mail revokes the API keys (and checks the password rule)")
@@ -256,8 +342,9 @@ from tinysesam import security as _security  # noqa: E402
 
 
 def _token_traces():
-    return len(auth_r.store._all("SELECT id FROM audit WHERE event='token_invalid' "
-                                 "AND detail LIKE 'purpose=reset_password%'"))
+    return len(
+        auth_r.store._all("SELECT id FROM audit WHERE event='token_invalid' AND detail LIKE 'purpose=reset_password%'")
+    )
 
 
 _buffer_r = _io.StringIO()
@@ -265,19 +352,26 @@ _check_r = _logging.StreamHandler(_buffer_r)
 _security.seclog.addHandler(_check_r)
 try:
     _before_r = _token_traces()
-    for _tok, _pw in (("invented-1", "a-fresh-passwordxxxxx"),   # guessed, password is acceptable
-                      ("invented-2", "x"),                       # guessed, password too short
-                      (tok_r, "still-a-fresh-passwordxxxx")):     # already redeemed
+    for _tok, _pw in (
+        ("invented-1", "a-fresh-passwordxxxxx"),  # guessed, password is acceptable
+        ("invented-2", "x"),  # guessed, password too short
+        (tok_r, "still-a-fresh-passwordxxxx"),
+    ):  # already redeemed
         r = cr.post("/auth/reset", data={"token": _tok, "password": _pw})
         assert r.status_code == 400, (_tok, r.status_code)
     _new_r = _token_traces() - _before_r
-    _log_r = [z for z in _buffer_r.getvalue().splitlines()
-              if z.startswith(_security.LOG_CHECK) and "token_reset_password" in z]
+    _log_r = [
+        z
+        for z in _buffer_r.getvalue().splitlines()
+        if z.startswith(_security.LOG_CHECK) and "token_reset_password" in z
+    ]
     assert _new_r == 3 and len(_log_r) == 3, (_new_r, _buffer_r.getvalue())
     # Without a token this is not a presented link (A3) — no row, as with the GET.
     assert cr.post("/auth/reset", data={"token": "", "password": "whatever-was"}).status_code == 400
-    assert _token_traces() - _before_r == 3 and len(
-        [z for z in _buffer_r.getvalue().splitlines() if "token_reset_password" in z]) == 3
+    assert (
+        _token_traces() - _before_r == 3
+        and len([z for z in _buffer_r.getvalue().splitlines() if "token_reset_password" in z]) == 3
+    )
 finally:
     _security.seclog.removeHandler(_check_r)
 ok("finding 4: POST /auth/reset with dead token → token_invalid in the audit + “failed verification” (like the GET)")
@@ -300,13 +394,16 @@ for _address in ("sso@example.com", "ldap@example.com"):
     assert c.post("/auth/forgot", data={"email": _address}).status_code == 200
 assert sent == [], f"a pure SSO account got a reset link: {[m['to'] for m in sent]}"
 assert sum(1 for z in auth.store.recent_audit(30) if z["event"] == "reset_sso_only") == 2
+
+
 # The outward answer is the same as for an unknown address — no account probing.
 def _without_nonce(response):
     return response.status_code, re.sub(r'nonce="[^"]*"', "", response.text)
 
 
-assert _without_nonce(c.post("/auth/forgot", data={"email": "sso@example.com"})) == \
-    _without_nonce(c.post("/auth/forgot", data={"email": "gibtsnicht@example.com"}))
+assert _without_nonce(c.post("/auth/forgot", data={"email": "sso@example.com"})) == _without_nonce(
+    c.post("/auth/forgot", data={"email": "gibtsnicht@example.com"})
+)
 ok("H-4: pure SSO account (OIDC or LDAP bound, no local password) gets no reset link")
 # Counter-check: bound AND with a local password — the local password is a path of its own and
 # remains resettable.

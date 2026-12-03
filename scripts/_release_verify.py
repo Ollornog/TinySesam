@@ -20,6 +20,7 @@ Without `--digest` an image's digest is only read, not compared (for a check by 
 PyPI, the proxy and the `gh` command can be pointed elsewhere: `tests/test_release_verify.py` runs this script
 against a local server and a stand-in `gh` with the answers of the real v0.34.0, and breaks one at a time.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -56,8 +57,14 @@ DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 class Live:
     """Where the published things are asked for. Every address and the `gh` command can be replaced (the test)."""
 
-    def __init__(self, registry: str = REGISTRY, pypi: str = PYPI, proxy: str = _go_module_tag.PROXY,
-                 gh: str = "gh", repo: str = REPO):
+    def __init__(
+        self,
+        registry: str = REGISTRY,
+        pypi: str = PYPI,
+        proxy: str = _go_module_tag.PROXY,
+        gh: str = "gh",
+        repo: str = REPO,
+    ):
         self.registry, self.pypi, self.proxy, self.gh, self.repo = registry, pypi, proxy, gh, repo
         self.owner = repo.split("/")[0].lower()
 
@@ -77,8 +84,17 @@ class Live:
             raise LookupError(f"gh release download {tag}: {done.stderr.strip()[-300:]}")
 
     def attest(self, subject: str, signer: str, tag: str, predicate: str | None = None) -> tuple[bool, str]:
-        args = ["attestation", "verify", subject, "--repo", self.repo, "--signer-workflow", signer,
-                "--source-ref", f"refs/tags/{tag}"]
+        args = [
+            "attestation",
+            "verify",
+            subject,
+            "--repo",
+            self.repo,
+            "--signer-workflow",
+            signer,
+            "--source-ref",
+            f"refs/tags/{tag}",
+        ]
         if predicate:
             args += ["--predicate-type", predicate]
         done = self._gh(*args)
@@ -87,7 +103,7 @@ class Live:
     # ---- HTTP
     def _get(self, url: str, headers: dict | None = None) -> tuple[bytes, dict]:
         request = urllib.request.Request(url, headers={"User-Agent": "tinysesam-release-verify", **(headers or {})})
-        with urllib.request.urlopen(request, timeout=60) as response:   # noqa: S310 — fixed or test addresses
+        with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310 — fixed or test addresses
             return response.read(), {k.lower(): v for k, v in response.headers.items()}
 
     def _token(self, image: str) -> str:
@@ -96,8 +112,10 @@ class Live:
 
     def manifest(self, image: str, ref: str) -> tuple[str, dict]:
         """(digest, document) of `ref` — the index for a multi-platform tag."""
-        body, headers = self._get(f"{self.registry}/v2/{self.owner}/{image}/manifests/{ref}",
-                                  {"Authorization": f"Bearer {self._token(image)}", "Accept": ", ".join(INDEX_TYPES)})
+        body, headers = self._get(
+            f"{self.registry}/v2/{self.owner}/{image}/manifests/{ref}",
+            {"Authorization": f"Bearer {self._token(image)}", "Accept": ", ".join(INDEX_TYPES)},
+        )
         return headers.get("docker-content-digest", ""), json.loads(body)
 
     def tags(self, image: str) -> list[str]:
@@ -168,14 +186,19 @@ def check_release(src: Live, c: Checks, tag: str, version: str, folder: str) -> 
     except (LookupError, ValueError) as e:
         c.fail(f"release {tag}: {e}")
         return {}
-    c.expect(rel.get("tagName") == tag and rel.get("isDraft") is False and rel.get("isPrerelease") is False,
-             f"release {tag}: published, no draft, no pre-release",
-             f"release {tag}: tag {rel.get('tagName')!r}, draft {rel.get('isDraft')}, pre-release {rel.get('isPrerelease')}")
+    c.expect(
+        rel.get("tagName") == tag and rel.get("isDraft") is False and rel.get("isPrerelease") is False,
+        f"release {tag}: published, no draft, no pre-release",
+        f"release {tag}: tag {rel.get('tagName')!r}, draft {rel.get('isDraft')}, pre-release {rel.get('isPrerelease')}",
+    )
     names = {a.get("name") for a in rel.get("assets") or []}
     wanted = [wheel, sdist, f"{PACKAGE}-sbom.spdx.json", "SHA256SUMS"]
     missing = [n for n in wanted if n not in names]
-    c.expect(not missing, f"release {tag}: wheel, sdist, SBOM and SHA256SUMS attached",
-             f"release {tag}: missing {', '.join(missing)}")
+    c.expect(
+        not missing,
+        f"release {tag}: wheel, sdist, SBOM and SHA256SUMS attached",
+        f"release {tag}: missing {', '.join(missing)}",
+    )
     try:
         src.download(tag, folder)
     except LookupError as e:
@@ -186,11 +209,17 @@ def check_release(src: Live, c: Checks, tag: str, version: str, folder: str) -> 
         c.fail(f"release {tag}: SHA256SUMS not downloaded")
         return {}
     sums = read_sums(pathlib.Path(sums_file).read_text(encoding="utf-8"))
-    c.expect(sorted(sums) == sorted([wheel, sdist]), "SHA256SUMS names exactly wheel and sdist",
-             f"SHA256SUMS names {sorted(sums)}, expected {sorted([wheel, sdist])}")
+    c.expect(
+        sorted(sums) == sorted([wheel, sdist]),
+        "SHA256SUMS names exactly wheel and sdist",
+        f"SHA256SUMS names {sorted(sums)}, expected {sorted([wheel, sdist])}",
+    )
     bad = [n for n in sums if not os.path.exists(os.path.join(folder, n)) or sha256(os.path.join(folder, n)) != sums[n]]
-    c.expect(not bad, "SHA256SUMS matches the downloaded wheel and sdist (sha256sum -c)",
-             f"SHA256SUMS does not match: {', '.join(bad)}")
+    c.expect(
+        not bad,
+        "SHA256SUMS matches the downloaded wheel and sdist (sha256sum -c)",
+        f"SHA256SUMS does not match: {', '.join(bad)}",
+    )
     sbom = os.path.join(folder, f"{PACKAGE}-sbom.spdx.json")
     try:
         spdx = json.loads(pathlib.Path(sbom).read_text(encoding="utf-8")).get("spdxVersion", "")
@@ -208,8 +237,11 @@ def check_dist_attestations(src: Live, c: Checks, tag: str, version: str, folder
             continue
         for what, predicate in (("provenance", None), ("SBOM", SBOM_PREDICATE)):
             good, out = src.attest(path, SIGNER_DIST, tag, predicate)
-            c.expect(good, f"{name}: {what} attested by build-provenance.yml for {tag}",
-                     f"{name}: {what} attestation does not verify: {out}")
+            c.expect(
+                good,
+                f"{name}: {what} attested by build-provenance.yml for {tag}",
+                f"{name}: {what} attestation does not verify: {out}",
+            )
 
 
 def check_images(src: Live, c: Checks, tag: str, digests: dict[str, str]) -> None:
@@ -221,26 +253,42 @@ def check_images(src: Live, c: Checks, tag: str, digests: dict[str, str]) -> Non
         except (urllib.error.URLError, OSError, ValueError, KeyError, LookupError) as e:
             c.fail(f"{ref}:{tag}: not readable from the registry: {e}")
             continue
-        platforms = {f"{m.get('platform', {}).get('os')}/{m.get('platform', {}).get('architecture')}"
-                     for m in index.get("manifests") or []}
-        c.expect(index.get("mediaType") in INDEX_TYPES and set(PLATFORMS) <= platforms,
-                 f"{ref}:{tag}: one index for {', '.join(PLATFORMS)}",
-                 f"{ref}:{tag}: {index.get('mediaType')} with platforms {sorted(platforms)}, expected {list(PLATFORMS)}")
+        platforms = {
+            f"{m.get('platform', {}).get('os')}/{m.get('platform', {}).get('architecture')}"
+            for m in index.get("manifests") or []
+        }
+        c.expect(
+            index.get("mediaType") in INDEX_TYPES and set(PLATFORMS) <= platforms,
+            f"{ref}:{tag}: one index for {', '.join(PLATFORMS)}",
+            f"{ref}:{tag}: {index.get('mediaType')} with platforms {sorted(platforms)}, expected {list(PLATFORMS)}",
+        )
         expected = digests.get(image)
         if expected:
-            c.expect(digest == expected, f"{ref}:{tag}: digest {digest} is the one the build pushed",
-                     f"{ref}:{tag}: digest {digest or '(none)'}, the build pushed {expected}")
+            c.expect(
+                digest == expected,
+                f"{ref}:{tag}: digest {digest} is the one the build pushed",
+                f"{ref}:{tag}: digest {digest or '(none)'}, the build pushed {expected}",
+            )
         else:
-            c.expect(bool(DIGEST.match(digest)), f"{ref}:{tag}: digest {digest} (not compared: no --digest)",
-                     f"{ref}:{tag}: no digest from the registry")
-        c.expect("latest" not in tags and tag in tags, f"{ref}: tag {tag} present, no `latest`",
-                 f"{ref}: tags {'include `latest`' if 'latest' in tags else f'without {tag}'}")
+            c.expect(
+                bool(DIGEST.match(digest)),
+                f"{ref}:{tag}: digest {digest} (not compared: no --digest)",
+                f"{ref}:{tag}: no digest from the registry",
+            )
+        c.expect(
+            "latest" not in tags and tag in tags,
+            f"{ref}: tag {tag} present, no `latest`",
+            f"{ref}: tags {'include `latest`' if 'latest' in tags else f'without {tag}'}",
+        )
         if not DIGEST.match(expected or digest):
             continue
         for what, predicate in (("provenance", None), ("SBOM", SBOM_PREDICATE)):
             good, out = src.attest(f"oci://{ref}@{expected or digest}", SIGNER_IMAGE, tag, predicate)
-            c.expect(good, f"{ref}: {what} attested by release.yml for {tag}",
-                     f"{ref}: {what} attestation does not verify: {out}")
+            c.expect(
+                good,
+                f"{ref}: {what} attested by release.yml for {tag}",
+                f"{ref}: {what} attestation does not verify: {out}",
+            )
 
 
 def retried(fn, attempts: int, pause: float):
@@ -263,6 +311,7 @@ def check_pypi(src: Live, c: Checks, version: str, sums: dict[str, str], attempt
         if data.get("info", {}).get("version") != version or not files:
             raise AssertionError(f"PyPI answers version {data.get('info', {}).get('version')!r} with {sorted(files)}")
         return data, files
+
     try:
         data, files = retried(ask, attempts, pause)
     except (urllib.error.URLError, OSError, ValueError, KeyError, AssertionError) as e:
@@ -270,8 +319,11 @@ def check_pypi(src: Live, c: Checks, version: str, sums: dict[str, str], attempt
         return
     yanked = any(u.get("yanked") for u in data.get("urls") or [])
     c.expect(not yanked, f"PyPI serves {PACKAGE} {version}, not yanked", f"PyPI: {PACKAGE} {version} is yanked")
-    c.expect(bool(sums) and files == sums, "PyPI's wheel and sdist have the checksums of the release",
-             f"PyPI files {files} differ from SHA256SUMS {sums}")
+    c.expect(
+        bool(sums) and files == sums,
+        "PyPI's wheel and sdist have the checksums of the release",
+        f"PyPI files {files} differ from SHA256SUMS {sums}",
+    )
 
 
 def check_go(src: Live, c: Checks, tag: str, commit: str, attempts: int, pause: float) -> None:
@@ -283,6 +335,7 @@ def check_go(src: Live, c: Checks, tag: str, commit: str, attempts: int, pause: 
         if info.get("Version") != tag or origin.get("Hash") != commit:
             raise AssertionError(f"the proxy answers {info.get('Version')!r} from {origin.get('Hash')!r}")
         return info
+
     try:
         retried(ask, attempts, pause)
     except (urllib.error.URLError, OSError, ValueError, KeyError, AssertionError) as e:
@@ -291,8 +344,9 @@ def check_go(src: Live, c: Checks, tag: str, commit: str, attempts: int, pause: 
     c.ok(f"Go module proxy serves {module} from {commit}")
 
 
-def verify(src: Live, tag: str, commit: str, digests: dict[str, str], folder: str,
-           attempts: int = 10, pause: float = 30.0) -> list[str]:
+def verify(
+    src: Live, tag: str, commit: str, digests: dict[str, str], folder: str, attempts: int = 10, pause: float = 30.0
+) -> list[str]:
     """Every check; returns what failed (empty = the release is as it should be)."""
     m = RELEASE_TAG.match(tag)
     if not m:
@@ -316,8 +370,13 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Check what a release published (T-228).")
     parser.add_argument("--tag", required=True)
     parser.add_argument("--commit", required=True, help="the commit the tag points to")
-    parser.add_argument("--digest", action="append", default=[], metavar="IMAGE=sha256:…",
-                        help=f"the digest the build pushed, per image ({', '.join(IMAGES)})")
+    parser.add_argument(
+        "--digest",
+        action="append",
+        default=[],
+        metavar="IMAGE=sha256:…",
+        help=f"the digest the build pushed, per image ({', '.join(IMAGES)})",
+    )
     parser.add_argument("--attempts", type=int, default=10, help="attempts for PyPI and the Go proxy (they can lag)")
     parser.add_argument("--pause", type=float, default=30.0, help="seconds between those attempts")
     parser.add_argument("--registry", default=REGISTRY)

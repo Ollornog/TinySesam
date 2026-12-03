@@ -13,6 +13,7 @@ names later is redundant — it may be deleted, the role stays known through the
 Rules here, shared by the panel, `TinySesam.create_role`/`delete_role` and the CLI. Functions of the configuration and
 a `Store`, no `TinySesam`, so the CLI works on the database file without starting one.
 """
+
 from __future__ import annotations
 
 import unicodedata
@@ -41,9 +42,9 @@ def filter_problem(pattern) -> Optional[str]:
     if not isinstance(pattern, str) or not pattern or pattern != pattern.strip():
         return "a non-empty name without surrounding spaces"
     if pattern == "*":
-        return "\"*\" alone imports everything — leave the filter empty instead (then at most 100 groups count)"
+        return '"*" alone imports everything — leave the filter empty instead (then at most 100 groups count)'
     if "*" in pattern[:-1]:
-        return "a \"*\" only at the end (a prefix)"
+        return 'a "*" only at the end (a prefix)'
     return None
 
 
@@ -60,6 +61,7 @@ def group_names(source: str, groups) -> list:
     """The raw names a source delivers, de-duplicated in order. LDAP's `memberOf` holds whole DNs: the name is the value
     of the first part (`cn=team-docs,ou=groups,…` → `team-docs`) — a DN holds commas and cannot be a role."""
     from .manager import _dn_parts
+
     out = []
     for g in groups or []:
         name = str(g)
@@ -135,8 +137,9 @@ def _check_new(cfg, store, names) -> None:
         if why:
             raise RoleError("invalid", f"Role name not allowed ({why}): {name!r}", role=name)
         if name.casefold() in owned:
-            raise RoleError("in_config", f"The configuration names the role {name!r} — it is no catalog role",
-                            role=name)
+            raise RoleError(
+                "in_config", f"The configuration names the role {name!r} — it is no catalog role", role=name
+            )
         if name.casefold() in present:
             raise RoleError("exists", f"The role {name!r} is in the catalog already", role=name)
         if _ladder_conflict(ladders, name):
@@ -168,8 +171,12 @@ def _delete(store, names) -> None:
     if result == "missing":
         raise RoleError("not_found", f"Not in the role catalog: {', '.join(map(repr, names))}", role=names[0])
     if result == "in_use":
-        raise RoleError("in_use", f"Still in use ({', '.join(usage_kinds(usage))}): {', '.join(map(repr, names))}",
-                        usage, role=", ".join(names))
+        raise RoleError(
+            "in_use",
+            f"Still in use ({', '.join(usage_kinds(usage))}): {', '.join(map(repr, names))}",
+            usage,
+            role=", ".join(names),
+        )
 
 
 def delete(cfg, store, name) -> dict:
@@ -183,8 +190,12 @@ def delete(cfg, store, name) -> dict:
         others = [r for r in _entry_roles(ladders[li], key) if r != name]
         still = set(known(cfg, store))
         if any(r in still for r in others):
-            raise RoleError("in_ladder", f"The role {name!r} is one level of the entry {key!r} in "
-                                         f"{ladders[li]['name']!r} — delete the whole entry", role=name)
+            raise RoleError(
+                "in_ladder",
+                f"The role {name!r} is one level of the entry {key!r} in "
+                f"{ladders[li]['name']!r} — delete the whole entry",
+                role=name,
+            )
     _delete(store, [name])
     return {"name": name, "in_config": name in config_names(cfg)}
 
@@ -249,9 +260,17 @@ def listing(cfg, store, accounts_only=()) -> dict:
     labels = getattr(cfg, "idp_group_labels", None) or {}
     labels = labels if isinstance(labels, dict) else {}
     for name in names:
-        source = ("both" if name in catalog and name in owned else
-                  "idp" if name in catalog and catalog[name].get("source") else "catalog" if name in catalog
-                  else "config" if name in owned else "accounts")
+        source = (
+            "both"
+            if name in catalog and name in owned
+            else "idp"
+            if name in catalog and catalog[name].get("source")
+            else "catalog"
+            if name in catalog
+            else "config"
+            if name in owned
+            else "accounts"
+        )
         reason = None
         if name not in catalog:
             reason = "not_catalog"
@@ -262,15 +281,34 @@ def listing(cfg, store, accounts_only=()) -> dict:
             if hit is not None and any(r in still and r != name for r in _entry_roles(ladders[hit[0]], hit[2])):
                 reason = "in_ladder"
         row = catalog.get(name) or {}
-        roles.append({"name": name, "source": source, "usage": usage[name], "deletable": reason is None,
-                      "reason": reason, "invalid": role_invalid(name), "created_at": row.get("created_at"),
-                      # T-102: an imported role names its source, the last sign-in that delivered it, a display name
-                      "idp_source": row.get("source"), "last_seen_at": row.get("last_seen_at"),
-                      "label": labels.get(name) if isinstance(labels.get(name), str) else None})
-    return {"roles": roles, "limit": LIMIT, "import": store.idp_group_notes(), "ladders": [
-        {"name": ladder["name"], "label": _role_levels.label(ladder.get("label"), getattr(cfg, "lang", "en"),
-                                                             ladder["name"]),
-         "templates": [v["role"] for v in ladder["levels"]]} for ladder in ladders]}
+        roles.append(
+            {
+                "name": name,
+                "source": source,
+                "usage": usage[name],
+                "deletable": reason is None,
+                "reason": reason,
+                "invalid": role_invalid(name),
+                "created_at": row.get("created_at"),
+                # T-102: an imported role names its source, the last sign-in that delivered it, a display name
+                "idp_source": row.get("source"),
+                "last_seen_at": row.get("last_seen_at"),
+                "label": labels.get(name) if isinstance(labels.get(name), str) else None,
+            }
+        )
+    return {
+        "roles": roles,
+        "limit": LIMIT,
+        "import": store.idp_group_notes(),
+        "ladders": [
+            {
+                "name": ladder["name"],
+                "label": _role_levels.label(ladder.get("label"), getattr(cfg, "lang", "en"), ladder["name"]),
+                "templates": [v["role"] for v in ladder["levels"]],
+            }
+            for ladder in ladders
+        ],
+    }
 
 
 def run(argv: list, *, prog: str, config_loader=None) -> int:
@@ -284,18 +322,27 @@ def run(argv: list, *, prog: str, config_loader=None) -> int:
     from .security import line_fixed as _z
     from .store import Store
 
-    ap = argparse.ArgumentParser(prog=prog, description="The role catalog: roles the admin panel offers next to "
-                                                        "available_roles. Adding a role grants nothing.")
+    ap = argparse.ArgumentParser(
+        prog=prog,
+        description="The role catalog: roles the admin panel offers next to "
+        "available_roles. Adding a role grants nothing.",
+    )
     sub = ap.add_subparsers(dest="action", required=True)
-    for name, text in (("list", "every known role with its origin and where it is used"),
-                       ("create", "add a role to the catalog"),
-                       ("delete", "remove an unused role from the catalog")):
+    for name, text in (
+        ("list", "every known role with its origin and where it is used"),
+        ("create", "add a role to the catalog"),
+        ("delete", "remove an unused role from the catalog"),
+    ):
         p = sub.add_parser(name, help=text, description=text)
         p.add_argument("--db", default="", help="the database (default: db_path of the configuration)")
         if config_loader is None:
-            p.add_argument("--config", default="", required=name != "list",
-                           help="your configuration as module:attr or file.py:attr — a TinySesamConfig or a TinySesam "
-                                "(its configuration is taken); needed for create and delete")
+            p.add_argument(
+                "--config",
+                default="",
+                required=name != "list",
+                help="your configuration as module:attr or file.py:attr — a TinySesamConfig or a TinySesam "
+                "(its configuration is taken); needed for create and delete",
+            )
         if name != "list":
             p.add_argument("name", help="the role")
     a = ap.parse_args(argv)
@@ -304,9 +351,10 @@ def run(argv: list, *, prog: str, config_loader=None) -> int:
         cfg = config_loader()
     elif getattr(a, "config", ""):
         from ._diagnose import _load_config
+
         try:
             cfg = _load_config(a.config)
-        except Exception as e:                       # noqa: BLE001 — the operator's file, any error is the answer
+        except Exception as e:  # noqa: BLE001 — the operator's file, any error is the answer
             print(f"--config {a.config}: {type(e).__name__}: {e}", file=sys.stderr)
             return 1
     db = a.db or (getattr(cfg, "db_path", "") if cfg is not None else "")
@@ -319,9 +367,14 @@ def run(argv: list, *, prog: str, config_loader=None) -> int:
     store = Store(db)
     if a.action == "list":
         view = listing(cfg, store, store.roles_in_use()) if cfg is not None else None
-        rows = view["roles"] if view else [
-            {"name": r["name"], "source": "catalog", "usage": store.role_usage([r["name"]])[r["name"]]}
-            for r in store.catalog_roles()]
+        rows = (
+            view["roles"]
+            if view
+            else [
+                {"name": r["name"], "source": "catalog", "usage": store.role_usage([r["name"]])[r["name"]]}
+                for r in store.catalog_roles()
+            ]
+        )
         if not rows:
             print("No roles.")
             return 0

@@ -9,6 +9,7 @@ a service account never gets one (it has no session; the bolt in `_gate_cookie` 
 The templates are measured in tests/test_remote_auth.py (A6, every default header) and through real proxies in
 tests/test_proxies.py and tests/test_gate_caddy.py.
 """
+
 import base64
 import importlib.util
 import logging
@@ -38,10 +39,19 @@ def ok(name):
 
 
 def build(**over):
-    cfg = dict(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False,
-               oidc_enabled=False, cookie_secure=False, base_url=BASE, forward_auth_enabled=True,
-               trusted_redirect_hosts=[APP, DAV], apikey_enabled=True, gate_token_enabled=True,
-               forward_apps={DAV: {"name": "Files", "app_passwords": True}})
+    cfg = dict(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        forward_auth_enabled=True,
+        trusted_redirect_hosts=[APP, DAV],
+        apikey_enabled=True,
+        gate_token_enabled=True,
+        forward_apps={DAV: {"name": "Files", "app_passwords": True}},
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -76,8 +86,10 @@ assert TinySesam.FORWARD_HEADERS_MANDATORY == ("kind",)
 # ── a service account's API key → service; every way in of a person → user ─────────────────────────────────────────
 bot_key = auth.create_api_key(bot, name="nightly")["key"]
 r = forward(app, {"X-Api-Key": bot_key})
-assert r.status_code == 200 and r.headers["Remote-Kind"] == "service" and r.headers["Remote-Auth"] == "apikey", \
-    (r.status_code, dict(r.headers))
+assert r.status_code == 200 and r.headers["Remote-Kind"] == "service" and r.headers["Remote-Auth"] == "apikey", (
+    r.status_code,
+    dict(r.headers),
+)
 assert "x-tinysesam-gate-cookie" not in {k.lower() for k in r.headers}
 ok("a service account's API key → Remote-Kind: service, Remote-Auth: apikey, no gate token")
 
@@ -87,20 +99,26 @@ assert claims_of(auth, r)["ts_kind"] == "user"
 for kind in ("automation", "human"):
     k = auth.create_api_key(anna, name=f"k-{kind}", kind=kind)["key"]
     headers = {"X-Api-Key": k}
-    c = session_client(auth, app, anna) if kind == "human" else None      # a human key counts only with the session
+    c = session_client(auth, app, anna) if kind == "human" else None  # a human key counts only with the session
     r = forward(app, headers, client=c)
     assert r.status_code == 200 and r.headers["Remote-Kind"] == "user", (kind, r.status_code, dict(r.headers))
 secret = auth.create_app_password(anna, "Phone calendar", hosts=[DAV])["secret"]
-r = forward(app, {"Authorization": "Basic " + base64.b64encode(f"anna:{secret}".encode()).decode()}, host=DAV,
-            uri="/remote.php/dav/")
+r = forward(
+    app,
+    {"Authorization": "Basic " + base64.b64encode(f"anna:{secret}".encode()).decode()},
+    host=DAV,
+    uri="/remote.php/dav/",
+)
 assert r.status_code == 200 and r.headers["Remote-Auth"] == "app-password" and r.headers["Remote-Kind"] == "user"
 person = {**dict(auth._as_dict(auth.store.get_user(anna)))}
 service = {**dict(auth._as_dict(auth.store.get_user(bot)))}
 for via in ("session", "oauth", "apikey", "app_password", "something"):
     assert auth._forward_values(dict(person, _via=via))["kind"] == "user", via
     assert auth._forward_values(dict(service, _via=via))["kind"] == "service", via
-ok("a person → user over session (and its gate token), automation and human API key, app password; the value follows "
-   "is_service, never the way in (oauth as a person = user, oauth as a service account = service)")
+ok(
+    "a person → user over session (and its gate token), automation and human API key, app password; the value follows "
+    "is_service, never the way in (oauth as a person = user, oauth as a service account = service)"
+)
 
 # ── 401/403: no header ─────────────────────────────────────────────────────────────────────────────────────────────
 r = forward(app)
@@ -141,8 +159,10 @@ r = forward(app, client=session_client(auth, app, anna))
 assert r.status_code == 403 and "remote-kind" not in {k.lower() for k in r.headers}, (r.status_code, dict(r.headers))
 auth.store._exec("UPDATE users SET is_service=0 WHERE id=?", (anna,))
 assert forward(app, client=session_client(auth, app, anna)).headers["Remote-Kind"] == "user"
-ok("is_service other than exactly 0/1 (2, '1', None, 1.0, missing) → 403 api.kind_invalid + security log line; "
-   "through /auth/forward too")
+ok(
+    "is_service other than exactly 0/1 (2, '1', None, 1.0, missing) → 403 api.kind_invalid + security log line; "
+    "through /auth/forward too"
+)
 
 # ── mandatory slot: an own mapping without kind still sends it; renamed, only the new name ───────────────────────────
 auth_o, app_o = build(forward_headers={"user": "Remote-User", "id": "Remote-Id"})
@@ -167,15 +187,26 @@ for bad in ({"kind": []}, {"kind": ()}, {"kind": ""}, {"kind": "Bad Header"}, {"
         assert "forward_headers['kind']" in str(e), (bad, e)
     else:
         raise AssertionError(f"forward_headers={bad!r} starts")
-ok("forward_headers without kind → Remote-Kind anyway (header and ts_kind); renamed → only that name; a list → both; "
-   "{'kind': []} and an empty or invalid name stop the start")
+ok(
+    "forward_headers without kind → Remote-Kind anyway (header and ts_kind); renamed → only that name; a list → both; "
+    "{'kind': []} and an empty or invalid name stop the start"
+)
 
 # ── the gate token: ts_kind always, never for a service account ───────────────────────────────────────────────────
 _tok_s, _ = auth.start_session(anna, "password")
 row = auth.store.get_session(_tok_s)
 cookie = auth._gate_cookie(None, dict(person, _via="session"), f"https://{APP}/", [], session=row)
-assert cookie and gate.check(base64.b64decode(auth.gate_public_key()), cookie.split(";", 1)[0].split("=", 1)[1],
-                             aud=APP, iss=BASE, now=int(time.time()))["ts_kind"] == "user"
+assert (
+    cookie
+    and gate.check(
+        base64.b64decode(auth.gate_public_key()),
+        cookie.split(";", 1)[0].split("=", 1)[1],
+        aud=APP,
+        iss=BASE,
+        now=int(time.time()),
+    )["ts_kind"]
+    == "user"
+)
 # A session row that (impossibly) belongs to the service account: still no gate token.
 fake = {"mfa_ok": 1, "user_id": bot}
 assert auth._gate_cookie(None, dict(service, _via="session"), f"https://{APP}/", [], session=fake) is None

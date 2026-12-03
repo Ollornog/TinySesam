@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import time
@@ -31,13 +32,18 @@ def _security_event(self, event: str, user_id, **details) -> None:
     line = self.store.get_user(user_id)
     if line is None:
         return
-    account = {"id": line["id"], "username": line["username"], "email": line["email"],
-             "display_name": line["display_name"]}
+    account = {
+        "id": line["id"],
+        "username": line["username"],
+        "email": line["email"],
+        "display_name": line["display_name"],
+    }
     try:
         hook(event, account, dict(details))
     except Exception as e:
-        security.seclog.warning("on_security_event failed event=%s user_id=%s: %s",
-                                event, line["id"], security.for_log(repr(e)))
+        security.seclog.warning(
+            "on_security_event failed event=%s user_id=%s: %s", event, line["id"], security.for_log(repr(e))
+        )
 
 
 def _access_notice(self, event: str, user_id, details: dict) -> None:
@@ -70,9 +76,13 @@ def _access_notice(self, event: str, user_id, details: dict) -> None:
         if not u or u["is_service"] or not u["email"] or not _proof_on_account(u):
             return
         what = self.t("notice." + event, failures=details.get("failures", ""))
-        text = self.t("mail.access.text", name=u["username"], what=what,
-                      time=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(when)),
-                      ip=security.for_log(ip) or self.t("mail.unknown"))
+        text = self.t(
+            "mail.access.text",
+            name=u["username"],
+            what=what,
+            time=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(when)),
+            ip=security.for_log(ip) or self.t("mail.unknown"),
+        )
         self.send_mail(u["email"], self.t("mail.access.subject", what=what), text)
         self.store.audit_log("access_notice", u["username"], ip, f"event={event}")
 
@@ -102,6 +112,7 @@ def mail_configured(self) -> bool:
 def send_mail(self, to, subject, text, html=None):
     """Send a mail — via SMTP or the route set with `set_mailer`."""
     from .mailer import SMTPMailer
+
     fn = self._mailer_override or SMTPMailer(self.cfg)
     fn(to, subject, text, html)
 
@@ -122,8 +133,7 @@ def _mail_destination_ok(self, address, purpose, bucket="mail") -> bool:
     sign-in link, a repeatable lockout.
     """
     key_name = f"{bucket}:" + (norm_email(address) or "")
-    if self.rl.allow(key_name, self._sec("mail_per_address_max"),
-                     self._sec("mail_per_address_window_sec")):
+    if self.rl.allow(key_name, self._sec("mail_per_address_max"), self._sec("mail_per_address_window_sec")):
         return True
     self.audit("mail_ratelimit", detail=f"{purpose} to={address}")
     return False
@@ -161,6 +171,7 @@ def after_response(self, resp, task, on_overflow=None):
     """Run `task()` only AFTER the response has been sent, in the own mail worker
     (`mailer.Outbox`, R4-05/B6-6). Returns `resp`."""
     from starlette.background import BackgroundTask
+
     resp.background = BackgroundTask(self._outbox.afterwards(task, on_overflow))
     return resp
 
@@ -186,5 +197,8 @@ def _token_rejected(self, purpose, request: Optional[Request] = None, reason="in
     if self.rl.allow("audit:token_invalid", self._TOKEN_AUDIT_MAX, window):
         self.audit("token_invalid", ip=ip, detail=f"purpose={purpose} reason={reason}")
     elif self.rl.allow("audit:token_invalid_throttled", 1, window):
-        self.audit("token_invalid_throttled", ip=ip,
-                   detail=f"more than {self._TOKEN_AUDIT_MAX} in {window}s — further ones only in the security log")
+        self.audit(
+            "token_invalid_throttled",
+            ip=ip,
+            detail=f"more than {self._TOKEN_AUDIT_MAX} in {window}s — further ones only in the security log",
+        )

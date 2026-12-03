@@ -6,6 +6,7 @@ Thread-safe via a lock + `check_same_thread=False` (FastAPI workers share the in
 What happens with a read-only, full or locked database and with a jump of the system clock
 is described for operators in `docs/OPERATIONS.md` (failure behaviour).
 """
+
 from __future__ import annotations
 import contextlib
 import hashlib
@@ -71,6 +72,7 @@ def key_kind_of(row) -> str:
     except (IndexError, KeyError, TypeError):
         return "automation"
 
+
 def norm_email(email) -> Optional[str]:
     """Store an email canonically: NFKC, trimmed, lowercase, domain as A-label. `None` stays `None`.
 
@@ -115,12 +117,13 @@ def read_setting(path: str, key: str) -> Optional[str]:
     write) — None when the file, its table or the key is missing. For a tenant's sign-in, read before its `TinySesam`
     is built (T-174)."""
     from urllib.parse import quote
+
     if not os.path.exists(path):
         return None
     db = sqlite3.connect(f"file:{quote(os.path.abspath(path))}?mode=ro", uri=True, timeout=10)
     try:
         row = db.execute("SELECT value FROM setting WHERE key=?", (key,)).fetchone()
-    except sqlite3.OperationalError:     # a file without the table (a fresh one before its schema)
+    except sqlite3.OperationalError:  # a file without the table (a fresh one before its schema)
         row = None
     finally:
         db.close()
@@ -275,12 +278,13 @@ class _Clock:
 
         def _mono():
             return time.monotonic()
+
         self.wall = wall or _wall
         self.mono = mono or _mono
         self._lock = threading.Lock()
-        self._state = 0.0          # last issued time (wall-clock scale)
-        self._mono = None          # monotonic time at that issue
-        self._reported = False     # lag already reported? (one line per jump, not per request)
+        self._state = 0.0  # last issued time (wall-clock scale)
+        self._mono = None  # monotonic time at that issue
+        self._reported = False  # lag already reported? (one line per jump, not per request)
 
     def now(self) -> int:
         with self._lock:
@@ -327,7 +331,9 @@ class _Clock:
                 "or wrong date after startup). TinySesam keeps counting monotonically so that "
                 "expired sessions and one-time tokens do not become valid again (after a "
                 "restart from the last saved state, at most one minute old) — "
-                "check the time (NTP).", int(backlog))
+                "check the time (NTP).",
+                int(backlog),
+            )
         elif backlog <= self.WARN_FROM_SEC:
             self._reported = False
 
@@ -368,8 +374,10 @@ def attempt_deadline(seconds) -> int:
     except (TypeError, ValueError, OverflowError):
         raise ValueError(f"attempts_older_than_sec={seconds!r} is not a whole number of seconds.") from None
     if not 0 <= number <= ATTEMPT_DEADLINE_MAX_SEC:
-        raise ValueError(f"attempts_older_than_sec={number} is outside 0…{ATTEMPT_DEADLINE_MAX_SEC} "
-                         "(seconds). 0 clears all failed attempts.")
+        raise ValueError(
+            f"attempts_older_than_sec={number} is outside 0…{ATTEMPT_DEADLINE_MAX_SEC} "
+            "(seconds). 0 clears all failed attempts."
+        )
     return number
 
 
@@ -401,108 +409,342 @@ def read_payload(text) -> Optional[dict]:
 #: OAuth never loads its queries. `tests/test_store_parts.py` pins that this index and the parts agree.
 _PART_METHODS = {
     "apikeys": (
-        "add_api_key", "api_key_before_pepper", "api_key_owner", "app_password", "app_password_add", "app_password_by_digest",
-        "app_password_revoke", "app_password_used", "app_passwords", "app_passwords_active",
-        "app_passwords_revoke_all", "app_passwords_with_kid", "count_active_api_keys", "get_api_key",
-        "get_api_key_by_hash", "list_api_keys", "open_token", "revoke_api_key", "revoke_user_api_keys",
-        "source_mail_since", "touch_api_key",
+        "add_api_key",
+        "api_key_before_pepper",
+        "api_key_owner",
+        "app_password",
+        "app_password_add",
+        "app_password_by_digest",
+        "app_password_revoke",
+        "app_password_used",
+        "app_passwords",
+        "app_passwords_active",
+        "app_passwords_revoke_all",
+        "app_passwords_with_kid",
+        "count_active_api_keys",
+        "get_api_key",
+        "get_api_key_by_hash",
+        "list_api_keys",
+        "open_token",
+        "revoke_api_key",
+        "revoke_user_api_keys",
+        "source_mail_since",
+        "touch_api_key",
     ),
     "approvals": (
-        "add_approval", "approval_rejections", "approval_transition", "count_approvals_open_by",
-        "count_approvals_pending", "count_approvals_since", "gc_approvals", "get_approval",
-        "list_approvals_pending", "set_approval_fields",
+        "add_approval",
+        "approval_rejections",
+        "approval_transition",
+        "count_approvals_open_by",
+        "count_approvals_pending",
+        "count_approvals_since",
+        "gc_approvals",
+        "get_approval",
+        "list_approvals_pending",
+        "set_approval_fields",
     ),
     "audit": (
-        "_earlier_identifiers", "_replace_own_values", "anonymize_audit", "audit_log", "gc_audit",
+        "_earlier_identifiers",
+        "_replace_own_values",
+        "anonymize_audit",
+        "audit_log",
+        "gc_audit",
         "recent_audit",
     ),
     "factors": (
-        "_check_v2_only", "add_recovery_codes", "add_webauthn", "confirm_totp", "consume_recovery_code",
-        "consume_totp_step", "count_recovery_codes", "delete_pin", "delete_recovery_codes", "delete_totp",
-        "delete_webauthn", "extract_secrets", "get_password_hash", "get_pin_hash", "get_totp",
-        "get_webauthn_by_credid", "confirmed_totp_users", "has_confirmed_totp", "has_pin", "list_webauthn", "old_format_count",
-        "recovery_codes_before", "set_password_hash", "set_pin_hash", "set_totp", "update_webauthn_signcount",
+        "_check_v2_only",
+        "add_recovery_codes",
+        "add_webauthn",
+        "confirm_totp",
+        "consume_recovery_code",
+        "consume_totp_step",
+        "count_recovery_codes",
+        "delete_pin",
+        "delete_recovery_codes",
+        "delete_totp",
+        "delete_webauthn",
+        "extract_secrets",
+        "get_password_hash",
+        "get_pin_hash",
+        "get_totp",
+        "get_webauthn_by_credid",
+        "confirmed_totp_users",
+        "has_confirmed_totp",
+        "has_pin",
+        "list_webauthn",
+        "old_format_count",
+        "recovery_codes_before",
+        "set_password_hash",
+        "set_pin_hash",
+        "set_totp",
+        "update_webauthn_signcount",
     ),
     "trust": (
-        "gc_trust", "remembered_browsers_before", "trust_add", "trust_by_digest", "trust_list", "trust_revoke",
+        "gc_trust",
+        "remembered_browsers_before",
+        "trust_add",
+        "trust_by_digest",
+        "trust_list",
+        "trust_revoke",
         "trust_touch",
     ),
     "federation": (
-        "account_sources", "clear_sign_in_factors", "close_name_binding", "confirm_idp", "discard_oidc_session", "federation_since",
-        "get_federated_identifier", "get_federated_user", "get_oidc_user", "has_foreign_identity",
-        "idp_refused", "is_oidc_account", "link_federated", "link_oidc", "mark_first_login", "mark_login",
-        "name_binding_close", "name_binding_closed", "name_binding_unclosed", "oidc_session_handle", "open_name_binding",
-        "password_must_change", "rebind", "set_mfa_enroll_until", "set_password_must_change",
-        "unlink_federated", "unlink_oidc", "without_binding",
+        "account_sources",
+        "clear_sign_in_factors",
+        "close_name_binding",
+        "confirm_idp",
+        "discard_oidc_session",
+        "federation_since",
+        "get_federated_identifier",
+        "get_federated_user",
+        "get_oidc_user",
+        "has_foreign_identity",
+        "idp_refused",
+        "is_oidc_account",
+        "link_federated",
+        "link_oidc",
+        "mark_first_login",
+        "mark_login",
+        "name_binding_close",
+        "name_binding_closed",
+        "name_binding_unclosed",
+        "oidc_session_handle",
+        "open_name_binding",
+        "password_must_change",
+        "rebind",
+        "set_mfa_enroll_until",
+        "set_password_must_change",
+        "unlink_federated",
+        "unlink_oidc",
+        "without_binding",
     ),
     "gate": (
-        "claim_oidc_session", "confirm_oidc_grant", "create_gate_link", "drop_oidc_grant",
-        "drop_oidc_grants_for_user", "gate_is_signed_out", "gate_link_handle", "gate_resume", "gate_sign_out",
-        "get_oidc_grant", "get_oidc_id_token", "get_oidc_session", "get_oidc_sessions", "list_oidc_grants",
-        "move_oidc_session", "oidc_refresh_plain", "oidc_session_checked", "put_oidc_grant", "remove_gate_link",
-        "set_oidc_id_token", "set_oidc_session",
+        "claim_oidc_session",
+        "confirm_oidc_grant",
+        "create_gate_link",
+        "drop_oidc_grant",
+        "drop_oidc_grants_for_user",
+        "gate_is_signed_out",
+        "gate_link_handle",
+        "gate_resume",
+        "gate_sign_out",
+        "get_oidc_grant",
+        "get_oidc_id_token",
+        "get_oidc_session",
+        "get_oidc_sessions",
+        "list_oidc_grants",
+        "move_oidc_session",
+        "oidc_refresh_plain",
+        "oidc_session_checked",
+        "put_oidc_grant",
+        "remove_gate_link",
+        "set_oidc_id_token",
+        "set_oidc_session",
     ),
     "keys": (
-        "_key_insert", "_open", "_seal", "ciphertext_counts", "key_ring_create", "key_ring_retire",
-        "key_ring_rotate", "key_ring_rows", "reencrypt",
+        "_key_insert",
+        "_open",
+        "_seal",
+        "ciphertext_counts",
+        "key_ring_create",
+        "key_ring_retire",
+        "key_ring_rotate",
+        "key_ring_rows",
+        "reencrypt",
     ),
     "oauth": (
-        "_oauth_insert_key", "_oauth_insert_tokens", "gc_oauth", "oauth_add_client",
-        "oauth_add_client_key", "oauth_add_code", "oauth_add_request", "oauth_arm_consent_pairing",
-        "oauth_armed_consent_pairing", "oauth_client", "oauth_client_keys", "oauth_code", "oauth_consume_code",
-        "oauth_count_idle_clients", "oauth_create_grant", "oauth_drop_successor", "oauth_evict_idle_client",
-        "oauth_grant", "oauth_grants", "oauth_live_tokens_before", "oauth_mark_code_reused",
-        "oauth_note_assertion", "oauth_pair_service", "oauth_release_consent_pairing",
-        "oauth_replace_consent_pairing", "oauth_request", "oauth_revoke_grant", "oauth_revoke_service",
-        "oauth_rotate", "oauth_service", "oauth_service_ids", "oauth_service_token", "oauth_services",
-        "oauth_take_request", "oauth_token", "oauth_touch_client", "oauth_touch_grant",
-        "oauth_use_consent_pairing", "oauth_user_grant_ids", "open_oauth_successor", "revoke_user_access",
+        "_oauth_insert_key",
+        "_oauth_insert_tokens",
+        "gc_oauth",
+        "oauth_add_client",
+        "oauth_add_client_key",
+        "oauth_add_code",
+        "oauth_add_request",
+        "oauth_arm_consent_pairing",
+        "oauth_armed_consent_pairing",
+        "oauth_client",
+        "oauth_client_keys",
+        "oauth_code",
+        "oauth_consume_code",
+        "oauth_count_idle_clients",
+        "oauth_create_grant",
+        "oauth_drop_successor",
+        "oauth_evict_idle_client",
+        "oauth_grant",
+        "oauth_grants",
+        "oauth_live_tokens_before",
+        "oauth_mark_code_reused",
+        "oauth_note_assertion",
+        "oauth_pair_service",
+        "oauth_release_consent_pairing",
+        "oauth_replace_consent_pairing",
+        "oauth_request",
+        "oauth_revoke_grant",
+        "oauth_revoke_service",
+        "oauth_rotate",
+        "oauth_service",
+        "oauth_service_ids",
+        "oauth_service_token",
+        "oauth_services",
+        "oauth_take_request",
+        "oauth_token",
+        "oauth_touch_client",
+        "oauth_touch_grant",
+        "oauth_use_consent_pairing",
+        "oauth_user_grant_ids",
+        "open_oauth_successor",
+        "revoke_user_access",
         "seal_oauth_successor",
     ),
     "permissions": (
-        "active_permission_count", "app_permission_rows", "current_permissions", "delete_orphaned_permission",
-        "effective_permissions", "get_app_permission", "grant_role_permission", "has_role_permissions",
-        "permission_apps", "revoke_role_permission", "role_permissions", "suspend_assignments_of_removed_roles", "sync_permissions",
+        "active_permission_count",
+        "app_permission_rows",
+        "current_permissions",
+        "delete_orphaned_permission",
+        "effective_permissions",
+        "get_app_permission",
+        "grant_role_permission",
+        "has_role_permissions",
+        "permission_apps",
+        "revoke_role_permission",
+        "role_permissions",
+        "suspend_assignments_of_removed_roles",
+        "sync_permissions",
     ),
     "roles": (
-        "_catalog_hook", "_role_usage_locked", "add_catalog_roles", "catalog_roles",
-        "delete_catalog_roles_if_unused", "idp_group_notes", "idp_role_deliveries", "idp_role_sources", "import_idp_roles",
-        "note_idp_groups", "role_usage", "roles_in_use",
+        "_catalog_hook",
+        "_role_usage_locked",
+        "add_catalog_roles",
+        "catalog_roles",
+        "delete_catalog_roles_if_unused",
+        "idp_group_notes",
+        "idp_role_deliveries",
+        "idp_role_sources",
+        "import_idp_roles",
+        "note_idp_groups",
+        "role_usage",
+        "roles_in_use",
     ),
     "sessions": (
-        "backdate_confirmation", "create_session",
-        "delete_session", "delete_session_by_handle", "delete_user_sessions", "delete_user_sessions_except",
+        "backdate_confirmation",
+        "create_session",
+        "delete_session",
+        "delete_session_by_handle",
+        "delete_user_sessions",
+        "delete_user_sessions_except",
         "end_session_by_public_handle",
-        "gc_sessions", "get_session", "get_session_by_handle", "list_sessions", "rewrite_api_key_digest",
-        "rotate_session", "session_hash", "sessions_live_before", "set_session_end_others",
-        "set_session_factors", "set_session_mfa", "set_session_stay", "token_digest", "token_digests",
+        "gc_sessions",
+        "get_session",
+        "get_session_by_handle",
+        "list_sessions",
+        "rewrite_api_key_digest",
+        "rotate_session",
+        "session_hash",
+        "sessions_live_before",
+        "set_session_end_others",
+        "set_session_factors",
+        "set_session_mfa",
+        "set_session_stay",
+        "token_digest",
+        "token_digests",
         "tokens_live_before",
     ),
     "throttle": (
-        "_fails_query", "_series_confirmed", "_series_minus", "_series_plus", "_series_sum", "cancel_attempt",
-        "clear_fails", "count_fails", "delete_attempts_for", "delete_failure_series", "failure_series",
-        "failure_series_confirmed", "failure_series_without", "finish_attempt", "gc_attempts",
-        "gc_failure_series", "increase_failure_series", "lower_failure_series", "record_attempt",
+        "_fails_query",
+        "_series_confirmed",
+        "_series_minus",
+        "_series_plus",
+        "_series_sum",
+        "cancel_attempt",
+        "clear_fails",
+        "count_fails",
+        "delete_attempts_for",
+        "delete_failure_series",
+        "failure_series",
+        "failure_series_confirmed",
+        "failure_series_without",
+        "finish_attempt",
+        "gc_attempts",
+        "gc_failure_series",
+        "increase_failure_series",
+        "lower_failure_series",
+        "record_attempt",
         "reserve_attempt",
     ),
     "tokens": (
-        "add_magic_token", "add_resource_unlock", "approve_qr_token", "delete_resource_secret",
-        "delete_resource_unlocks", "expire_magic_token", "gc_magic_tokens", "gc_resource_unlocks",
-        "gc_unconfirmed_accounts", "get_magic_token", "get_resource_secret", "is_resource_unlocked",
-        "list_resource_secrets", "move_resource_unlocks", "revoke_user_magic_tokens", "set_resource_secret",
-        "unconfirmed_accounts", "use_magic_token",
+        "add_magic_token",
+        "add_resource_unlock",
+        "approve_qr_token",
+        "delete_resource_secret",
+        "delete_resource_unlocks",
+        "expire_magic_token",
+        "gc_magic_tokens",
+        "gc_resource_unlocks",
+        "gc_unconfirmed_accounts",
+        "get_magic_token",
+        "get_resource_secret",
+        "is_resource_unlocked",
+        "list_resource_secrets",
+        "move_resource_unlocks",
+        "revoke_user_magic_tokens",
+        "set_resource_secret",
+        "unconfirmed_accounts",
+        "use_magic_token",
     ),
     "users": (
-        "_remember_directory_name", "_rewrite", "_set_identifier", "account_by_bucket",
-        "account_footprint", "account_with_binding_name", "account_with_directory_name", "address_proven",
-        "address_switch", "adopt_account", "bucket_collisions", "bucket_of_another", "cancel_deletion",
-        "confirmation_enable", "count_identifiers", "count_managed", "count_people", "count_up", "counter", "create_user",
-        "delete_user", "deletion_guard", "email_taken", "gc_provisioning", "get_roles", "get_user",
-        "get_user_by_email", "get_user_by_name", "identifier_collisions", "identifier_limits", "list_managed",
-        "list_users", "lock_by_app", "managed_counts", "merge_roles", "owner_count", "release_account",
-        "release_directory_name", "remove_account", "schedule_deletion", "set_admin", "set_admin_from_idp",
-        "set_binding_name", "set_disabled", "set_display_name", "set_email", "set_email_verified", "set_owner",
-        "set_roles", "set_username", "setup_limit", "unlock_by_app", "user_count",
+        "_remember_directory_name",
+        "_rewrite",
+        "_set_identifier",
+        "account_by_bucket",
+        "account_footprint",
+        "account_with_binding_name",
+        "account_with_directory_name",
+        "address_proven",
+        "address_switch",
+        "adopt_account",
+        "bucket_collisions",
+        "bucket_of_another",
+        "cancel_deletion",
+        "confirmation_enable",
+        "count_identifiers",
+        "count_managed",
+        "count_people",
+        "count_up",
+        "counter",
+        "create_user",
+        "delete_user",
+        "deletion_guard",
+        "email_taken",
+        "gc_provisioning",
+        "get_roles",
+        "get_user",
+        "get_user_by_email",
+        "get_user_by_name",
+        "identifier_collisions",
+        "identifier_limits",
+        "list_managed",
+        "list_users",
+        "lock_by_app",
+        "managed_counts",
+        "merge_roles",
+        "owner_count",
+        "release_account",
+        "release_directory_name",
+        "remove_account",
+        "schedule_deletion",
+        "set_admin",
+        "set_admin_from_idp",
+        "set_binding_name",
+        "set_disabled",
+        "set_display_name",
+        "set_email",
+        "set_email_verified",
+        "set_owner",
+        "set_roles",
+        "set_username",
+        "setup_limit",
+        "unlock_by_app",
+        "user_count",
     ),
 }
 _PARTS = {name: part for part, names in _PART_METHODS.items() for name in names}
@@ -517,6 +759,7 @@ class _StoreParts(type):
         if part is None:
             raise AttributeError(f"type object {cls.__name__!r} has no attribute {name!r}")
         import importlib
+
         setattr(cls, name, getattr(importlib.import_module(f"{__package__}._store_{part}"), name))
         return getattr(cls, name)
 
@@ -543,21 +786,24 @@ class Store(metaclass=_StoreParts):
         until it is missing)."""
         h = str(value or "")
         if len(h) != 64 or any(c not in "0123456789abcdef" for c in h):
-            raise ValueError("Session handle expected (token_hash from the session row), "
-                             f"not a plaintext token: {h[:12]!r}…")
+            raise ValueError(
+                f"Session handle expected (token_hash from the session row), not a plaintext token: {h[:12]!r}…"
+            )
         return h
 
     @staticmethod
     def _token_digest(pepper: bytes, kind: str, raw: str) -> str:
         """HMAC-SHA-256 with the pepper over label, kind and the token itself (the tokens are random, no password)."""
-        return hmac.new(pepper, b"tinysesam/token/v1\x00" + kind.encode("ascii") + b"\x00" + (raw or "").encode(),
-                        hashlib.sha256).hexdigest()
+        return hmac.new(
+            pepper, b"tinysesam/token/v1\x00" + kind.encode("ascii") + b"\x00" + (raw or "").encode(), hashlib.sha256
+        ).hexdigest()
 
     @staticmethod
     def _session_digest(pepper: bytes, plain_sha256: str) -> str:
         """HMAC with the pepper over the sha256 of the token (T-71; the label names the format)."""
-        return hmac.new(pepper, b"tinysesam/session-handle/v1\x00" + plain_sha256.encode("ascii"),
-                        hashlib.sha256).hexdigest()
+        return hmac.new(
+            pepper, b"tinysesam/session-handle/v1\x00" + plain_sha256.encode("ascii"), hashlib.sha256
+        ).hexdigest()
 
     @staticmethod
     def _slot(line, name):
@@ -583,9 +829,8 @@ class Store(metaclass=_StoreParts):
             try:
                 os.close(os.open(db_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, self.FILE_PERMISSIONS))
             except OSError:
-                new = False                      # directory missing or similar — sqlite3 reports it right away
-        self.db = sqlite3.connect(db_path, check_same_thread=False,
-                                  timeout=self.BUSY_TIMEOUT_MS / 1000)
+                new = False  # directory missing or similar — sqlite3 reports it right away
+        self.db = sqlite3.connect(db_path, check_same_thread=False, timeout=self.BUSY_TIMEOUT_MS / 1000)
         self.db.row_factory = sqlite3.Row
         # Explicitly, not as the silent default of Python's `sqlite3` (5 s): the value decides
         # whether a second writer — another worker, `tinysesam` on the command line, a
@@ -606,8 +851,8 @@ class Store(metaclass=_StoreParts):
         # never in schema, trigger or index: there it would break every writer without it (`_trigger_sql`).
         self.db.create_function("tinysesam_identifier", 1, _identifier_sql, deterministic=True)
         self._lock = threading.Lock()
-        self._clock_secured: Optional[float] = None   # monotonic time of the last saved clock state
-        self._written: Optional[float] = None     # monotonic time of the last successful commit
+        self._clock_secured: Optional[float] = None  # monotonic time of the last saved clock state
+        self._written: Optional[float] = None  # monotonic time of the last successful commit
         self._open_schema()
         self._check_file_permissions(db_path, new)
         _CLOCK.at_least(self._youngest_timestamp())
@@ -633,11 +878,13 @@ class Store(metaclass=_StoreParts):
 
         Only points in time at which something HAPPENED (created, logged), no deadlines: an
         `expires_at` is in the future by design and would set the clock ahead."""
-        queries = ("SELECT MAX(created_at) AS t FROM session",
-                    "SELECT MAX(created_at) AS t FROM magic_token",
-                    "SELECT ts AS t FROM audit ORDER BY id DESC LIMIT 1",
-                    "SELECT ts AS t FROM login_attempt ORDER BY id DESC LIMIT 1",
-                    f"SELECT CAST(value AS INTEGER) AS t FROM setting WHERE key='{self.CLOCK_STATE}'")
+        queries = (
+            "SELECT MAX(created_at) AS t FROM session",
+            "SELECT MAX(created_at) AS t FROM magic_token",
+            "SELECT ts AS t FROM audit ORDER BY id DESC LIMIT 1",
+            "SELECT ts AS t FROM login_attempt ORDER BY id DESC LIMIT 1",
+            f"SELECT CAST(value AS INTEGER) AS t FROM setting WHERE key='{self.CLOCK_STATE}'",
+        )
         values = []
         for sql in queries:
             try:
@@ -666,11 +913,15 @@ class Store(metaclass=_StoreParts):
                 if os.path.exists(path) and stat.S_IMODE(os.stat(path).st_mode) != mode:
                     os.chmod(path, mode)
             except OSError:
-                pass                              # file system without permissions (Windows, some mounts)
+                pass  # file system without permissions (Windows, some mounts)
         if not new and mode & 0o077:
             logging.getLogger("tinysesam").warning(
                 "The database %s is readable by other accounts (%o). It contains password hashes "
-                "and TOTP secrets. Tighten it: chmod 600 %s", db_path, mode, db_path)
+                "and TOTP secrets. Tighten it: chmod 600 %s",
+                db_path,
+                mode,
+                db_path,
+            )
 
     #: State of the schema (`PRAGMA user_version`). Raised by one with every change to SCHEMA after the baseline,
     #: together with ONE migration step from the state before (`_open_schema`) and a test that opens a baseline
@@ -729,11 +980,13 @@ class Store(metaclass=_StoreParts):
         if tables & set(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)):
             self.db.close()
             from .errors import ConfigError
+
             raise ConfigError(
                 f"The database {path} carries schema {present}; this TinySesam version opens schema "
                 f"{self.BASELINE_SCHEMA} and newer only. Update in two steps: first to TinySesam "
                 f"{self.LAST_MIGRATING_RELEASE} (start it once, it migrates the database, then run `tinysesam keys "
-                f"reencrypt --db {path}`), then to this version. Nothing was written. docs/OPERATIONS.md \"Updating\".")
+                f'reencrypt --db {path}`), then to this version. Nothing was written. docs/OPERATIONS.md "Updating".'
+            )
 
     def _open_schema(self) -> None:
         """Create what a new database lacks — in one transaction (`_writing`); the version check ran before
@@ -754,28 +1007,41 @@ class Store(metaclass=_StoreParts):
             # Email unique (login identifier) — partial, so that accounts without an email stay allowed. Data with
             # duplicates (written around TinySesam): the index cannot be created → say so loudly, do not crash.
             try:
-                self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email "
-                                "ON users(lower(email)) WHERE email IS NOT NULL AND email <> ''")
+                self.db.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email "
+                    "ON users(lower(email)) WHERE email IS NOT NULL AND email <> ''"
+                )
             except sqlite3.IntegrityError:
-                log.warning("users.email contains duplicates — uniqueness index not created. "
-                            "Clean up duplicate addresses, otherwise login by e-mail is ambiguous.")
+                log.warning(
+                    "users.email contains duplicates — uniqueness index not created. "
+                    "Clean up duplicate addresses, otherwise login by e-mail is ambiguous."
+                )
             # The triggers over the buckets (recompute and identifier space, see `_trigger_sql`). A file on which they
             # cannot be created (read-only) must not prevent the start: no new account is created there anyway, and
             # the pre-check (`identifier_taken`) remains. It is still reported.
             try:
                 self._set_trigger()
             except sqlite3.OperationalError as e:
-                log.warning("Triggers over username and address not created (%s): the database only enforces the "
-                            "shared identifier space after a start with write access.", e)
+                log.warning(
+                    "Triggers over username and address not created (%s): the database only enforces the "
+                    "shared identifier space after a start with write access.",
+                    e,
+                )
             self._catch_up_owner()
             if self.BASELINE_SCHEMA <= present < 29:
                 # The step to 29: a handle for every session that exists (new ones get theirs from the trigger).
-                self.db.execute("INSERT OR IGNORE INTO session_handle(token_hash, handle) SELECT token_hash, "
-                                "lower(hex(randomblob(16))) FROM session WHERE successor IS NULL")
+                self.db.execute(
+                    "INSERT OR IGNORE INTO session_handle(token_hash, handle) SELECT token_hash, "
+                    "lower(hex(randomblob(16))) FROM session WHERE successor IS NULL"
+                )
             if present > self.SCHEMA_VERSION:
-                log.warning("The database carries schema version %d, this TinySesam version only knows %d. It comes "
-                            "from a newer version — writing with this one can leave data incomplete. Install the "
-                            "matching version or restore the file from a backup.", present, self.SCHEMA_VERSION)
+                log.warning(
+                    "The database carries schema version %d, this TinySesam version only knows %d. It comes "
+                    "from a newer version — writing with this one can leave data incomplete. Install the "
+                    "matching version or restore the file from a backup.",
+                    present,
+                    self.SCHEMA_VERSION,
+                )
             elif present != self.SCHEMA_VERSION:
                 self.db.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
             self.db.commit()
@@ -783,8 +1049,11 @@ class Store(metaclass=_StoreParts):
         # Read-only: `account_by_bucket` checks such rows itself (`_backfill_pots`), so this must not stop the start.
         left = self._backfill_pots()
         if left:
-            log.warning("Counting buckets of %d account(s) not filled in: the database is not writable. The bucket "
-                        "check still sees them, only more slowly.", len(left))
+            log.warning(
+                "Counting buckets of %d account(s) not filled in: the database is not writable. The bucket "
+                "check still sees them, only more slowly.",
+                len(left),
+            )
 
     #: Message of the identifier triggers (`sqlite3.IntegrityError`): name or address falls into the
     #: counting bucket of ANOTHER account. Callers recognise the case by `IntegrityError`, not by the text.
@@ -856,35 +1125,54 @@ class Store(metaclass=_StoreParts):
         The lookup runs over `ix_users_folded_name`/`ix_users_folded_mail`/`ix_fed_directory_name_folded`, no
         scan: the work does not depend on the number of accounts (step counting in
         tests/test_identifier_space.py and tests/test_audit_round2.py)."""
+
         def new(column, old, id_from):
             other = "id IS NOT NEW.id AND " if id_from else ""
             foreign = "user_id IS NOT NEW.id AND " if id_from else ""
-            return (f"(NEW.{column} IS NOT {old} AND NEW.{column} <> '' AND (EXISTS (SELECT 1 FROM users "
-                    f"WHERE {other}(folded_name = NEW.{column} OR folded_mail = NEW.{column})) "
-                    f"OR EXISTS (SELECT 1 FROM federated_identity WHERE {foreign}directory_name_folded = NEW.{column})))")
+            return (
+                f"(NEW.{column} IS NOT {old} AND NEW.{column} <> '' AND (EXISTS (SELECT 1 FROM users "
+                f"WHERE {other}(folded_name = NEW.{column} OR folded_mail = NEW.{column})) "
+                f"OR EXISTS (SELECT 1 FROM federated_identity WHERE {foreign}directory_name_folded = NEW.{column})))"
+            )
+
         reject = f"BEGIN SELECT RAISE(ABORT, '{cls.IDENTIFIER_GRANT}'); END"
         kinds = (("username", "folded_name", "name"), ("email", "folded_mail", "mail"))
-        sql = [(f"trg_users_{bucket}",
+        sql = [
+            (
+                f"trg_users_{bucket}",
                 f"CREATE TRIGGER IF NOT EXISTS trg_users_{bucket} AFTER UPDATE OF {column} ON users "
                 f"WHEN NEW.{bucket} IS OLD.{bucket} AND NEW.{column} IS NOT OLD.{column} "
                 f"BEGIN UPDATE users SET {bucket} = NULL, {kind}_attempt_from = {cls.WL_ATTEMPT}, "
-                f"{kind}_audit_from = {cls.WL_AUDIT} WHERE id = NEW.id; END")
-               for column, bucket, kind in kinds]
-        sql += [(f"trg_users_change_{kind}",
-                 f"CREATE TRIGGER IF NOT EXISTS trg_users_change_{kind} AFTER UPDATE OF {bucket} ON users "
-                 f"WHEN NEW.{bucket} IS NOT NULL AND NEW.{bucket} IS NOT OLD.{bucket} "
-                 f"AND NEW.{column} IS NOT OLD.{column} "
-                 f"BEGIN UPDATE users SET {kind}_attempt_from = {cls.WL_ATTEMPT}, "
-                 f"{kind}_audit_from = {cls.WL_AUDIT} WHERE id = NEW.id; END")
-                for column, bucket, kind in kinds]
-        sql.append(("trg_users_identifier_insert",
-                    "CREATE TRIGGER IF NOT EXISTS trg_users_identifier_insert BEFORE INSERT ON users "
-                    f"WHEN {new('folded_name', 'NULL', False)} OR {new('folded_mail', 'NULL', False)} "
-                    + reject))
-        sql.append(("trg_users_identifier_update",
-                    "CREATE TRIGGER IF NOT EXISTS trg_users_identifier_update BEFORE UPDATE OF username, email "
-                    f"ON users WHEN {new('folded_name', 'OLD.folded_name', True)} "
-                    f"OR {new('folded_mail', 'OLD.folded_mail', True)} " + reject))
+                f"{kind}_audit_from = {cls.WL_AUDIT} WHERE id = NEW.id; END",
+            )
+            for column, bucket, kind in kinds
+        ]
+        sql += [
+            (
+                f"trg_users_change_{kind}",
+                f"CREATE TRIGGER IF NOT EXISTS trg_users_change_{kind} AFTER UPDATE OF {bucket} ON users "
+                f"WHEN NEW.{bucket} IS NOT NULL AND NEW.{bucket} IS NOT OLD.{bucket} "
+                f"AND NEW.{column} IS NOT OLD.{column} "
+                f"BEGIN UPDATE users SET {kind}_attempt_from = {cls.WL_ATTEMPT}, "
+                f"{kind}_audit_from = {cls.WL_AUDIT} WHERE id = NEW.id; END",
+            )
+            for column, bucket, kind in kinds
+        ]
+        sql.append(
+            (
+                "trg_users_identifier_insert",
+                "CREATE TRIGGER IF NOT EXISTS trg_users_identifier_insert BEFORE INSERT ON users "
+                f"WHEN {new('folded_name', 'NULL', False)} OR {new('folded_mail', 'NULL', False)} " + reject,
+            )
+        )
+        sql.append(
+            (
+                "trg_users_identifier_update",
+                "CREATE TRIGGER IF NOT EXISTS trg_users_identifier_update BEFORE UPDATE OF username, email "
+                f"ON users WHEN {new('folded_name', 'OLD.folded_name', True)} "
+                f"OR {new('folded_mail', 'OLD.folded_mail', True)} " + reject,
+            )
+        )
         return sql
 
     def _set_trigger(self) -> None:
@@ -897,8 +1185,9 @@ class Store(metaclass=_StoreParts):
         on a read-only file."""
         for name, sql in self._trigger_sql():
             should = " ".join(sql.replace(" IF NOT EXISTS", "", 1).split())
-            stands = self.db.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",
-                                    (name,)).fetchone()
+            stands = self.db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?", (name,)
+            ).fetchone()
             if stands is not None and " ".join(str(stands[0] or "").split()) == should:
                 continue
             if stands is not None:
@@ -918,21 +1207,25 @@ class Store(metaclass=_StoreParts):
         # an admin that no provider revokes anymore (attack on the second round, finding 1).
         # A locked admin would be an owner who cannot sign in (finding 2).
         u = self.db.execute(
-            "SELECT id, username FROM users WHERE is_admin = 1 AND is_service = 0 AND disabled = 0 "
-            "ORDER BY id LIMIT 1").fetchone()
+            "SELECT id, username FROM users WHERE is_admin = 1 AND is_service = 0 AND disabled = 0 ORDER BY id LIMIT 1"
+        ).fetchone()
         if u is None:
             if self.db.execute("SELECT 1 FROM users WHERE is_admin <> 0 LIMIT 1").fetchone():
                 logging.getLogger("tinysesam").warning(
                     "No owner: there are admins, but none active and set by hand (only ones "
                     "granted by the identity provider, or locked). Designate an owner: "
-                    "`tinysesam owner --db <file> <user>`.")
+                    "`tinysesam owner --db <file> <user>`."
+                )
             return
         self.db.execute("UPDATE users SET is_owner=1, is_admin=1 WHERE id=?", (u["id"],))
-        self.db.execute("INSERT INTO audit(ts, event, username, ip, detail) VALUES (?,?,?,?,?)",
-                        (_now(), "owner_grant", u["username"], None, "source=existing oldest_admin"))
+        self.db.execute(
+            "INSERT INTO audit(ts, event, username, ip, detail) VALUES (?,?,?,?,?)",
+            (_now(), "owner_grant", u["username"], None, "source=existing oldest_admin"),
+        )
         logging.getLogger("tinysesam").warning(
-            "Owner model: %s is now owner (oldest admin). Further owners are granted by an owner in the "
-            "admin panel.", u["username"])
+            "Owner model: %s is now owner (oldest admin). Further owners are granted by an owner in the admin panel.",
+            u["username"],
+        )
 
     def _write_pots(self, lines) -> None:
         """Compute `folded_name`/`folded_mail` for these account rows (without commit, under `_lock`).
@@ -942,8 +1235,11 @@ class Store(metaclass=_StoreParts):
         recomputes — instead of the bucket of the old name remaining here."""
         self.db.executemany(
             "UPDATE users SET folded_name=?, folded_mail=? WHERE id=? AND username IS ? AND email IS ?",
-            [(norm_identifier(z["username"]), norm_identifier(z["email"]), z["id"], z["username"], z["email"])
-             for z in lines])
+            [
+                (norm_identifier(z["username"]), norm_identifier(z["email"]), z["id"], z["username"], z["email"])
+                for z in lines
+            ],
+        )
 
     def _backfill_pots(self) -> list:
         """Backfill missing counting buckets — the rows of another writer (see `folded_name`).
@@ -976,7 +1272,7 @@ class Store(metaclass=_StoreParts):
         try:
             self.db.rollback()
         except sqlite3.Error:
-            pass     # connection closed or similar — then nothing is left open either
+            pass  # connection closed or similar — then nothing is left open either
 
     def _begin_immediate(self) -> None:
         """`BEGIN IMMEDIATE` for a self-managed transaction (under `_lock`) — counting and
@@ -989,7 +1285,8 @@ class Store(metaclass=_StoreParts):
             # it is an error elsewhere.
             logging.getLogger("tinysesam").warning(
                 "Open transaction found on the database connection (remnant of a "
-                "failed write) — discarded before the sign-in attempt counts.")
+                "failed write) — discarded before the sign-in attempt counts."
+            )
             self._discard()
         self.db.execute("BEGIN IMMEDIATE")
 
@@ -1049,10 +1346,11 @@ class Store(metaclass=_StoreParts):
         there `now()` is still the wrong wall clock of a boot with an old date. A blind
         overwrite would delete exactly the state that is about to raise the clock."""
         now_s = _now()
-        self.db.execute("INSERT OR IGNORE INTO setting(key, value) VALUES (?, ?)",
-                        (self.CLOCK_STATE, str(now_s)))
-        self.db.execute("UPDATE setting SET value=? WHERE key=? AND CAST(value AS INTEGER) < ?",
-                        (str(now_s), self.CLOCK_STATE, now_s))
+        self.db.execute("INSERT OR IGNORE INTO setting(key, value) VALUES (?, ?)", (self.CLOCK_STATE, str(now_s)))
+        self.db.execute(
+            "UPDATE setting SET value=? WHERE key=? AND CAST(value AS INTEGER) < ?",
+            (str(now_s), self.CLOCK_STATE, now_s),
+        )
 
     @staticmethod
     def _fresh(since, m, deadline) -> bool:
@@ -1111,10 +1409,15 @@ class Store(metaclass=_StoreParts):
     ENCRYPTED = (
         ("totp_cred.secret", "SELECT rowid AS rid, secret AS value, user_id FROM totp_cred"),
         ("oidc_session.refresh", "SELECT rowid AS rid, refresh AS value, client, sub FROM oidc_session"),
-        ("oidc_id_token.id_token", "SELECT t.rowid AS rid, t.id_token AS value, t.client, s.user_id "
-                                   "FROM oidc_id_token t JOIN session s ON s.token_hash = t.token_hash"),
-        ("oauth_token.successor", "SELECT rowid AS rid, successor AS value, token_hash FROM oauth_token "
-                                  "WHERE successor IS NOT NULL"),
+        (
+            "oidc_id_token.id_token",
+            "SELECT t.rowid AS rid, t.id_token AS value, t.client, s.user_id "
+            "FROM oidc_id_token t JOIN session s ON s.token_hash = t.token_hash",
+        ),
+        (
+            "oauth_token.successor",
+            "SELECT rowid AS rid, successor AS value, token_hash FROM oauth_token WHERE successor IS NOT NULL",
+        ),
         ("key_material.material", "SELECT rowid AS rid, material AS value, purpose, kid FROM key_material"),
     )
 
@@ -1135,6 +1438,7 @@ class Store(metaclass=_StoreParts):
         """(value expression, FROM and WHERE) of every place a `v2` value is stored: each encrypted column, and each
         secret inside an encrypted setting (B-24: the provider secret of a tenant's sign-in choice, T-174)."""
         from ._tenant_sign_in import SETTING, secret_paths
+
         out = []
         for column, _select in cls.ENCRYPTED:
             table, col = column.split(".")
@@ -1179,9 +1483,15 @@ class Store(metaclass=_StoreParts):
     # second factor of any account.
 
     #: The kind of a token digest → the column it is looked up in (None: compared by the caller, not looked up).
-    TOKEN_KINDS = {"apikey": ("api_key", "key_hash"), "magic": ("magic_token", "token_hash"), "qr-device": None,
-                   "recovery": ("recovery_code", "code_hash"), "gatecode": None, "gatebinding": None,
-                   "trusted": ("trusted_browser", "token_hash")}
+    TOKEN_KINDS = {
+        "apikey": ("api_key", "key_hash"),
+        "magic": ("magic_token", "token_hash"),
+        "qr-device": None,
+        "recovery": ("recovery_code", "code_hash"),
+        "gatecode": None,
+        "gatebinding": None,
+        "trusted": ("trusted_browser", "token_hash"),
+    }
 
     #: Inactivity limits in seconds (without / with "stay signed in"), 0 = off. Set by the
     #: manager from the configuration (F-05); the store alone knows none.
@@ -1279,8 +1589,9 @@ class Store(metaclass=_StoreParts):
         return self._exec("DELETE FROM trusted_browser WHERE user_id=?", (int(user_id),)).rowcount
 
     def put_flow(self, key, data: dict, ttl=600):
-        self._exec("INSERT OR REPLACE INTO flow(key, data, expires_at) VALUES (?,?,?)",
-                   (key, json.dumps(data), _now() + ttl))
+        self._exec(
+            "INSERT OR REPLACE INTO flow(key, data, expires_at) VALUES (?,?,?)", (key, json.dumps(data), _now() + ttl)
+        )
         if self._flow_gc_at is None or time.monotonic() - self._flow_gc_at >= self.FLOW_GC_SEC:
             self._flow_gc_at = time.monotonic()
             self.gc_flow()
@@ -1301,7 +1612,7 @@ class Store(metaclass=_StoreParts):
             away = self.db.execute("DELETE FROM flow WHERE key=?", (key,)).rowcount
             self.db.commit()
         if away != 1:
-            return None                 # another caller consumed it first
+            return None  # another caller consumed it first
         if r["expires_at"] < _now():
             return None
         try:
@@ -1316,8 +1627,10 @@ class Store(metaclass=_StoreParts):
         `gc_flow` removes the rest."""
         with self._writing():
             self.db.execute("DELETE FROM flow WHERE key=? AND expires_at < ?", (key, _now()))
-            won = self.db.execute("INSERT OR IGNORE INTO flow(key, data, expires_at) VALUES (?, '{}', ?)",
-                                  (key, _now() + max(int(ttl), 1))).rowcount
+            won = self.db.execute(
+                "INSERT OR IGNORE INTO flow(key, data, expires_at) VALUES (?, '{}', ?)",
+                (key, _now() + max(int(ttl), 1)),
+            ).rowcount
             self.db.commit()
         return won == 1
 
@@ -1383,8 +1696,9 @@ class Store(metaclass=_StoreParts):
         """The instance's salt for passkey user handles (T-56) — created on first use, 32 random bytes.
 
         `INSERT OR IGNORE`: two processes racing each other agree on the first one; afterwards it never changes."""
-        self._exec("INSERT OR IGNORE INTO setting(key, value) VALUES ('webauthn_handle_salt', ?)",
-                   (secrets.token_hex(32),))
+        self._exec(
+            "INSERT OR IGNORE INTO setting(key, value) VALUES ('webauthn_handle_salt', ?)", (secrets.token_hex(32),)
+        )
         return bytes.fromhex(str(self.get_setting("webauthn_handle_salt")))
 
     def all_settings(self) -> dict:
@@ -1411,7 +1725,7 @@ class Store(metaclass=_StoreParts):
     #: releases the write lock for others (G4).
     _ANONYMOUS_BLOCK = 5000
     #: Upper bound of the span of a TODAY identifier (`anonymize_audit`): none.
-    _WITHOUT_UPPER_LIMIT = 2 ** 62
+    _WITHOUT_UPPER_LIMIT = 2**62
     #: How many earlier names or addresses `_earlier_identifiers` traces back at most.
     _EARLIER_MAX = 100
     #: The old name in `username_changed` (`old=<name>[ by=operator][ source=cli][ actor=…]`)

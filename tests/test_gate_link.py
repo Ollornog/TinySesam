@@ -4,6 +4,7 @@ An app host gets, via /.tinysesam/start → /auth/gate/authorize → /.tinysesam
 connection cookie of its own (`__Host-tinysesam_link`), which applies exclusively to it. Checked with two
 TestClients on two hosts — like two origins in the browser: a cookie of one does not reach the other.
 """
+
 import os
 import tempfile
 from urllib.parse import parse_qs, quote, urlsplit
@@ -24,12 +25,22 @@ APP = "https://app.example.com"
 WIKI = "https://wiki.example.com"
 PW = "Gate-Link-Probe-17!"
 
-auth = TinySesam(TinySesamConfig(
-    csrf_enabled=False, lang="de", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), rp_name="Gate",
-    passkey_enabled=False, oidc_enabled=False, forward_auth_enabled=True, base_url=GW,
-    trusted_redirect_hosts=["app.example.com", "wiki.example.com"], gate_token_enabled=True,
-    gate_link_enabled=True, forward_apps={"app.example.com": {"name": "App", "login": "page"},
-                                          "wiki.example.com": {"name": "Wiki"}}))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        rp_name="Gate",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        forward_auth_enabled=True,
+        base_url=GW,
+        trusted_redirect_hosts=["app.example.com", "wiki.example.com"],
+        gate_token_enabled=True,
+        gate_link_enabled=True,
+        forward_apps={"app.example.com": {"name": "App", "login": "page"}, "wiki.example.com": {"name": "Wiki"}},
+    )
+)
 
 _fa_orig = auth._forward_app
 
@@ -38,6 +49,8 @@ def _wiki_direct():
     """The “direct” branch for wiki: the configuration check requires OIDC as the only method for it, but this probe
     signs in by password — therefore bent only for the checks concerned."""
     auth._forward_app = lambda h: {**_fa_orig(h), "login": "direct"} if "wiki" in str(h) else _fa_orig(h)
+
+
 uid = auth.create_user("anna", PW)
 fa = FastAPI()
 fa.include_router(auth.router())
@@ -45,13 +58,23 @@ fa.include_router(auth.router())
 
 def browser():
     """One browser: a client of its own per origin (own cookie store)."""
-    return {"gw": TestClient(fa, base_url=GW), "app": TestClient(fa, base_url=APP),
-            "wiki": TestClient(fa, base_url=WIKI)}
+    return {
+        "gw": TestClient(fa, base_url=GW),
+        "app": TestClient(fa, base_url=APP),
+        "wiki": TestClient(fa, base_url=WIKI),
+    }
 
 
 def forward(c, host="app.example.com", uri="/page"):
-    return c.get("/auth/forward", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": host,
-                                           "X-Forwarded-Uri": uri, "Sec-Fetch-Mode": "navigate"})
+    return c.get(
+        "/auth/forward",
+        headers={
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-Host": host,
+            "X-Forwarded-Uri": uri,
+            "Sec-Fetch-Mode": "navigate",
+        },
+    )
 
 
 def place(r):
@@ -137,7 +160,7 @@ b2["gw"].post("/auth/login", data={"username": "anna", "password": PW, "next": "
 s = b2["app"].get("/.tinysesam/start?rd=/x", follow_redirects=False)
 a = b2["gw"].get(urlsplit(place(s)).path + "?" + urlsplit(place(s)).query, follow_redirects=False)
 code2 = parse_qs(urlsplit(place(a)).query)["code"][0]
-victim = TestClient(fa, base_url=APP)       # another browser, without binding cookie
+victim = TestClient(fa, base_url=APP)  # another browser, without binding cookie
 assert victim.get(f"/.tinysesam/callback?code={code2}", follow_redirects=False).status_code == 400
 ok("a foreign code in another person's browser (without binding) → 400, no link")
 
@@ -167,18 +190,23 @@ handle = auth.store.session_hash(b["gw"].cookies.get(auth.session_cookie_name))
 for keyed, want in ((False, 400), (True, 303)):
     chosen_code, chosen_binding = f"chosen-code-{keyed}", f"chosen-binding-{keyed}"
     if keyed:
-        key, bound = (auth.store.token_digests(chosen_code, "gatecode")[0],
-                      auth.store.token_digests(chosen_binding, "gatebinding")[0])
+        key, bound = (
+            auth.store.token_digests(chosen_code, "gatecode")[0],
+            auth.store.token_digests(chosen_binding, "gatebinding")[0],
+        )
     else:
         key, bound = (_hl.sha256(chosen_code.encode()).hexdigest(), _hl.sha256(chosen_binding.encode()).hexdigest())
-    auth.store.put_flow("gatecode:" + key, {"handle": handle, "host": "app.example.com", "rd": "/", "binding": bound},
-                        ttl=120)
+    auth.store.put_flow(
+        "gatecode:" + key, {"handle": handle, "host": "app.example.com", "rd": "/", "binding": bound}, ttl=120
+    )
     intruder = TestClient(fa, base_url=APP)
     intruder.cookies.set("__Host-tinysesam_linkflow", chosen_binding)
     got = intruder.get(f"/.tinysesam/callback?code={chosen_code}", follow_redirects=False)
     assert got.status_code == want and bool(got.cookies.get("__Host-tinysesam_link")) is keyed, (keyed, got.status_code)
-ok("a code exchange planted in the database as plain sha256 (code and binding next to a known session handle) "
-   "→ 400, no link; only the HMAC with the pepper is redeemed (counter-check)")
+ok(
+    "a code exchange planted in the database as plain sha256 (code and binding next to a known session handle) "
+    "→ 400, no link; only the HMAC with the pepper is redeemed (counter-check)"
+)
 
 assert TestClient(fa, base_url=GW).get("/auth/gate/authorize?flow=invented").status_code == 400
 assert TestClient(fa, base_url="https://foreign.example.net").get("/.tinysesam/start").status_code == 404
@@ -194,13 +222,17 @@ ok("session rotated (step-up) — the link of the app host remains valid")
 # ---------- sign out here only ----------
 r = b["app"].get("/.tinysesam/logout?scope=app", follow_redirects=False)
 assert r.status_code == 303
-assert any(v.startswith("__Host-tinysesam_link=;") or v.startswith("__Host-tinysesam_link=; ")
-           for v in r.headers.get_list("set-cookie")), r.headers.get_list("set-cookie")
+assert any(
+    v.startswith("__Host-tinysesam_link=;") or v.startswith("__Host-tinysesam_link=; ")
+    for v in r.headers.get_list("set-cookie")
+), r.headers.get_list("set-cookie")
 b["app"].cookies.delete("__Host-tinysesam_link")
 assert forward(b["app"]).status_code == 401
 s = b["app"].get("/.tinysesam/start?rd=/page", follow_redirects=False)
 a = b["gw"].get(urlsplit(place(s)).path + "?" + urlsplit(place(s)).query, follow_redirects=False)
-assert a.status_code == 200 and "Weiter als anna" in a.text and "name=gate_host value='app.example.com'" in a.text, a.status_code
+assert a.status_code == 200 and "Weiter als anna" in a.text and "name=gate_host value='app.example.com'" in a.text, (
+    a.status_code
+)
 ok("signed out here only: link gone; the new exchange shows “Weiter als anna” instead of silently linking")
 
 nxt = "/auth/gate/authorize?flow=" + parse_qs(urlsplit(place(s)).query)["flow"][0]
@@ -226,28 +258,43 @@ couple(b5)
 b5["app"].get("/.tinysesam/logout?scope=app", follow_redirects=False)
 b5["app"].cookies.delete("__Host-tinysesam_link")
 r = b5["app"].get("/.tinysesam/logout?scope=all", follow_redirects=False)
-assert r.status_code == 303 and r.headers["location"] == GW + "/auth/gate/logout?host=app.example.com", r.headers.get("location")
-r = b5["gw"].get("/auth/gate/logout?host=app.example.com", headers={"Sec-Fetch-Site": "cross-site"}, follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == GW + "/auth/gate/logout?host=app.example.com", r.headers.get(
+    "location"
+)
+r = b5["gw"].get(
+    "/auth/gate/logout?host=app.example.com", headers={"Sec-Fetch-Site": "cross-site"}, follow_redirects=False
+)
 assert r.status_code == 303 and r.headers["location"] == APP + "/.tinysesam/logout", r.headers.get("location")
 assert b5["gw"].get("/auth/me").status_code == 200, "cross-site must not end the session (logout CSRF)"
-r = b5["gw"].get("/auth/gate/logout?host=app.example.com", headers={"Sec-Fetch-Site": "same-site"}, follow_redirects=False)
+r = b5["gw"].get(
+    "/auth/gate/logout?host=app.example.com", headers={"Sec-Fetch-Site": "same-site"}, follow_redirects=False
+)
 assert r.status_code == 303 and b5["gw"].get("/auth/me").status_code == 401, (r.status_code, r.headers.get("location"))
 r = b5["gw"].get("/auth/gate/logout?host=app.example.com", follow_redirects=False)
-assert r.status_code == 303 and r.headers["location"] == "/auth/gate/logged-out?host=app.example.com", r.headers.get("location")
+assert r.status_code == 303 and r.headers["location"] == "/auth/gate/logged-out?host=app.example.com", r.headers.get(
+    "location"
+)
 r = b5["gw"].get("/auth/gate/logged-out?host=app.example.com", follow_redirects=False)
-assert r.status_code == 303 and r.headers["location"] == APP + "/.tinysesam/start?rd=%2F&signed_out=1", r.headers.get("location")
+assert r.status_code == 303 and r.headers["location"] == APP + "/.tinysesam/start?rd=%2F&signed_out=1", r.headers.get(
+    "location"
+)
 _wiki_direct()
 r = b5["gw"].get("/auth/gate/logged-out?host=wiki.example.com")
 auth._forward_app = _fa_orig
 assert r.status_code == 200 and "href='https://wiki.example.com/'" in r.text, r.text[-400:]
 assert b5["gw"].get("/auth/gate/logged-out?host=evil.example.net").status_code == 400
 assert b5["gw"].get("/auth/gate/logout?host=evil.example.net").status_code == 400
-ok("sign out everywhere without link → to the gateway, where the session ends (cross-site first a confirmation, no loop); without session “Abgemeldet” at the gateway with path to the app")
+ok(
+    "sign out everywhere without link → to the gateway, where the session ends (cross-site first a confirmation, no loop); without session “Abgemeldet” at the gateway with path to the app"
+)
 
 # ---------- after signing out: sign-in page with a hint instead of an intermediate page (mode page, PO 2026-10-08) ----------
 b6 = browser()
 r = b6["app"].get("/.tinysesam/after-logout", follow_redirects=False)
-assert r.status_code == 303 and r.headers["location"] == "/.tinysesam/start?rd=%2F&signed_out=1", (r.status_code, r.headers.get("location"))
+assert r.status_code == 303 and r.headers["location"] == "/.tinysesam/start?rd=%2F&signed_out=1", (
+    r.status_code,
+    r.headers.get("location"),
+)
 s = b6["app"].get("/.tinysesam/start?rd=%2F&signed_out=1", follow_redirects=False)
 a = b6["gw"].get(urlsplit(place(s)).path + "?" + urlsplit(place(s)).query, follow_redirects=False)
 assert a.status_code == 303 and "signed_out=1" in place(a), place(a)
@@ -255,13 +302,18 @@ page_html = b6["gw"].get(urlsplit(place(a)).path + "?" + urlsplit(place(a)).quer
 assert "Du wurdest abgemeldet." in page_html.text and "Anmelden bei App" in page_html.text, page_html.text[:400]
 s = b6["app"].get("/.tinysesam/start?rd=%2F", follow_redirects=False)
 a = b6["gw"].get(urlsplit(place(s)).path + "?" + urlsplit(place(s)).query, follow_redirects=False)
-assert "signed_out" not in place(a) and "signed_out" not in b6["gw"].get(urlsplit(place(a)).path + "?" + urlsplit(place(a)).query).text.lower()
+assert (
+    "signed_out" not in place(a)
+    and "signed_out" not in b6["gw"].get(urlsplit(place(a)).path + "?" + urlsplit(place(a)).query).text.lower()
+)
 assert "signed_out" not in b6["gw"].get("/auth/login?next=/&signed_out=0").text.lower()
 _wiki_direct()
 w = TestClient(fa, base_url=WIKI).get("/.tinysesam/after-logout")
 auth._forward_app = _fa_orig
 assert w.status_code == 200 and "Abgemeldet" in w.text, w.status_code
-ok("after signing out: sign-in page “Anmelden bei App” with “Du wurdest abgemeldet.” (page); mode direct keeps the page")
+ok(
+    "after signing out: sign-in page “Anmelden bei App” with “Du wurdest abgemeldet.” (page); mode direct keeps the page"
+)
 
 # ---------- mode direct: “Abgemeldet” returns on its own after forward_logged_out_sec (PO 2026-10-10) ----------
 _wiki_direct()
@@ -278,21 +330,37 @@ assert "http-equiv=refresh" not in w0.text and "Wieder anmelden" in w0.text and 
 p6 = b6["gw"].get("/auth/gate/logged-out?host=app.example.com", follow_redirects=False)
 assert p6.status_code == 303, "page redirects on to the sign-in page, without an intermediate page"
 assert "http-equiv=refresh" not in TestClient(fa, base_url=APP).get("/.tinysesam/after-logout").text
-ok("direct: “Abgemeldet” with meta refresh after 10 s to the app (app host and gateway), 0 = leave standing; page without")
-assert any("forward_logged_out_sec" in f for f in config_check.check_config(TinySesamConfig(
-    db_path=":memory:", forward_logged_out_sec=301))[0])
+ok(
+    "direct: “Abgemeldet” with meta refresh after 10 s to the app (app host and gateway), 0 = leave standing; page without"
+)
+assert any(
+    "forward_logged_out_sec" in f
+    for f in config_check.check_config(TinySesamConfig(db_path=":memory:", forward_logged_out_sec=301))[0]
+)
 ok("forward_logged_out_sec above 300 is a configuration error")
 
 # ---------- Configuration check ----------
 try:
-    TinySesam(TinySesamConfig(db_path=":memory:", forward_auth_enabled=True, gate_token_enabled=True,
-                              gate_link_enabled=True, base_url=GW, cookie_domain=".example.com"))
+    TinySesam(
+        TinySesamConfig(
+            db_path=":memory:",
+            forward_auth_enabled=True,
+            gate_token_enabled=True,
+            gate_link_enabled=True,
+            base_url=GW,
+            cookie_domain=".example.com",
+        )
+    )
 except ConfigError as e:
     assert "cookie_domain" in str(e)
 else:
     raise AssertionError("link mode with cookie_domain starts")
-assert any("gate_token_enabled" in f for f in config_check.check_config(TinySesamConfig(
-    db_path=":memory:", forward_auth_enabled=True, gate_link_enabled=True, base_url=GW))[0])
+assert any(
+    "gate_token_enabled" in f
+    for f in config_check.check_config(
+        TinySesamConfig(db_path=":memory:", forward_auth_enabled=True, gate_link_enabled=True, base_url=GW)
+    )[0]
+)
 ok("configuration check: link mode not with cookie_domain, not without gate token")
 
 print("Gate-Link OK")

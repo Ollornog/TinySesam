@@ -1,5 +1,6 @@
 """Batch B: LDAP/lldap backend — login against a directory, auto-create, group gate.
 Uses a fake LDAP client (no server/ldap3 needed) and tests the integration."""
+
 import os
 import tempfile
 from fastapi import FastAPI, Depends
@@ -13,15 +14,19 @@ def ok(name):
 
 class FakeLDAP:
     def __init__(self, users):
-        self.users = users   # {username: {"password","email","name","groups"}}
+        self.users = users  # {username: {"password","email","name","groups"}}
 
     def authenticate(self, username, password):
         u = self.users.get(username)
         if not u or u["password"] != password:
             return None
-        return {"username": username, "email": u.get("email"),
-                "name": u.get("name", username), "groups": u.get("groups", []),
-                "id": u.get("id")}   # stable identifier of the directory (F-11)
+        return {
+            "username": username,
+            "email": u.get("email"),
+            "name": u.get("name", username),
+            "groups": u.get("groups", []),
+            "id": u.get("id"),
+        }  # stable identifier of the directory (F-11)
 
 
 def build(**cfgkw):
@@ -30,9 +35,21 @@ def build(**cfgkw):
     # nor a network. Since F-12, `ldap://` without TLS would otherwise be a setup error — rightly so, but here
     # that would miss the point. The guard itself is measured separately below.
     cfgkw.setdefault("ldap_allow_plaintext", True)
-    auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False,
-                                     cookie_secure=False, ldap_enabled=True, ldap_url="ldap://dummy", **cfgkw))
-    auth.ensure_admin("admin", "lokalpw")   # local user with a local password
+    auth = TinySesam(
+        TinySesamConfig(
+            csrf_enabled=False,
+            lang="de",
+            db_path=db,
+            rp_name="Test",
+            passkey_enabled=False,
+            oidc_enabled=False,
+            cookie_secure=False,
+            ldap_enabled=True,
+            ldap_url="ldap://dummy",
+            **cfgkw,
+        )
+    )
+    auth.ensure_admin("admin", "lokalpw")  # local user with a local password
     app = FastAPI()
     app.include_router(auth.router())
 
@@ -47,8 +64,9 @@ JSON = {"Accept": "application/json"}
 
 # ---------- LDAP user without a local password → login + auto-create ----------
 db, auth, c = build()
-auth.ldap = FakeLDAP({"alice": {"password": "ldappw", "email": "alice@corp", "name": "Alice",
-                                "groups": ["cn=staff,ou=groups,dc=corp"]}})
+auth.ldap = FakeLDAP(
+    {"alice": {"password": "ldappw", "email": "alice@corp", "name": "Alice", "groups": ["cn=staff,ou=groups,dc=corp"]}}
+)
 assert auth.store.get_user_by_name("alice") is None
 r = c.post("/auth/login", data={"username": "alice", "password": "ldappw", "next": "/secret"}, follow_redirects=False)
 assert r.status_code == 303, r.status_code
@@ -65,17 +83,21 @@ ok("LDAP login creates a local user automatically (name taken over, unconfirmed 
 # password lives, and the route refuses before anything is counted. (Mutation probes: the template branch back to the
 # change form → the page line falls; the check in `change_password` removed → the route lines fall.)
 page = c.get("/auth/account").text
-assert "<button data-act=changepw>" not in page and "<input id=pw_cur" not in page, \
+assert "<button data-act=changepw>" not in page and "<input id=pw_cur" not in page, (
     "the change form is offered to a directory account"
+)
 assert "Dein Passwort verwaltet das Verzeichnis deiner Organisation" in page, "the page does not say where it lives"
 before = auth.store._one("SELECT COUNT(*) AS n FROM login_attempt")["n"]
 r = c.post("/auth/password", json={"current": "ldappw", "new": "a brand new local password 4711"})
-assert r.status_code == 409 and "Passwörter dieser Installation verwaltet das Verzeichnis" in r.json().get("detail", ""), \
-    (r.status_code, r.text)
+assert r.status_code == 409 and "Passwörter dieser Installation verwaltet das Verzeichnis" in r.json().get(
+    "detail", ""
+), (r.status_code, r.text)
 assert auth.store.get_password_hash(u["id"]) is None, "a local password was set beside the directory"
 assert auth.store._one("SELECT COUNT(*) AS n FROM login_attempt")["n"] == before, "the refusal counted an attempt"
-ok("directory account: no change form, the page names the directory; POST /auth/password → 409 directory, "
-   "nothing counted, no local password")
+ok(
+    "directory account: no change form, the page names the directory; POST /auth/password → 409 directory, "
+    "nothing counted, no local password"
+)
 
 # wrong LDAP password → 401
 c.get("/auth/logout")
@@ -97,10 +119,12 @@ os.remove(db)
 
 # ---------- Group gate ----------
 db, auth, c = build(ldap_allowed_groups=["staff"])
-auth.ldap = FakeLDAP({
-    "bob": {"password": "x", "groups": ["cn=staff,ou=groups,dc=corp"]},      # allowed
-    "eve": {"password": "x", "groups": ["cn=extern,ou=groups,dc=corp"]},     # not allowed
-})
+auth.ldap = FakeLDAP(
+    {
+        "bob": {"password": "x", "groups": ["cn=staff,ou=groups,dc=corp"]},  # allowed
+        "eve": {"password": "x", "groups": ["cn=extern,ou=groups,dc=corp"]},  # not allowed
+    }
+)
 assert c.post("/auth/login", data={"username": "eve", "password": "x"}).status_code == 401
 ok("Group gate: user without an allowed group → 401")
 c.get("/auth/logout")
@@ -116,6 +140,7 @@ assert c.post("/auth/login", data={"username": "carol", "password": "x"}).status
 ok("ldap_auto_create=False: unknown LDAP user is not created")
 os.remove(db)
 
+
 # ---------- F-14: an allowlist ADDRESS does not become first admin via LDAP ----------
 # In many directories users maintain the `mail` attribute themselves, and LDAP has no proof like
 # OIDC's `email_verified` claim. Whoever entered the admin address there was
@@ -127,10 +152,21 @@ def make_without_admin(**cfgkw):
     no admin. With the local admin from `build`, every check here would be green
     without measuring anything."""
     db = os.path.join(tempfile.mkdtemp(), "t.db")
-    auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test",
-                                     passkey_enabled=False, oidc_enabled=False,
-                                     cookie_secure=False, ldap_enabled=True,
-                                     ldap_url="ldap://dummy", ldap_allow_plaintext=True, **cfgkw))
+    auth = TinySesam(
+        TinySesamConfig(
+            csrf_enabled=False,
+            lang="de",
+            db_path=db,
+            rp_name="Test",
+            passkey_enabled=False,
+            oidc_enabled=False,
+            cookie_secure=False,
+            ldap_enabled=True,
+            ldap_url="ldap://dummy",
+            ldap_allow_plaintext=True,
+            **cfgkw,
+        )
+    )
     app = FastAPI()
     app.include_router(auth.router())
     return db, auth, TestClient(app)
@@ -141,7 +177,7 @@ def make_without_admin(**cfgkw):
 db, auth, c = make_without_admin(admin_identifiers=["boss@example.com"], ldap_email_trusted=False)
 auth.ldap = FakeLDAP({"attacker": {"password": "x", "email": "boss@example.com", "groups": []}})
 r = c.post("/auth/login", data={"username": "attacker", "password": "x"}, follow_redirects=False)
-assert r.status_code == 303, r.status_code          # the sign-in itself remains allowed
+assert r.status_code == 303, r.status_code  # the sign-in itself remains allowed
 u = auth.store.get_user_by_name("attacker")
 assert u is not None and not u["is_admin"], dict(u) if u else None
 assert not auth.admin_exists(), "the instance now has an admin — via a mail attribute"
@@ -153,8 +189,7 @@ os.remove(db)
 # the default any more (F-14 applies again); the operator states it explicitly for a maintained directory.
 db, auth, c = make_without_admin(admin_identifiers=["boss@example.com"], ldap_email_trusted=True)
 auth.ldap = FakeLDAP({"boss": {"password": "x", "email": "boss@example.com", "groups": []}})
-assert c.post("/auth/login", data={"username": "boss", "password": "x"},
-              follow_redirects=False).status_code == 303
+assert c.post("/auth/login", data={"username": "boss", "password": "x"}, follow_redirects=False).status_code == 303
 u = auth.store.get_user_by_name("boss")
 assert u["email"] == "boss@example.com" and u["email_verified"] and u["is_admin"], dict(u)
 ok("ldap_email_trusted=True: the directory address counts as proven and carries rights")
@@ -178,18 +213,18 @@ os.remove(db)
 # factor the attacker sets up himself in his freshly signed-in session (PIN,
 # passkey: self-service) arrives without proof, reads the note and promotes after all. The
 # bootstrap attack was thus still possible unchanged, just with one more click.
-db, auth, c = make_without_admin(admin_identifiers=["boss@example.com"], ldap_email_trusted=False,
-                              pin_enabled=True, pin_login=True)
+db, auth, c = make_without_admin(
+    admin_identifiers=["boss@example.com"], ldap_email_trusted=False, pin_enabled=True, pin_login=True
+)
 auth.ldap = FakeLDAP({"mallory": {"password": "x", "email": "boss@example.com", "groups": []}})
-assert c.post("/auth/login", data={"username": "mallory", "password": "x"},
-              follow_redirects=False).status_code == 303
+assert c.post("/auth/login", data={"username": "mallory", "password": "x"}, follow_redirects=False).status_code == 303
 mallory = auth.store.get_user_by_name("mallory")
 assert not mallory["email_verified"], "LDAP creates with a proof that nobody provided"
-assert c.post("/auth/pin/set", json={"pin": "246813"}).status_code == 200   # own session
+assert c.post("/auth/pin/set", json={"pin": "246813"}).status_code == 200  # own session
 c.get("/auth/logout")
 c.cookies.clear()
 r = c.post("/auth/pin", data={"username": "mallory", "pin": "246813"}, follow_redirects=False)
-assert r.status_code == 303, r.status_code                   # the PIN login itself works
+assert r.status_code == 303, r.status_code  # the PIN login itself works
 assert not auth.get_user(mallory["id"])["is_admin"], "first admin via the second jump"
 assert not auth.admin_exists()
 ok("B-bypass-1: ... a self-configured second factor does not promote the address either")
@@ -198,11 +233,14 @@ os.remove(db)
 # Counter-check: The same second jump with an account whose address someone vouched for (here
 # the operator at creation) still promotes — otherwise a completely broken
 # PIN promotion would be green above too.
-db, auth, c = make_without_admin(admin_identifiers=["boss@example.com"], ldap_auto_create=False,
-                              pin_enabled=True, pin_login=True)
+db, auth, c = make_without_admin(
+    admin_identifiers=["boss@example.com"], ldap_auto_create=False, pin_enabled=True, pin_login=True
+)
 uid = auth.create_user("boss", password="local12345", email="boss@example.com")
-assert c.post("/auth/login", data={"username": "boss", "password": "local12345"},
-              follow_redirects=False).status_code == 303
+assert (
+    c.post("/auth/login", data={"username": "boss", "password": "local12345"}, follow_redirects=False).status_code
+    == 303
+)
 assert auth.get_user(uid)["is_admin"], "the proven path is closed"
 ok("... the proven address of a locally created account still promotes")
 os.remove(db)
@@ -213,20 +251,22 @@ os.remove(db)
 # removing (1) goes unnoticed anywhere — whoever rebuilds the pass-through later loses it
 # unnoticed. Hence here an account that carries a REAL proof (the operator created
 # it) and whose name the directory knows: Now everything hangs on (1).
-db, auth, c = make_without_admin(admin_identifiers=["boss@example.com"], ldap_auto_create=False,
-                              ldap_email_trusted=False)
-uid = auth.create_user("boss", email="boss@example.com")       # proof on the account: yes
+db, auth, c = make_without_admin(
+    admin_identifiers=["boss@example.com"], ldap_auto_create=False, ldap_email_trusted=False
+)
+uid = auth.create_user("boss", email="boss@example.com")  # proof on the account: yes
 assert auth.store.get_user(uid)["email_verified"] == 1, "precondition: the account is proven"
 auth.ldap = FakeLDAP({"boss": {"password": "x", "email": "boss@example.com", "groups": []}})
-assert c.post("/auth/login", data={"username": "boss", "password": "x"},
-              follow_redirects=False).status_code == 303        # login via the directory
-assert not auth.get_user(uid)["is_admin"], \
-    "the login route no longer passes \"no proof\" through — LDAP promotes again"
-ok("B-bypass-10: lock 1 on its own — the login route passes \"no proof\" through, even for a proven account")
+assert (
+    c.post("/auth/login", data={"username": "boss", "password": "x"}, follow_redirects=False).status_code == 303
+)  # login via the directory
+assert not auth.get_user(uid)["is_admin"], 'the login route no longer passes "no proof" through — LDAP promotes again'
+ok('B-bypass-10: lock 1 on its own — the login route passes "no proof" through, even for a proven account')
 # Counter-check: Without this pass-through (`email_confirmed=None`) the same note promotes
 # immediately — this measures that the route REALLY decided above and nothing else.
-assert auth._maybe_promote_admin(auth.get_user(uid), factor="password") is True, \
+assert auth._maybe_promote_admin(auth.get_user(uid), factor="password") is True, (
     "nothing promotes even without the pass-through — then the check above measures nothing"
+)
 ok("... counter-check: without the pass-through the note on the account promotes immediately")
 os.remove(db)
 
@@ -238,10 +278,19 @@ os.remove(db)
 # `chef@example.com` belongs to one account locally, the directory entry led to another —
 # `ldap_identifier_rejected reason=identifier_of_two_accounts` instead of `ldap_ident_taken`. The result stays.
 for was, directory, identifier, event in (
-        ("whose Address local already Identifier is", {"password": "x", "email": "chef@example.com"}, "eve",
-         "ldap_ident_taken"),
-        ("whose Name local already Address is", {"password": "x", "email": "eve@example.com"}, "chef@example.com",
-         "ldap_identifier_rejected")):
+    (
+        "whose Address local already Identifier is",
+        {"password": "x", "email": "chef@example.com"},
+        "eve",
+        "ldap_ident_taken",
+    ),
+    (
+        "whose Name local already Address is",
+        {"password": "x", "email": "eve@example.com"},
+        "chef@example.com",
+        "ldap_identifier_rejected",
+    ),
+):
     # With a trusted source: Only then does the address enter the account at all (default since 2026-09-25:
     # not trusted — then it occupies nothing anyway).
     db, auth, c = make_without_admin(ldap_email_trusted=True)
@@ -251,8 +300,7 @@ for was, directory, identifier, event in (
     assert r.status_code == 401, f"HTTP {r.status_code} — 303 would be an occupied identifier, 500 a defect"
     assert auth.store.get_user_by_name(identifier) is None, "the account was created despite the rejection"
     assert (auth.find_user("chef@example.com") or {})["id"] == local, "the identifier was taken over"
-    assert any(z["event"] == event for z in auth.store.recent_audit(20)), \
-        "no audit entry — the rejection is invisible"
+    assert any(z["event"] == event for z in auth.store.recent_audit(20)), "no audit entry — the rejection is invisible"
     ok(f"R4-12: a directory identity, {was}, creates no account (401, no 500)")
     os.remove(db)
 
@@ -302,7 +350,7 @@ def split(data):
         i += 1
     assert data[i] == 0x02, "no INTEGER at the expected position"
     n = data[i + 1]
-    mid = int.from_bytes(data[i + 2:i + 2 + n], "big")
+    mid = int.from_bytes(data[i + 2 : i + 2 + n], "big")
     return mid, data[i + 2 + n]
 
 
@@ -344,7 +392,7 @@ def directory(sock, reference_uri, seen):
                 conn.sendall(bind_ok(mid))
             elif op == 0x63:
                 conn.sendall(search_done(mid, reference_uri))
-            else:                                  # unbind etc. → end
+            else:  # unbind etc. → end
                 break
         conn.close()
     except Exception as e:
@@ -367,8 +415,7 @@ def setup(reference=True):
     sa, pa = listener()
     sb, pb = listener()
     seen, bucket = [], []
-    uri = (f"ldap://127.0.0.1:{pb}/ou=people,dc=example,dc=com??sub?(objectClass=*)".encode()
-           if reference else None)
+    uri = f"ldap://127.0.0.1:{pb}/ou=people,dc=example,dc=com??sub?(objectClass=*)".encode() if reference else None
     threading.Thread(target=directory, args=(sa, uri, seen), daemon=True).start()
     threading.Thread(target=foreign_host, args=(sb, bucket), daemon=True).start()
     time.sleep(0.2)
@@ -381,15 +428,22 @@ if HAS_LDAP3:
     # (a) Search bind of the service account: A refers to B → NOTHING may arrive at B.
     pa, seen, bucket, socks = setup()
     cfg_svc = TinySesamConfig(
-        db_path=":memory:", password_enabled=True, ldap_enabled=True,
-        ldap_url=f"ldap://127.0.0.1:{pa}", ldap_bind_dn=SVC_DN, ldap_bind_password=SVC_PW,
-        ldap_user_base="ou=people,dc=example,dc=com", ldap_user_filter="(uid={username})")
+        db_path=":memory:",
+        password_enabled=True,
+        ldap_enabled=True,
+        ldap_url=f"ldap://127.0.0.1:{pa}",
+        ldap_bind_dn=SVC_DN,
+        ldap_bind_password=SVC_PW,
+        ldap_user_base="ou=people,dc=example,dc=com",
+        ldap_user_filter="(uid={username})",
+    )
     # While at it, also measure that the discarded referral writes a log line — here against
     # a REAL ldap3, not against the stub further below (only that proves the referral
     # really appears in `Connection.result` and not merely in our assumption of it).
     import io as _io2
     import logging as _logging2
     from tinysesam.security import seclog as _seclog2
+
     _buffer = _io2.StringIO()
     _check = _logging2.StreamHandler(_buffer)
     _seclog2.addHandler(_check)
@@ -397,8 +451,9 @@ if HAS_LDAP3:
         assert LDAPClient(cfg_svc).authenticate("alice", "whatever") is None
     finally:
         _seclog2.removeHandler(_check)
-    assert "REFERRAL" in _buffer.getvalue() and "Global Catalog" in _buffer.getvalue(), \
+    assert "REFERRAL" in _buffer.getvalue() and "Global Catalog" in _buffer.getvalue(), (
         f"real ldap3: the discarded referral stayed silent: {_buffer.getvalue()[:200]!r}"
+    )
     time.sleep(0.5)
     loot = bucket[0] if bucket else b""
     assert SVC_DN.encode() not in loot, f"bind DN of the service account went to the referral host: {loot[:120]!r}"
@@ -412,9 +467,12 @@ if HAS_LDAP3:
     #     connection with the PASSWORD OF THE PERSON SIGNING IN.
     pa, seen, bucket, socks = setup()
     cfg_usr = TinySesamConfig(
-        db_path=":memory:", password_enabled=True, ldap_enabled=True,
+        db_path=":memory:",
+        password_enabled=True,
+        ldap_enabled=True,
         ldap_url=f"ldap://127.0.0.1:{pa}",
-        ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com")
+        ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com",
+    )
     _buffer_b = _io2.StringIO()
     _check_b = _logging2.StreamHandler(_buffer_b)
     _seclog2.addHandler(_check_b)
@@ -424,13 +482,14 @@ if HAS_LDAP3:
         _seclog2.removeHandler(_check_b)
     # On this path too the referral must not stay silent: Without the attributes
     # e-mail, name and groups are missing — with `ldap_allowed_groups` that is a rejection without reason.
-    assert "attribute search" in _buffer_b.getvalue(), \
+    assert "attribute search" in _buffer_b.getvalue(), (
         f"the referral on the attribute search stayed silent: {_buffer_b.getvalue()[:200]!r}"
+    )
     time.sleep(0.5)
     loot = bucket[0] if bucket else b""
     assert b"USER-SECRET-456" not in loot, f"user password went to the referral host: {loot[:120]!r}"
     assert loot == b"", f"the referral host was contacted at all: {loot[:120]!r}"
-    assert info and info["username"] == "alice"   # the bind confirmed the password
+    assert info and info["username"] == "alice"  # the bind confirmed the password
     for s in socks:
         s.close()
     ok("Referral on the attribute search: the password of the person signing in stays with the directory")
@@ -438,17 +497,21 @@ if HAS_LDAP3:
     # (c) Counter-check without referral: the normal path works unchanged.
     pa, seen, bucket, socks = setup(reference=False)
     cfg_ok = TinySesamConfig(
-        db_path=":memory:", password_enabled=True, ldap_enabled=True,
+        db_path=":memory:",
+        password_enabled=True,
+        ldap_enabled=True,
         ldap_url=f"ldap://127.0.0.1:{pa}",
-        ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com")
+        ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com",
+    )
     info = LDAPClient(cfg_ok).authenticate("alice", "right")
     assert info and info["username"] == "alice" and info["name"] == "alice", info
-    assert "0x60" in seen and "0x63" in seen, seen   # bind AND search really ran
+    assert "0x60" in seen and "0x63" in seen, seen  # bind AND search really ran
     for s in socks:
         s.close()
     ok("without referral: bind + attribute search against a real server still go through")
-else:                                              # pragma: no cover
+else:  # pragma: no cover
     print("  – referral test against real servers skipped (ldap3 missing)")
+
 
 # The guarantee itself — independent of whether the extra is installed: EVERY connection this
 # module opens switches referral chasing off, and the server allows no
@@ -490,7 +553,7 @@ def stub_ldap3(transcript, empty=False, result=None):
                 self.result = result
 
         def open(self):
-            pass     # `authenticate` explicitly opens the user connection before the bind
+            pass  # `authenticate` explicitly opens the user connection before the bind
 
         def start_tls(self):
             pass
@@ -514,18 +577,33 @@ def stub_ldap3(transcript, empty=False, result=None):
 
 
 transcript = []
-before = {name: sys.modules.get(name) for name in
-          ("ldap3", "ldap3.utils", "ldap3.utils.conv", "ldap3.utils.dn")}
+before = {name: sys.modules.get(name) for name in ("ldap3", "ldap3.utils", "ldap3.utils.conv", "ldap3.utils.dn")}
 try:
     sys.modules.update(stub_ldap3(transcript))
-    LDAPClient(cfg_svc if HAS_LDAP3 else TinySesamConfig(
-        db_path=":memory:", password_enabled=True, ldap_enabled=True, ldap_url="ldap://dummy", ldap_allow_plaintext=True,
-        ldap_bind_dn=SVC_DN, ldap_bind_password=SVC_PW,
-        ldap_user_base="ou=people,dc=example,dc=com")).authenticate("alice", "whatever")
-    LDAPClient(TinySesamConfig(
-        db_path=":memory:", password_enabled=True, ldap_enabled=True, ldap_url="ldap://dummy", ldap_allow_plaintext=True,
-        ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com",
-    )).authenticate("alice", "whatever")
+    LDAPClient(
+        cfg_svc
+        if HAS_LDAP3
+        else TinySesamConfig(
+            db_path=":memory:",
+            password_enabled=True,
+            ldap_enabled=True,
+            ldap_url="ldap://dummy",
+            ldap_allow_plaintext=True,
+            ldap_bind_dn=SVC_DN,
+            ldap_bind_password=SVC_PW,
+            ldap_user_base="ou=people,dc=example,dc=com",
+        )
+    ).authenticate("alice", "whatever")
+    LDAPClient(
+        TinySesamConfig(
+            db_path=":memory:",
+            password_enabled=True,
+            ldap_enabled=True,
+            ldap_url="ldap://dummy",
+            ldap_allow_plaintext=True,
+            ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com",
+        )
+    ).authenticate("alice", "whatever")
 finally:
     for name, mod in before.items():
         if mod is None:
@@ -547,13 +625,15 @@ ok("every connection sets auto_referrals=False, every server allowed_referral_ho
 # and had nothing pointing to the cause: The Global Catalog hint was only in the source code
 # and in the CHANGELOG. Now the case writes a line to the security log.
 import io as _io
-import logging as _logging          # noqa: E402
+import logging as _logging  # noqa: E402
 from tinysesam.security import seclog as _seclog  # noqa: E402
 
 # The referral address comes from a THIRD PARTY: a line break in it would be an additional,
 # freely invented line in exactly the log that fail2ban reads (log injection).
-_REFERENCE = ("ldap://foreign.example.com/dc=example,dc=com\n"
-            "2026-09-22 00:00:00 WARNING failed login user=victim ip=203.0.113.9 method=password")
+_REFERENCE = (
+    "ldap://foreign.example.com/dc=example,dc=com\n"
+    "2026-09-22 00:00:00 WARNING failed login user=victim ip=203.0.113.9 method=password"
+)
 
 
 def _with_seclog(fn):
@@ -568,14 +648,19 @@ def _with_seclog(fn):
 
 
 _cfg_reference = TinySesamConfig(
-    db_path=":memory:", password_enabled=True, ldap_enabled=True, ldap_url="ldap://dummy", ldap_allow_plaintext=True,
-    ldap_bind_dn=SVC_DN, ldap_bind_password=SVC_PW,
-    ldap_user_base="ou=people,dc=example,dc=com", ldap_user_filter="(uid={username})")
-_before = {name: sys.modules.get(name) for name in
-           ("ldap3", "ldap3.utils", "ldap3.utils.conv", "ldap3.utils.dn")}
+    db_path=":memory:",
+    password_enabled=True,
+    ldap_enabled=True,
+    ldap_url="ldap://dummy",
+    ldap_allow_plaintext=True,
+    ldap_bind_dn=SVC_DN,
+    ldap_bind_password=SVC_PW,
+    ldap_user_base="ou=people,dc=example,dc=com",
+    ldap_user_filter="(uid={username})",
+)
+_before = {name: sys.modules.get(name) for name in ("ldap3", "ldap3.utils", "ldap3.utils.conv", "ldap3.utils.dn")}
 try:
-    sys.modules.update(stub_ldap3([], empty=True,
-                                  result={"result": 10, "referrals": [_REFERENCE]}))
+    sys.modules.update(stub_ldap3([], empty=True, result={"result": 10, "referrals": [_REFERENCE]}))
     _text = _with_seclog(lambda: LDAPClient(_cfg_reference).authenticate("alice", "whatever"))
     # Counter-check: the same empty search WITHOUT referral is an ordinary "account does not exist"
     # and must not flood the log.
@@ -593,8 +678,10 @@ assert "REFERRAL" in _text and "Global Catalog" in _text, f"no hint of the refer
 # would contain the name too, but would be a different host (CodeQL py/incomplete-url-substring-
 # sanitization — a test guarantee here, but the same trap).
 import re as _re_reference  # noqa: E402
-assert _re_reference.search(r"(?<![\w.-])foreign\.example\.com(?![\w.-])", _text), \
+
+assert _re_reference.search(r"(?<![\w.-])foreign\.example\.com(?![\w.-])", _text), (
     f"the referred host is missing: {_text[:200]!r}"
+)
 assert "Global Catalog" in _text and "3268" in _text, f"no operations hint: {_text[:200]!r}"
 assert "user=alice" in _text, _text[:200]
 assert len(_text.strip().splitlines()) == 1, f"the referral inserted a line: {_text!r}"
@@ -607,14 +694,19 @@ ok("discarded referral: one log line with host and Global Catalog hint (line bre
 # combination is now caught already when the configuration is built, not only in operation.
 from tinysesam.config_check import check_config
 
-_shared = dict(db_path=":memory:", ldap_enabled=True, ldap_url="ldap://dummy", ldap_allow_plaintext=True,
-                  ldap_user_base="ou=people,dc=example,dc=com")
+_shared = dict(
+    db_path=":memory:",
+    ldap_enabled=True,
+    ldap_url="ldap://dummy",
+    ldap_allow_plaintext=True,
+    ldap_user_base="ou=people,dc=example,dc=com",
+)
 _error, _warn = check_config(TinySesamConfig(ldap_bind_dn=SVC_DN, **_shared))
 assert any("ldap_bind_password" in w for w in _warn), _warn
 assert not _error, _error
 _, _warn_ok = check_config(TinySesamConfig(ldap_bind_dn=SVC_DN, ldap_bind_password=SVC_PW, **_shared))
 assert not any("ldap_bind_password" in w for w in _warn_ok), _warn_ok
-_, _warn_anon = check_config(TinySesamConfig(**_shared))          # anonymous search stays silent
+_, _warn_anon = check_config(TinySesamConfig(**_shared))  # anonymous search stays silent
 assert not any("ldap_bind_password" in w for w in _warn_anon), _warn_anon
 ok("ldap_bind_dn without ldap_bind_password is reported at setup, not only at login")
 
@@ -627,13 +719,19 @@ _before12 = {n: sys.modules.get(n) for n in ("ldap3", "ldap3.utils", "ldap3.util
 sys.modules.update(stub_ldap3(_with12))
 try:
     # (a) TLS object with certificate verification goes to the server — before, there was none at all.
-    LDAPClient(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                               passkey_enabled=False, ldap_enabled=True,
-                               ldap_url="ldaps://dir.example.com",
-                               ldap_user_dn_template="uid={username},dc=x")).authenticate("alice", "pw")
+    LDAPClient(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            passkey_enabled=False,
+            ldap_enabled=True,
+            ldap_url="ldaps://dir.example.com",
+            ldap_user_dn_template="uid={username},dc=x",
+        )
+    ).authenticate("alice", "pw")
     _tls_kw = [kw for kind, kw in _with12 if kind == "Tls"]
     assert _tls_kw, f"no Tls object built: {_with12[:3]}"
     import ssl as _ssl
+
     assert _tls_kw[0]["validate"] == _ssl.CERT_REQUIRED, _tls_kw[0]
     _srv_kw = [kw for kind, kw in _with12 if kind == "Server"]
     assert _srv_kw and _srv_kw[0].get("tls") is not None, _srv_kw
@@ -641,42 +739,68 @@ try:
 
     # (b) A custom CA file is passed through.
     _with12.clear()
-    LDAPClient(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                               passkey_enabled=False, ldap_enabled=True,
-                               ldap_url="ldaps://dir.example.com", ldap_tls_ca_file="/etc/ssl/own.pem",
-                               ldap_user_dn_template="uid={username},dc=x")).authenticate("alice", "pw")
+    LDAPClient(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            passkey_enabled=False,
+            ldap_enabled=True,
+            ldap_url="ldaps://dir.example.com",
+            ldap_tls_ca_file="/etc/ssl/own.pem",
+            ldap_user_dn_template="uid={username},dc=x",
+        )
+    ).authenticate("alice", "pw")
     assert [kw for kind, kw in _with12 if kind == "Tls"][0]["ca_certs_file"] == "/etc/ssl/own.pem"
     ok("F-12: a custom CA file is passed through")
 
     # (c) Can be switched off — but then explicitly without verification, not secretly.
     _with12.clear()
-    LDAPClient(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                               passkey_enabled=False, ldap_enabled=True,
-                               ldap_url="ldaps://dir.example.com", ldap_tls_verify=False,
-                               ldap_user_dn_template="uid={username},dc=x")).authenticate("alice", "pw")
+    LDAPClient(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            passkey_enabled=False,
+            ldap_enabled=True,
+            ldap_url="ldaps://dir.example.com",
+            ldap_tls_verify=False,
+            ldap_user_dn_template="uid={username},dc=x",
+        )
+    ).authenticate("alice", "pw")
     assert [kw for kind, kw in _with12 if kind == "Tls"][0]["validate"] == _ssl.CERT_NONE
     ok("F-12: ldap_tls_verify=False switches the check off (and is reported at setup)")
 
     # (d) The core: The service account binds only AFTER the TLS upgrade.
     _with12.clear()
-    LDAPClient(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                               passkey_enabled=False, ldap_enabled=True,
-                               ldap_url="ldap://dir.example.com", ldap_start_tls=True,
-                               ldap_bind_dn="cn=svc,dc=x", ldap_bind_password="secret",
-                               ldap_user_base="dc=x")).authenticate("alice", "pw")
+    LDAPClient(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            passkey_enabled=False,
+            ldap_enabled=True,
+            ldap_url="ldap://dir.example.com",
+            ldap_start_tls=True,
+            ldap_bind_dn="cn=svc,dc=x",
+            ldap_bind_password="secret",
+            ldap_user_base="dc=x",
+        )
+    ).authenticate("alice", "pw")
     _conns = [kw for kind, kw in _with12 if kind == "Connection"]
     assert _conns, _with12
-    assert _conns[0].get("auto_bind") == "TLS_BEFORE_BIND", \
+    assert _conns[0].get("auto_bind") == "TLS_BEFORE_BIND", (
         f"the service account binds before the TLS upgrade: auto_bind={_conns[0].get('auto_bind')!r}"
+    )
     ok("F-12: the service account binds only after the TLS upgrade, not before")
 
     # Counter-check: without StartTLS there is nothing to upgrade — then no TLS_BEFORE_BIND.
     _with12.clear()
-    LDAPClient(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                               passkey_enabled=False, ldap_enabled=True,
-                               ldap_url="ldaps://dir.example.com",
-                               ldap_bind_dn="cn=svc,dc=x", ldap_bind_password="secret",
-                               ldap_user_base="dc=x")).authenticate("alice", "pw")
+    LDAPClient(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            passkey_enabled=False,
+            ldap_enabled=True,
+            ldap_url="ldaps://dir.example.com",
+            ldap_bind_dn="cn=svc,dc=x",
+            ldap_bind_password="secret",
+            ldap_user_base="dc=x",
+        )
+    ).authenticate("alice", "pw")
     assert [kw for kind, kw in _with12 if kind == "Connection"][0].get("auto_bind") == "NO_TLS"
     ok("F-12: with ldaps:// the line is already encrypted — no additional upgrade")
 finally:
@@ -686,11 +810,18 @@ finally:
         else:
             sys.modules[n] = m
 
+
 # And the configuration check catches plaintext operation when it is built.
 def _ldap_findings(**kw):
-    f, w = check_config(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                  passkey_enabled=False, ldap_enabled=True,
-                                  ldap_user_dn_template="uid={username},dc=x", **kw))
+    f, w = check_config(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            passkey_enabled=False,
+            ldap_enabled=True,
+            ldap_user_dn_template="uid={username},dc=x",
+            **kw,
+        )
+    )
     return ([x for x in f if "ldap" in x.lower()], [x for x in w if "ldap" in x.lower()])
 
 
@@ -724,8 +855,9 @@ ok("F-11: a rename in the directory is not an account switch")
 
 # (3) THE ATTACK: new identifier under the old name → rejected.
 auth11.ldap = FakeLDAP({"alice": {"password": "pw", "id": "uuid-FOREIGN"}})
-assert auth11._check_ldap("alice", "pw") is None, \
+assert auth11._check_ldap("alice", "pw") is None, (
     "a new directory account under the same name took over the local account"
+)
 assert any(e["event"] == "ldap_identifier_change" for e in auth11.store.recent_audit(limit=10))
 ok("F-11: a new directory account under the old name does NOT inherit the local account")
 
@@ -751,10 +883,11 @@ ok("F-11: the operator releases the binding — a deliberate step, not a side ef
 
 # Without an identifier it stays with the name (legacy directories), but this is logged.
 db11b, auth11b, c11b = build(ldap_auto_create=True)
-auth11b.ldap = FakeLDAP({"without": {"password": "pw"}})     # no "id"
+auth11b.ldap = FakeLDAP({"without": {"password": "pw"}})  # no "id"
 import io as _io11
-import logging as _log11                                      # noqa: E402
-from tinysesam import security as _sec11                                   # noqa: E402
+import logging as _log11  # noqa: E402
+from tinysesam import security as _sec11  # noqa: E402
+
 _sec11.once_report_reset()
 _buffer11 = _io11.StringIO()
 _check11 = _log11.StreamHandler(_buffer11)
@@ -775,13 +908,13 @@ ok("F-11: federation_require_stable_id=True rejects a sign-in without identifier
 # A-4 (attack on H-4): Without a stable identifier nothing was ever bound — the LDAP account counted as local
 # and got a reset link. The new local password then overrode the directory, even if the
 # account was locked there. Here via the REAL login path, not via a binding made by hand.
-db11d, auth11d, c11d = build(ldap_auto_create=True, password_reset_enabled=True,
-                             base_url="https://auth.example.com")
+db11d, auth11d, c11d = build(ldap_auto_create=True, password_reset_enabled=True, base_url="https://auth.example.com")
 _post11d = []
 auth11d.set_mailer(lambda to, s, t, html=None: _post11d.append(to))
-auth11d.ldap = FakeLDAP({"bob": {"password": "ldappw", "email": "bob@example.com"}})   # no "id"
-assert c11d.post("/auth/login", data={"username": "bob", "password": "ldappw"},
-                 follow_redirects=False).status_code == 303
+auth11d.ldap = FakeLDAP({"bob": {"password": "ldappw", "email": "bob@example.com"}})  # no "id"
+assert (
+    c11d.post("/auth/login", data={"username": "bob", "password": "ldappw"}, follow_redirects=False).status_code == 303
+)
 _uid_bob = auth11d.store.get_user_by_name("bob")["id"]
 assert auth11d.federated_only(_uid_bob), "LDAP account without identifier counts as local"
 c11d.get("/auth/logout")
@@ -810,21 +943,36 @@ for _d in (db11, db11b, db11c, db11d):
 # Up to 0.20.0, LDAP ALWAYS compared by substring, `group_match` had no effect: `admin` matched
 # `cn=nicht-admin,…`, `staff` matched `cn=staffextern,…`. Whoever may name a group in the directory
 # (in many AD environments every department head) thereby got role and admin flag.
-db19, auth19, c19 = build(ldap_allowed_groups=["staff"],
-                          ldap_group_role_map={"admin": "__admin__", "cn=editors": "editors"})
-auth19.ldap = FakeLDAP({
-    "eve": {"password": "x", "id": "e1",
-            "groups": ["cn=staffextern,ou=groups,dc=corp", "cn=not-admin,ou=groups,dc=corp"]},
-    "bob": {"password": "x", "id": "b1",
-            "groups": ["CN=Staff,OU=Groups,DC=corp", "cn=admin,ou=groups,dc=corp",
-                       "cn=editors,ou=groups,dc=corp"]},
-    "mia": {"password": "x", "id": "m1",
-            "groups": ["cn=staff,ou=groups,dc=corp", "cn=not-admin,ou=groups,dc=corp",
-                       "cn=editors-alt,ou=groups,dc=corp"]},
-})
+db19, auth19, c19 = build(
+    ldap_allowed_groups=["staff"], ldap_group_role_map={"admin": "__admin__", "cn=editors": "editors"}
+)
+auth19.ldap = FakeLDAP(
+    {
+        "eve": {
+            "password": "x",
+            "id": "e1",
+            "groups": ["cn=staffextern,ou=groups,dc=corp", "cn=not-admin,ou=groups,dc=corp"],
+        },
+        "bob": {
+            "password": "x",
+            "id": "b1",
+            "groups": ["CN=Staff,OU=Groups,DC=corp", "cn=admin,ou=groups,dc=corp", "cn=editors,ou=groups,dc=corp"],
+        },
+        "mia": {
+            "password": "x",
+            "id": "m1",
+            "groups": [
+                "cn=staff,ou=groups,dc=corp",
+                "cn=not-admin,ou=groups,dc=corp",
+                "cn=editors-alt,ou=groups,dc=corp",
+            ],
+        },
+    }
+)
 assert auth19._check_ldap("eve", "x") is None, "staff does not match cn=staffextern"
-assert any(z["event"] == "ldap_group_denied" and z["username"] == "eve"
-           for z in auth19.store.recent_audit(20)), "the rejection at the group gate is silent"
+assert any(z["event"] == "ldap_group_denied" and z["username"] == "eve" for z in auth19.store.recent_audit(20)), (
+    "the rejection at the group gate is silent"
+)
 ok("F-19: ldap_allowed_groups=['staff'] does not let cn=staffextern through (and says so in the audit log)")
 _mia = auth19._check_ldap("mia", "x")
 assert _mia is not None and not _mia["is_admin"], "admin matches cn=not-admin"
@@ -838,13 +986,13 @@ os.remove(db19)
 
 # The explicit return to the old comparison remains possible — now the switch takes effect.
 db19b, auth19b, _ = build(ldap_allowed_groups=["staff"], group_match="substring")
-auth19b.ldap = FakeLDAP({"eve": {"password": "x", "id": "e1",
-                                 "groups": ["cn=staffextern,ou=groups,dc=corp"]}})
+auth19b.ldap = FakeLDAP({"eve": {"password": "x", "id": "e1", "groups": ["cn=staffextern,ou=groups,dc=corp"]}})
 assert auth19b._check_ldap("eve", "x") is not None
 ok("F-19: group_match='substring' explicitly brings back the substring comparison")
 os.remove(db19b)
 
 from tinysesam.manager import group_fits  # noqa: E402
+
 assert group_fits("cn=a\\,b", "cn=a\\,b,ou=g,dc=x", dn=True), "escaped comma does not split the DN"
 assert not group_fits("a", "cn=a\\,b,ou=g,dc=x", dn=True)
 assert group_fits("cn=staff,ou=groups,dc=corp", "CN=Staff, OU=Groups, DC=corp", dn=True)
@@ -860,11 +1008,12 @@ assert group_fits("CN=Admins, OU=G", "cn=admins,ou=g,dc=example,dc=com", dn=True
 assert not group_fits("ou=g", "cn=admins,ou=g,dc=example,dc=com", dn=True), "only from the front"
 assert not group_fits("cn=admin,ou=g", "cn=admins,ou=g,dc=example,dc=com", dn=True)
 assert not group_fits("cn=admins,ou=g,dc=example,dc=com,dc=x", "cn=admins,ou=g,dc=example,dc=com", dn=True)
-db19c, auth19c, _ = build(ldap_allowed_groups=["cn=admins,ou=g"],
-                          ldap_group_role_map={"cn=admins,ou=g": "__admin__", "ou=g": "all"})
-auth19c.ldap = FakeLDAP({"ada": {"password": "x", "id": "a1",
-                                 "groups": ["cn=admins,ou=g,dc=example,dc=com"]}})
-from tinysesam import security as _sec19                    # noqa: E402
+db19c, auth19c, _ = build(
+    ldap_allowed_groups=["cn=admins,ou=g"], ldap_group_role_map={"cn=admins,ou=g": "__admin__", "ou=g": "all"}
+)
+auth19c.ldap = FakeLDAP({"ada": {"password": "x", "id": "a1", "groups": ["cn=admins,ou=g,dc=example,dc=com"]}})
+from tinysesam import security as _sec19  # noqa: E402
+
 _sec19.once_report_reset()
 _buffer19 = __import__("io").StringIO()
 _check19 = __import__("logging").StreamHandler(_buffer19)
@@ -877,7 +1026,9 @@ assert _ada is not None, "README key as ldap_allowed_groups rejects everyone"
 assert _ada["is_admin"], "README key as admin mapping does not apply"
 assert auth19c.store.get_roles(_ada["id"]) == [], "substring 'ou=g' must not match"
 # The key that would only match as a substring does not silently drop out: one line in the log.
-assert "'ou=g'" in _buffer19.getvalue() and "only matches as a substring" in _buffer19.getvalue(), _buffer19.getvalue()[:300]
+assert "'ou=g'" in _buffer19.getvalue() and "only matches as a substring" in _buffer19.getvalue(), _buffer19.getvalue()[
+    :300
+]
 assert "cn=admins,ou=g'" not in _buffer19.getvalue(), "a key that applies must not warn"
 ok("A-3: partial DN from the front (README example) applies again; a pure substring key reports itself")
 os.remove(db19c)
@@ -887,7 +1038,7 @@ os.remove(db19c)
 # failed attempt against account and IP, `failed login` for fail2ban. After a few minutes of outage
 # exactly the users who had done nothing wrong were locked out.
 from tinysesam.ldap_ import FAILURE_PAUSE_SEC, FailureMarker, DirectoryNotReachable  # noqa: E402
-from tinysesam import ldap_ as _ldap_mod                    # noqa: E402
+from tinysesam import ldap_ as _ldap_mod  # noqa: E402
 
 
 class FailureLDAP:
@@ -902,14 +1053,17 @@ auth23.ldap = FailureLDAP()
 _clock23 = [1000.0]
 auth23._ldap_failure = FailureMarker(clock=lambda: _clock23[0])
 import io as _io23
-import logging as _log23                     # noqa: E402
-from tinysesam.security import seclog as _seclog23       # noqa: E402
+import logging as _log23  # noqa: E402
+from tinysesam.security import seclog as _seclog23  # noqa: E402
+
 _buffer23 = _io23.StringIO()
 _check23 = _log23.StreamHandler(_buffer23)
 _seclog23.addHandler(_check23)
 try:
-    responses23 = [c23.post("/auth/login", data={"username": "alice", "password": "whatever"})
-                   for _ in range(auth23._sec("max_login_attempts") + 2)]
+    responses23 = [
+        c23.post("/auth/login", data={"username": "alice", "password": "whatever"})
+        for _ in range(auth23._sec("max_login_attempts") + 2)
+    ]
 finally:
     _seclog23.removeHandler(_check23)
 assert all(a.status_code == 503 for a in responses23), [a.status_code for a in responses23]
@@ -940,13 +1094,16 @@ _puffer23a = _io23.StringIO()
 _haken23a = _log23.StreamHandler(_puffer23a)
 _seclog23.addHandler(_haken23a)
 try:
-    _antw23a = [c23a.post("/auth/login", data={"username": "admin", "password": f"wrong{i}"}).status_code
-                for i in range(_max23a)]
+    _antw23a = [
+        c23a.post("/auth/login", data={"username": "admin", "password": f"wrong{i}"}).status_code
+        for i in range(_max23a)
+    ]
 finally:
     _seclog23.removeHandler(_haken23a)
 assert all(s == 503 for s in _antw23a), _antw23a
-assert auth23a.store.count_fails(0, username="admin") == _max23a, \
+assert auth23a.store.count_fails(0, username="admin") == _max23a, (
     "wrong local password during the outage was not booked"
+)
 assert auth23a._is_locked("admin", "testclient"), "local admin can be guessed without limit during the outage"
 assert "failed login" in _puffer23a.getvalue(), "fail2ban does not see the guessing at the local account"
 _r23a = c23a.post("/auth/login", data={"username": "admin", "password": "lokalpw"}, follow_redirects=False)
@@ -989,7 +1146,7 @@ class HangingLDAP:
 
 
 db24, auth24, c24 = build()
-auth24.set_security("rate_limit_max", 1000)          # a 429 must come from the lockout
+auth24.set_security("rate_limit_max", 1000)  # a 429 must come from the lockout
 hangs24 = HangingLDAP()
 auth24.ldap = hangs24
 NAT24 = ("198.51.100.7", 40000)
@@ -997,8 +1154,11 @@ THRESHOLD24 = auth24._sec("max_login_attempts") * auth24._sec("ip_attempt_factor
 
 
 def _sign_in24(name, pw="x"):
-    return TestClient(c24.app, client=NAT24).post(
-        "/auth/login", data={"username": name, "password": pw}, follow_redirects=False).status_code
+    return (
+        TestClient(c24.app, client=NAT24)
+        .post("/auth/login", data={"username": name, "password": pw}, follow_redirects=False)
+        .status_code
+    )
 
 
 _buffer24 = _io23.StringIO()
@@ -1031,17 +1191,21 @@ try:
     _clicks24 = [_sign_in24("alice") for _ in range(7)]
 finally:
     _seclog23.removeHandler(_check24)
-assert _admin24 == 303, (f"the emergency admin cannot get in during the outage: {_admin24} "
-                         f"({_pending24} pre-booked attempts of the address were pending)")
+assert _admin24 == 303, (
+    f"the emergency admin cannot get in during the outage: {_admin24} "
+    f"({_pending24} pre-booked attempts of the address were pending)"
+)
 assert _colleagues24 == [503] * len(_colleagues24), f"colleagues during the outage: {sorted(set(_colleagues24))}"
 assert _clicks24 == [503] * 7, f"impatient clicks: {_clicks24}"
 assert hangs24.questions == 1, f"during the pause the directory was asked again {hangs24.questions - 1} times"
-assert "failed login" not in _buffer24.getvalue(), \
-    "fail2ban would take the outage for an attack: " + next(
-        z for z in _buffer24.getvalue().splitlines() if "failed login" in z)
+assert "failed login" not in _buffer24.getvalue(), "fail2ban would take the outage for an attack: " + next(
+    z for z in _buffer24.getvalue().splitlines() if "failed login" in z
+)
 assert auth24.store.count_fails(0, ip=NAT24[0]) == 0, "failed attempts remained from the outage"
-ok(f"F-23 × R7-2: 503 immediately after the first timeout — {len(_colleagues24)} colleagues, 7 clicks, "
-   "the local admin gets in, no 'failed login'")
+ok(
+    f"F-23 × R7-2: 503 immediately after the first timeout — {len(_colleagues24)} colleagues, 7 clicks, "
+    "the local admin gets in, no 'failed login'"
+)
 
 # After the pause EXACTLY ONE sign-in asks again (probe); all others keep getting 503 immediately
 # until it is back — otherwise after every pause all those just knocking would hang again. If
@@ -1057,17 +1221,16 @@ _puffer24b = _io23.StringIO()
 _haken24b = _log23.StreamHandler(_puffer24b)
 _seclog23.addHandler(_haken24b)
 try:
-    assert _sign_in24("colleague0") == 503 and hangs24.questions == 1      # outage discovered
-    assert _sign_in24("colleague1") == 503 and hangs24.questions == 1      # pause: not asked
-    _clock24[0] += FAILURE_PAUSE_SEC + 1                                  # pause over
+    assert _sign_in24("colleague0") == 503 and hangs24.questions == 1  # outage discovered
+    assert _sign_in24("colleague1") == 503 and hangs24.questions == 1  # pause: not asked
+    _clock24[0] += FAILURE_PAUSE_SEC + 1  # pause over
     with _Pool24(max_workers=2) as _pool24b:
-        _probe24 = _pool24b.submit(_sign_in24, "colleague2")             # the probe hangs
+        _probe24 = _pool24b.submit(_sign_in24, "colleague2")  # the probe hangs
         time.sleep(HANGS24 / 4)
         _other24 = [_sign_in24(f"colleague{i}") for i in range(3, 13)]
         _admin24b = _sign_in24("admin", "lokalpw")
         _probe_status24 = _probe24.result(timeout=30)
-    assert hangs24.questions == 2, \
-        f"during the probe {hangs24.questions - 2} further sign-ins asked the directory"
+    assert hangs24.questions == 2, f"during the probe {hangs24.questions - 2} further sign-ins asked the directory"
     assert _other24 == [503] * 10 and _probe_status24 == 503, (_other24, _probe_status24)
     assert _admin24b == 303, f"the local admin during the probe: {_admin24b}"
     # The directory is back: After the next pause the probe answers, afterwards everything runs normally.
@@ -1096,7 +1259,7 @@ _m_n = FailureMarker(clock=lambda: _clock_n[0])
 _m_n.failed(DirectoryNotReachable("Test: timed out"))
 _clock_n[0] += FAILURE_PAUSE_SEC + 1
 assert _m_n.access() is True, "precondition: after the pause the next sign-in is the probe"
-_m_n.failed(DirectoryNotReachable("Test: straggler"), was_probe=False)   # straggler
+_m_n.failed(DirectoryNotReachable("Test: straggler"), was_probe=False)  # straggler
 _clock_n[0] += FAILURE_PAUSE_SEC + 1
 try:
     _m_n.access()
@@ -1109,6 +1272,7 @@ _m_n.failed(DirectoryNotReachable("Test: probe failed"), was_probe=True)
 _clock_n[0] += FAILURE_PAUSE_SEC + 1
 assert _m_n.access() is True, "after the end of the probe the next one asks again"
 ok("Outage flag: a straggler does not release the slot of the running probe")
+
 
 # If the probe ends with a DIFFERENT exception (programming error in our own client, missing extra),
 # `check_ldap` must release its slot — otherwise nobody asks any more, and the LDAP sign-in
@@ -1127,15 +1291,23 @@ class _MoodyLDAP:
         return {"username": username, "email": None, "name": username, "groups": [], "id": "l-1"}
 
 
-_auth_p = TinySesam(TinySesamConfig(db_path=":memory:", ldap_enabled=True, ldap_url="ldap://dummy",
-                                    ldap_allow_plaintext=True, passkey_enabled=False, oidc_enabled=False))
+_auth_p = TinySesam(
+    TinySesamConfig(
+        db_path=":memory:",
+        ldap_enabled=True,
+        ldap_url="ldap://dummy",
+        ldap_allow_plaintext=True,
+        passkey_enabled=False,
+        oidc_enabled=False,
+    )
+)
 _clock_p = [100.0]
 _auth_p._ldap_failure = FailureMarker(clock=lambda: _clock_p[0])
 _auth_p.ldap = _moody = _MoodyLDAP()
 try:
     _auth_p._check_ldap("alice", "pw")
 except DirectoryNotReachable:
-    pass   # the flag is armed afterwards — only that counts here
+    pass  # the flag is armed afterwards — only that counts here
 _clock_p[0] += FAILURE_PAUSE_SEC + 1
 _moody.mode = "broken"
 try:
@@ -1157,7 +1329,7 @@ _moody.mode = "path"
 try:
     _auth_p._check_ldap("alice", "pw")
 except DirectoryNotReachable:
-    pass   # the flag is armed afterwards — only that counts here
+    pass  # the flag is armed afterwards — only that counts here
 _clock_p[0] += FAILURE_PAUSE_SEC + 1
 _moody.mode = "aborted"
 try:
@@ -1172,6 +1344,7 @@ except DirectoryNotReachable as _e_p:
     raise AssertionError(f"after an aborted probe nobody asks any more: {_e_p}")
 assert _info_p, _info_p
 ok("Outage flag: if the probe ends with a foreign exception or an abort, the next one asks again")
+
 
 # ---------- Follow-up T-13: an oversized sign-in does not take LDAP down silently ----------
 # The flag armed on EVERY `DirectoryNotReachable` — even when only this one
@@ -1200,10 +1373,12 @@ _buffer_g = _io23.StringIO()
 _check_g = _log23.StreamHandler(_buffer_g)
 _seclog23.addHandler(_check_g)
 try:
-    _gross = [TestClient(c_g.app, client=("203.0.113.66", 40000)).post(
-        "/auth/login", data=data, follow_redirects=False).status_code
-        for data in ({"username": "alice", "password": "x" * 270_000},
-                      {"username": "n" * 270_000, "password": "x"})]
+    _gross = [
+        TestClient(c_g.app, client=("203.0.113.66", 40000))
+        .post("/auth/login", data=data, follow_redirects=False)
+        .status_code
+        for data in ({"username": "alice", "password": "x" * 270_000}, {"username": "n" * 270_000, "password": "x"})
+    ]
 finally:
     _seclog23.removeHandler(_check_g)
 assert _transcript_g.asked == [], f"oversized inputs went to the directory: {_transcript_g.asked}"
@@ -1211,7 +1386,8 @@ assert _gross == [401, 401], f"oversized inputs: {_gross} (expected: like a wron
 assert auth_g.store.count_fails(0, ip="203.0.113.66") == 2, "the oversized attempts do not count"
 assert _buffer_g.getvalue().count("failed login") == 2, "fail2ban does not see the oversized attempts"
 _r_g = TestClient(c_g.app, client=("192.0.2.10", 40000)).post(
-    "/auth/login", data={"username": "alice", "password": "right"}, follow_redirects=False)
+    "/auth/login", data={"username": "alice", "password": "right"}, follow_redirects=False
+)
 assert _r_g.status_code == 303, f"the correct sign-in afterwards: {_r_g.status_code}"
 os.remove(db_g)
 ok("oversized inputs do not go to the directory: 401, failed attempt, 'failed login' — LDAP stays open")
@@ -1227,13 +1403,26 @@ if HAS_LDAP3:
     _s = socket.socket()
     _s.bind(("127.0.0.1", 0))
     _dead_port = _s.getsockname()[1]
-    for _cfg in (TinySesamConfig(db_path=":memory:", password_enabled=True, ldap_enabled=True,
-                                 ldap_url=f"ldap://127.0.0.1:{_dead_port}", ldap_allow_plaintext=True,
-                                 ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com"),
-                 TinySesamConfig(db_path=":memory:", password_enabled=True, ldap_enabled=True,
-                                 ldap_url=f"ldap://127.0.0.1:{_dead_port}", ldap_allow_plaintext=True,
-                                 ldap_bind_dn=SVC_DN, ldap_bind_password=SVC_PW,
-                                 ldap_user_base="ou=people,dc=example,dc=com")):
+    for _cfg in (
+        TinySesamConfig(
+            db_path=":memory:",
+            password_enabled=True,
+            ldap_enabled=True,
+            ldap_url=f"ldap://127.0.0.1:{_dead_port}",
+            ldap_allow_plaintext=True,
+            ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com",
+        ),
+        TinySesamConfig(
+            db_path=":memory:",
+            password_enabled=True,
+            ldap_enabled=True,
+            ldap_url=f"ldap://127.0.0.1:{_dead_port}",
+            ldap_allow_plaintext=True,
+            ldap_bind_dn=SVC_DN,
+            ldap_bind_password=SVC_PW,
+            ldap_user_base="ou=people,dc=example,dc=com",
+        ),
+    ):
         try:
             LDAPClient(_cfg).authenticate("alice", "whatever")
             _thrown = False
@@ -1241,8 +1430,9 @@ if HAS_LDAP3:
             _thrown = True
             # A dead port affects the whole directory: The flag must arm.
             # (Mutation probe: in `authenticate` report every error as `RequestAborted` → red.)
-            assert not isinstance(_e_dead, getattr(_ldap_mod, "RequestAborted", ())), \
+            assert not isinstance(_e_dead, getattr(_ldap_mod, "RequestAborted", ())), (
                 f"a dead port counts as an error of this request only: {_e_dead!r}"
+            )
         assert _thrown, "a dead port ends as 'wrong password' again"
     _second = socket.socket()
     _second.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1270,14 +1460,22 @@ if HAS_LDAP3:
             conn.recv(8192)
             conn.close()
         except Exception:
-            pass   # the client hung up — no error for this stub server
+            pass  # the client hung up — no error for this stub server
 
     threading.Thread(target=_declines, args=(_sa,), daemon=True).start()
-    assert LDAPClient(TinySesamConfig(
-        db_path=":memory:", password_enabled=True, ldap_enabled=True,
-        ldap_url=f"ldap://127.0.0.1:{_pa}", ldap_allow_plaintext=True,
-        ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com")).authenticate(
-        "alice", "wrong") is None
+    assert (
+        LDAPClient(
+            TinySesamConfig(
+                db_path=":memory:",
+                password_enabled=True,
+                ldap_enabled=True,
+                ldap_url=f"ldap://127.0.0.1:{_pa}",
+                ldap_allow_plaintext=True,
+                ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com",
+            )
+        ).authenticate("alice", "wrong")
+        is None
+    )
     _sa.close()
     ok("F-23: invalidCredentials from the real server stays None (failed attempt), no outage")
 
@@ -1295,17 +1493,18 @@ if HAS_LDAP3:
         i += 1
         if d[i] & 0x80:
             k = d[i] & 0x7F
-            n = int.from_bytes(d[i + 1:i + 1 + k], "big")
+            n = int.from_bytes(d[i + 1 : i + 1 + k], "big")
             i += 1 + k
         else:
             n = d[i]
             i += 1
-        return tag, d[i:i + n], i + n
+        return tag, d[i : i + n], i + n
 
     class _MiniDirectory:
         """LDAP directory on loopback with real PDUs. `limit` like slapd's
         `sockbuf_max_incoming` (a larger PDU ends the connection without a response);
         `hangs=True`: accepts connections, reads along, never answers."""
+
         USER = {b"uid=alice,ou=people,dc=example,dc=com": b"right"}
 
         def __init__(self, limit=262143, hangs=False):
@@ -1341,15 +1540,15 @@ if HAS_LDAP3:
                         buffer = self._more(conn, buffer)
                     if buffer[1] & 0x80:
                         k = buffer[1] & 0x7F
-                        n, head = int.from_bytes(buffer[2:2 + k], "big"), 2 + k
+                        n, head = int.from_bytes(buffer[2 : 2 + k], "big"), 2 + k
                     else:
                         n, head = buffer[1], 2
                     if head + n > self.limit:
                         self.log.append(f"too big {head + n}")
-                        return                      # connection closed, no response — like slapd
+                        return  # connection closed, no response — like slapd
                     while len(buffer) < head + n:
                         buffer = self._more(conn, buffer)
-                    pdu, buffer = buffer[:head + n], buffer[head + n:]
+                    pdu, buffer = buffer[: head + n], buffer[head + n :]
                     mid, op = split(pdu)
                     if self.hangs:
                         self.log.append(f"hangs {hex(op)}")
@@ -1363,14 +1562,17 @@ if HAS_LDAP3:
                         _, pw, _ = _read_tlv(bind, k)
                         good = self.USER.get(name) == pw
                         self.log.append(f"bind {name.decode()} {'ok' if good else 'wrong'}")
-                        conn.sendall(response(mid, 0x61, tlv(0x0A, b"\x00" if good else b"\x31")
-                                             + tlv(0x04, b"") + tlv(0x04, b"")))
+                        conn.sendall(
+                            response(
+                                mid, 0x61, tlv(0x0A, b"\x00" if good else b"\x31") + tlv(0x04, b"") + tlv(0x04, b"")
+                            )
+                        )
                     elif op == 0x63:
                         conn.sendall(search_done(mid))
                     else:
                         return
             except (OSError, EOFError):
-                pass   # stub server: the client hung up
+                pass  # stub server: the client hung up
             finally:
                 conn.close()
 
@@ -1379,27 +1581,40 @@ if HAS_LDAP3:
 
     def _build_real(port):
         db = os.path.join(tempfile.mkdtemp(), "t.db")
-        a = TinySesam(TinySesamConfig(
-            csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False,
-            oidc_enabled=False, cookie_secure=False, ldap_enabled=True,
-            ldap_url=f"ldap://127.0.0.1:{port}", ldap_allow_plaintext=True,
-            ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com"))
+        a = TinySesam(
+            TinySesamConfig(
+                csrf_enabled=False,
+                lang="de",
+                db_path=db,
+                rp_name="Test",
+                passkey_enabled=False,
+                oidc_enabled=False,
+                cookie_secure=False,
+                ldap_enabled=True,
+                ldap_url=f"ldap://127.0.0.1:{port}",
+                ldap_allow_plaintext=True,
+                ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com",
+            )
+        )
         a.set_security("rate_limit_max", 1000)
         app = FastAPI()
         app.include_router(a.router())
         return a, app, db
 
     def _real_sign_in(app, name, pw, ip):
-        return TestClient(app, client=(ip, 40000)).post(
-            "/auth/login", data={"username": name, "password": pw}, follow_redirects=False).status_code
+        return (
+            TestClient(app, client=(ip, 40000))
+            .post("/auth/login", data={"username": name, "password": pw}, follow_redirects=False)
+            .status_code
+        )
 
     _v = _MiniDirectory(limit=900)
     _auth_v, _app_v, _db_v = _build_real(_v.port)
     try:
         assert _real_sign_in(_app_v, "alice", "right", "192.0.2.10") == 303, "precondition: alice gets in"
         _limit_v = __import__("tinysesam.ldap_", fromlist=["x"])
-        _lang_v = "x" * 1000                  # below the input limit, above the directory's PDU limit
-        assert len(_lang_v) <= getattr(_limit_v, "LDAP_PASSWORD_MAX", 10 ** 9), "precondition: input below the limit"
+        _lang_v = "x" * 1000  # below the input limit, above the directory's PDU limit
+        assert len(_lang_v) <= getattr(_limit_v, "LDAP_PASSWORD_MAX", 10**9), "precondition: input below the limit"
         _t_v = time.monotonic()
         _buffer_v = _io23.StringIO()
         _check_v = _log23.StreamHandler(_buffer_v)
@@ -1415,8 +1630,9 @@ if HAS_LDAP3:
         assert _abort_v == 503, f"the aborted request itself: {_abort_v}"
         _before_v = len(_v.log)
         _afterwards_v = [_real_sign_in(_app_v, "alice", "right", f"192.0.2.{20 + i}") for i in range(3)]
-        assert _afterwards_v == [303] * 3, \
+        assert _afterwards_v == [303] * 3, (
             f"ONE aborted request takes down the LDAP sign-in of everyone: {_afterwards_v} ({_v.log[_before_v:]})"
+        )
         assert _v.log[_before_v:].count("bind uid=alice,ou=people,dc=example,dc=com ok") == 3, _v.log[_before_v:]
         assert time.monotonic() - _t_v < 5, "the abort hung"
     finally:
@@ -1429,9 +1645,14 @@ if HAS_LDAP3:
     # `input_too_long` → the directory is asked → red.)
     _v2 = _MiniDirectory()
     try:
-        _cfg_v2 = TinySesamConfig(db_path=":memory:", password_enabled=True, ldap_enabled=True,
-                                  ldap_url=f"ldap://127.0.0.1:{_v2.port}", ldap_allow_plaintext=True,
-                                  ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com")
+        _cfg_v2 = TinySesamConfig(
+            db_path=":memory:",
+            password_enabled=True,
+            ldap_enabled=True,
+            ldap_url=f"ldap://127.0.0.1:{_v2.port}",
+            ldap_allow_plaintext=True,
+            ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com",
+        )
         assert LDAPClient(_cfg_v2).authenticate("alice", "right"), "precondition: the server answers"
         _before_v2 = _v2.connections
         assert LDAPClient(_cfg_v2).authenticate("alice", "x" * 270_000) is None
@@ -1454,25 +1675,33 @@ if HAS_LDAP3:
         try:
             conn, _ = sock.accept()
             conn.settimeout(5)
-            conn.recv(8192)                        # ExtendedRequest StartTLS — and close
+            conn.recv(8192)  # ExtendedRequest StartTLS — and close
             conn.close()
         except OSError:
-            pass   # stub server: the client hung up
+            pass  # stub server: the client hung up
 
     threading.Thread(target=_closes_at_starttls, args=(_st,), daemon=True).start()
     try:
-        LDAPClient(TinySesamConfig(
-            db_path=":memory:", password_enabled=True, ldap_enabled=True,
-            ldap_url=f"ldap://127.0.0.1:{_pst}", ldap_start_tls=True, ldap_tls_verify=False,
-            ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com")).authenticate("alice", "pw")
+        LDAPClient(
+            TinySesamConfig(
+                db_path=":memory:",
+                password_enabled=True,
+                ldap_enabled=True,
+                ldap_url=f"ldap://127.0.0.1:{_pst}",
+                ldap_start_tls=True,
+                ldap_tls_verify=False,
+                ldap_user_dn_template="uid={username},ou=people,dc=example,dc=com",
+            )
+        ).authenticate("alice", "pw")
         _e_st = None
     except DirectoryNotReachable as _e:
         _e_st = _e
     finally:
         _st.close()
     assert _e_st is not None, "precondition: the abort at StartTLS was not reported"
-    assert not isinstance(_e_st, _ldap_mod.RequestAborted), \
+    assert not isinstance(_e_st, _ldap_mod.RequestAborted), (
         f"an abort at StartTLS (before any input) counts as an error of this request only: {_e_st!r}"
+    )
     ok("Abort already at StartTLS: outage of the directory, not merely of this request")
 
     # Counter-check: A directory that accepts and never answers (process hangs, backend
@@ -1524,30 +1753,45 @@ ok("F-29: login_ldap / login_local separate, a failed attempt names source=local
 os.remove(db29)
 # Without LDAP the audit log stays as before — no new line for every local login.
 db29b = os.path.join(tempfile.mkdtemp(), "t.db")
-auth29b = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db29b, rp_name="Test",
-                                    passkey_enabled=False, cookie_secure=False))
+auth29b = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False, lang="de", db_path=db29b, rp_name="Test", passkey_enabled=False, cookie_secure=False
+    )
+)
 auth29b.ensure_admin("admin", "lokalpw")
 _app29b = FastAPI()
 _app29b.include_router(auth29b.router())
-TestClient(_app29b).post("/auth/login", data={"username": "admin", "password": "lokalpw"},
-                         follow_redirects=False)
+TestClient(_app29b).post("/auth/login", data={"username": "admin", "password": "lokalpw"}, follow_redirects=False)
 assert not any(z["event"].startswith("login_l") for z in auth29b.store.recent_audit(20))
 ok("F-29: without ldap_enabled no additional line")
 os.remove(db29b)
 
 # ---------- F-30: the configuration check names no remedy that it rejects itself ----------
 from tinysesam import config_check as _kp  # noqa: E402
-_f30, _w30 = _kp.check_config(TinySesamConfig(db_path=":memory:", password_enabled=False,
-                                        passkey_enabled=False, ldap_enabled=True,
-                                        ldap_url="ldaps://ldap.example.com"))
+
+_f30, _w30 = _kp.check_config(
+    TinySesamConfig(
+        db_path=":memory:",
+        password_enabled=False,
+        passkey_enabled=False,
+        ldap_enabled=True,
+        ldap_url="ldaps://ldap.example.com",
+    )
+)
 _message30 = next(f for f in _f30 if "Not a single login method" in f)
 assert "ldap_enabled=True," not in _message30.split("LDAP alone")[0], _message30
 assert "password_enabled=True" in _message30.split("LDAP alone")[1], _message30
 assert any("ldap_enabled=True, but password_enabled=False" in w for w in _w30), _w30
 # Counter-check: the named remedy is actually accepted.
-_f30b, _w30b = _kp.check_config(TinySesamConfig(db_path=":memory:", password_enabled=True,
-                                          passkey_enabled=False, ldap_enabled=True,
-                                          ldap_url="ldaps://ldap.example.com"))
+_f30b, _w30b = _kp.check_config(
+    TinySesamConfig(
+        db_path=":memory:",
+        password_enabled=True,
+        passkey_enabled=False,
+        ldap_enabled=True,
+        ldap_url="ldaps://ldap.example.com",
+    )
+)
 assert not any("Keine einzige" in f for f in _f30b) and not any("password_enabled=False" in w for w in _w30b)
 ok("F-30: 'no method' no longer names ldap_enabled as a remedy; LDAP without password field warns")
 

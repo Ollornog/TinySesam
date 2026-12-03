@@ -10,6 +10,7 @@ a function directly.
 The built-in routes do not send themselves but via the `Outbox` (below): the
 response goes out before the mail leaves the server.
 """
+
 from __future__ import annotations
 import asyncio
 import logging
@@ -42,6 +43,7 @@ def tls_context(cfg) -> ssl.SSLContext:
 
 class SMTPMailer:
     """Default SMTP sender (stdlib). For the Hetzner 587 submission relay & co."""
+
     def __init__(self, cfg):
         self.cfg = cfg
 
@@ -62,16 +64,20 @@ class SMTPMailer:
             # Since B3-1 the certificate is verified. Whoever sent before with a self-signed certificate
             # or via IP address would otherwise see only `*_send_error` in the audit log —
             # here it says what to do (attack A4).
-            log.error("SMTP: certificate of %s not trusted (%s). Enter your own CA in "
-                      "smtp_ca_file or set smtp_host to the name in the certificate.",
-                      cfg.smtp_host, getattr(e, "verify_message", None) or e)
+            log.error(
+                "SMTP: certificate of %s not trusted (%s). Enter your own CA in "
+                "smtp_ca_file or set smtp_host to the name in the certificate.",
+                cfg.smtp_host,
+                getattr(e, "verify_message", None) or e,
+            )
             raise
 
     @staticmethod
     def _send(cfg, msg):
         if cfg.smtp_ssl:
-            with smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port, timeout=cfg.smtp_timeout,
-                                  context=tls_context(cfg)) as s:
+            with smtplib.SMTP_SSL(
+                cfg.smtp_host, cfg.smtp_port, timeout=cfg.smtp_timeout, context=tls_context(cfg)
+            ) as s:
                 if cfg.smtp_user:
                     s.login(cfg.smtp_user, cfg.smtp_password)
                 s.send_message(msg)
@@ -126,8 +132,7 @@ class Outbox:
                 return None
             self._active += 1
             if self._pool is None:
-                self._pool = ThreadPoolExecutor(max_workers=self.worker,
-                                                thread_name_prefix="tinysesam-mail")
+                self._pool = ThreadPoolExecutor(max_workers=self.worker, thread_name_prefix="tinysesam-mail")
             pool = self._pool
 
         def _counted():
@@ -137,6 +142,7 @@ class Outbox:
                 with self._lock:
                     self._active -= 1
                     self._idle.notify_all()
+
         return pool.submit(_counted)
 
     @property
@@ -192,12 +198,13 @@ class Outbox:
         def _execution():
             try:
                 job()
-            except Exception:   # noqa: BLE001
+            except Exception:  # noqa: BLE001
                 log.exception("Notice job failed")
             finally:
                 self._release()
+
         future = self._submit(_execution)
-        if future is None:          # closed (`close()`): refused, the reservation goes back
+        if future is None:  # closed (`close()`): refused, the reservation goes back
             self._release()
             log.warning("Notice outbox closed (shutdown) — job refused")
             return False
@@ -219,12 +226,13 @@ class Outbox:
         gets through is logged here instead of silently swallowed. `at_overflow()` runs when
         the queue is full or the outbox is closed — the job is dropped then.
         """
+
         def _drop(reason):
             log.warning(reason)
             if at_overflow:
                 try:
                     at_overflow()
-                except Exception:   # noqa: BLE001 — cleanup must not bring the server down
+                except Exception:  # noqa: BLE001 — cleanup must not bring the server down
                     log.exception("Cleanup after a discarded send failed")
 
         async def _execution():
@@ -237,8 +245,9 @@ class Outbox:
                     _drop("Mail outbox closed (shutdown) — send dropped")
                     return
                 await asyncio.wrap_future(future)
-            except Exception:   # noqa: BLE001
+            except Exception:  # noqa: BLE001
                 log.exception("Mail job failed")
             finally:
                 self._release()
+
         return _execution

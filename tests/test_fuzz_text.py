@@ -10,6 +10,7 @@
 
 Harness and run modes: `tests/_fuzz.py`.
 """
+
 import html.parser
 import os
 import re
@@ -35,13 +36,23 @@ BASE = "https://auth.example.com"
 PAGE = BASE + "/auth/login"
 HOSTS = ["auth.example.com", "app.example.com"]
 
-auth = TinySesam(TinySesamConfig(
-    lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False, oidc_enabled=False,
-    cookie_secure=False, base_url=BASE, trusted_redirect_hosts=["app.example.com"], forward_auth_enabled=True,
-    forward_apps={"app.example.com": {"name": "Doc Hub"}}))
+auth = TinySesam(
+    TinySesamConfig(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        trusted_redirect_hosts=["app.example.com"],
+        forward_auth_enabled=True,
+        forward_apps={"app.example.com": {"name": "Doc Hub"}},
+    )
+)
 
 
 # ---------- 12. redirect targets ----------
+
 
 def browser_host(target: str) -> str:
     """The host a browser navigates to for `location.href = target` on a TinySesam page (WHATWG URL: leading and
@@ -58,10 +69,34 @@ assert browser_host("/account") == "auth.example.com" and browser_host("/\t/evil
 assert browser_host("https://evil.example\\@app.example.com/") == "evil.example"
 
 NEXT_SEEDS = _fuzz.corpus("next_targets")
-NEXT_INPUTS = st.one_of(_fuzz.mutated(NEXT_SEEDS, max_edits=3), _fuzz.text(40),
-                        st.builds("".join, st.lists(st.sampled_from(["/", "\\", ".", "@", ":", "evil.example",
-                                                                     "app.example.com", "https:", "\t", "%2f", "?",
-                                                                     "#", "//", " "]), max_size=8)))
+NEXT_INPUTS = st.one_of(
+    _fuzz.mutated(NEXT_SEEDS, max_edits=3),
+    _fuzz.text(40),
+    st.builds(
+        "".join,
+        st.lists(
+            st.sampled_from(
+                [
+                    "/",
+                    "\\",
+                    ".",
+                    "@",
+                    ":",
+                    "evil.example",
+                    "app.example.com",
+                    "https:",
+                    "\t",
+                    "%2f",
+                    "?",
+                    "#",
+                    "//",
+                    " ",
+                ]
+            ),
+            max_size=8,
+        ),
+    ),
+)
 FALLBACK = "/fallback"
 
 
@@ -69,7 +104,7 @@ def kept_ok(value: str, kept: str, what: str) -> None:
     if kept == FALLBACK:
         return
     assert browser_host(kept) in HOSTS, f"{what}({value!r}) kept {kept!r} — a browser goes to {browser_host(kept)!r}"
-    assert "\\" not in kept and not any(ord(z) < 0x20 or ord(z) == 0x7f for z in kept), (what, value, kept)
+    assert "\\" not in kept and not any(ord(z) < 0x20 or ord(z) == 0x7F for z in kept), (what, value, kept)
 
 
 def check_next(value: str, safe=security.safe_next) -> None:
@@ -87,6 +122,7 @@ def check_next(value: str, safe=security.safe_next) -> None:
 
 
 # ---------- 13. escaping of the built-in pages ----------
+
 
 class Elements(html.parser.HTMLParser):
     def __init__(self):
@@ -109,7 +145,7 @@ def injected(page: str) -> set:
 
 #: No lone surrogates in page values: no request brings one any more (query and form decode with replacement, JSON
 #: bodies refuse it since T-121 — `security.json_body`, fuzzed by the HTTP suite); a page could not even encode it.
-T = (_fuzz.text(50) | _fuzz.marked()).map(lambda s: "".join(z for z in s if not 0xd800 <= ord(z) <= 0xdfff))
+T = (_fuzz.text(50) | _fuzz.marked()).map(lambda s: "".join(z for z in s if not 0xD800 <= ord(z) <= 0xDFFF))
 #: page → its text fields (each gets a generated value), plus fixed values the page needs.
 PAGES = {
     "error": (("message",), {"code": 404}),
@@ -126,12 +162,15 @@ PAGES = {
     "reauth": (("next", "error", "username"), {"methods": []}),
     "pin": (("next", "error", "username"), {}),
     "oauth_return": (("url", "client_name"), {}),
-    "oauth_consent": (("txn", "client_name", "client_id", "redirect_host", "resource", "resource_name"),
-                      {"scope": ["mcp"], "offline": True, "access_minutes": 60, "idle_days": 30, "max_days": 90}),
+    "oauth_consent": (
+        ("txn", "client_name", "client_id", "redirect_host", "resource", "resource_name"),
+        {"scope": ["mcp"], "offline": True, "access_minutes": 60, "idle_days": 30, "max_days": 90},
+    ),
     "qr_login": (("code", "secret", "approve_url", "next", "error", "match"), {"qr": None, "expires_at": 1767225600}),
 }
 TEMPLATE_INPUTS = st.sampled_from(sorted(PAGES)).flatmap(
-    lambda page: st.tuples(st.just(page), st.fixed_dictionaries({f: T for f in PAGES[page][0]}), T))
+    lambda page: st.tuples(st.just(page), st.fixed_dictionaries({f: T for f in PAGES[page][0]}), T)
+)
 
 
 def check_template(drawn, render=None) -> None:

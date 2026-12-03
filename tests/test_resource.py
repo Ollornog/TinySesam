@@ -1,4 +1,5 @@
 """Phase 4: shared resource secret (PIN OR passphrase) — without a user account."""
+
 import os
 import tempfile
 from fastapi import FastAPI, Depends
@@ -11,8 +12,18 @@ def ok(name):
 
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False,
-                                 cookie_secure=False, resource_locks_enabled=True))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        resource_locks_enabled=True,
+    )
+)
 # two areas: one PIN, one passphrase
 auth.set_resource_secret("photos", "2468", kind="pin", label="Familienfotos")
 auth.set_resource_secret("wiki", "secret passphrase", kind="password", label="Team-Wiki")
@@ -67,8 +78,7 @@ ok("unlock is separate per area (passphrase area separately)")
 # lockout after too many failed attempts (pseudo user res:name)
 c2 = TestClient(app)
 LIMIT = auth._sec("resource_max_attempts")
-codes = [c2.post("/auth/resource/photos", data={"secret": "0000", "next": "/"}).status_code
-         for _ in range(LIMIT)]
+codes = [c2.post("/auth/resource/photos", data={"secret": "0000", "next": "/"}).status_code for _ in range(LIMIT)]
 assert codes == [401] * LIMIT, codes
 assert c2.post("/auth/resource/photos", data={"secret": "2468", "next": "/"}).status_code == 429
 ok("resource lockout takes effect")
@@ -82,9 +92,18 @@ ok("resource lockout takes effect")
 # protects: areas. (Mutation probe: check `is_locked` again in `resource_submit` and
 # remove "resource" from `security.OWN_LOCK` → (a) turns red.)
 db2 = os.path.join(tempfile.mkdtemp(), "t.db")
-auth2 = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db2, rp_name="Test",
-                                  passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-                                  resource_locks_enabled=True))
+auth2 = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db2,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        resource_locks_enabled=True,
+    )
+)
 auth2.create_user("uninvolved", "Uninvolved-Password-1x")
 app2 = FastAPI()
 app2.include_router(auth2.router())
@@ -95,21 +114,21 @@ for n in areas:
 # Since R7-3 the ADDRESS locks already at `resource_max_attempts` — the attack situation (the address
 # reaches the login IP threshold) can therefore no longer be produced with the default.
 # For this probe the area threshold is therefore raised to the login IP threshold.
-PER_AREA = auth2._sec("resource_max_attempts")     # as before: five per area, 15 together
-auth2.set_security("resource_max_attempts",
-                   auth2._sec("max_login_attempts") * auth2._sec("ip_attempt_factor"))
+PER_AREA = auth2._sec("resource_max_attempts")  # as before: five per area, 15 together
+auth2.set_security("resource_max_attempts", auth2._sec("max_login_attempts") * auth2._sec("ip_attempt_factor"))
 for n in areas:
     for _ in range(PER_AREA):
         c3.post(f"/auth/resource/{n}", data={"secret": "0000", "next": "/"})
 IP_LIMIT = auth2._sec("max_login_attempts") * auth2._sec("ip_attempt_factor")
-assert auth2.store.count_fails(0, ip="testclient", method="resource") >= IP_LIMIT, \
+assert auth2.store.count_fails(0, ip="testclient", method="resource") >= IP_LIMIT, (
     "attack situation not produced: the test IP has not reached the login IP threshold"
+)
 
 # (a) The attack: the sign-in of an uninvolved person from the same address stays open.
-assert not auth2._is_locked("uninvolved", "testclient"), \
-    "slips on the area PIN lock the sign-in of uninvolved persons"
-r = c3.post("/auth/login", data={"username": "uninvolved", "password": "Uninvolved-Password-1x"},
-            follow_redirects=False)
+assert not auth2._is_locked("uninvolved", "testclient"), "slips on the area PIN lock the sign-in of uninvolved persons"
+r = c3.post(
+    "/auth/login", data={"username": "uninvolved", "password": "Uninvolved-Password-1x"}, follow_redirects=False
+)
 assert r.status_code == 303, f"Login of the uninvolved user blocked:{r.status_code}"
 ok("area slips lock no sign-in (own bucket)")
 
@@ -118,8 +137,9 @@ ok("area slips lock no sign-in (own bucket)")
 # new area names. A FOURTH, never touched area is therefore closed from
 # the same address.
 auth2.set_resource_secret("vault", "9876", kind="pin", label="Vault")
-assert auth2.store.count_fails(0, username="res:vault", method="resource") == 0, \
+assert auth2.store.count_fails(0, username="res:vault", method="resource") == 0, (
     "precondition: this area itself has seen no slip"
+)
 r = c3.post("/auth/resource/vault", data={"secret": "9876", "next": "/"})
 assert r.status_code == 429, f"the IP threshold of the area bucket does not apply: {r.status_code}"
 # …and another connection is unaffected (the lockout sticks to the address, not to the area).
@@ -136,16 +156,24 @@ os.remove(db2)
 # area itself only closes at `account_attempt_factor` times that, i.e. only if several
 # connections guess. (Mutation probe: swap the two resource limits in `_rules` → red.)
 db5 = os.path.join(tempfile.mkdtemp(), "t.db")
-auth5 = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db5, rp_name="Test",
-                                  passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-                                  resource_locks_enabled=True))
+auth5 = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db5,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        resource_locks_enabled=True,
+    )
+)
 auth5.set_resource_secret("garden", "4711", kind="pin", label="Garden")
 app5 = FastAPI()
 app5.include_router(auth5.router())
 G5 = auth5._sec("resource_max_attempts")
 foreign = TestClient(app5, client=("198.51.100.66", 40000))
-codes = [foreign.post("/auth/resource/garden", data={"secret": "0000", "next": "/"}).status_code
-         for _ in range(G5 + 2)]
+codes = [foreign.post("/auth/resource/garden", data={"secret": "0000", "next": "/"}).status_code for _ in range(G5 + 2)]
 assert codes[:G5] == [401] * G5 and codes[G5:] == [429, 429], codes
 identifier = TestClient(app5, client=("203.0.113.77", 40000))
 r = identifier.post("/auth/resource/garden", data={"secret": "4711", "next": "/"}, follow_redirects=False)
@@ -179,10 +207,10 @@ ok("manager/admin: create + delete secrets")
 # F-01: session fixation of the unlock. The attacker plants a token on the victim that he
 # knows (neighbour subdomain, plain-text HTTP); the victim unlocks the area. Before, the
 # unlock afterwards hung on EXACTLY this token — the attacker was in too.
-for _b in ("photos", "wiki"):     # the lockout checks above locked the areas
+for _b in ("photos", "wiki"):  # the lockout checks above locked the areas
     auth.store.clear_fails(username=f"res:{_b}", method="resource")
 RC = auth.resource_cookie_name
-cf = TestClient(app, client=("198.51.100.41", 50000))   # own address: the lockouts above stick to "testclient"
+cf = TestClient(app, client=("198.51.100.41", 50000))  # own address: the lockouts above stick to "testclient"
 
 
 def with_(tok):
@@ -193,24 +221,29 @@ def with_(tok):
 
 def assigned(r):
     import re as _re
+
     m = _re.search(RC + r"=([^;]*)", ";".join(r.headers.get_list("set-cookie")))
     return m.group(1) if m else None
 
 
 planted = "from-attacker-chosen-0123456789abcdefxx"
-r = cf.post("/auth/resource/photos", data={"secret": "2468", "next": "/photos"},
-            headers=with_(planted), follow_redirects=False)
+r = cf.post(
+    "/auth/resource/photos", data={"secret": "2468", "next": "/photos"}, headers=with_(planted), follow_redirects=False
+)
 assert r.status_code == 303, (r.status_code, r.text[:200])
 new_tok = assigned(r)
 assert new_tok and new_tok != planted, "the unlock must get a NEW token"
 assert cf.get("/photos", headers=with_(new_tok)).status_code == 200, "the victim itself is in"
-assert cf.get("/photos", headers=with_(planted)).status_code == 401, \
-    "the planted token is worthless"
+assert cf.get("/photos", headers=with_(planted)).status_code == 401, "the planted token is worthless"
 ok("F-01: unlock issues a new token — a planted one is not unlocked")
 
 # What the same browser already had open moves along — and does not stay on the old token.
-r = cf.post("/auth/resource/wiki", data={"secret": "secret passphrase", "next": "/wiki"},
-            headers=with_(new_tok), follow_redirects=False)
+r = cf.post(
+    "/auth/resource/wiki",
+    data={"secret": "secret passphrase", "next": "/wiki"},
+    headers=with_(new_tok),
+    follow_redirects=False,
+)
 third = assigned(r)
 assert third and third != new_tok
 assert cf.get("/photos", headers=with_(third)).status_code == 200

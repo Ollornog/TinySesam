@@ -18,6 +18,7 @@
 
 Mutations in the PR description, each named next to its check.
 """
+
 import contextlib
 import io
 import json
@@ -39,8 +40,11 @@ from tinysesam import _role_catalog as C  # noqa: E402
 from tinysesam.store import Store  # noqa: E402
 
 PW = "a long probe password 4711"
-COLL = {"name": "collections", "label": {"en": "Collections", "de": "Sammlungen"},
-        "levels": [{"name": "read", "role": "coll:{1}-read"}, {"name": "write", "role": "coll:{1}"}]}
+COLL = {
+    "name": "collections",
+    "label": {"en": "Collections", "de": "Sammlungen"},
+    "levels": [{"name": "read", "role": "coll:{1}-read"}, {"name": "write", "role": "coll:{1}"}],
+}
 
 
 def ok(name):
@@ -61,10 +65,20 @@ logging.getLogger("tinysesam").addHandler(log_lines)
 
 
 def build(lang="en", csrf=False, **extra):
-    values = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), csrf_enabled=csrf, lang=lang, cookie_secure=False,
-                  passkey_enabled=False, base_url="https://auth.example.com", magiclink_enabled=True,
-                  apikey_enabled=True, available_roles=["staff", "lead"], role_levels=[COLL],
-                  admin_delegates={"lead": {"roles": ["staff"]}}, signup_default_roles=["staff"])
+    values = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        csrf_enabled=csrf,
+        lang=lang,
+        cookie_secure=False,
+        passkey_enabled=False,
+        base_url="https://auth.example.com",
+        magiclink_enabled=True,
+        apikey_enabled=True,
+        available_roles=["staff", "lead"],
+        role_levels=[COLL],
+        admin_delegates={"lead": {"roles": ["staff"]}},
+        signup_default_roles=["staff"],
+    )
     values.update(extra)
     auth = TinySesam(TinySesamConfig(**values))
     app = FastAPI()
@@ -76,8 +90,9 @@ def session_client(auth, app, uid):
     c = TestClient(app, base_url="http://testserver", follow_redirects=False)
     tok = auth.store.create_session(uid, 86400, True, "password", factors=["password"])
     now = int(time.time())
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (now, now, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (now, now, auth.store.session_hash(tok))
+    )
     c.cookies.set(auth.cfg.session_cookie, tok)
     return c
 
@@ -110,8 +125,11 @@ assert code(lambda: auth.create_role("coll:a-read-read")) == "invalid"
 # (Mutation: drop the count in `add_catalog_roles` → the 4th row goes in → red.)
 small = Store(os.path.join(tempfile.mkdtemp(), "s.db"))
 assert [small.add_catalog_roles([f"r{i}"], None, 3) for i in range(4)] == ["ok", "ok", "ok", "full"]
-assert small.add_catalog_roles(["a", "b", "c"], None, 99) == "ok" and small.add_catalog_roles(["d", "a"], None, 99) \
-    == "exists" and "d" not in [r["name"] for r in small.catalog_roles()]          # all or none
+assert (
+    small.add_catalog_roles(["a", "b", "c"], None, 99) == "ok"
+    and small.add_catalog_roles(["d", "a"], None, 99) == "exists"
+    and "d" not in [r["name"] for r in small.catalog_roles()]
+)  # all or none
 member = auth.create_user("member", password=PW, roles=["staff"])
 lead = auth.create_user("leader", password=PW, roles=["lead"])
 assert code(lambda: auth.create_role("other", actor=auth.store.get_user(lead))) == "forbidden"
@@ -136,8 +154,7 @@ def blocked(name, kind):
     return False
 
 
-for role in ("u-role", "k-role", "s-role", "i-role", "p-role", "a-role", "k-revoked", "k-expired", "i-old",
-             "a-done"):
+for role in ("u-role", "k-role", "s-role", "i-role", "p-role", "a-role", "k-revoked", "k-expired", "i-old", "a-done"):
     auth.create_role(role)
 # accounts
 auth.set_roles(member, ["staff", "u-role"])
@@ -149,10 +166,13 @@ auth.store._exec("UPDATE api_key SET revoked=1 WHERE id=?", (gone,))
 auth.store.add_api_key(boss, "old", "tsk_c", "h3", roles=["k-expired"], expires_at=now - 10)
 auth.set_roles(boss, [])
 # OAuth service scope
-auth.store._exec("INSERT INTO oauth_client(client_id, name, redirect_uris, created_at) VALUES ('svc','s','[]',?)",
-                 (now,))
-auth.store._exec("INSERT INTO oauth_service_client(client_id, user_id, roles, resources) VALUES ('svc',?,?, '[]')",
-                 (boss, json.dumps(["s-role"])))
+auth.store._exec(
+    "INSERT INTO oauth_client(client_id, name, redirect_uris, created_at) VALUES ('svc','s','[]',?)", (now,)
+)
+auth.store._exec(
+    "INSERT INTO oauth_service_client(client_id, user_id, roles, resources) VALUES ('svc',?,?, '[]')",
+    (boss, json.dumps(["s-role"])),
+)
 # open invitation, open pairing code, an expired invitation
 auth.store.add_magic_token("t1", "invite", now + 600, None, None, {"roles": ["i-role"]})
 auth.store.add_magic_token("t2", "oauth_pairing", now + 600, boss, None, {"roles": ["p-role"], "resources": []})
@@ -165,14 +185,21 @@ def approval(aid, role, state):
         "INSERT INTO approval(id, class, type, subject_id, requester_kind, requester_ref, payload, payload_hash, "
         "match_code, state, created_at, expires_at) VALUES (?, 'tinysesam', 'tinysesam.account.set_roles', ?, "
         "'apikey', '1', ?, 'h', '111 111', ?, ?, ?)",
-        (aid, boss, json.dumps({"account": str(member), "add": [role], "remove": []}), state, now, now + 600))
+        (aid, boss, json.dumps({"account": str(member), "add": [role], "remove": []}), state, now, now + 600),
+    )
 
 
 approval("apv_1", "a-role", "pending")
 approval("apv_2", "a-done", "rejected")
 # (Mutation per source: drop it from `_role_usage_locked` → its row red.)
-for role, kind in (("u-role", "users"), ("k-role", "keys"), ("s-role", "services"), ("i-role", "links"),
-                   ("p-role", "links"), ("a-role", "approvals")):
+for role, kind in (
+    ("u-role", "users"),
+    ("k-role", "keys"),
+    ("s-role", "services"),
+    ("i-role", "links"),
+    ("p-role", "links"),
+    ("a-role", "approvals"),
+):
     assert blocked(role, kind), (role, kind)
     assert role in auth.known_roles()
 # (Mutations: drop `revoked = 0` / the expiry / `expires_at > ?` / `state = 'pending'` → the row red.)
@@ -180,21 +207,23 @@ for role in ("k-revoked", "k-expired", "i-old", "a-done"):
     assert auth.delete_role(role) == {"name": role, "in_config": False}, role
 assert auth.role_usage("u-role")["users"] == 1
 assert code(lambda: auth.delete_role("nothing-here")) == "not_found"
-assert code(lambda: auth.delete_role("staff")) == "not_found"          # a configured role is no catalog role
-ok("delete: refused for accounts, key scopes, service scopes, invitations, pairing codes, pending approvals; "
-   "revoked, expired and decided ones do not block")
+assert code(lambda: auth.delete_role("staff")) == "not_found"  # a configured role is no catalog role
+ok(
+    "delete: refused for accounts, key scopes, service scopes, invitations, pairing codes, pending approvals; "
+    "revoked, expired and decided ones do not block"
+)
 
 # ---------- role level entries ----------
 r = C.create_entry(auth.cfg, auth.store, "collections", "b", "boss")
 assert r["added"] == ["coll:b-read", "coll:b"] and {"coll:b", "coll:b-read"} <= set(auth.known_roles())
 assert code(lambda: C.create_entry(auth.cfg, auth.store, "collections", "b")) == "exists"
-assert code(lambda: C.create_entry(auth.cfg, auth.store, "collections", "a-read")) == "invalid"   # would overlap
+assert code(lambda: C.create_entry(auth.cfg, auth.store, "collections", "a-read")) == "invalid"  # would overlap
 assert code(lambda: C.create_entry(auth.cfg, auth.store, "nope", "b")) == "not_found"
 # (Mutation: drop the entry check in `delete` → `coll:b` alone deleted, half an entry left → red.)
 assert code(lambda: auth.delete_role("coll:b")) == "in_ladder"
 auth.set_roles(member, ["staff", "u-role", "coll:b-read"])
 assert code(lambda: C.delete_entry(auth.cfg, auth.store, "collections", "b")) == "in_use"
-assert {"coll:b", "coll:b-read"} <= set(auth.known_roles())                       # all or none
+assert {"coll:b", "coll:b-read"} <= set(auth.known_roles())  # all or none
 auth.set_roles(member, ["staff", "u-role"])
 assert C.delete_entry(auth.cfg, auth.store, "collections", "b")["removed"] == ["coll:b-read", "coll:b"]
 assert not {"coll:b", "coll:b-read"} & set(auth.known_roles())
@@ -202,7 +231,7 @@ ok("role level entries: added at once, deleted as a whole, a single level refuse
 
 # ---------- the race: delete against a concurrent assignment ----------
 auth.create_role("race")
-other = Store(path)                                   # a second connection, as a second worker would have
+other = Store(path)  # a second connection, as a second worker would have
 events = {}
 
 
@@ -236,13 +265,19 @@ auth.create_role("race2")
 other.set_roles(member, ["staff", "u-role", "race", "race2"])
 assert auth.store.delete_catalog_roles_if_unused(["race2"])[0] == "in_use"
 auth.set_roles(member, ["staff", "u-role"])
-ok("race: the assignment waits for the delete's transaction and lands after it, or lands before and the delete "
-   "is refused — never in between")
+ok(
+    "race: the assignment waits for the delete's transaction and lands after it, or lands before and the delete "
+    "is refused — never in between"
+)
 
 # ---------- a catalog row the configuration names too ----------
 auth.create_role("later")
-cfg2 = TinySesamConfig(db_path=path, available_roles=["staff", "lead", "later"], role_levels=[COLL],
-                       admin_delegates={"lead": {"roles": ["staff"]}})
+cfg2 = TinySesamConfig(
+    db_path=path,
+    available_roles=["staff", "lead", "later"],
+    role_levels=[COLL],
+    admin_delegates={"lead": {"roles": ["staff"]}},
+)
 log_lines.lines.clear()
 auth2 = TinySesam(cfg2)
 # (Mutation: drop the redundancy hint in `_check_role_catalog` → red.)
@@ -278,7 +313,7 @@ r = cb.post("/auth/admin/api/roles/entry", json={"ladder": "collections", "key":
 assert r.status_code == 200 and r.json()["added"] == ["coll:d-read", "coll:d"], r.text
 page = cb.get("/auth/admin").text
 ladders = json.loads(page.split("const LADDERS=")[1].split(";")[0])
-assert [e["key"] for e in ladders[0]["entries"]] == ["d"], ladders              # the ladder knows the catalog entry
+assert [e["key"] for e in ladders[0]["entries"]] == ["d"], ladders  # the ladder knows the catalog entry
 r = cb.post("/auth/admin/api/roles/entry/delete", json={"ladder": "collections", "key": "d"})
 assert r.status_code == 200 and r.json()["removed"] == ["coll:d-read", "coll:d"], r.text
 r = cb.post("/auth/admin/api/roles/delete", json={"name": "panel-role"})
@@ -295,8 +330,10 @@ for uid in (lead, member):
     assert c.post("/auth/admin/api/roles", json={"name": "sneaky"}).status_code == 403
     assert c.get("/auth/admin/api/roles").status_code == 403
 key = auth.create_api_key(boss, "ci")["key"]
-assert TestClient(app).post("/auth/admin/api/roles", json={"name": "sneaky"},
-                            headers={"x-api-key": key}).status_code == 403
+assert (
+    TestClient(app).post("/auth/admin/api/roles", json={"name": "sneaky"}, headers={"x-api-key": key}).status_code
+    == 403
+)
 assert "sneaky" not in auth.known_roles()
 # CSRF: the central check of the panel covers the new routes.
 auth_c, app_c = build(csrf=True)
@@ -311,17 +348,21 @@ auth_de.set_roles(boss_de, ["held-role"])
 r = session_client(auth_de, app_de, boss_de).post("/auth/admin/api/roles/delete", json={"name": "held-role"})
 en = auth.t("api.catalog_in_use", role="'held-role'", where=auth.t("admin.usage_users"))
 assert r.status_code == 409 and r.json()["detail"] != en and "'held-role'" in r.json()["detail"], r.text
-ok("panel: administrators only (delegate, account, key, missing CSRF → 403), picker and ladders know the catalog, "
-   "errors in words (en/de), audit lines")
+ok(
+    "panel: administrators only (delegate, account, key, missing CSRF → 403), picker and ladders know the catalog, "
+    "errors in words (en/de), audit lines"
+)
 
 # ---------- the CLI ----------
 from tinysesam.__main__ import main as cli_main  # noqa: E402
 
 cfg_file = os.path.join(tempfile.mkdtemp(), "cliconf.py")
 with open(cfg_file, "w", encoding="utf-8") as f:
-    f.write("from tinysesam import TinySesamConfig\n"
-            f"config = TinySesamConfig(db_path={path!r}, available_roles=['staff', 'lead'],\n"
-            "    admin_delegates={'lead': {'roles': ['staff']}})\n")
+    f.write(
+        "from tinysesam import TinySesamConfig\n"
+        f"config = TinySesamConfig(db_path={path!r}, available_roles=['staff', 'lead'],\n"
+        "    admin_delegates={'lead': {'roles': ['staff']}})\n"
+    )
 
 
 def cli(*args):
@@ -344,7 +385,7 @@ rc, out, _ = cli("create", "--db", path, "--config", f"{cfg_file}:config", "cli-
 assert rc == 0 and "cli-role" in auth.known_roles(), out
 rc, _, err = cli("create", "--db", path, "--config", f"{cfg_file}:config", "staff")
 assert rc == 1 and err.startswith("in_config"), err
-rc, _, err = cli("create", "--db", path, "cli-two")                  # without the configuration: refused
+rc, _, err = cli("create", "--db", path, "cli-two")  # without the configuration: refused
 assert rc != 0 and "cli-two" not in auth.known_roles()
 rc, out, _ = cli("list", "--db", path, "--config", f"{cfg_file}:config")
 assert rc == 0 and "cli-role" in out and "staff" in out and "users 1" in out, out
@@ -353,7 +394,8 @@ assert rc == 1 and err.startswith("in_use"), err
 rc, out, _ = cli("delete", "--db", path, "--config", f"{cfg_file}:config", "cli-role")
 assert rc == 0 and "cli-role" not in auth.known_roles(), out
 lines = [x["event"] + " " + (x["detail"] or "") for x in auth.store.recent_audit(limit=60)]
-assert any(x == "role_created name=cli-role via=cli" for x in lines) and \
-    any(x == "role_deleted name=cli-role via=cli" for x in lines), lines
+assert any(x == "role_created name=cli-role via=cli" for x in lines) and any(
+    x == "role_deleted name=cli-role via=cli" for x in lines
+), lines
 ok("CLI: create, list, delete with the configuration; refused without it, for configured and used roles; audit")
 print("test_role_catalog: all checks passed")

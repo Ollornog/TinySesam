@@ -14,6 +14,7 @@ times, however many accounts there are, and pages.
   Self-probes: the counter sees statements that grow with the accounts; the comparison of Q2 compares something (both
      kinds of `actions`, a confirmed TOTP, a permission).
 """
+
 from __future__ import annotations
 
 import os
@@ -44,15 +45,33 @@ def ok(name):
 
 
 def make(extra: int):
-    auth = TinySesam(TinySesamConfig(
-        db_path=os.path.join(tempfile.mkdtemp(), "overview.db"), passkey_enabled=False, cookie_secure=False, lang="en",
-        base_url=BASE, trusted_redirect_hosts=[APP], forward_auth_enabled=True, account_enabled=True,
-        admin_enabled=True, totp_enabled=True, apikey_enabled=True, magiclink_enabled=True,
-        smtp_host="mail.example.com", available_roles=["docs-reader", "docs-lead"],
-        admin_delegates={"docs-lead": {"roles": ["docs-reader"], "apps": ["docs"], "can": ["disable", "roles"]}},
-        forward_apps={APP: {"name": "Docs", "home": "/", "app_passwords": True}},
-        apps={"docs": {"name": "Documents", "hosts": [APP],
-                       "permissions": [{"name": "docs.read", "suggested_roles": ["docs-reader"]}]}}))
+    auth = TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "overview.db"),
+            passkey_enabled=False,
+            cookie_secure=False,
+            lang="en",
+            base_url=BASE,
+            trusted_redirect_hosts=[APP],
+            forward_auth_enabled=True,
+            account_enabled=True,
+            admin_enabled=True,
+            totp_enabled=True,
+            apikey_enabled=True,
+            magiclink_enabled=True,
+            smtp_host="mail.example.com",
+            available_roles=["docs-reader", "docs-lead"],
+            admin_delegates={"docs-lead": {"roles": ["docs-reader"], "apps": ["docs"], "can": ["disable", "roles"]}},
+            forward_apps={APP: {"name": "Docs", "home": "/", "app_passwords": True}},
+            apps={
+                "docs": {
+                    "name": "Documents",
+                    "hosts": [APP],
+                    "permissions": [{"name": "docs.read", "suggested_roles": ["docs-reader"]}],
+                }
+            },
+        )
+    )
     auth.set_mailer(lambda *a, **k: None)
     ada = int(auth.create_user("ada", password=PW, is_admin=True))
     lead = int(auth.create_user("lead", password=PW, roles=["docs-lead"]))
@@ -77,8 +96,11 @@ def make(extra: int):
             auth.set_disabled(uid, True)
     expired = auth.create_api_key(olga, name="old")
     auth.store._exec("UPDATE api_key SET expires_at=1 WHERE id=?", (expired["id"],))
-    return auth, {"admin": {**auth.get_user(ada), "_via": "session"},
-                  "delegate": {**auth.get_user(lead), "_via": "session"}}, ada
+    return (
+        auth,
+        {"admin": {**auth.get_user(ada), "_via": "session"}, "delegate": {**auth.get_user(lead), "_via": "session"}},
+        ada,
+    )
 
 
 def statements(auth, call) -> int:
@@ -88,6 +110,7 @@ def statements(auth, call) -> int:
     def count(_sql):
         if threading.get_ident() == me:
             seen[0] += 1
+
     auth.store.db.set_trace_callback(count)
     try:
         call()
@@ -105,7 +128,9 @@ for who in ("admin", "delegate"):
     n_small = len(small.admin_overview(small_viewers[who], APP)["accounts"])
     n_large = len(large.admin_overview(large_viewers[who], APP)["accounts"])
     assert n_large > n_small + 15, (who, n_small, n_large)
-    assert a == b, f"{who}: {a} statements for {n_small} accounts, {b} for {n_large} — the count grows with the accounts"
+    assert a == b, (
+        f"{who}: {a} statements for {n_small} accounts, {b} for {n_large} — the count grows with the accounts"
+    )
     assert b <= CAP, f"{who}: {b} statements, at most {CAP}"
     ok(f"Q1 {who}: {a} statements for {n_small} accounts and {b} for {n_large} (at most {CAP})")
 # Self-probe: the counter sees statements that grow with the accounts.
@@ -153,12 +178,27 @@ while address:
     address, pages = body["links"]["next"], pages + 1
     assert address is None or address.startswith("/.tinysesam/admin/accounts.json?limit=3&after="), address
 assert walked == everyone, (walked, everyone)
-ok(f"Q3 `?limit=3` and `links.next`: {pages} pages lead through all {len(walked)} accounts once, in order; "
-   "the last page names no next one")
-assert large.admin_overview(admin, APP, limit=3, after=everyone[2]) == \
-    client.get(f"/.tinysesam/admin/accounts.json?limit=3&after={everyone[2]}", headers={"X-Forwarded-Host": APP}).json()
-for raw, want in ((None, 100), ("", 100), ("x", 100), ("0", 1), ("-5", 1), ("7", 7), ("500", 500), ("100000", 500),
-                  (3, 3)):
+ok(
+    f"Q3 `?limit=3` and `links.next`: {pages} pages lead through all {len(walked)} accounts once, in order; "
+    "the last page names no next one"
+)
+assert (
+    large.admin_overview(admin, APP, limit=3, after=everyone[2])
+    == client.get(
+        f"/.tinysesam/admin/accounts.json?limit=3&after={everyone[2]}", headers={"X-Forwarded-Host": APP}
+    ).json()
+)
+for raw, want in (
+    (None, 100),
+    ("", 100),
+    ("x", 100),
+    ("0", 1),
+    ("-5", 1),
+    ("7", 7),
+    ("500", 500),
+    ("100000", 500),
+    (3, 3),
+):
     assert _admin_actions.page_limit(raw) == want, (raw, _admin_actions.page_limit(raw), want)
 assert len(large.admin_overview(admin, APP, limit=0)["accounts"]) == 1
 ok("Q3 `limit` clamped to 1..500 (default 100, anything that is no number too); the library gives the route's page")

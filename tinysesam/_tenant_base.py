@@ -2,6 +2,7 @@
 wrapped by the instance key. No tenant module is imported here, so `tenants`, `_tenant_files` and `_diagnose` can
 each use it without an import cycle.
 """
+
 from __future__ import annotations
 
 import base64
@@ -42,8 +43,10 @@ def wrap(instance: "_vault.Vault", tenant_id: str, position: int, material: byte
 def ring_of(instance: "_vault.Vault", tenant_id: str, wrapped: list) -> "_keys.Keyring":
     """The vault keyring of a tenant from its wrapped keys (the active one first)."""
     if not wrapped:
-        raise ConfigError(f"The tenant {tenant_id!r} has no key in the hoster database — its secrets cannot be read; "
-                          "it is not given a new one.")
+        raise ConfigError(
+            f"The tenant {tenant_id!r} has no key in the hoster database — its secrets cannot be read; "
+            "it is not given a new one."
+        )
     materials = [unwrap(instance, tenant_id, i, w) for i, w in enumerate(wrapped)]
     return _keys.Keyring(_keys.VAULT, [_keys.Key(_keys.fingerprint(_keys.VAULT, m), m) for m in materials], "tenant")
 
@@ -53,6 +56,7 @@ def reencrypt_file(db: str, tenant_id: str, ring: "_keys.Keyring") -> int:
     its sign-in choice (`Store.reencrypt`, B-24). Returns how many values were rewritten."""
     from .store import Store
     from .vault import Vault
+
     if not os.path.exists(db):
         raise ConfigError(f"No database at {db}.")
     store = Store(db)
@@ -81,9 +85,10 @@ class KeyWatch:
     def generation(self) -> Optional[int]:
         try:
             return int(self.hoster.key_generation(self.tenant_id))
-        except Exception as e:   # noqa: BLE001 — a closed hoster database
-            logging.getLogger("tinysesam").warning("TinySesam: the key generation of the tenant %r could not be read: "
-                                                   "%s", self.tenant_id, type(e).__name__)
+        except Exception as e:  # noqa: BLE001 — a closed hoster database
+            logging.getLogger("tinysesam").warning(
+                "TinySesam: the key generation of the tenant %r could not be read: %s", self.tenant_id, type(e).__name__
+            )
             return None
 
     def moved(self, since: int) -> Optional[tuple]:
@@ -93,9 +98,10 @@ class KeyWatch:
             return None
         try:
             return now, ring_of(self.instance, self.tenant_id, self.hoster.wrapped_keys(self.tenant_id))
-        except Exception as e:   # noqa: BLE001 — a key that does not open
-            logging.getLogger("tinysesam").warning("TinySesam: the keys of the tenant %r could not be re-read: %s",
-                                                   self.tenant_id, type(e).__name__)
+        except Exception as e:  # noqa: BLE001 — a key that does not open
+            logging.getLogger("tinysesam").warning(
+                "TinySesam: the keys of the tenant %r could not be re-read: %s", self.tenant_id, type(e).__name__
+            )
             return None
 
     def repair(self, current: "_keys.Keyring", old: "_keys.Keyring") -> int:
@@ -110,8 +116,9 @@ class KeyWatch:
 def instance_vault(db_path: str, secrets_key_file: str = "") -> "_vault.Vault":
     """The instance key as the service loads it — never created: a command that made one up would hand out a key the
     service does not use."""
-    if not (os.environ.get(_keys.ENV[_keys.VAULT], "").strip() or secrets_key_file
-            or os.path.exists(db_path + ".key")):
-        raise ConfigError(f"No instance key: neither {_keys.ENV[_keys.VAULT]} nor secrets_key_file nor "
-                          f"{db_path}.key. Call it with the same environment as the service.")
+    if not (os.environ.get(_keys.ENV[_keys.VAULT], "").strip() or secrets_key_file or os.path.exists(db_path + ".key")):
+        raise ConfigError(
+            f"No instance key: neither {_keys.ENV[_keys.VAULT]} nor secrets_key_file nor "
+            f"{db_path}.key. Call it with the same environment as the service."
+        )
     return _vault.Vault(_keys.load_vault(db_path, secrets_key_file))

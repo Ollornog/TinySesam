@@ -19,6 +19,7 @@ its own store. The hoster adds a resource host with `set_tenant_hosts`; there is
 without an alias has no resource, and OAuth is off for it (T-203, `oauth_off`): no authorization server, no token that
 no resource would accept — until the hoster gives it an application host.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -32,8 +33,12 @@ PAGE_FIELDS = ("totp_path", "reset_path")
 #: The settings whose entries are (title, target[, visibility]) links with the same rule.
 LINK_FIELDS = ("topbar_links", "topbar_menu_links")
 #: OAuth of a tenant without a resource (T-203): the server and the switches that need it, all off.
-OAUTH_OFF = {"oauth_enabled": False, "oauth_service_clients": False, "oauth_pairing_consent_enabled": False,
-             "oauth_resources": []}
+OAUTH_OFF = {
+    "oauth_enabled": False,
+    "oauth_service_clients": False,
+    "oauth_pairing_consent_enabled": False,
+    "oauth_resources": [],
+}
 
 
 def _host_of(value: Any) -> str:
@@ -80,8 +85,12 @@ def overrides(cfg, tenant_id: str, hosts: list, main_tenant: str) -> dict:
 
     main_host = host_form(security.host_name(cfg.base_url or ""))
     apps = mine(cfg.forward_apps)
-    out: dict = {"trusted_redirect_hosts": own, "oidc_clients": mine(cfg.oidc_clients), "forward_apps": apps,
-                 "oauth_resources": resources(cfg.oauth_resources, own[1:])}
+    out: dict = {
+        "trusted_redirect_hosts": own,
+        "oidc_clients": mine(cfg.oidc_clients),
+        "forward_apps": apps,
+        "oauth_resources": resources(cfg.oauth_resources, own[1:]),
+    }
     if oauth_off(cfg, tenant_id, own, main_tenant):
         out.update(OAUTH_OFF)
     for name in PAGE_FIELDS:

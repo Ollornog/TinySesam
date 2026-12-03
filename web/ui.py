@@ -16,6 +16,7 @@ Structure of the header (one container, three rows):
 
 No FastAPI import: the website generator works without a running app.
 """
+
 from __future__ import annotations
 
 import json
@@ -27,19 +28,19 @@ LANGS = ("en", "de")
 
 # ---------------------------------------------------------------------- Icons
 _PATHS = {
-    "github": 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z',
-    "book": 'M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 3.743 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574ZM8.755 4.75l-.004 7.322a3.752 3.752 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25Z',
-    "sun": 'M8 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm0-9.5a.75.75 0 0 1 .75.75v1a.75.75 0 0 1-1.5 0v-1A.75.75 0 0 1 8 1.5Zm0 11a.75.75 0 0 1 .75.75v1a.75.75 0 0 1-1.5 0v-1A.75.75 0 0 1 8 12.5ZM14.5 8a.75.75 0 0 1-.75.75h-1a.75.75 0 0 1 0-1.5h1A.75.75 0 0 1 14.5 8Zm-11 0a.75.75 0 0 1-.75.75h-1a.75.75 0 0 1 0-1.5h1A.75.75 0 0 1 3.5 8Zm9.1-4.6a.75.75 0 0 1 0 1.06l-.7.71a.75.75 0 1 1-1.07-1.06l.71-.71a.75.75 0 0 1 1.06 0ZM4.87 11.13a.75.75 0 0 1 0 1.06l-.71.71A.75.75 0 0 1 3.1 11.84l.71-.71a.75.75 0 0 1 1.06 0Zm7.73.71a.75.75 0 1 1-1.06 1.06l-.71-.71a.75.75 0 0 1 1.06-1.06ZM4.87 4.87A.75.75 0 0 1 3.81 4.16l-.71-.7A.75.75 0 0 1 4.16 2.39l.71.71a.75.75 0 0 1 0 1.06Z',
-    "moon": 'M9.6 1.2a6.8 6.8 0 1 0 5.2 8.1A5.5 5.5 0 0 1 9.6 1.2Z',
-    "person": 'M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 1.5c-2.6 0-4.8 1.5-5.5 3.6-.2.6.3 1.2.9 1.2h9.2c.6 0 1.1-.6.9-1.2C12.8 11 10.6 9.5 8 9.5Z',
+    "github": "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z",
+    "book": "M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 3.743 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574ZM8.755 4.75l-.004 7.322a3.752 3.752 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25Z",
+    "sun": "M8 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm0-9.5a.75.75 0 0 1 .75.75v1a.75.75 0 0 1-1.5 0v-1A.75.75 0 0 1 8 1.5Zm0 11a.75.75 0 0 1 .75.75v1a.75.75 0 0 1-1.5 0v-1A.75.75 0 0 1 8 12.5ZM14.5 8a.75.75 0 0 1-.75.75h-1a.75.75 0 0 1 0-1.5h1A.75.75 0 0 1 14.5 8Zm-11 0a.75.75 0 0 1-.75.75h-1a.75.75 0 0 1 0-1.5h1A.75.75 0 0 1 3.5 8Zm9.1-4.6a.75.75 0 0 1 0 1.06l-.7.71a.75.75 0 1 1-1.07-1.06l.71-.71a.75.75 0 0 1 1.06 0ZM4.87 11.13a.75.75 0 0 1 0 1.06l-.71.71A.75.75 0 0 1 3.1 11.84l.71-.71a.75.75 0 0 1 1.06 0Zm7.73.71a.75.75 0 1 1-1.06 1.06l-.71-.71a.75.75 0 0 1 1.06-1.06ZM4.87 4.87A.75.75 0 0 1 3.81 4.16l-.71-.7A.75.75 0 0 1 4.16 2.39l.71.71a.75.75 0 0 1 0 1.06Z",
+    "moon": "M9.6 1.2a6.8 6.8 0 1 0 5.2 8.1A5.5 5.5 0 0 1 9.6 1.2Z",
+    "person": "M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 1.5c-2.6 0-4.8 1.5-5.5 3.6-.2.6.3 1.2.9 1.2h9.2c.6 0 1.1-.6.9-1.2C12.8 11 10.6 9.5 8 9.5Z",
     # Two outlines in one `d` — `icon()` paints exactly one path.
-    "copy": 'M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 '
-            '.138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 '
-            '9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25ZM5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 '
-            '16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 '
-            '0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z',
-    "check": 'M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 '
-             '.018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z',
+    "copy": "M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 "
+    ".138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 "
+    "9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25ZM5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 "
+    "16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 "
+    "0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z",
+    "check": "M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 "
+    ".018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z",
 }
 
 
@@ -58,12 +59,14 @@ def codeblock(code: str, *, copy: str, copied: str) -> str:
     What gets copied is the plain text (`innerText`), not the markup — otherwise the
     syntax colour ends up on the clipboard.
     """
-    return (f'<div class="cw">'
-            f'<button type="button" class="copy" title="{escape(copy)}" aria-label="{escape(copy)}"'
-            f' data-done="{escape(copied)}">'
-            f'<span class="no">{icon("copy")}</span><span class="ok">{icon("check")}</span>'
-            f'</button>'
-            f'<div class="code">{code}</div></div>')
+    return (
+        f'<div class="cw">'
+        f'<button type="button" class="copy" title="{escape(copy)}" aria-label="{escape(copy)}"'
+        f' data-done="{escape(copied)}">'
+        f'<span class="no">{icon("copy")}</span><span class="ok">{icon("check")}</span>'
+        f"</button>"
+        f'<div class="code">{code}</div></div>'
+    )
 
 
 def icon_link(href: str, name: str, title: str) -> str:
@@ -73,8 +76,10 @@ def icon_link(href: str, name: str, title: str) -> str:
 def dropdown(summary: str, items_html: str, right: bool = False, active: bool = False) -> str:
     """Dropdown. `active` only marks the trigger — it is not meant to pop open by itself."""
     cls = "dd r" if right else "dd"
-    return (f"<details class='{cls}'><summary class='{'on' if active else ''}'>{summary}</summary>"
-            f"<div class=ddmenu>{items_html}</div></details>")
+    return (
+        f"<details class='{cls}'><summary class='{'on' if active else ''}'>{summary}</summary>"
+        f"<div class=ddmenu>{items_html}</div></details>"
+    )
 
 
 def menu(summary: str, entries) -> str:
@@ -97,8 +102,9 @@ def lang_pill(hrefs: dict, lang: str) -> str:
 
 def theme_pill(light: str = "Light", dark: str = "Dark") -> str:
     """Light/dark. `UI_JS` marks the active segment on load (it knows the system setting)."""
-    segs = (_seg(icon("sun"), data=f'data-theme=light title="{light}"')
-            + _seg(icon("moon"), data=f'data-theme=dark title="{dark}"'))
+    segs = _seg(icon("sun"), data=f'data-theme=light title="{light}"') + _seg(
+        icon("moon"), data=f'data-theme=dark title="{dark}"'
+    )
     return f"<span class=pill2 id=ts-theme>{segs}</span>"
 
 
@@ -106,6 +112,7 @@ def theme_pill(light: str = "Light", dark: str = "Dark") -> str:
 @dataclass(frozen=True)
 class Labels:
     """Everything the shell needs in text — once per language."""
+
     account: str
     admin: str
     logout: str
@@ -124,37 +131,41 @@ class Labels:
 @dataclass(frozen=True)
 class Nav:
     """What an app's shell looks like — declare once, use everywhere."""
+
     brand_href: str
     icon_url: str
     repo: str
-    css_href: str = "theme.css"   # colour palette; the demo serves it under an absolute path
-    flows_href: str = "flows.html"   # target of the "all login paths" link
-    legal_href: str = "legal.html"   # legal notice + privacy policy
-    pages: tuple = ()          # ((href, label), …) — on the left in the first nav row
-    examples: tuple = ()       # ((href, label, description), …) — as a dropdown next to it
+    css_href: str = "theme.css"  # colour palette; the demo serves it under an absolute path
+    flows_href: str = "flows.html"  # target of the "all login paths" link
+    legal_href: str = "legal.html"  # legal notice + privacy policy
+    pages: tuple = ()  # ((href, label), …) — on the left in the first nav row
+    examples: tuple = ()  # ((href, label, description), …) — as a dropdown next to it
     examples_label: str = ""
-    auth: bool = False         # offer account/sign-out or sign-in/register on the right
+    auth: bool = False  # offer account/sign-out or sign-in/register on the right
 
 
 @dataclass
 class Ctx:
     """The state of this one request."""
+
     lang: str
     labels: Labels
-    lang_hrefs: dict          # language code → URL of the same page
+    lang_hrefs: dict  # language code → URL of the same page
     path: str = "/"
     user: dict | None = None
     is_admin: bool = False
-    brand: bool = True        # False = the large hero replaces the brand
-    hero: str = ""            # hero (home page only)
+    brand: bool = True  # False = the large hero replaces the brand
+    hero: str = ""  # hero (home page only)
     extra_head: str = field(default="")
 
 
 def _row_auth(ctx: Ctx) -> str:
     lb = ctx.labels
     if not ctx.user:
-        return (f"<a class='btn ghost' href='/auth/register'>{lb.register}</a>"
-                f"<a class='btn primary' href='/auth/login'>{lb.login}</a>")
+        return (
+            f"<a class='btn ghost' href='/auth/register'>{lb.register}</a>"
+            f"<a class='btn primary' href='/auth/login'>{lb.login}</a>"
+        )
     entries = [("/auth/account", lb.account)]
     if ctx.is_admin:
         entries.append(("/auth/admin", lb.admin))
@@ -168,37 +179,41 @@ def header(ctx: Ctx, nav: Nav) -> str:
     if ctx.hero:
         title = ctx.hero
     elif ctx.brand:
-        title = (f"<a class=brand href='{nav.brand_href}'><img src='{nav.icon_url}' alt=''>"
-                 f"<span><b>Tiny</b>Sesam</span></a>")
+        title = (
+            f"<a class=brand href='{nav.brand_href}'><img src='{nav.icon_url}' alt=''><span><b>Tiny</b>Sesam</span></a>"
+        )
     else:
         title = ""
 
     left = "".join(link(h, label, ctx.path == h) for h, label in nav.pages)
     if nav.examples:
         items = "".join(f"<a href='{h}'><b>{label}</b><span>{d}</span></a>" for h, label, d in nav.examples)
-        left += dropdown(nav.examples_label, items,
-                         active=any(ctx.path == h for h, _, _ in nav.examples))
+        left += dropdown(nav.examples_label, items, active=any(ctx.path == h for h, _, _ in nav.examples))
     right1 = _row_auth(ctx) if nav.auth else ""
 
     left2 = icon_link(nav.repo, "github", "GitHub") + icon_link(f"{nav.repo}#readme", "book", lb.docs)
     right2 = lang_pill(ctx.lang_hrefs, ctx.lang) + theme_pill(lb.theme_light, lb.theme_dark)
 
-    return (f"<header class=shell>{title}"
-            f"<nav class='row pages'><span class=l>{left}</span><span class=r>{right1}</span></nav>"
-            f"<nav class='row tools'><span class=l>{left2}</span><span class=r>{right2}</span></nav>"
-            f"</header>")
+    return (
+        f"<header class=shell>{title}"
+        f"<nav class='row pages'><span class=l>{left}</span><span class=r>{right1}</span></nav>"
+        f"<nav class='row tools'><span class=l>{left2}</span><span class=r>{right2}</span></nav>"
+        f"</header>"
+    )
 
 
 def footer(ctx: Ctx, nav: Nav) -> str:
     """Footer — the same on every page."""
     lb = ctx.labels
     security_doc = "i18n/SECURITY.de.md" if ctx.lang == "de" else "SECURITY.md"
-    return (f'<footer><div class=inner><a href="{nav.repo}">GitHub</a>·'
-            f'<a href="{nav.repo}/blob/main/CHANGELOG.md">{lb.changelog}</a>·'
-            f'<a href="{nav.repo}/blob/main/{security_doc}">{lb.security}</a>·'
-            f'<a href="{nav.repo}/blob/main/LICENSE">{lb.license}</a>·'
-            f'<a href="{nav.legal_href}">{lb.legal}</a>'
-            f'<div class=credits>{lb.credits}</div></div></footer>')
+    return (
+        f'<footer><div class=inner><a href="{nav.repo}">GitHub</a>·'
+        f'<a href="{nav.repo}/blob/main/CHANGELOG.md">{lb.changelog}</a>·'
+        f'<a href="{nav.repo}/blob/main/{security_doc}">{lb.security}</a>·'
+        f'<a href="{nav.repo}/blob/main/LICENSE">{lb.license}</a>·'
+        f'<a href="{nav.legal_href}">{lb.legal}</a>'
+        f"<div class=credits>{lb.credits}</div></div></footer>"
+    )
 
 
 def shell(ctx: Ctx, nav: Nav, body: str) -> str:
@@ -207,19 +222,22 @@ def shell(ctx: Ctx, nav: Nav, body: str) -> str:
 
 
 def _head(nav: Nav, lang: str, title: str, desc: str, css: str, extra: str = "") -> str:
-    return (f'<!doctype html>\n<html lang="{lang}" data-lang="{lang}">\n<head>\n<meta charset="utf-8">\n'
-            f'<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-            f'<title>{escape(title)}</title>\n'
-            + (f'<meta name="description" content="{escape(desc)}">\n' if desc else "")
-            + f'<link rel="icon" href="{nav.icon_url}">\n'
-              f'<link rel="stylesheet" href="{nav.css_href}">\n'
-              f'<style>{UI_CSS}{css}</style>{UI_JS}{extra}\n</head>\n')
+    return (
+        f'<!doctype html>\n<html lang="{lang}" data-lang="{lang}">\n<head>\n<meta charset="utf-8">\n'
+        f'<meta name="viewport" content="width=device-width,initial-scale=1">\n'
+        f"<title>{escape(title)}</title>\n"
+        + (f'<meta name="description" content="{escape(desc)}">\n' if desc else "")
+        + f'<link rel="icon" href="{nav.icon_url}">\n'
+        f'<link rel="stylesheet" href="{nav.css_href}">\n'
+        f"<style>{UI_CSS}{css}</style>{UI_JS}{extra}\n</head>\n"
+    )
 
 
 def document(ctx: Ctx, nav: Nav, *, title: str, desc: str = "", css: str = "", body: str = "") -> str:
     """Server-rendered page — the app already knows the language."""
-    return (_head(nav, ctx.lang, title, desc, css, ctx.extra_head)
-            + f"<body>\n{shell(ctx, nav, body)}\n</body>\n</html>\n")
+    return (
+        _head(nav, ctx.lang, title, desc, css, ctx.extra_head) + f"<body>\n{shell(ctx, nav, body)}\n</body>\n</html>\n"
+    )
 
 
 def static_document(nav: Nav, css: str, variants: dict) -> str:
@@ -236,15 +254,13 @@ def static_document(nav: Nav, css: str, variants: dict) -> str:
     titles = {lang: v[0] for lang, v in variants.items()}
     body = "".join(f'<div class="l-{lang}">{v[2]}</div>' for lang, v in variants.items())
     script = f"<script>window.TS_TITLES={json.dumps(titles)};</script>{LANG_JS}"
-    return (_head(nav, first, title, desc, css + LANG_CSS)
-            + f"<body>\n{body}\n{script}\n</body>\n</html>\n")
+    return _head(nav, first, title, desc, css + LANG_CSS) + f"<body>\n{body}\n{script}\n</body>\n</html>\n"
 
 
 LANG_COOKIE = "ts_lang"
 
 # Only for the static pages: they carry both languages and hide one.
-LANG_CSS = "".join(f'html[data-lang="{lang}"] .l-{o}{{display:none}}'
-                   for lang in LANGS for o in LANGS if lang != o)
+LANG_CSS = "".join(f'html[data-lang="{lang}"] .l-{o}{{display:none}}' for lang in LANGS for o in LANGS if lang != o)
 
 LANG_JS = """<script>
 (function(){

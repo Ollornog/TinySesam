@@ -6,6 +6,7 @@ suite builds it itself: `docker build` of the same directory, the binary copied 
 Dockerfile, go.mod, go.sum or main.go gives a new hash and a new build; the older directories are removed (a cache that
 does not expire is a leak). Without Docker the answer is the name of the missing tool.
 """
+
 import hashlib
 import os
 import pathlib

@@ -11,6 +11,7 @@ in the hygiene test keeps the two together (as with the backlog index).
 What is harvested: the section headings (`# --- … ---`), the comment behind a field and,
 if there is none, the comment lines directly above it.
 """
+
 from __future__ import annotations
 
 import json
@@ -53,10 +54,10 @@ def fields():
     """(section, name, type, default, description) in source order."""
     text = SOURCE.read_text(encoding="utf-8")
     # Only the class body up to the first method.
-    body = text[text.index("class TinySesamConfig"):]
+    body = text[text.index("class TinySesamConfig") :]
     cut = re.search(r"\n    @|\n    def ", body)
     if cut:
-        body = body[:cut.start()]
+        body = body[: cut.start()]
 
     section = "General"
     before: list[str] = []
@@ -111,12 +112,13 @@ def build() -> str:
     # is marked — in the meaning column, so the line still begins with "| `name` |".
     tier = tiers()
     deviating = sorted(n for _, n, *_ in all_items if tier.get(n) != "A")
-    parts = [HEAD, "**Tier:** Every field belongs to tier A — public, stable from 1.0 (see "
-                   "[API.md](API.md), “Three tiers”)"
-             + ("" if not deviating else
-                ", except " + ", ".join(f"`{n}` ({tier.get(n) or 'no tier'})"
-                                        for n in deviating))
-             + ".\n"]
+    parts = [
+        HEAD,
+        "**Tier:** Every field belongs to tier A — public, stable from 1.0 (see "
+        "[API.md](API.md), “Three tiers”)"
+        + ("" if not deviating else ", except " + ", ".join(f"`{n}` ({tier.get(n) or 'no tier'})" for n in deviating))
+        + ".\n",
+    ]
     current = None
     for section, name, type_name, default, description in all_items:
         if not description and per_section[section] == 1:
@@ -141,8 +143,7 @@ def main() -> int:
     old = DESTINATION.read_text(encoding="utf-8") if DESTINATION.exists() else ""
     if dry:
         if old != new:
-            print(f"{DESTINATION.name} is out of date — run `python3 scripts/_config_docs.py`",
-                  file=sys.stderr)
+            print(f"{DESTINATION.name} is out of date — run `python3 scripts/_config_docs.py`", file=sys.stderr)
             return 1
         return 0
     DESTINATION.write_text(new, encoding="utf-8")

@@ -10,6 +10,7 @@
 
 Each rule has its mutation in the pull request.
 """
+
 import os
 import sys
 import tempfile
@@ -36,9 +37,17 @@ def ok(name):
 
 
 def build(**over):
-    cfg = dict(csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-               passkey_enabled=False, oidc_enabled=False, cookie_secure=False, base_url=BASE,
-               apikey_enabled=True, stepup_max_age_sec=900)
+    cfg = dict(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        apikey_enabled=True,
+        stepup_max_age_sec=900,
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     auth.set_security("password_min_length_single_factor", 8)
@@ -52,15 +61,17 @@ def session_client(auth, app, uid, *, age=0, method="password", factors=None, fu
     c = TestClient(app)
     tok = auth.store.create_session(uid, 86400, full, method, factors=factors or [method])
     then = int(time.time()) - age
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(tok)))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+    )
     c.cookies.set(auth.session_cookie_name, tok)
     return c
 
 
 def expires_in(auth, raw):
-    row = auth.store._one("SELECT expires_at FROM magic_token WHERE token_hash=?",
-                          (auth.store.token_digest(raw, "magic"),))
+    row = auth.store._one(
+        "SELECT expires_at FROM magic_token WHERE token_hash=?", (auth.store.token_digest(raw, "magic"),)
+    )
     return row["expires_at"] - time.time()
 
 
@@ -84,7 +95,7 @@ for bad in (0, 24 * 60 + 1, "60", 1.5, True):
 # The reset link stays at magiclink_ttl_min (10 minutes, OWASP: short-lived) — it is the account's way back in.
 uid = auth.create_user("rita", password=PW, email="rita@example.com")
 sent = []
-auth._token_mail = lambda raw, *a, **k: sent.append(raw)   # the mail itself is not the point here
+auth._token_mail = lambda raw, *a, **k: sent.append(raw)  # the mail itself is not the point here
 assert auth.send_password_reset("rita@example.com", BASE) and len(sent) == 1
 assert 600 - 10 <= expires_in(auth, sent[0]) <= 600 + 5, expires_in(auth, sent[0])
 ok("invitation: 24 h by default, own ttl_min honoured and bounded (1…signin_link_max_ttl_min); reset link 10 min")
@@ -108,10 +119,15 @@ assert any("invite_ttl_min" in e for e in errors_of(invite_ttl_min=0))
 assert any("invite_ttl_min" in e for e in errors_of(invite_ttl_min=7 * 24 * 60 + 1))
 assert any("below invite_ttl_min" in e for e in errors_of(allow_signup=True, signin_link_max_ttl_min=60))
 assert not any("below invite_ttl_min" in e for e in errors_of(allow_signup=True))
-assert not any("below invite_ttl_min" in e for e in errors_of(signin_link_max_ttl_min=60)), \
+assert not any("below invite_ttl_min" in e for e in errors_of(signin_link_max_ttl_min=60)), (
     "without self-registration no invitation is redeemed — no reason to refuse the setup"
-assert any("invite_ttl_min" in e for e in config_check.check_config(TinySesamConfig(
-    db_path=":memory:", allow_signup=True, signin_link_max_ttl_min=60, lang="de"))[0])
+)
+assert any(
+    "invite_ttl_min" in e
+    for e in config_check.check_config(
+        TinySesamConfig(db_path=":memory:", allow_signup=True, signin_link_max_ttl_min=60, lang="de")
+    )[0]
+)
 ok("config_check: invite_ttl_min 1…10080, and not above signin_link_max_ttl_min with allow_signup (en+de)")
 
 
@@ -134,7 +150,9 @@ assert r.status_code == 401 and auth.recovery_codes_remaining(tina) == len(codes
 # A TOTP code still confirms on the same route.
 r = stale.post("/auth/totp", data={"code": pyotp.TOTP(secret).now(), "next": "/"}, follow_redirects=False)
 assert r.status_code == 303, (r.status_code, r.text[:200])
-stale.cookies.set(auth.session_cookie_name, r.cookies.get(auth.session_cookie_name) or stale.cookies.get(auth.session_cookie_name))
+stale.cookies.set(
+    auth.session_cookie_name, r.cookies.get(auth.session_cookie_name) or stale.cookies.get(auth.session_cookie_name)
+)
 assert stale.post("/auth/apikeys", headers=JSON, json={"name": "k"}).status_code == 200
 ok("recovery code on a full session: refused (401, not used up, not fresh) — like /auth/reauth; a TOTP code confirms")
 
@@ -152,11 +170,13 @@ ok("recovery code on a half session: still the way in when the authenticator is 
 auth, app = build(admin_require_mfa=False)
 auth.ensure_admin("root", PW)
 root = auth.store.get_user_by_name("root")["id"]
-mine = auth.create_user("mallory", password=PW)       # an account the holder of the stolen session controls
+mine = auth.create_user("mallory", password=PW)  # an account the holder of the stolen session controls
 ADMIN = "/auth/admin/api"
 old_admin = session_client(auth, app, root, age=STALE)
-refused = {"account with a password": {"username": "p1", "password": "an admin chosen password 4711"},
-           "admin account": {"username": "a1", "is_admin": True}}
+refused = {
+    "account with a password": {"username": "p1", "password": "an admin chosen password 4711"},
+    "admin account": {"username": "a1", "is_admin": True},
+}
 for what, body in refused.items():
     r = old_admin.post(f"{ADMIN}/users", headers=JSON, json=body)
     assert r.status_code == 403 and r.headers.get("X-TinySesam-Reauth"), (what, r.status_code, r.text[:200])
@@ -167,7 +187,9 @@ assert r.status_code == 403 and not auth.store.get_user(mine)["is_admin"], (r.st
 assert old_admin.post(f"{ADMIN}/users", headers=JSON, json={"username": "sso1"}).status_code == 200
 assert old_admin.post(f"{ADMIN}/users", headers=JSON, json={"username": "svc1", "is_service": True}).status_code == 200
 assert old_admin.post(f"{ADMIN}/users/{mine}/roles", headers=JSON, json={"roles": ["editor"]}).status_code == 200
-ok("admin_require_mfa=False: a stale admin session creates no account with password or admin rights and promotes nobody")
+ok(
+    "admin_require_mfa=False: a stale admin session creates no account with password or admin rights and promotes nobody"
+)
 fresh_admin = session_client(auth, app, root, age=5)
 for what, body in refused.items():
     assert fresh_admin.post(f"{ADMIN}/users", headers=JSON, json=body).status_code == 200, what
@@ -205,8 +227,9 @@ r = stale.get(f"/auth/claim-admin?token={token}", headers=HTML, follow_redirects
 target = "/auth/reauth?next=" + quote(f"/auth/claim-admin?token={token}", safe="")
 assert r.status_code == 303 and r.headers["location"] == target, (r.status_code, r.headers.get("location"))
 assert not auth.admin_exists()
-r = stale.post("/auth/reauth", data={"password": PW, "next": f"/auth/claim-admin?token={token}"},
-               follow_redirects=False)
+r = stale.post(
+    "/auth/reauth", data={"password": PW, "next": f"/auth/claim-admin?token={token}"}, follow_redirects=False
+)
 assert r.status_code == 303 and r.headers["location"] == f"/auth/claim-admin?token={token}", r.headers.get("location")
 r = stale.get(f"/auth/claim-admin?token={token}", follow_redirects=False)
 assert r.status_code == 303 and auth.store.get_user(bob)["is_admin"] and auth.store.get_user(bob)["is_owner"]
@@ -218,6 +241,11 @@ ghost = auth.create_user("ghost")
 old = session_client(auth, app, ghost, age=STALE, method="passkey")
 r = old.get(f"/auth/claim-admin?token={token}", headers=JSON, follow_redirects=False)
 assert r.status_code == 403 and not auth.admin_exists(), (r.status_code, r.text[:200])
-assert session_client(auth, app, ghost, age=5, method="passkey").get(
-    f"/auth/claim-admin?token={token}", follow_redirects=False).status_code == 303 and auth.admin_exists()
+assert (
+    session_client(auth, app, ghost, age=5, method="passkey")
+    .get(f"/auth/claim-admin?token={token}", follow_redirects=False)
+    .status_code
+    == 303
+    and auth.admin_exists()
+)
 ok("claim-admin: without anything to confirm with, an old sign-in is refused and a fresh one claims")

@@ -1,4 +1,5 @@
 """Login identifier: username, email or both — plus email requirement/uniqueness/confirmation."""
+
 import os
 import re
 import sys
@@ -15,8 +16,7 @@ from tinysesam.store import norm_email, valid_email
 
 def build(**over):
     db = os.path.join(tempfile.mkdtemp(), "t.db")
-    cfg = TinySesamConfig(db_path=db, csrf_enabled=False, lang="de", cookie_secure=False,
-                          passkey_enabled=False, **over)
+    cfg = TinySesamConfig(db_path=db, csrf_enabled=False, lang="de", cookie_secure=False, passkey_enabled=False, **over)
     auth = TinySesam(cfg)
     app = FastAPI()
     app.include_router(auth.router())
@@ -24,8 +24,7 @@ def build(**over):
 
 
 def login(c, ident, pw="dummy12345-long-enough"):
-    return c.post("/auth/login", data={"username": ident, "password": pw, "next": "/"},
-                  follow_redirects=False)
+    return c.post("/auth/login", data={"username": ident, "password": pw, "next": "/"}, follow_redirects=False)
 
 
 # ---------- Normalization + validation ----------
@@ -52,7 +51,9 @@ assert valid_email("ラーメン@example.jp") and valid_email("홍길동漢@exam
 assert not valid_email("山田a@example.jp") and not valid_email("たаро@example.jp"), "Latin/Cyrillic does not mix in"
 auth, c, db = build(login_identifier="email", allow_signup=True)
 auth.create_user("admin@example.com", password="dummy12345-long-enough", email="admin@example.com")
-r = c.post("/auth/register", data={"password": "dummy12345-long-enough", "email": "ａｄｍｉｎ@example.com", "next": "/"})
+r = c.post(
+    "/auth/register", data={"password": "dummy12345-long-enough", "email": "ａｄｍｉｎ@example.com", "next": "/"}
+)
 assert r.status_code == 409, "full-width doppelganger is the same identifier"
 r = c.post("/auth/register", data={"password": "dummy12345-long-enough", "email": "аdmin@example.com", "next": "/"})
 assert r.status_code == 400, "look-alike is rejected"
@@ -71,7 +72,7 @@ assert login(c, "max@example.com").status_code == 303, "email login"
 assert login(c, "MAX@EXAMPLE.COM").status_code == 303, "email case-insensitive"
 assert login(c, "max", "wrong").status_code != 303
 assert login(c, "gibtsnicht@example.com").status_code != 303
-c.cookies.clear()          # otherwise /auth/login redirects a signed-in user to /
+c.cookies.clear()  # otherwise /auth/login redirects a signed-in user to /
 assert "Benutzer oder E-Mail" in c.get("/auth/login").text
 print("  both: username + email + case-insensitive ok")
 os.unlink(db)
@@ -123,14 +124,21 @@ auth, c, db = build(allow_signup=True)
 assert auth.cfg.signup_require_email is True, "default = required"
 r = c.post("/auth/register", data={"username": "new", "password": "dummy12345-long-enough", "next": "/"})
 assert r.status_code == 400 and "E-Mail nötig" in r.text
-r = c.post("/auth/register", data={"username": "new", "password": "dummy12345-long-enough", "email": "no-mail", "next": "/"})
+r = c.post(
+    "/auth/register", data={"username": "new", "password": "dummy12345-long-enough", "email": "no-mail", "next": "/"}
+)
 assert r.status_code == 400 and "gültige E-Mail" in r.text
-r = c.post("/auth/register", data={"username": "new", "password": "dummy12345-long-enough",
-                                   "email": "New@Example.com", "next": "/"}, follow_redirects=False)
+r = c.post(
+    "/auth/register",
+    data={"username": "new", "password": "dummy12345-long-enough", "email": "New@Example.com", "next": "/"},
+    follow_redirects=False,
+)
 assert r.status_code == 303, r.text[:300]
 assert auth.store.get_user_by_name("new")["email"] == "new@example.com", "stored canonically"
-r = c.post("/auth/register", data={"username": "new2", "password": "dummy12345-long-enough",
-                                   "email": "NEW@example.com", "next": "/"})
+r = c.post(
+    "/auth/register",
+    data={"username": "new2", "password": "dummy12345-long-enough", "email": "NEW@example.com", "next": "/"},
+)
 assert r.status_code == 409 and "bereits registriert" in r.text
 c.cookies.clear()
 reg = c.get("/auth/register").text
@@ -144,8 +152,11 @@ auth, c, db = build(allow_signup=True, login_identifier="email")
 page = c.get("/auth/register").text
 assert "name=username" not in page, "no username field in email mode"
 assert "name=email" in page and "required" in page
-r = c.post("/auth/register", data={"password": "dummy12345-long-enough", "email": "Solo@Example.com", "next": "/"},
-           follow_redirects=False)
+r = c.post(
+    "/auth/register",
+    data={"password": "dummy12345-long-enough", "email": "Solo@Example.com", "next": "/"},
+    follow_redirects=False,
+)
 assert r.status_code == 303, r.text[:300]
 u = auth.store.get_user_by_email("solo@example.com")
 assert u["username"] == "solo@example.com", "the email is the identifier"
@@ -164,8 +175,11 @@ print("  registration follows login_identifier ok")
 
 # ---------- Registration: email can be switched off as optional ----------
 auth, c, db = build(allow_signup=True, signup_require_email=False)
-r = c.post("/auth/register", data={"username": "without", "password": "dummy12345-long-enough", "next": "/"},
-           follow_redirects=False)
+r = c.post(
+    "/auth/register",
+    data={"username": "without", "password": "dummy12345-long-enough", "next": "/"},
+    follow_redirects=False,
+)
 assert r.status_code == 303
 assert auth.store.get_user_by_name("without")["email"] is None
 os.unlink(db)
@@ -173,18 +187,19 @@ print("  signup_require_email=False: account without email ok")
 
 # ---------- Email confirmation (optional) ----------
 sent = []
-auth, c, db = build(allow_signup=True, signup_verify_email=True, magiclink_enabled=True,
-                    base_url="http://testserver")
+auth, c, db = build(allow_signup=True, signup_verify_email=True, magiclink_enabled=True, base_url="http://testserver")
 auth.set_mailer(lambda to, subject, text, html=None: sent.append((to, text)))
-r = c.post("/auth/register", data={"username": "verify", "password": "dummy12345-long-enough",
-                                   "email": "v@example.com", "next": "/"})
+r = c.post(
+    "/auth/register",
+    data={"username": "verify", "password": "dummy12345-long-enough", "email": "v@example.com", "next": "/"},
+)
 assert r.status_code == 200 and "Fast fertig" in r.text, r.text[:200]
 u = auth.store.get_user_by_name("verify")
 assert u["disabled"], "account locked until confirmation"
 assert login(c, "v@example.com").status_code != 303, "locked account must not get in"
 assert sent and sent[0][0] == "v@example.com"
 link = re.search(r"https?://\S+/auth/verify/(\S+)", sent[0][1]).group(1).rstrip(".,)")
-c.post(f"/auth/verify/{link}", follow_redirects=False)   # R4-02: redeemed via POST
+c.post(f"/auth/verify/{link}", follow_redirects=False)  # R4-02: redeemed via POST
 assert not auth.store.get_user_by_name("verify")["disabled"], "unlocked after confirmation"
 assert login(c, "v@example.com").status_code == 303
 os.unlink(db)
@@ -193,10 +208,11 @@ print("  signup_verify_email: locked → link → unlocked → login ok")
 # ---------- Confirmation on, but no mailer → hard error instead of a silent bypass ----------
 # `base_url` is set here because since this version it is mandatory as soon as a mail route is on
 # (otherwise the constructor already fails). What is checked is the situation afterwards: base yes, mailer no.
-auth, c, db = build(allow_signup=True, signup_verify_email=True, magiclink_enabled=True,
-                    base_url="http://testserver")
-r = c.post("/auth/register", data={"username": "x", "password": "dummy12345-long-enough",
-                                   "email": "x@example.com", "next": "/"})
+auth, c, db = build(allow_signup=True, signup_verify_email=True, magiclink_enabled=True, base_url="http://testserver")
+r = c.post(
+    "/auth/register",
+    data={"username": "x", "password": "dummy12345-long-enough", "email": "x@example.com", "next": "/"},
+)
 assert r.status_code == 500 and "kein Mailer" in r.text
 assert auth.store.get_user_by_name("x") is None, "no half-finished account created"
 os.unlink(db)
@@ -210,8 +226,14 @@ for bad in ("mail", "", "Username"):
     except ValueError:
         pass
 try:
-    TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "file"), login_identifier="email",
-                              allow_signup=True, signup_require_email=False))
+    TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "file"),
+            login_identifier="email",
+            allow_signup=True,
+            signup_require_email=False,
+        )
+    )
     raise AssertionError("email-only without mandatory email accepted")
 except ValueError:
     pass
@@ -230,20 +252,25 @@ from tinysesam import ConfigError  # noqa: E402
 
 auth, c, db = build(login_identifier="both")
 victim_id = auth.create_user("victim", password="dummy12345-long-enough", email="chef@example.com")
-for identifier, mail, slot in (("chef@example.com", None, "username"),   # name == foreign email
-                            ("new", "chef@example.com", "email")):    # email == foreign email
+for identifier, mail, slot in (
+    ("chef@example.com", None, "username"),  # name == foreign email
+    ("new", "chef@example.com", "email"),
+):  # email == foreign email
     try:
         auth.create_user(identifier, email=mail)
         raise AssertionError(f"{slot}: the cross check does not take effect, the account was created")
     except ConfigError as e:
         assert "is already taken" in str(e), (
             f"{slot}: wording changed ({str(e)!r}) — callers from 0.18.x check exactly this "
-            "text, and the CHANGELOG promises them that it stays")
+            "text, and the CHANGELOG promises them that it stays"
+        )
         assert getattr(e, "field", None) == slot, (
             f"e.field is {getattr(e, 'field', '<missing>')!r}, expected {slot!r} — without the attribute "
-            "the text comparison remains the only way to tell the two cases apart")
+            "the text comparison remains the only way to tell the two cases apart"
+        )
         assert getattr(e, "owner_id", None) == victim_id, (
-            f"e.owner_id is {getattr(e, 'owner_id', '<missing>')!r}, expected {victim_id}")
+            f"e.owner_id is {getattr(e, 'owner_id', '<missing>')!r}, expected {victim_id}"
+        )
 # Control: a free identifier does not raise — otherwise "always raises" would be green too.
 free_id = auth.create_user("free", email="free@example.com")
 assert free_id and auth.store.get_user(free_id)["username"] == "free"
@@ -272,14 +299,16 @@ auth, c, db = build(login_identifier="both")
 victim_id = auth.create_user("victim", "Correct-Password-42xxx", email="victim@example.com")
 idn_id = auth.create_user("idn", "Idn-Password-2026x", email="u@bücher.example")
 base = "victim@example.com"
-variants = [_full(base, m) for m in (0b1, 0b111111, 0b1000000, 0b111111111111111111, 0b10101010101,
-                                       (1 << 18) - 1 - 0b1000000)]
+variants = [
+    _full(base, m) for m in (0b1, 0b111111, 0b1000000, 0b111111111111111111, 0b10101010101, (1 << 18) - 1 - 0b1000000)
+]
 variants += ["VICTIM＠EXAMPLE.COM", " ｖｉｃｔｉｍ@example.com\t", "\xa0victim@ｅｘａｍｐｌｅ.ｃｏｍ"]
 for v in variants:
     found = auth.find_user(v)
     assert found and found["id"] == victim_id, f"precondition: {v!r} does not hit the account"
-    assert norm_identifier(v) == norm_identifier(base), \
+    assert norm_identifier(v) == norm_identifier(base), (
         f"{v!r} hits the account, but counts in bucket {norm_identifier(v)!r} instead of {norm_identifier(base)!r}"
+    )
 # IDNA: A-label and Unicode form of the same domain are the same mailbox, hence one bucket.
 for v in ("u@bücher.example", "u@xn--bcher-kva.example", "U@BÜCHER.EXAMPLE", "u@ｂüｃｈｅｒ.example"):
     assert auth.find_user(v)["id"] == idn_id, f"precondition: {v!r} does not hit the IDN account"
@@ -295,12 +324,12 @@ LID = auth._sec("max_login_attempts") * auth._sec("account_attempt_factor")
 checked = 0
 for i in range(LID + 25):
     ci = TestClient(app_k, client=(f"198.51.100.{i + 1}", 40000))
-    r = ci.post("/auth/login", data={"username": _full(base, i + 1), "password": f"wrong-{i}"},
-                follow_redirects=False)
+    r = ci.post("/auth/login", data={"username": _full(base, i + 1), "password": f"wrong-{i}"}, follow_redirects=False)
     checked += r.status_code == 401
 assert checked <= LID, f"{checked} guesses via full-width spellings, promised are at most {LID}"
 r = TestClient(app_k, client=("192.0.2.200", 40000)).post(
-    "/auth/login", data={"username": base, "password": "Correct-Password-42xxx"}, follow_redirects=False)
+    "/auth/login", data={"username": base, "password": "Correct-Password-42xxx"}, follow_redirects=False
+)
 assert r.status_code == 429, f"the account threshold did not take effect after {checked} attempts: {r.status_code}"
 # Lifting hits the same bucket: counting was done under the folded address.
 assert auth.lift_lockout(victim_id) == checked
@@ -325,8 +354,9 @@ assert auth.find_user("u2@bücher.example")["id"] == inventory_id, "precondition
 # Make the accounts a minute older: the deletion path (`Store.remove_account`) clears only attempts
 # AFTER the second of creation — what happened within it cannot be attributed and stays.
 # Here it is about the folding, not about this boundary.
-auth.store.db.execute("UPDATE users SET created_at = created_at - 60 WHERE id IN (?, ?, ?)",
-                      (berta_id, finn_id, inventory_id))
+auth.store.db.execute(
+    "UPDATE users SET created_at = created_at - 60 WHERE id IN (?, ?, ?)", (berta_id, finn_id, inventory_id)
+)
 auth.store.db.commit()
 for i, identifier in enumerate(("ｂｅｒｔａ", "ﬁnn", "u2@bücher.example", "EXISTING")):
     for ip in ("198.51.100.1", "198.51.100.2"):
@@ -358,10 +388,12 @@ full_id = auth.create_user("ｃｌａｒａ", "Clara-Full-2026x")
 # G12c the store rejects it too) — it comes from an existing state from before, hence as a raw
 # INSERT without bucket, as from a foreign writer.
 from tinysesam.store import now as _now  # noqa: E402
-clara_id = auth.store._exec("INSERT INTO users(username, display_name, created_at) VALUES (?,?,?)",
-                            ("clara", "clara", _now())).lastrowid
+
+clara_id = auth.store._exec(
+    "INSERT INTO users(username, display_name, created_at) VALUES (?,?,?)", ("clara", "clara", _now())
+).lastrowid
 auth.set_password(clara_id, "Clara-Ascii-2026x")
-fail = auth._sec("max_login_attempts") * auth._sec("account_attempt_factor")   # account threshold across all addresses
+fail = auth._sec("max_login_attempts") * auth._sec("account_attempt_factor")  # account threshold across all addresses
 for i in range(fail):
     login(TestClient(c.app, client=(f"198.51.100.{i + 1}", 40000)), "clara", f"wrong-{i}")
 r = login(TestClient(c.app, client=("192.0.2.50", 40000)), "clara", "Clara-Ascii-2026x")

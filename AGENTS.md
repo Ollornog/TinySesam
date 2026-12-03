@@ -37,8 +37,8 @@ with their front door: keep the surface small, every feature optional, and prove
 | `clients/` | gate clients in other languages (Go, Rust, JS/TS, PHP), conventions in `clients/README.md` |
 
 Building blocks (T-112): a feature registers in `tinysesam/_features.py` (switch, building blocks, routes); a switched-off
-feature loads none of its modules or routes, no module in `tinysesam/` reaches 2,000 lines, `manager.py` and `store.py`
-stay below 1,500 — `tests/test_store_parts.py` checks all of it. Module map: `CONTRIBUTING.md`.
+feature loads none of its modules or routes, no module in `tinysesam/` reaches 2,500 lines, `manager.py` and `store.py`
+stay below 2,000 (counted on the formatted layout) — `tests/test_store_parts.py` checks all of it. Module map: `CONTRIBUTING.md`.
 
 ## Test
 
@@ -64,9 +64,10 @@ python tests/run_all.py test_core.py     # one suite while you work
 - **Mutation proves a fix.** Break the code you fixed (or the guard you wrote), watch the suite go red, restore it
   from a saved copy. Guards carry self-probes: a check that cannot fail proves nothing.
 - Never bypass the gate: no `--no-verify`, no `|| true`, no retry over red.
-- **Lint:** `ruff check` with the rule set of `pyproject.toml` (T-197) runs in the CI job `lint` and in
-  `scripts/check.sh`, from `.github/lint/requirements.txt` (hashes). A finding is fixed; a deliberate exception carries
-  `# noqa: <rule>` with its reason. The format pass is T-231; until then `ruff format` checks nothing.
+- **Lint and format:** `ruff check` with the rule set of `pyproject.toml` (T-197) and `ruff format --check` (T-231) run in
+  the CI job `lint` and in `scripts/check.sh`, from `.github/lint/requirements.txt` (hashes). A finding is fixed; a
+  deliberate exception carries `# noqa: <rule>` with its reason. Format with `ruff format .` at that version; a block that
+  must keep its layout sits between `# fmt: off` and `# fmt: on` (the fields of `TinySesamConfig`).
 
 ## Generated files — never edit by hand
 

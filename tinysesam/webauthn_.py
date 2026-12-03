@@ -7,6 +7,7 @@ full login (no additional TOTP needed).
 Origin/RP must match the real domain (config.rp_id = domain without scheme/port, config.origin =
 exact browser origin). Testable via http://localhost, in production only over HTTPS.
 """
+
 from __future__ import annotations
 import json as _json
 import secrets
@@ -19,7 +20,6 @@ from . import errors, security
 _WAFLOW = "tinysesam_waflow"
 
 
-
 def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":
     """Turn a bare import error into a message that says what to do.
 
@@ -27,16 +27,26 @@ def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":
     up to 0.18.0, a `ModuleNotFoundError: webauthn` in the middle of the sign-in — for the operator
     a defect, when only one word was missing in the install command."""
     return errors.MissingExtra(
-        "The extra [passkey] is not installed (pip install 'tinysesam[passkey]') — "
-        f"missing: {e.name or 'webauthn'}.", extra="passkey")
+        f"The extra [passkey] is not installed (pip install 'tinysesam[passkey]') — missing: {e.name or 'webauthn'}.",
+        extra="passkey",
+    )
 
 
 def register_passkey_routes(router, auth):
     cfg = auth.cfg
-    from webauthn import (generate_registration_options, verify_registration_response,
-                          generate_authentication_options, verify_authentication_response, options_to_json)
-    from webauthn.helpers.structs import (PublicKeyCredentialDescriptor, AuthenticatorSelectionCriteria,
-                                          ResidentKeyRequirement, UserVerificationRequirement)
+    from webauthn import (
+        generate_registration_options,
+        verify_registration_response,
+        generate_authentication_options,
+        verify_authentication_response,
+        options_to_json,
+    )
+    from webauthn.helpers.structs import (
+        PublicKeyCredentialDescriptor,
+        AuthenticatorSelectionCriteria,
+        ResidentKeyRequirement,
+        UserVerificationRequirement,
+    )
     from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
 
     def _uv_request(cfg):
@@ -47,8 +57,7 @@ def register_passkey_routes(router, auth):
         down. That is why `required` is the default — and the response is also checked at
         login, not just requested."""
         kind = str(getattr(cfg, "passkey_user_verification", "required") or "required")
-        return (UserVerificationRequirement.REQUIRED if kind == "required"
-                else UserVerificationRequirement.PREFERRED)
+        return UserVerificationRequirement.REQUIRED if kind == "required" else UserVerificationRequirement.PREFERRED
 
     if str(getattr(cfg, "passkey_user_verification", "required")) != "required":
         security.seclog.warning(
@@ -56,7 +65,8 @@ def register_passkey_routes(router, auth):
             "then only proves possession of the key — an unlocked computer or a "
             "plugged-in stick suffices. This is a deliberate decision for old "
             "authenticators; for new deployments the value belongs on 'required'.",
-            cfg.passkey_user_verification)
+            cfg.passkey_user_verification,
+        )
 
     def _set_flow_cookie(resp, fk):
         # `__Host-` in front, where possible (A-1): a flow cookie planted by a neighboring subdomain
@@ -86,18 +96,23 @@ def register_passkey_routes(router, auth):
             auth._require_fresh(request, full)
         existing = auth.store.list_webauthn(u["id"])
         opts = generate_registration_options(
-            rp_id=cfg.rp_id, rp_name=cfg.rp_name,
+            rp_id=cfg.rp_id,
+            rp_name=cfg.rp_name,
             # T-56: 64 bytes that reveal nothing (WebAuthn L3 §14.6.1), no longer the sequential account ID.
-            user_id=auth._webauthn_user_handle(u["id"]), user_name=u["username"],
+            user_id=auth._webauthn_user_handle(u["id"]),
+            user_name=u["username"],
             user_display_name=u["display_name"] or u["username"],
             authenticator_selection=AuthenticatorSelectionCriteria(
-                resident_key=ResidentKeyRequirement.PREFERRED,
-                user_verification=_uv_request(cfg)),
-            exclude_credentials=[PublicKeyCredentialDescriptor(id=base64url_to_bytes(c["credential_id"]))
-                                 for c in existing],
+                resident_key=ResidentKeyRequirement.PREFERRED, user_verification=_uv_request(cfg)
+            ),
+            exclude_credentials=[
+                PublicKeyCredentialDescriptor(id=base64url_to_bytes(c["credential_id"])) for c in existing
+            ],
         )
         fk = secrets.token_urlsafe(24)
-        auth.store.put_flow("wareg:" + fk, {"challenge": bytes_to_base64url(opts.challenge), "user_id": u["id"]}, ttl=300)
+        auth.store.put_flow(
+            "wareg:" + fk, {"challenge": bytes_to_base64url(opts.challenge), "user_id": u["id"]}, ttl=300
+        )
         resp = Response(content=options_to_json(opts), media_type="application/json")
         _set_flow_cookie(resp, fk)
         return resp
@@ -107,9 +122,9 @@ def register_passkey_routes(router, auth):
         auth.require_csrf(request, request.headers.get("x-csrf-token"))
         full = auth.session_user(request)
         setup = None if full else auth._setup_user(request, "passkey")
-        u = setup or auth.require_session(request)   # same bolt as at begin
+        u = setup or auth.require_session(request)  # same bolt as at begin
         if full is not None:
-            auth._require_fresh(request, full)       # B-12, as at begin
+            auth._require_fresh(request, full)  # B-12, as at begin
         fk = request.cookies.get(auth.flow_cookie_name(_WAFLOW))
         flow = auth.store.pop_flow("wareg:" + fk) if fk else None
         if not flow:
@@ -125,35 +140,45 @@ def register_passkey_routes(router, auth):
         # authenticator that answered without verifying registered a passkey that `required` then refused at every
         # sign-in; and the request alone binds nobody, the response is what counts.
         try:
-            v = verify_registration_response(credential=body.decode(),
-                                             expected_challenge=base64url_to_bytes(flow["challenge"]),
-                                             expected_rp_id=cfg.rp_id, expected_origin=cfg.origin,
-                                             require_user_verification=(
-                                                 str(cfg.passkey_user_verification) == "required"))
+            v = verify_registration_response(
+                credential=body.decode(),
+                expected_challenge=base64url_to_bytes(flow["challenge"]),
+                expected_rp_id=cfg.rp_id,
+                expected_origin=cfg.origin,
+                require_user_verification=(str(cfg.passkey_user_verification) == "required"),
+            )
         except Exception as e:
             # A refused answer is the browser's or the authenticator's, not a server fault: 400 instead of a 500
             # with a stack trace. The exception type goes to the audit line, never its text (it can carry the request).
-            auth.audit("passkey_create_failed", u["username"], auth.client_ip(request),
-                       f"reason={type(e).__name__}")
+            auth.audit("passkey_create_failed", u["username"], auth.client_ip(request), f"reason={type(e).__name__}")
             raise HTTPException(400, auth.t("api.passkey_reg_failed"))
         try:
             transports = _json.loads(body).get("response", {}).get("transports")
         except Exception:
             transports = None
-        auth.store.add_webauthn(flow["user_id"], bytes_to_base64url(v.credential_id),
-                                bytes_to_base64url(v.credential_public_key), v.sign_count,
-                                transports, name or "Passkey")
+        auth.store.add_webauthn(
+            flow["user_id"],
+            bytes_to_base64url(v.credential_id),
+            bytes_to_base64url(v.credential_public_key),
+            v.sign_count,
+            transports,
+            name or "Passkey",
+        )
         # A new passkey is a new full login path on this account. Up to 0.18.x
         # it came about without a trace — whoever set it up secretly left nothing behind (B5-01).
-        auth.audit("passkey_create", u["username"], auth.client_ip(request),
-                   f"name={name or 'Passkey'}")
+        auth.audit("passkey_create", u["username"], auth.client_ip(request), f"name={name or 'Passkey'}")
         auth._security_event("passkey_added", u["id"], name=name or "Passkey")
         if setup is not None:
             # T-34: a step of the setup pass — where next, and the full session once it is complete.
             token = auth._setup_record(request, "passkey")
             current = token or request.cookies.get(auth.session_cookie_name)
-            resp = JSONResponse({"ok": True, "other_sessions": 0, "next": auth._login_redirect_after(
-                request, current, u["id"], auth.safe_next(next, request))})
+            resp = JSONResponse(
+                {
+                    "ok": True,
+                    "other_sessions": 0,
+                    "next": auth._login_redirect_after(request, current, u["id"], auth.safe_next(next, request)),
+                }
+            )
             if token:
                 auth.set_cookie(resp, token)
             auth._delete_flow_cookie(resp, _WAFLOW)
@@ -173,8 +198,7 @@ def register_passkey_routes(router, auth):
         # after five minutes — a convenient way to make the database grow.
         if not auth._rate_ok(auth.client_ip(request)):
             raise HTTPException(429, auth.t("err.rate"))
-        opts = generate_authentication_options(rp_id=cfg.rp_id,
-                                               user_verification=_uv_request(cfg))
+        opts = generate_authentication_options(rp_id=cfg.rp_id, user_verification=_uv_request(cfg))
         fk = secrets.token_urlsafe(24)
         auth.store.put_flow("walogin:" + fk, {"challenge": bytes_to_base64url(opts.challenge)}, ttl=300)
         resp = Response(content=options_to_json(opts), media_type="application/json")
@@ -199,32 +223,42 @@ def register_passkey_routes(router, auth):
             # event word the fail2ban jail matches on. Up to 0.18.x the
             # passkey path left no trace at all: neither creation nor deletion nor failed sign-in
             # (B2-10, B5-01). Whoever probed here did so unobserved.
-            security.seclog.warning("%s user=%s ip=%s method=passkey reason=unknown_key",
-                                    security.log_event("passkey"), "?",
-                                    security.for_log(ip_raw))
+            security.seclog.warning(
+                "%s user=%s ip=%s method=passkey reason=unknown_key",
+                security.log_event("passkey"),
+                "?",
+                security.for_log(ip_raw),
+            )
             auth.audit("passkey_unknown", None, ip_raw)
             raise HTTPException(400, auth.t("api.passkey_unknown"))
         try:
             v = verify_authentication_response(
-                credential=body.decode(), expected_challenge=base64url_to_bytes(flow["challenge"]),
-                expected_rp_id=cfg.rp_id, expected_origin=cfg.origin,
+                credential=body.decode(),
+                expected_challenge=base64url_to_bytes(flow["challenge"]),
+                expected_rp_id=cfg.rp_id,
+                expected_origin=cfg.origin,
                 credential_public_key=base64url_to_bytes(row["public_key"]),
-            credential_current_sign_count=row["sign_count"],
-            # The authenticator's response is now also CHECKED. Before, the request said
-            # "preferred" and here `False`: an authenticator could thus say no,
-            # and the login counted anyway — the request was non-binding in both directions.
-                require_user_verification=(str(cfg.passkey_user_verification) == "required"))
+                credential_current_sign_count=row["sign_count"],
+                # The authenticator's response is now also CHECKED. Before, the request said
+                # "preferred" and here `False`: an authenticator could thus say no,
+                # and the login counted anyway — the request was non-binding in both directions.
+                require_user_verification=(str(cfg.passkey_user_verification) == "required"),
+            )
         except Exception as e:
             # Signature wrong, challenge old, user verification refused — all the same for the
             # attacker, not for the log. The exception type suffices: its text can carry the
             # content of the request and thus does not belong in a line that fail2ban reads.
             owner = auth.store.get_user(row["user_id"])
-            security.seclog.warning("%s user=%s ip=%s method=passkey reason=%s",
-                                    security.log_event("passkey"),
-                                    security.for_log(str(owner["username"]) if owner else "?"),
-                                    security.for_log(ip_raw), type(e).__name__)
-            auth.audit("passkey_failed", str(owner["username"]) if owner else None, ip_raw,
-                       f"reason={type(e).__name__}")
+            security.seclog.warning(
+                "%s user=%s ip=%s method=passkey reason=%s",
+                security.log_event("passkey"),
+                security.for_log(str(owner["username"]) if owner else "?"),
+                security.for_log(ip_raw),
+                type(e).__name__,
+            )
+            auth.audit(
+                "passkey_failed", str(owner["username"]) if owner else None, ip_raw, f"reason={type(e).__name__}"
+            )
             raise HTTPException(400, auth.t("api.passkey_unknown"))
         auth.store.update_webauthn_signcount(row["id"], v.new_sign_count)
         # client_ip, not request.client.host: behind a reverse proxy the peer is the
@@ -236,7 +270,7 @@ def register_passkey_routes(router, auth):
         resp = JSONResponse({"ok": True, "redirect": target})
         if is_new:
             auth.set_cookie(resp, token)
-        auth._delete_flow_cookie(resp, _WAFLOW)   # flow consumed, see reg_finish
+        auth._delete_flow_cookie(resp, _WAFLOW)  # flow consumed, see reg_finish
         return resp
 
     # ---------- Management ----------
@@ -245,8 +279,10 @@ def register_passkey_routes(router, auth):
         u = auth.current_user(request)
         if not u:
             raise HTTPException(401)
-        return [{"id": c["id"], "name": c["name"], "created_at": c["created_at"], "last_used": c["last_used"]}
-                for c in auth.store.list_webauthn(u["id"])]
+        return [
+            {"id": c["id"], "name": c["name"], "created_at": c["created_at"], "last_used": c["last_used"]}
+            for c in auth.store.list_webauthn(u["id"])
+        ]
 
     @router.post("/auth/passkey/delete")
     async def pk_delete(request: Request):
@@ -269,10 +305,11 @@ def register_passkey_routes(router, auth):
         # is 404 and leaves neither line nor event.
         if not auth.remove_passkey(u["id"], passkey_id, auth.client_ip(request)):
             raise HTTPException(404, auth.t("api.not_found"))
-        return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}   # B1-7
+        return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}  # B1-7
 
 
 # ---------- Approvals: a passkey gesture bound to one approval (stage A) ----------
+
 
 def approval_options(auth, user, challenge: bytes) -> str:
     """WebAuthn request options for the approval step-up: the given challenge (bound to the approval's id and payload
@@ -283,12 +320,20 @@ def approval_options(auth, user, challenge: bytes) -> str:
         from webauthn.helpers import base64url_to_bytes
     except ModuleNotFoundError as e:
         raise _missing_extra(e) from e
-    uv = (UserVerificationRequirement.REQUIRED if str(auth.cfg.passkey_user_verification) == "required"
-          else UserVerificationRequirement.PREFERRED)
+    uv = (
+        UserVerificationRequirement.REQUIRED
+        if str(auth.cfg.passkey_user_verification) == "required"
+        else UserVerificationRequirement.PREFERRED
+    )
     opts = generate_authentication_options(
-        rp_id=auth.cfg.rp_id, challenge=challenge, user_verification=uv,
-        allow_credentials=[PublicKeyCredentialDescriptor(id=base64url_to_bytes(c["credential_id"]))
-                           for c in auth.store.list_webauthn(user["id"])])
+        rp_id=auth.cfg.rp_id,
+        challenge=challenge,
+        user_verification=uv,
+        allow_credentials=[
+            PublicKeyCredentialDescriptor(id=base64url_to_bytes(c["credential_id"]))
+            for c in auth.store.list_webauthn(user["id"])
+        ],
+    )
     return options_to_json(opts)
 
 
@@ -313,16 +358,25 @@ def approval_verify(auth, user, answer: str, challenge: bytes, context: str = "a
         return False
     try:
         v = verify_authentication_response(
-            credential=answer, expected_challenge=challenge, expected_rp_id=auth.cfg.rp_id,
-            expected_origin=auth.cfg.origin, credential_public_key=base64url_to_bytes(row["public_key"]),
+            credential=answer,
+            expected_challenge=challenge,
+            expected_rp_id=auth.cfg.rp_id,
+            expected_origin=auth.cfg.origin,
+            credential_public_key=base64url_to_bytes(row["public_key"]),
             credential_current_sign_count=row["sign_count"],
-            require_user_verification=(str(auth.cfg.passkey_user_verification) == "required"))
+            require_user_verification=(str(auth.cfg.passkey_user_verification) == "required"),
+        )
     except Exception as e:
         # A step-up, not a sign-in (the session exists): `failed verification` with the step-up's method word, like
         # a wrong password on the reauth page — the shipped sign-in jail leaves it alone.
-        security.seclog.warning("%s user=%s ip=%s method=%s reason=%s", security.log_event("reauth"),
-                                security.for_log(str(user["username"])), security.for_log(ip), "reauth",
-                                type(e).__name__)
+        security.seclog.warning(
+            "%s user=%s ip=%s method=%s reason=%s",
+            security.log_event("reauth"),
+            security.for_log(str(user["username"])),
+            security.for_log(ip),
+            "reauth",
+            type(e).__name__,
+        )
         auth.audit("passkey_failed", user["username"], ip, f"reason={type(e).__name__} context={context}")
         return False
     auth.store.update_webauthn_signcount(row["id"], v.new_sign_count)

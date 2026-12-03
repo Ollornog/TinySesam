@@ -1,4 +1,5 @@
 """Phase 5: Mailer-Hook + Magic-Link (one-time login by e-mail)."""
+
 import os
 import tempfile
 from fastapi import FastAPI, Depends
@@ -10,14 +11,25 @@ def ok(name):
     print(f"  ✓ {name}")
 
 
-sent = []   # intercepted mails
+sent = []  # intercepted mails
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False,
-                                 cookie_secure=False, magiclink_enabled=True, magiclink_ttl_min=15,
-                                 # Since R4-01 TinySesam builds mail links only from a promised
-                                 # public address, no longer from the Host header.
-                                 base_url="https://auth.example.com"))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        magiclink_enabled=True,
+        magiclink_ttl_min=15,
+        # Since R4-01 TinySesam builds mail links only from a promised
+        # public address, no longer from the Host header.
+        base_url="https://auth.example.com",
+    )
+)
 auth.set_mailer(lambda to, subject, text, html=None: sent.append({"to": to, "subject": subject, "text": text}))
 auth.ensure_admin("admin", "dummy123")
 uid = auth.store.get_user_by_name("admin")["id"]
@@ -53,6 +65,7 @@ r = c.post("/auth/magic/request", data={"email": "admin@example.com", "next": "/
 assert r.status_code == 200 and "unterwegs" in r.text
 assert len(sent) == 1 and sent[0]["to"] == "admin@example.com"
 import re
+
 m = re.search(r"/auth/magic/([\w\-]+)", sent[0]["text"])
 assert m, sent[0]["text"]
 token = m.group(1)
@@ -94,14 +107,23 @@ ok("expired token → invalid")
 # mail_configured / MailNotConfigured
 assert auth.mail_configured() is True
 db2 = os.path.join(tempfile.mkdtemp(), "t.db")
-a2 = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db2, magiclink_enabled=True,
-                               # Required since the base_url follow-up; what is checked here is the
-                               # missing MAILER, not the missing base.
-                               base_url="https://auth.example.com"))   # no smtp_host, no mailer
+a2 = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db2,
+        magiclink_enabled=True,
+        # Required since the base_url follow-up; what is checked here is the
+        # missing MAILER, not the missing base.
+        base_url="https://auth.example.com",
+    )
+)  # no smtp_host, no mailer
 assert a2.mail_configured() is False
 from tinysesam.mailer import MailNotConfigured
+
 try:
-    a2.send_mail("x@y.z", "s", "t"); assert False
+    a2.send_mail("x@y.z", "s", "t")
+    assert False
 except MailNotConfigured:
     ok("without SMTP/mailer: send_mail raises MailNotConfigured")
 os.remove(db2)
@@ -123,14 +145,14 @@ ok("R4-11: sign-in link goes to the stored address, not to the raw input")
 
 # ---------- R4-04: throttled per TARGET address (the IP throttle protects no foreign mailbox) ----------
 sent.clear()
-auth.rl = type(auth.rl)()   # fresh limiter: the count above should not play along here
+auth.rl = type(auth.rl)()  # fresh limiter: the count above should not play along here
 _limit = auth._sec("mail_per_address_max")
 _responses = set()
 for _ in range(_limit + 3):
     _r = c.post("/auth/magic/request", data={"email": "admin@example.com", "next": "/"})
     _responses.add((_r.status_code, "unterwegs" in _r.text))
 assert len(sent) == _limit, (len(sent), _limit)
-assert _responses == {(200, True)}, _responses   # invisible to the outside (no enumeration)
+assert _responses == {(200, True)}, _responses  # invisible to the outside (no enumeration)
 assert auth.store._all("SELECT * FROM audit WHERE event='mail_ratelimit'"), "flood is in the audit log"
 # … also via the direct API path (own forms of an app)
 assert auth.send_password_reset("admin@example.com", auth.cfg.base_url) is False
@@ -138,17 +160,23 @@ assert len(sent) == _limit
 ok(f"R4-04: at most {_limit} mails per address and window, rest discarded + logged")
 auth.rl = type(auth.rl)()
 
+
 # ---------- B6-12: if sending fails, the token is invalidated immediately ----------
 def _broken(*a, **k):
     raise OSError("Relay down")
+
+
 auth.set_mailer(_broken)
 _before = {z["token_hash"] for z in auth.store._all("SELECT token_hash FROM magic_token")}
-for _call in (lambda: auth.send_login_link("admin@example.com", auth.cfg.base_url),
-             lambda: auth.send_password_reset("admin@example.com", auth.cfg.base_url),
-             lambda: auth.send_verify_email(uid, "admin@example.com", auth.cfg.base_url),
-             lambda: auth.create_invite("guest@example.com", auth.cfg.base_url)):
+for _call in (
+    lambda: auth.send_login_link("admin@example.com", auth.cfg.base_url),
+    lambda: auth.send_password_reset("admin@example.com", auth.cfg.base_url),
+    lambda: auth.send_verify_email(uid, "admin@example.com", auth.cfg.base_url),
+    lambda: auth.create_invite("guest@example.com", auth.cfg.base_url),
+):
     try:
-        _call(); assert False, "sending error must reach the caller"
+        _call()
+        assert False, "sending error must reach the caller"
     except OSError:
         pass
 _new = [z for z in auth.store._all("SELECT * FROM magic_token") if z["token_hash"] not in _before]
@@ -177,13 +205,18 @@ ok("B5-18: invalid sign-in token (GET and POST) is in the audit log")
 import asyncio
 import threading
 import anyio.to_thread
+
 _lot = threading.Event()
 _first_send = threading.Event()
 _mail_threads = []
+
+
 def _hangs(to, subject, text, html=None):
     _mail_threads.append(threading.current_thread().name)
     _first_send.set()
     _lot.wait(10)
+
+
 auth.set_mailer(_hangs)
 auth.set_security("rate_limit_max", 1000)
 auth.set_security("mail_per_address_max", 1000)
@@ -210,19 +243,31 @@ async def _asgi(method, path, body=b""):
         elif msg["type"] == "http.response.body" and not msg.get("more_body") and not done.done():
             done.set_result(status.get("code"))
 
-    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method,
-             "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": b"",
-             "root_path": "", "client": ("127.0.0.1", 50000), "server": ("testserver", 80),
-             "headers": [(b"host", b"testserver"), (b"accept", b"text/html"),
-                         (b"content-type", b"application/x-www-form-urlencoded"),
-                         (b"content-length", str(len(body)).encode())]}
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "client": ("127.0.0.1", 50000),
+        "server": ("testserver", 80),
+        "headers": [
+            (b"host", b"testserver"),
+            (b"accept", b"text/html"),
+            (b"content-type", b"application/x-www-form-urlencoded"),
+            (b"content-length", str(len(body)).encode()),
+        ],
+    }
     execution = asyncio.ensure_future(app(scope, receive, send))
     return done, execution
 
 
 async def _measurement():
-    post = [await _asgi("POST", "/auth/magic/request", b"email=admin%40example.com&next=%2F")
-              for _ in range(50)]
+    post = [await _asgi("POST", "/auth/magic/request", b"email=admin%40example.com&next=%2F") for _ in range(50)]
     # All fifty responses are THERE, although not a single send has finished (R4-05) …
     codes = await asyncio.wait_for(asyncio.gather(*(f for f, _ in post)), 5)
     assert codes == [200] * 50, codes
@@ -241,6 +286,7 @@ async def _measurement():
     await asyncio.wait_for(asyncio.gather(*(job for _, job in post)), 20)
     return proven
 
+
 _proven = asyncio.run(_measurement())
 assert _proven == 0, f"{_proven} threadpool slots were held by the sending"
 assert set(n.split("_")[0] for n in _mail_threads) == {"tinysesam-mail"}, set(_mail_threads)
@@ -252,6 +298,7 @@ os.remove(db)
 # ---------- B3-1: SMTP-TLS checks certificate AND hostname ----------
 import ssl
 from tinysesam import mailer as _mailer_mod
+
 _contexts = []
 
 
@@ -259,12 +306,21 @@ class _WrongSMTP:
     def __init__(self, *a, **k):
         if "context" in k:
             _contexts.append(k["context"])
-    def __enter__(self): return self
-    def __exit__(self, *a): return False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
     def starttls(self, context=None):
         _contexts.append(context)
-    def login(self, *a): pass
-    def send_message(self, *a): pass
+
+    def login(self, *a):
+        pass
+
+    def send_message(self, *a):
+        pass
 
 
 _real = (_mailer_mod.smtplib.SMTP, _mailer_mod.smtplib.SMTP_SSL)
@@ -278,8 +334,9 @@ try:
         assert isinstance(_k, ssl.SSLContext) and _k.verify_mode == ssl.CERT_REQUIRED and _k.check_hostname, _k
     # `smtp_ca_file` is really used (a missing path is noticed instead of being silently ignored)
     try:
-        _mailer_mod.SMTPMailer(TinySesamConfig(smtp_host="mail.example.com", smtp_ssl=True,
-                                               smtp_ca_file="/does/not/exist.pem"))("x@example.com", "s", "t")
+        _mailer_mod.SMTPMailer(
+            TinySesamConfig(smtp_host="mail.example.com", smtp_ssl=True, smtp_ca_file="/does/not/exist.pem")
+        )("x@example.com", "s", "t")
         assert False, "smtp_ca_file was ignored"
     except (FileNotFoundError, ssl.SSLError):
         pass
@@ -289,10 +346,13 @@ ok("B3-1: STARTTLS and SMTPS with certificate and hostname check; smtp_ca_file t
 
 # ---------- Attack A4: the consequences of B3-1 show up at build time or with a hint ----------
 from tinysesam.config_check import check_config as _check_config
+
+
 def _smtp_findings(**kw):
-    f, w = _check_config(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                   passkey_enabled=False, **kw))
+    f, w = _check_config(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False, **kw))
     return ([x for x in f if "smtp" in x.lower()], [x for x in w if "smtp_host=" in x])
+
+
 assert len(_smtp_findings(smtp_host="mail.example.com", smtp_ca_file="/does/not/exist.pem")[0]) == 1
 with tempfile.NamedTemporaryFile(suffix=".pem") as _ca:
     assert _smtp_findings(smtp_host="mail.example.com", smtp_ca_file=_ca.name) == ([], [])
@@ -322,17 +382,27 @@ try:
 finally:
     _mailer_mod.smtplib.SMTP, _mailer_mod.smtplib.SMTP_SSL = _real
     _mailer_mod.log.removeHandler(_h)
-assert "smtp_ca_file" in _buffer.getvalue() and re.search(r"\bmail\.example\.com\b", _buffer.getvalue()), \
+assert "smtp_ca_file" in _buffer.getvalue() and re.search(r"\bmail\.example\.com\b", _buffer.getvalue()), (
     _buffer.getvalue()
+)
 ok("A4: missing smtp_ca_file is a build error, relay by IP warns, certificate error names the remedy")
 
 # Mail wording follows `lang`: English for "en", the old German wording for "de" (messages.py `mail.*`).
 _language_mails = {}
 for _language in ("en", "de"):
     _sent: list = []
-    _am = TinySesam(TinySesamConfig(csrf_enabled=False, lang=_language, db_path=os.path.join(tempfile.mkdtemp(), "l.db"),
-                                    passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-                                    magiclink_enabled=True, base_url="https://auth.example.com"))
+    _am = TinySesam(
+        TinySesamConfig(
+            csrf_enabled=False,
+            lang=_language,
+            db_path=os.path.join(tempfile.mkdtemp(), "l.db"),
+            passkey_enabled=False,
+            oidc_enabled=False,
+            cookie_secure=False,
+            magiclink_enabled=True,
+            base_url="https://auth.example.com",
+        )
+    )
     _am.set_mailer(lambda to, subject, text, html=None, _g=_sent: _g.append((subject, text)))
     _am.ensure_admin("admin", "dummy123")
     _uid = _am.store.get_user_by_name("admin")["id"]
@@ -342,8 +412,10 @@ for _language in ("en", "de"):
     TestClient(_app).post("/auth/magic/request", data={"email": "admin@example.com", "next": "/"})
     _am.request_email_change(_uid, "new@example.com", "https://auth.example.com")()
     _language_mails[_language] = _sent
-for _language, _subject in (("en", ["Your sign-in link", "Confirm your new email address"]),
-                            ("de", ["Dein Anmelde-Link", "Neue E-Mail-Adresse bestätigen"])):
+for _language, _subject in (
+    ("en", ["Your sign-in link", "Confirm your new email address"]),
+    ("de", ["Dein Anmelde-Link", "Neue E-Mail-Adresse bestätigen"]),
+):
     assert [s for s, _t in _language_mails[_language]][:2] == _subject, (_language, _language_mails[_language])
 assert "Open this link to sign in" in _language_mails["en"][0][1] and "Zum Anmelden" not in _language_mails["en"][0][1]
 assert "Zum Anmelden" in _language_mails["de"][0][1] and "Open this link" not in _language_mails["de"][0][1]
@@ -360,8 +432,14 @@ auth.create_invite("guest3@example.com", auth.cfg.base_url, ttl_min=60)
 _inv = {m["to"]: m["text"] for m in sent}
 assert "24 Stunden" in _inv["guest1@example.com"], _inv["guest1@example.com"]
 assert "1 Stunde" in _inv["guest3@example.com"], _inv
-_en = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "en.db"), base_url="https://auth.example.com",
-                                passkey_enabled=False, invite_ttl_min=2))
+_en = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "en.db"),
+        base_url="https://auth.example.com",
+        passkey_enabled=False,
+        invite_ttl_min=2,
+    )
+)
 _en_sent = []
 _en.set_mailer(lambda to, subject, text, html=None: _en_sent.append((text, html)))
 _en.create_invite("guest@example.com", _en.cfg.base_url)

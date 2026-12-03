@@ -27,6 +27,7 @@ installation's own database), main → acme, and the reserved hoster → acme.
 Without the extras `[passkey]` and `[services]` (the minimal CI leg) the passkey and the service pairing rows say so
 and are left out; the `[all]` run drives them.
 """
+
 from __future__ import annotations
 
 import base64
@@ -52,8 +53,12 @@ from tinysesam import ConfigError, Tenants, TinySesam, TinySesamConfig  # noqa: 
 from tinysesam import gate_client as gc  # noqa: E402
 
 PROXY = ("127.0.0.1", 50000)
-HOSTS = {"main": "auth.example.com", "acme": "acme.example.com", "beta": "beta.example.com",
-         "hoster": "hoster.example.com"}
+HOSTS = {
+    "main": "auth.example.com",
+    "acme": "acme.example.com",
+    "beta": "beta.example.com",
+    "hoster": "hoster.example.com",
+}
 PW = {t: f"a long password of {t} 4711" for t in HOSTS}
 CB = "http://127.0.0.1:8765/callback"
 CSRF = "acceptanceCsrfToken0123456789abcd"
@@ -61,7 +66,7 @@ HAS_PASSKEY = all(importlib.util.find_spec(m) for m in ("webauthn", "cbor2"))
 HAS_SERVICES = importlib.util.find_spec("joserfc") is not None
 PAIRS = (("beta", "acme"), ("beta", "main"), ("main", "acme"))
 TOTP_SECRET = pyotp.random_base32()
-CSRF_COOKIE = [""]                 # the CSRF cookie's name, read from the first tenant
+CSRF_COOKIE = [""]  # the CSRF cookie's name, read from the first tenant
 
 
 def ok(name):
@@ -70,16 +75,35 @@ def ok(name):
 
 def settings(folder):
     """The configuration of the matrix — as keyword arguments (library) and as TOML (server)."""
-    return dict(db_path=os.path.join(folder, "main.db"), base_url="https://auth.example.com", cookie_secure=False,
-                csrf_enabled=True, passkey_enabled=HAS_PASSKEY, rp_id="auth.example.com",
-                origin="https://auth.example.com", lang="en", apikey_enabled=True,
-                magiclink_enabled=True, password_reset_enabled=True, totp_enabled=True, recovery_codes_enabled=True,
-                admin_require_mfa=False, forward_auth_enabled=True, gate_token_enabled=True,
-                trusted_proxies=["127.0.0.1/32"], trusted_redirect_hosts=["app.example.com"],
-                oauth_enabled=True, oauth_resources=["https://app.example.com/mcp"],
-                oauth_pairing_consent_enabled=True, oauth_service_clients=HAS_SERVICES,
-                reset_path="https://auth.example.com/auth/reset", allow_signup=True, signup_invite_only=True,
-                signup_verify_email=True, self_service_email_change=True)
+    return dict(
+        db_path=os.path.join(folder, "main.db"),
+        base_url="https://auth.example.com",
+        cookie_secure=False,
+        csrf_enabled=True,
+        passkey_enabled=HAS_PASSKEY,
+        rp_id="auth.example.com",
+        origin="https://auth.example.com",
+        lang="en",
+        apikey_enabled=True,
+        magiclink_enabled=True,
+        password_reset_enabled=True,
+        totp_enabled=True,
+        recovery_codes_enabled=True,
+        admin_require_mfa=False,
+        forward_auth_enabled=True,
+        gate_token_enabled=True,
+        trusted_proxies=["127.0.0.1/32"],
+        trusted_redirect_hosts=["app.example.com"],
+        oauth_enabled=True,
+        oauth_resources=["https://app.example.com/mcp"],
+        oauth_pairing_consent_enabled=True,
+        oauth_service_clients=HAS_SERVICES,
+        reset_path="https://auth.example.com/auth/reset",
+        allow_signup=True,
+        signup_invite_only=True,
+        signup_verify_email=True,
+        self_service_email_change=True,
+    )
 
 
 def tenants_table(folder):
@@ -139,16 +163,23 @@ def pairing_body(route, code, aud):
         return {"code": code}
     from tinysesam import client as service_client
     from tinysesam import oauth_services
+
     key = service_client.new_key()
     now = int(time.time())
-    claims = {"aud": aud, "iat": now, "exp": now + 60, "jti": secrets.token_urlsafe(9),
-              "nonce": oauth_services.code_binding(oauth_services.normalize_code(code))}
+    claims = {
+        "aud": aud,
+        "iat": now,
+        "exp": now + 60,
+        "jti": secrets.token_urlsafe(9),
+        "nonce": oauth_services.code_binding(oauth_services.normalize_code(code)),
+    }
     proof = service_client.sign(dict(key, alg=key["alg"]), oauth_services.PAIRING_TYP, claims)
     return {"code": code, "jwk": service_client.public_jwk(key), "proof": proof}
 
 
 def random_code():
     from tinysesam.oauth import new_pairing_code
+
     return new_pairing_code()
 
 
@@ -193,10 +224,15 @@ class Kit:
             self.recovery = auth.generate_recovery_codes(self.tom)
             self.session = auth.start_session(self.ann, "password")[0]
             self.api_key = auth.create_api_key(self.ann, name="probe")["key"]
-            self.links = {p: auth.create_magic_token(p, user_id=self.ann, email=f"ann@{tenant}.example",
-                                                     payload={"old": f"ann@{tenant}.example"} if p == "email_change"
-                                                     else None)
-                          for p in auth.TOKEN_PATHS}
+            self.links = {
+                p: auth.create_magic_token(
+                    p,
+                    user_id=self.ann,
+                    email=f"ann@{tenant}.example",
+                    payload={"old": f"ann@{tenant}.example"} if p == "email_change" else None,
+                )
+                for p in auth.TOKEN_PATHS
+            }
             self.links["invite"] = auth.create_invite(f"new@{tenant}.example", self.base)["token"]
             self.signin_link = auth.create_signin_link(self.ann)["url"]
             self.reset_url = auth.magic_url("probe", self.base, purpose="reset_password")
@@ -205,10 +241,10 @@ class Kit:
             if HAS_PASSKEY:
                 from cryptography.hazmat.primitives.asymmetric import ec
                 import cbor2
+
                 self.pkey = ec.generate_private_key(ec.SECP256R1())
                 nums = self.pkey.public_key().public_numbers()
-                cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: nums.x.to_bytes(32, "big"),
-                                    -3: nums.y.to_bytes(32, "big")})
+                cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: nums.x.to_bytes(32, "big"), -3: nums.y.to_bytes(32, "big")})
                 self.cred = os.urandom(32)
                 auth.store.add_webauthn(self.ann, b64u(self.cred), b64u(cose), 0, ["internal"], "phone")
             self.issuer = auth._oauth.issuer()
@@ -219,14 +255,29 @@ class Kit:
         # it lives 60 s and the sweep over all routes takes longer on a slow runner (B-29) — `fresh_code` makes one
         # right before it is used.
         c = self.signed_in(asgi)
-        reg = c.post("/auth/oauth/register", json={"client_name": "probe", "redirect_uris": [CB],
-                                                    "grant_types": ["authorization_code", "refresh_token"],
-                                                    "response_types": ["code"], "token_endpoint_auth_method": "none"})
+        reg = c.post(
+            "/auth/oauth/register",
+            json={
+                "client_name": "probe",
+                "redirect_uris": [CB],
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": "none",
+            },
+        )
         assert reg.status_code in (200, 201), (tenant, reg.status_code, reg.text[:300])
         self.client_id = reg.json()["client_id"]
         code, verifier = self.code(c)
-        r = c.post("/auth/oauth/token", data={"grant_type": "authorization_code", "code": code, "redirect_uri": CB,
-                                              "code_verifier": verifier, "client_id": self.client_id})
+        r = c.post(
+            "/auth/oauth/token",
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": CB,
+                "code_verifier": verifier,
+                "client_id": self.client_id,
+            },
+        )
         assert r.status_code == 200, (tenant, r.status_code, r.text[:300])
         self.access, self.refresh = r.json()["access_token"], r.json()["refresh_token"]
         # The gate token of its own host, from its own forward-auth answer.
@@ -248,16 +299,25 @@ class Kit:
 
     def code(self, c):
         verifier, challenge = pkce()
-        q = {"response_type": "code", "client_id": self.client_id, "redirect_uri": CB, "code_challenge": challenge,
-             "code_challenge_method": "S256", "state": "s", "scope": "mcp offline_access",
-             "resource": self.resources[0]}
+        q = {
+            "response_type": "code",
+            "client_id": self.client_id,
+            "redirect_uri": CB,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "s",
+            "scope": "mcp offline_access",
+            "resource": self.resources[0],
+        }
         r = c.get("/auth/oauth/authorize", params=q)
         assert r.status_code == 303 and "/auth/oauth/consent?txn=" in r.headers["location"], (r.status_code, r.text)
         loc = r.headers["location"]
         page = c.get(loc)
         token = re.search(r"name=_csrf value='([^']*)'", page.text).group(1)
-        r = c.post("/auth/oauth/consent", data={"_csrf": token, "txn": parse_qs(urlsplit(loc).query)["txn"][0],
-                                                "decision": "allow"})
+        r = c.post(
+            "/auth/oauth/consent",
+            data={"_csrf": token, "txn": parse_qs(urlsplit(loc).query)["txn"][0], "decision": "allow"},
+        )
         assert r.status_code == 303, (r.status_code, r.text[:300])
         return parse_qs(urlsplit(r.headers["location"]).query)["code"][0], verifier
 
@@ -265,28 +325,46 @@ class Kit:
     def forward(asgi, app_host, cookies=None, uri="/", **headers):
         """A forward-auth check as nginx and Traefik send it: to TinySesam's own address, the app in X-Forwarded-*."""
         c = TestClient(asgi, base_url="http://tinysesam.example.net:8000", client=PROXY, follow_redirects=False)
-        return c.get("/auth/forward", cookies=cookies or {}, headers={
-            "X-Forwarded-Host": app_host, "X-Forwarded-Proto": "https", "X-Forwarded-Uri": uri, **headers})
+        return c.get(
+            "/auth/forward",
+            cookies=cookies or {},
+            headers={"X-Forwarded-Host": app_host, "X-Forwarded-Proto": "https", "X-Forwarded-Uri": uri, **headers},
+        )
 
     def passkey(self, asgi, at):
         """A sign-in with this tenant's passkey on the tenant `at`, signed for `at`'s RP ID and origin — True if it
         signed in."""
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.asymmetric import ec
+
         c = client(asgi, at)
         opts = c.post("/auth/passkey/login/begin", headers={"X-CSRF-Token": CSRF}, json={})
         assert opts.status_code == 200, (at, opts.status_code, opts.text[:200])
         rp, origin = HOSTS[at], f"https://{HOSTS[at]}"
         self.counter = getattr(self, "counter", 0) + 1
         data = hashlib.sha256(rp.encode()).digest() + bytes([0x01 | 0x04]) + self.counter.to_bytes(4, "big")
-        client_data = json.dumps({"type": "webauthn.get", "challenge": opts.json()["challenge"], "origin": origin,
-                                  "crossOrigin": False}).encode()
+        client_data = json.dumps(
+            {"type": "webauthn.get", "challenge": opts.json()["challenge"], "origin": origin, "crossOrigin": False}
+        ).encode()
         sig = self.pkey.sign(data + hashlib.sha256(client_data).digest(), ec.ECDSA(hashes.SHA256()))
-        body = json.dumps({"id": b64u(self.cred), "rawId": b64u(self.cred), "type": "public-key",
-                           "response": {"clientDataJSON": b64u(client_data), "authenticatorData": b64u(data),
-                                        "signature": b64u(sig), "userHandle": None}})
-        r = c.post("/auth/passkey/login/finish", headers={"X-CSRF-Token": CSRF, "Content-Type": "application/json"},
-                   content=body)
+        body = json.dumps(
+            {
+                "id": b64u(self.cred),
+                "rawId": b64u(self.cred),
+                "type": "public-key",
+                "response": {
+                    "clientDataJSON": b64u(client_data),
+                    "authenticatorData": b64u(data),
+                    "signature": b64u(sig),
+                    "userHandle": None,
+                },
+            }
+        )
+        r = c.post(
+            "/auth/passkey/login/finish",
+            headers={"X-CSRF-Token": CSRF, "Content-Type": "application/json"},
+            content=body,
+        )
         return r.status_code == 200 and bool(c.cookies.get(self.cookie))
 
 
@@ -309,6 +387,7 @@ def forged(cookies, headers):
         if v.startswith("Bearer "):
             return "Bearer " + forge(v[7:])
         return forge(v)
+
     return {k: swap(v) for k, v in cookies.items()}, {k: swap(v) for k, v in headers.items()}
 
 
@@ -317,10 +396,12 @@ def carried(kit):
     rows = [("session", {kit.cookie: kit.session}, {})]
     if kit.tenant == "hoster":
         return rows
-    return rows + [("API key (X-API-Key)", {}, {"X-API-Key": kit.api_key}),
-                   ("API key (bearer)", {}, {"Authorization": f"Bearer {kit.api_key}"}),
-                   ("OAuth access token", {}, {"Authorization": f"Bearer {kit.access}"}),
-                   ("gate token", {kit.gate_cookie: kit.gate_token}, {})]
+    return rows + [
+        ("API key (X-API-Key)", {}, {"X-API-Key": kit.api_key}),
+        ("API key (bearer)", {}, {"Authorization": f"Bearer {kit.api_key}"}),
+        ("OAuth access token", {}, {"Authorization": f"Bearer {kit.access}"}),
+        ("gate token", {kit.gate_cookie: kit.gate_token}, {}),
+    ]
 
 
 def sweep(asgi, tenants, make, source, target):
@@ -375,8 +456,7 @@ def cross(asgi, tenants, source, target):
     r = client(asgi, t).post("/auth/login", data={"username": "ann", "password": PW[source.tenant], "_csrf": CSRF})
     assert r.status_code == 401, (source.tenant, t, r.status_code)
     # pairing codes: consent (and service with the extra), answered as a random code
-    for route, code in (("/auth/oauth/pairing/redeem", source.consent_code),
-                        ("/auth/oauth/pair", source.service_code)):
+    for route, code in (("/auth/oauth/pairing/redeem", source.consent_code), ("/auth/oauth/pair", source.service_code)):
         if not code:
             continue
         got = fresh(asgi, t).post(route, json=pairing_body(route, code, target.base))
@@ -385,29 +465,46 @@ def cross(asgi, tenants, source, target):
         assert got.json().get("error") == "invalid_grant", got.text
     # OAuth: the kept code, the refresh token and the client of source at target's token and authorize endpoints
     code, verifier = source.fresh_code(asgi)
-    r = client(asgi, t).post("/auth/oauth/token", data={
-        "grant_type": "authorization_code", "code": code, "redirect_uri": CB,
-        "code_verifier": verifier, "client_id": source.client_id})
+    r = client(asgi, t).post(
+        "/auth/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": CB,
+            "code_verifier": verifier,
+            "client_id": source.client_id,
+        },
+    )
     assert r.status_code in (400, 401) and "access_token" not in r.text, (source.tenant, t, r.status_code, r.text)
-    r = client(asgi, t).post("/auth/oauth/token", data={"grant_type": "refresh_token", "refresh_token": source.refresh,
-                                                         "client_id": source.client_id})
+    r = client(asgi, t).post(
+        "/auth/oauth/token",
+        data={"grant_type": "refresh_token", "refresh_token": source.refresh, "client_id": source.client_id},
+    )
     assert r.status_code in (400, 401) and "access_token" not in r.text, (source.tenant, t, r.status_code, r.text)
-    q = {"response_type": "code", "client_id": source.client_id, "redirect_uri": CB, "code_challenge": "x" * 43,
-         "code_challenge_method": "S256", "state": "s"}
+    q = {
+        "response_type": "code",
+        "client_id": source.client_id,
+        "redirect_uri": CB,
+        "code_challenge": "x" * 43,
+        "code_challenge_method": "S256",
+        "state": "s",
+    }
     assert client(asgi, t).get("/auth/oauth/authorize", params=q).status_code == 400
     with tenants.open(t) as auth:
         assert auth.store.oauth_client(source.client_id) is None
     # the OAuth access token and the session at target's application host and at each of its resources (forward auth)
-    for app_host, uri in [(target.host, "/mcp")] + [(urlsplit(r).hostname, urlsplit(r).path or "/")
-                                                    for r in target.own_resources]:
+    for app_host, uri in [(target.host, "/mcp")] + [
+        (urlsplit(r).hostname, urlsplit(r).path or "/") for r in target.own_resources
+    ]:
         r = Kit.forward(asgi, app_host, uri=uri, Authorization=f"Bearer {source.access}")
         assert r.status_code == 401 and "Remote-User" not in r.headers, (source.tenant, t, app_host, r.status_code)
     r = Kit.forward(asgi, target.host, cookies={source.cookie: source.session})
     assert r.status_code == 401 and "Remote-Tenant" not in r.headers, (source.tenant, t, r.status_code)
     # a gate token of source at target's gate client (token mode, with the tenant mapping)
     mapping = {HOSTS[x]: x for x in ("main", "acme", "beta")}
-    target_client = gc.GateClient(mode="token", issuer=target.base, audience=target.host, gate_keys=[target.gate_key],
-                                  tenants=mapping)
+    target_client = gc.GateClient(
+        mode="token", issuer=target.base, audience=target.host, gate_keys=[target.gate_key], tenants=mapping
+    )
     for host in (target.host, source.host):
         try:
             target_client.identify({"Cookie": f"{gc.DEFAULT_GATE_COOKIE}={source.gate_token}"}, host=host)
@@ -416,8 +513,9 @@ def cross(asgi, tenants, source, target):
         else:
             raise AssertionError(f"{source.tenant}'s gate token passed at {t}'s gate client (host {host})")
     # source's own gate client on a request for target's host (an application routed wrongly): the tenant mapping
-    source_client = gc.GateClient(mode="token", issuer=source.base, audience=source.host, gate_keys=[source.gate_key],
-                                  tenants=mapping)
+    source_client = gc.GateClient(
+        mode="token", issuer=source.base, audience=source.host, gate_keys=[source.gate_key], tenants=mapping
+    )
     try:
         source_client.identify({"Cookie": f"{gc.DEFAULT_GATE_COOKIE}={source.gate_token}"}, host=target.host)
     except gc.TenantError:
@@ -426,8 +524,9 @@ def cross(asgi, tenants, source, target):
         raise AssertionError(f"{source.tenant}'s gate token passed for {t}'s host")
     # next= never leads to source's host
     c = client(asgi, t)
-    r = c.post("/auth/login", data={"username": "ann", "password": PW[t], "_csrf": CSRF,
-                                    "next": f"https://{source.host}/x"})
+    r = c.post(
+        "/auth/login", data={"username": "ann", "password": PW[t], "_csrf": CSRF, "next": f"https://{source.host}/x"}
+    )
     assert r.status_code == 303 and urlsplit(r.headers["location"]).hostname in (None, ""), r.headers["location"]
     # a passkey of source, signed for target's RP ID and origin
     if HAS_PASSKEY:
@@ -445,14 +544,20 @@ def own(asgi, tenants, kit):
     # The access token at each resource on the tenant's own hosts (T-193): main's configured one on its application
     # host, beta's on its alias; acme has no alias, so no resource of its own.
     for resource in kit.own_resources:
-        r = Kit.forward(asgi, urlsplit(resource).hostname, uri=urlsplit(resource).path or "/",
-                        Authorization=f"Bearer {kit.access}")
+        r = Kit.forward(
+            asgi, urlsplit(resource).hostname, uri=urlsplit(resource).path or "/", Authorization=f"Bearer {kit.access}"
+        )
         assert r.status_code == 200 and r.headers.get("Remote-Tenant") == t, (t, resource, r.status_code)
     with tenants.open(t) as auth:
         user, why = auth._oauth.user_for(kit.access, kit.resources[0], "127.0.0.1")
         assert user and user["username"] == "ann", (t, why)
-    gate_client = gc.GateClient(mode="token", issuer=kit.base, audience=kit.host, gate_keys=[kit.gate_key],
-                                tenants={HOSTS[x]: x for x in ("main", "acme", "beta")})
+    gate_client = gc.GateClient(
+        mode="token",
+        issuer=kit.base,
+        audience=kit.host,
+        gate_keys=[kit.gate_key],
+        tenants={HOSTS[x]: x for x in ("main", "acme", "beta")},
+    )
     ident = gate_client.identify({"Cookie": f"{gc.DEFAULT_GATE_COOKIE}={kit.gate_token}"}, host=kit.host)
     assert ident.tenant == t and ident.user == "ann", ident
     with tenants.open(t) as auth:
@@ -461,9 +566,11 @@ def own(asgi, tenants, kit):
     for purpose, raw in kit.links.items():
         path = Tenants_paths[purpose]
         real = answer(client(asgi, t).get(path.format(t=raw)))
-        assert real != answer(client(asgi, t).get(path.format(t=secrets.token_urlsafe(32)))) or \
-            client(asgi, t).get(path.format(t=raw)).text != client(asgi, t).get(
-                path.format(t=secrets.token_urlsafe(32))).text, (t, purpose, real)
+        assert (
+            real != answer(client(asgi, t).get(path.format(t=secrets.token_urlsafe(32))))
+            or client(asgi, t).get(path.format(t=raw)).text
+            != client(asgi, t).get(path.format(t=secrets.token_urlsafe(32))).text
+        ), (t, purpose, real)
     c = client(asgi, t)
     assert c.post("/auth/login", data={"username": "tom", "password": PW[t], "_csrf": CSRF}).status_code == 303
     r = c.post("/auth/totp", data={"code": kit.recovery[0], "_csrf": CSRF})
@@ -473,16 +580,26 @@ def own(asgi, tenants, kit):
             got = fresh(asgi, t).post(route, json=pairing_body(route, code, kit.base))
             assert got.status_code in (200, 201) and "error" not in got.json(), (t, route, got.text)
     code, verifier = kit.fresh_code(asgi)
-    r = client(asgi, t).post("/auth/oauth/token", data={
-        "grant_type": "authorization_code", "code": code, "redirect_uri": CB,
-        "code_verifier": verifier, "client_id": kit.client_id})
+    r = client(asgi, t).post(
+        "/auth/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": CB,
+            "code_verifier": verifier,
+            "client_id": kit.client_id,
+        },
+    )
     assert r.status_code == 200 and r.json()["access_token"], (t, r.status_code, r.text)
-    r = client(asgi, t).post("/auth/oauth/token", data={"grant_type": "refresh_token", "refresh_token": kit.refresh,
-                                                         "client_id": kit.client_id})
+    r = client(asgi, t).post(
+        "/auth/oauth/token",
+        data={"grant_type": "refresh_token", "refresh_token": kit.refresh, "client_id": kit.client_id},
+    )
     assert r.status_code == 200, (t, r.status_code, r.text)
     c = client(asgi, t)
-    r = c.post("/auth/login", data={"username": "ann", "password": PW[t], "_csrf": CSRF,
-                                    "next": f"https://{kit.host}/x"})
+    r = c.post(
+        "/auth/login", data={"username": "ann", "password": PW[t], "_csrf": CSRF, "next": f"https://{kit.host}/x"}
+    )
     assert r.status_code == 303 and r.headers["location"] == f"https://{kit.host}/x", r.headers["location"]
     if HAS_PASSKEY:
         assert kit.passkey(asgi, t), f"{t}'s passkey does not sign in at {t}"
@@ -491,7 +608,7 @@ def own(asgi, tenants, kit):
 def matrix(asgi, tenants, label, make=factory):
     with tenants.open("main") as m:
         m.set_security("rate_limit_max", 100000)
-    tenants.set_tenant_hosts("main", [HOSTS["main"], "app.example.com"])     # main's application and resource host
+    tenants.set_tenant_hosts("main", [HOSTS["main"], "app.example.com"])  # main's application and resource host
     # Each with an alias: a tenant without one has OAuth off (T-203) and no OAuth credential for the matrix.
     tenants.create_tenant("acme", [HOSTS["acme"], "login.acme.example"])
     tenants.create_tenant("beta", [HOSTS["beta"], "login.beta.example"])
@@ -508,16 +625,20 @@ def matrix(asgi, tenants, label, make=factory):
     assert main.own_resources == main.resources == ["https://app.example.com/mcp"], main.resources
     assert beta.own_resources == beta.resources == ["https://login.beta.example/mcp"], beta.resources
     assert kits["acme"].own_resources == kits["acme"].resources == ["https://login.acme.example/mcp"]
-    ok(f"{label}: each tenant's OAuth issuer is its base URL, its reset link lies on its own host; its OAuth resources "
-       "are the configured paths on its alias hosts (main: the configured list)")
+    ok(
+        f"{label}: each tenant's OAuth issuer is its base URL, its reset link lies on its own host; its OAuth resources "
+        "are the configured paths on its alias hosts (main: the configured list)"
+    )
 
     swept = 0
     for s, t in PAIRS + (("hoster", "acme"),):
         swept += sweep(asgi, tenants, make, kits[s], kits[t])
     kinds = len(carried(kits["beta"]))
-    ok(f"{label}: {swept} route/method pairs over {len(PAIRS) + 1} tenant pairs, each with every carried credential "
-       f"({kinds} kinds: session, API key as header and bearer, OAuth access token, gate token; the hoster's session) "
-       "— each answers exactly as a forged credential of the same shape, never with access")
+    ok(
+        f"{label}: {swept} route/method pairs over {len(PAIRS) + 1} tenant pairs, each with every carried credential "
+        f"({kinds} kinds: session, API key as header and bearer, OAuth access token, gate token; the hoster's session) "
+        "— each answers exactly as a forged credential of the same shape, never with access"
+    )
 
     for s, t in PAIRS:
         cross(asgi, tenants, kits[s], kits[t])
@@ -525,11 +646,15 @@ def matrix(asgi, tenants, label, make=factory):
     for s in ("main", "acme"):
         r = Kit.forward(asgi, "login.beta.example", uri="/mcp", Authorization=f"Bearer {kits[s].access}")
         assert r.status_code == 401 and "Remote-User" not in r.headers, (s, r.status_code)
-    ok(f"{label}: every one-time link ({', '.join(sorted(kits['beta'].links))}, the sign-in link of the account API), "
-       "the recovery code, the password, the pairing codes (consent"
-       + (", service" if HAS_SERVICES else "") + "), the authorization code, the refresh token and the client, the "
-       "access token and the session at the application host, the gate token at the gate client, next= to the source"
-       + (", the passkey" if HAS_PASSKEY else "") + " — worth nothing on the other tenant")
+    ok(
+        f"{label}: every one-time link ({', '.join(sorted(kits['beta'].links))}, the sign-in link of the account API), "
+        "the recovery code, the password, the pairing codes (consent"
+        + (", service" if HAS_SERVICES else "")
+        + "), the authorization code, the refresh token and the client, the "
+        "access token and the session at the application host, the gate token at the gate client, next= to the source"
+        + (", the passkey" if HAS_PASSKEY else "")
+        + " — worth nothing on the other tenant"
+    )
 
     unknown = TestClient(asgi, base_url="http://unknown.example.com", client=PROXY).get("/auth/login")
     outside = TestClient(asgi, base_url=f"http://{HOSTS['acme']}", client=("198.51.100.7", 4000)).get("/auth/login")
@@ -539,20 +664,29 @@ def matrix(asgi, tenants, label, make=factory):
     assert alias.get("/auth/login").status_code == 200
     r = Kit.forward(asgi, "unknown.example.com", cookies={kits["acme"].cookie: kits["acme"].session})
     assert r.status_code == 404, r.status_code
-    ok(f"{label}: an unknown host and a peer outside trusted_proxies get 404, an alias reaches its tenant; forward "
-       "auth for an unknown application host gets 404")
+    ok(
+        f"{label}: an unknown host and a peer outside trusted_proxies get 404, an alias reaches its tenant; forward "
+        "auth for an unknown application host gets 404"
+    )
 
     tenants._gc_all(time.time() + 1)
     for t in ("main", "acme", "beta"):
         own(asgi, tenants, kits[t])
-    ok(f"{label}: after the housekeeping of all tenants every credential works in its own tenant — session, API key, "
-       "OAuth access token at its resources (main's and beta's alias), code and refresh token, gate token, every link, "
-       "the recovery code, the "
-       "pairing codes, next= to its own host" + (", the passkey" if HAS_PASSKEY else "") + " (counter-probe)")
+    ok(
+        f"{label}: after the housekeeping of all tenants every credential works in its own tenant — session, API key, "
+        "OAuth access token at its resources (main's and beta's alias), code and refresh token, gate token, every link, "
+        "the recovery code, the "
+        "pairing codes, next= to its own host" + (", the passkey" if HAS_PASSKEY else "") + " (counter-probe)"
+    )
 
 
-Tenants_paths = {"login": "/auth/magic/{t}", "verify_email": "/auth/verify/{t}", "invite": "/auth/invite/{t}",
-                 "reset_password": "/auth/reset?token={t}", "email_change": "/auth/email/{t}"}
+Tenants_paths = {
+    "login": "/auth/magic/{t}",
+    "verify_email": "/auth/verify/{t}",
+    "invite": "/auth/invite/{t}",
+    "reset_password": "/auth/reset?token={t}",
+    "email_change": "/auth/email/{t}",
+}
 
 # ---------------------------------------------------------------- library
 L = tempfile.mkdtemp()
@@ -577,19 +711,24 @@ finally:
     os.environ.pop("TINYSESAM_CONFIG")
     os.environ.update(saved)
 with TestClient(server, base_url="http://localhost", client=PROXY):
-    matrix(server, server.tenants, "server (TOML with [tenants])",
-           make=lambda auth: gateway._app_for(auth, tenant=True))
+    matrix(
+        server, server.tenants, "server (TOML with [tenants])", make=lambda auth: gateway._app_for(auth, tenant=True)
+    )
 
 # ---------------------------------------------------------------- configuration guards
 for domain in (".example.com", "acme.example.com"):
     try:
-        Tenants(TinySesamConfig(**settings(tempfile.mkdtemp()), cookie_domain=domain,
-                                tenants=tenants_table(tempfile.mkdtemp())))
+        Tenants(
+            TinySesamConfig(
+                **settings(tempfile.mkdtemp()), cookie_domain=domain, tenants=tenants_table(tempfile.mkdtemp())
+            )
+        )
     except ConfigError as e:
         assert "host-only" in str(e), e
     else:
         raise AssertionError(f"cookie_domain={domain!r} accepted with tenants")
 ok("a cookie_domain with tenants stops the start: one session cookie would travel between tenants")
+
 
 # ---------------------------------------------------------------- without [tenants]: as before
 def stamp(path):
@@ -611,8 +750,11 @@ plain = settings(OFF_DIR)
 single = TinySesam(TinySesamConfig(**plain))
 tom = single.create_user("tom", password=PW["main"])
 single.store.set_totp(tom, TOTP_SECRET, confirmed=True)
-found = {"cookie": single.session_cookie_name, "session": single.start_session(single.create_user(
-    "ann", password=PW["main"], is_admin=True), "password")[0], "recovery": single.generate_recovery_codes(tom)}
+found = {
+    "cookie": single.session_cookie_name,
+    "session": single.start_session(single.create_user("ann", password=PW["main"], is_admin=True), "password")[0],
+    "recovery": single.generate_recovery_codes(tom),
+}
 found["key"] = single.create_api_key(single.find_user("ann")["id"], name="probe")["key"]
 found["link"] = single.create_signin_link(single.find_user("ann")["id"])["url"]
 before = single_answers(factory(single), HOSTS["main"], found)
@@ -644,8 +786,10 @@ assert c.post("/auth/totp", data={"code": found["recovery"][0], "_csrf": CSRF}).
 assert c.get("/auth/me").json()["username"] == "tom"
 off.close()
 assert stamp(plain["db_path"]) == schema
-ok(f"without [tenants] as before: a single-tenant database (schema {schema}) keeps its session, API key and sign-in "
-   "link as main with the same answers, none of them opens anything on acme; switched off again (acme deleted) the "
-   "same answers, the recovery code signs in, the schema stamp never moved")
+ok(
+    f"without [tenants] as before: a single-tenant database (schema {schema}) keeps its session, API key and sign-in "
+    "link as main with the same answers, none of them opens anything on acme; switched off again (acme deleted) the "
+    "same answers, the recovery code signs in, the schema stamp never moved"
+)
 
 print("test_tenant_acceptance: all green")

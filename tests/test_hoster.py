@@ -15,6 +15,7 @@ What it proves:
   numbers only;
 - the hoster API's own limiter (T-186): per key and per address, 429 beyond either, another key or address unaffected.
 """
+
 from __future__ import annotations
 
 import os
@@ -40,13 +41,26 @@ def ok(name):
 
 
 def base(folder, **kw):
-    return {**dict(db_path=os.path.join(folder, "main.db"), base_url="https://auth.example.com", cookie_secure=False,
-                   csrf_enabled=False, passkey_enabled=False, lang="en", apikey_enabled=True), **kw}
+    return {
+        **dict(
+            db_path=os.path.join(folder, "main.db"),
+            base_url="https://auth.example.com",
+            cookie_secure=False,
+            csrf_enabled=False,
+            passkey_enabled=False,
+            lang="en",
+            apikey_enabled=True,
+        ),
+        **kw,
+    }
 
 
 def config(folder, hoster_host="hoster.example.com", **kw):
-    t = {"hoster_db": os.path.join(folder, "hoster.db"), **({"hoster_host": hoster_host} if hoster_host else {}),
-         **kw.pop("tenants", {})}
+    t = {
+        "hoster_db": os.path.join(folder, "hoster.db"),
+        **({"hoster_host": hoster_host} if hoster_host else {}),
+        **kw.pop("tenants", {}),
+    }
     return TinySesamConfig(**base(folder, **kw), tenants=t)
 
 
@@ -57,6 +71,7 @@ def factory(auth):
     @app.get("/where")
     def where():
         return {"db": auth.cfg.db_path, "base_url": auth.cfg.base_url}
+
     return app
 
 
@@ -84,17 +99,27 @@ with tenants.open("hoster") as h:
     assert h.cfg.base_url == "https://hoster.example.com"
 ok("hoster_host: the reserved tenant hoster comes into being with its own file and key; nobody registers into it")
 
-acme = tenants.create_tenant("acme", ["acme.example.com", "login.acme.example"], name="ACME",
-                             quotas={"max_accounts": 2}, actor="probe")
+acme = tenants.create_tenant(
+    "acme", ["acme.example.com", "login.acme.example"], name="ACME", quotas={"max_accounts": 2}, actor="probe"
+)
 assert set(acme) == FIELDS and acme["state"] == "active" and acme["hosts"] == ["acme.example.com", "login.acme.example"]
 assert acme["quotas"] == {"max_accounts": 2} and acme["name"] == "ACME"
 assert tenants.get_tenant("acme") == acme and [t["id"] for t in tenants.list_tenants()] == ["acme", "hoster", "main"]
-for bad_id, hosts, code in (("main", ["x.example.com"], "reserved"), ("hoster", ["x.example.com"], "reserved"),
-                            ("acme", ["x.example.com"], "taken"), ("x", ["acme.example.com"], "taken"),
-                            ("x", ["auth.example.com"], "taken"), ("x", ["hoster.example.com"], "taken"),
-                            ("../x", ["x.example.com"], "invalid"), ("X", ["x.example.com"], "invalid"),
-                            ("x", [], "invalid"), ("x", "x.example.com", "invalid"), ("x", ["x.example.com:1"], "invalid"),
-                            ("x", ["x.example.com", "X.example.com"], "invalid"), ("x", None, "invalid")):
+for bad_id, hosts, code in (
+    ("main", ["x.example.com"], "reserved"),
+    ("hoster", ["x.example.com"], "reserved"),
+    ("acme", ["x.example.com"], "taken"),
+    ("x", ["acme.example.com"], "taken"),
+    ("x", ["auth.example.com"], "taken"),
+    ("x", ["hoster.example.com"], "taken"),
+    ("../x", ["x.example.com"], "invalid"),
+    ("X", ["x.example.com"], "invalid"),
+    ("x", [], "invalid"),
+    ("x", "x.example.com", "invalid"),
+    ("x", ["x.example.com:1"], "invalid"),
+    ("x", ["x.example.com", "X.example.com"], "invalid"),
+    ("x", None, "invalid"),
+):
     refused(code, tenants.create_tenant, bad_id, hosts)
 refused("invalid", tenants.create_tenant, "x", ["x.example.com"], quotas={"max_users": 3})
 refused("invalid", tenants.create_tenant, "x", ["x.example.com"], quotas={"max_accounts": 0})
@@ -132,24 +157,26 @@ with tenants.open("acme") as a:
         assert e.field == "quota", e
     else:
         raise AssertionError("the quota max_accounts did not hold")
-    a.create_service("svc-acme-2")                    # service accounts do not count
+    a.create_service("svc-acme-2")  # service accounts do not count
     tenants.set_tenant_quotas("acme", {"max_accounts": 3})
-    a.create_user("cat", password=PW)                 # read fresh: no reopen needed
-with tenants.open("main") as m:                       # another tenant's quota is not this one's
+    a.create_user("cat", password=PW)  # read fresh: no reopen needed
+with tenants.open("main") as m:  # another tenant's quota is not this one's
     for i in range(4):
         m.create_user(f"main{i}", password=PW)
-ok("set_tenant_quotas: max_accounts refuses the next person on every path (read fresh), service accounts do not count, "
-   "the quota of one tenant binds no other")
+ok(
+    "set_tenant_quotas: max_accounts refuses the next person on every path (read fresh), service accounts do not count, "
+    "the quota of one tenant binds no other"
+)
 
 asgi = tenants.app(factory)
 assert client(asgi, "login.acme.example").get("/where").json()["base_url"] == "https://acme.example.com"
 with tenants.open("acme") as held:
     moved = tenants.set_tenant_hosts("acme", ["sso.acme.example", "acme.example.com"])
-    assert moved["hosts"] == ["sso.acme.example", "acme.example.com"] and not held._closed   # in use: stays open
+    assert moved["hosts"] == ["sso.acme.example", "acme.example.com"] and not held._closed  # in use: stays open
     tenants.set_tenant_state("acme", "archived")
-    refused("in_use", tenants.delete_tenant, "acme", confirm="acme")       # out of the set, still in use
+    refused("in_use", tenants.delete_tenant, "acme", confirm="acme")  # out of the set, still in use
     tenants.set_tenant_state("acme", "active")
-assert held._closed                                                                          # closed after its use
+assert held._closed  # closed after its use
 assert client(asgi, "login.acme.example").get("/where").status_code == 404
 assert client(asgi, "sso.acme.example").get("/where").json()["base_url"] == "https://sso.acme.example"
 assert client(asgi, "acme.example.com").get("/where").json()["base_url"] == "https://sso.acme.example"
@@ -161,8 +188,10 @@ refused("invalid", tenants.set_tenant_hosts, "acme", [])
 assert tenants.set_tenant_hosts("main", ["auth.example.com", "www.example.com"])["hosts"][1] == "www.example.com"
 assert client(asgi, "www.example.com").get("/where").json()["db"] == os.path.join(D, "main.db")
 assert tenants.get_tenant("acme")["hosts"] == ["sso.acme.example", "acme.example.com"]
-ok("set_tenant_hosts: the old host 404 at once, the tenant rebuilt on its new primary host (an open one after its last "
-   "request); taken hosts refused; main and hoster keep their configured primary host, aliases may change")
+ok(
+    "set_tenant_hosts: the old host 404 at once, the tenant rebuilt on its new primary host (an open one after its last "
+    "request); taken hosts refused; main and hoster keep their configured primary host, aliases may change"
+)
 
 refused("not_archived", tenants.delete_tenant, "acme", confirm="acme")
 tenants.set_tenant_state("acme", "archived")
@@ -186,8 +215,10 @@ assert client(asgi, "sso.acme.example").get("/where").status_code == 404
 again = tenants.create_tenant("acme", ["sso.acme.example"])
 with tenants.open("acme") as a:
     assert a.find_user("ann") is None
-ok("delete_tenant: only archived, only with the typed ID, never reserved or in use; file and key destroyed, ID and "
-   "host free — a new tenant of the same ID starts empty")
+ok(
+    "delete_tenant: only archived, only with the typed ID, never reserved or in use; file and key destroyed, ID and "
+    "host free — a new tenant of the same ID starts empty"
+)
 
 events = tenants.tenant_events()
 kinds = [e["event"] for e in events]
@@ -195,7 +226,11 @@ assert kinds[0] == "tenant.created" and events[0]["tenant_id"] == "acme" and eve
 assert {"tenant.renamed", "tenant.state", "tenant.hosts", "tenant.quotas", "tenant.deleted"} <= set(kinds), kinds
 assert all(e["id"] < f["id"] for e, f in zip(events, events[1:]))
 deleted = next(e for e in events if e["event"] == "tenant.deleted")
-assert deleted["actor"] == "probe" and kinds[-1] == "tenant.created" and events[-1]["data"]["hosts"] == ["sso.acme.example"]
+assert (
+    deleted["actor"] == "probe"
+    and kinds[-1] == "tenant.created"
+    and events[-1]["data"]["hosts"] == ["sso.acme.example"]
+)
 assert tenants.tenant_events(after=deleted["id"]) == events[-1:]
 assert len(tenants.tenant_events(limit=2)) == 2 and tenants.tenant_events(after=events[-1]["id"]) == []
 state_events = [e["data"] for e in events if e["event"] == "tenant.state"]
@@ -226,8 +261,10 @@ except ConfigError as e:
     assert "hoster_host" in str(e) and "taken" in str(e), e
 else:
     raise AssertionError("the tenant hoster took the host of another tenant")
-ok("tenants.hoster_host: a bare host name, not the host of base_url, not one of another tenant; without it no tenant "
-   "hoster and no hoster API")
+ok(
+    "tenants.hoster_host: a bare host name, not the host of base_url, not one of another tenant; without it no tenant "
+    "hoster and no hoster API"
+)
 
 
 # ---------------------------------------------------------------- the hoster API
@@ -249,11 +286,14 @@ def api_vectors(asgi, tenants, label):
     path = "/auth/hoster/api/tenants"
     session = hc.post("/auth/login", data={"username": "hanna", "password": PW}, follow_redirects=False)
     assert session.status_code == 303, session.status_code
-    callers = {"no key": ({}, 401, "unauthenticated"), "garbage": ({"X-API-Key": "tsk_nope"}, 401, "unauthenticated"),
-               "revoked key": ({"X-API-Key": old_key}, 401, "unauthenticated"),
-               "key of tenant main": ({"X-API-Key": main_key}, 401, "unauthenticated"),
-               "person's key": ({"X-API-Key": person_key}, 403, "not_hoster"),
-               "human key": ({"X-API-Key": human_key}, 403, "not_hoster")}
+    callers = {
+        "no key": ({}, 401, "unauthenticated"),
+        "garbage": ({"X-API-Key": "tsk_nope"}, 401, "unauthenticated"),
+        "revoked key": ({"X-API-Key": old_key}, 401, "unauthenticated"),
+        "key of tenant main": ({"X-API-Key": main_key}, 401, "unauthenticated"),
+        "person's key": ({"X-API-Key": person_key}, 403, "not_hoster"),
+        "human key": ({"X-API-Key": human_key}, 403, "not_hoster"),
+    }
     for what, (headers, status, code) in callers.items():
         r = hc.get(path, headers=headers)
         assert r.status_code == status and r.json()["error"] == code, (label, what, r.status_code, r.text[:200])
@@ -268,35 +308,40 @@ def api_vectors(asgi, tenants, label):
     assert r.status_code == 200 and [t["id"] for t in r.json()["tenants"]] == ["acme", "hoster", "main"], r.text
     assert all(set(t) == FIELDS for t in r.json()["tenants"])
     assert hc.get(path, headers={"Authorization": f"Bearer {key}"}).status_code == 200
-    ok(f"{label}: callers — no key, unknown, revoked, a key of tenant main, a person's key, a human key and a session "
-       "refused (401/403, no-store); on a tenant's host the hoster API does not exist (404)")
+    ok(
+        f"{label}: callers — no key, unknown, revoked, a key of tenant main, a person's key, a human key and a session "
+        "refused (401/403, no-store); on a tenant's host the hoster API does not exist (404)"
+    )
 
-    calls = [("post", path, {"id": "beta", "hosts": ["beta.example.com"], "name": "Beta"}, 200, None),
-             ("post", path, {"id": "beta", "hosts": ["beta2.example.com"]}, 409, "taken"),
-             ("post", path, {"id": "main", "hosts": ["m.example.com"]}, 409, "reserved"),
-             ("post", path, {"id": "Bad!", "hosts": ["b.example.com"]}, 400, "invalid"),
-             ("post", path, {"id": "c", "hosts": ["c.example.com"], "quotas": {"x": 1}}, 400, "invalid"),
-             ("post", path, ["not", "an", "object"], 400, "invalid"),
-             ("get", path + "/beta", None, 200, None), ("get", path + "/nope", None, 404, "not_found"),
-             ("put", path + "/beta/name", {"name": "Beta GmbH"}, 200, None),
-             ("put", path + "/beta/name", {}, 400, "invalid"),
-             ("put", path + "/nope/name", {"name": "x"}, 404, "not_found"),
-             ("put", path + "/beta/state", {"state": "locked"}, 200, None),
-             ("put", path + "/beta/state", {"state": "gone"}, 400, "invalid"),
-             ("put", path + "/main/state", {"state": "archived"}, 409, "reserved"),
-             ("put", path + "/beta/hosts", {"hosts": ["beta.example.com", "b.example.org"]}, 200, None),
-             ("put", path + "/beta/hosts", {"hosts": ["acme.example.com"]}, 409, "taken"),
-             ("put", path + "/beta/quotas", {"quotas": {"max_accounts": 5}}, 200, None),
-             ("put", path + "/beta/quotas", {"quotas": {"max_accounts": "5"}}, 400, "invalid"),
-             ("delete", path + "/beta?confirm=beta", None, 409, "not_archived"),
-             ("put", path + "/beta/state", {"state": "archived"}, 200, None),
-             ("delete", path + "/beta?confirm=Beta", None, 409, "confirm"),
-             ("delete", path + "/beta", None, 409, "confirm"),
-             ("delete", path + "/hoster?confirm=hoster", None, 409, "reserved"),
-             ("delete", path + "/beta?confirm=beta", None, 200, None),
-             ("get", path + "/beta", None, 404, "not_found"),
-             ("get", "/auth/hoster/api/events?after=x", None, 400, "invalid"),
-             ("get", "/auth/hoster/api/events?limit=5000", None, 400, "invalid")]
+    calls = [
+        ("post", path, {"id": "beta", "hosts": ["beta.example.com"], "name": "Beta"}, 200, None),
+        ("post", path, {"id": "beta", "hosts": ["beta2.example.com"]}, 409, "taken"),
+        ("post", path, {"id": "main", "hosts": ["m.example.com"]}, 409, "reserved"),
+        ("post", path, {"id": "Bad!", "hosts": ["b.example.com"]}, 400, "invalid"),
+        ("post", path, {"id": "c", "hosts": ["c.example.com"], "quotas": {"x": 1}}, 400, "invalid"),
+        ("post", path, ["not", "an", "object"], 400, "invalid"),
+        ("get", path + "/beta", None, 200, None),
+        ("get", path + "/nope", None, 404, "not_found"),
+        ("put", path + "/beta/name", {"name": "Beta GmbH"}, 200, None),
+        ("put", path + "/beta/name", {}, 400, "invalid"),
+        ("put", path + "/nope/name", {"name": "x"}, 404, "not_found"),
+        ("put", path + "/beta/state", {"state": "locked"}, 200, None),
+        ("put", path + "/beta/state", {"state": "gone"}, 400, "invalid"),
+        ("put", path + "/main/state", {"state": "archived"}, 409, "reserved"),
+        ("put", path + "/beta/hosts", {"hosts": ["beta.example.com", "b.example.org"]}, 200, None),
+        ("put", path + "/beta/hosts", {"hosts": ["acme.example.com"]}, 409, "taken"),
+        ("put", path + "/beta/quotas", {"quotas": {"max_accounts": 5}}, 200, None),
+        ("put", path + "/beta/quotas", {"quotas": {"max_accounts": "5"}}, 400, "invalid"),
+        ("delete", path + "/beta?confirm=beta", None, 409, "not_archived"),
+        ("put", path + "/beta/state", {"state": "archived"}, 200, None),
+        ("delete", path + "/beta?confirm=Beta", None, 409, "confirm"),
+        ("delete", path + "/beta", None, 409, "confirm"),
+        ("delete", path + "/hoster?confirm=hoster", None, 409, "reserved"),
+        ("delete", path + "/beta?confirm=beta", None, 200, None),
+        ("get", path + "/beta", None, 404, "not_found"),
+        ("get", "/auth/hoster/api/events?after=x", None, 400, "invalid"),
+        ("get", "/auth/hoster/api/events?limit=5000", None, 400, "invalid"),
+    ]
     for method, url, body, status, code in calls:
         r = hc.request(method.upper(), url, headers=auth, **({} if body is None else {"json": body}))
         assert r.status_code == status, (label, method, url, r.status_code, r.text[:300])
@@ -307,16 +352,25 @@ def api_vectors(asgi, tenants, label):
     assert not os.path.exists(os.path.join(tenants._directory, "beta.db"))
     ev = hc.get("/auth/hoster/api/events", headers=auth).json()["events"]
     mine = [e for e in ev if e["tenant_id"] == "beta"]
-    assert [e["event"] for e in mine] == ["tenant.created", "tenant.renamed", "tenant.state", "tenant.hosts",
-                                          "tenant.quotas", "tenant.state", "tenant.deleted"], mine
+    assert [e["event"] for e in mine] == [
+        "tenant.created",
+        "tenant.renamed",
+        "tenant.state",
+        "tenant.hosts",
+        "tenant.quotas",
+        "tenant.state",
+        "tenant.deleted",
+    ], mine
     assert {e["actor"] for e in mine} == {"api:hoster-api"}
     last = ev[-1]["id"]
     assert hc.get(f"/auth/hoster/api/events?after={last}", headers=auth).json() == {"events": []}
     with tenants.open("hoster") as h:
         denied = [a for a in h.store.recent_audit(50) if a["event"] == "hoster_api_denied"]
         assert len(denied) >= 2, denied
-    ok(f"{label}: {len(calls)} calls — create, get, rename, state, hosts, quotas, delete, events with their codes; the "
-       "events name the calling service account; answers carry the tenant fields only")
+    ok(
+        f"{label}: {len(calls)} calls — create, get, rename, state, hosts, quotas, delete, events with their codes; the "
+        "events name the calling service account; answers carry the tenant fields only"
+    )
 
     # The key rotation (T-206): the library's rotate_tenant_key over HTTP — a new key, the secret still reads, the old
     # key retired, the event names the caller; never a key in the answer.
@@ -339,17 +393,28 @@ def api_vectors(asgi, tenants, label):
     r = hc.post(rotate, headers=auth)
     assert r.status_code == 200 and r.headers.get("cache-control") == "no-store", (label, r.status_code, r.text)
     out = r.json()
-    assert set(out) == {"kid", "reencrypted", "retired", "kept"} and out["kid"] != before and \
-        out["retired"] == [before] and out["kept"] == [] and out["reencrypted"] >= 1, out
+    assert (
+        set(out) == {"kid", "reencrypted", "retired", "kept"}
+        and out["kid"] != before
+        and out["retired"] == [before]
+        and out["kept"] == []
+        and out["reencrypted"] >= 1
+    ), out
     with tenants.open("acme") as a:
         assert a.store.vault.active_kid == out["kid"] and a.store.get_totp(uid)["secret"] == secret
     ev = hc.get("/auth/hoster/api/events", headers=auth).json()["events"]
     rotated = [e for e in ev if e["event"] == "tenant.key_rotated"]
-    assert rotated and rotated[-1]["tenant_id"] == "acme" and rotated[-1]["actor"] == "api:hoster-api" and \
-        rotated[-1]["data"]["kid"] == out["kid"], rotated
-    ok(f"{label}: key rotation (T-206) — a new key, the TOTP secret still reads, the old key retired, event with the "
-       "caller; callers refused as on every route; a tenant in use, main, hoster and an unknown tenant refused without "
-       "a change")
+    assert (
+        rotated
+        and rotated[-1]["tenant_id"] == "acme"
+        and rotated[-1]["actor"] == "api:hoster-api"
+        and rotated[-1]["data"]["kid"] == out["kid"]
+    ), rotated
+    ok(
+        f"{label}: key rotation (T-206) — a new key, the TOTP secret still reads, the old key retired, event with the "
+        "caller; callers refused as on every route; a tenant in use, main, hoster and an unknown tenant refused without "
+        "a change"
+    )
 
 
 E = tempfile.mkdtemp()
@@ -375,16 +440,21 @@ def limiter(budgets: dict, label: str) -> None:
     lasgi = limited.app(factory)
 
     def at(address):
-        return TestClient(lasgi, base_url="http://hoster.example.com", client=PROXY,
-                          headers={"X-Forwarded-For": address})
+        return TestClient(
+            lasgi, base_url="http://hoster.example.com", client=PROXY, headers={"X-Forwarded-For": address}
+        )
 
     path = "/auth/hoster/api/tenants"
     first = at("203.0.113.10")
     codes = [first.get(path, headers={"X-API-Key": k1}).status_code for _ in range(5)]
     assert codes == [200] * 4 + [429], (label, codes)
     r = first.get(path, headers={"X-API-Key": k1})
-    assert r.status_code == 429 and r.json()["error"] == "too_many" and r.headers.get("retry-after") == "60" \
-        and r.headers.get("cache-control") == "no-store", (r.status_code, r.text, dict(r.headers))
+    assert (
+        r.status_code == 429
+        and r.json()["error"] == "too_many"
+        and r.headers.get("retry-after") == "60"
+        and r.headers.get("cache-control") == "no-store"
+    ), (r.status_code, r.text, dict(r.headers))
     assert first.get(path, headers={"X-API-Key": k2}).status_code == 200, "another key shares the spent key's budget"
     assert at("203.0.113.11").get(path, headers={"X-API-Key": k1}).status_code == 429, "the key budget is per key"
     spray = at("203.0.113.20")
@@ -396,26 +466,30 @@ def limiter(budgets: dict, label: str) -> None:
     limited.close()
 
 
-_hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE = 8, 4        # read per request: small budgets, quick test
+_hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE = 8, 4  # read per request: small budgets, quick test
 try:
     limiter({}, "defaults")
 finally:
     _hoster_api.PER_ADDRESS_MINUTE, _hoster_api.PER_KEY_MINUTE = production
-limiter({"hoster_api_per_address_minute": 8, "hoster_api_per_key_minute": 4}, "configured")      # T-207
-ok("hoster API limiter (T-186): beyond the budget of a key 429 too_many with Retry-After — from any address, another "
-   "key unaffected; beyond the budget of an address 429 before the key is checked (guessed keys count), another "
-   "address unaffected — with the defaults and with budgets set in tenants (T-207)")
+limiter({"hoster_api_per_address_minute": 8, "hoster_api_per_key_minute": 4}, "configured")  # T-207
+ok(
+    "hoster API limiter (T-186): beyond the budget of a key 429 too_many with Retry-After — from any address, another "
+    "key unaffected; beyond the budget of an address 429 before the key is checked (guessed keys count), another "
+    "address unaffected — with the defaults and with budgets set in tenants (T-207)"
+)
 
 from tinysesam import gateway  # noqa: E402
 
 S = tempfile.mkdtemp()
 toml = os.path.join(S, "server.toml")
 with open(toml, "w", encoding="utf-8") as fh:
-    fh.write(f'db_path = "{os.path.join(S, "main.db")}"\nbase_url = "https://auth.example.com"\n'
-             'cookie_secure = false\ncsrf_enabled = false\npasskey_enabled = false\napikey_enabled = true\n'
-             'allow_signup = true\n'
-             f'[tenants]\nhoster_db = "{os.path.join(S, "hoster.db")}"\nhoster_host = "hoster.example.com"\n'
-             'hoster_api_per_address_minute = 6000\nhoster_api_per_key_minute = 3000\n')
+    fh.write(
+        f'db_path = "{os.path.join(S, "main.db")}"\nbase_url = "https://auth.example.com"\n'
+        "cookie_secure = false\ncsrf_enabled = false\npasskey_enabled = false\napikey_enabled = true\n"
+        "allow_signup = true\n"
+        f'[tenants]\nhoster_db = "{os.path.join(S, "hoster.db")}"\nhoster_host = "hoster.example.com"\n'
+        "hoster_api_per_address_minute = 6000\nhoster_api_per_key_minute = 3000\n"
+    )
 saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("TINYSESAM_")}
 os.environ["TINYSESAM_CONFIG"] = toml
 try:
@@ -432,7 +506,7 @@ with TestClient(server, base_url="http://localhost", client=PROXY):
     with server.tenants.open("hoster") as h:
         assert h.find_user("eve") is None, r.status_code
     r = client(server, "acme.example.com").post("/auth/register", data=form, follow_redirects=False)
-    with server.tenants.open("acme") as a:                # counter-probe: the tenants keep the configured registration
+    with server.tenants.open("acme") as a:  # counter-probe: the tenants keep the configured registration
         assert a.find_user("eve") is not None, (r.status_code, r.text[:300])
 ok("server: allow_signup of the configuration does not reach the tenant hoster — nobody registers a hoster account")
 

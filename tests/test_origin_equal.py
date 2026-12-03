@@ -16,6 +16,7 @@ The scenario, run for each origin through its real sign-in path:
 Each step records a result; the three records must be equal. The provider legs need the extras `[oidc]` and `[saml]`:
 without them the suite skips with the reason (a skip is not a green — `scripts/check.sh` installs them).
 """
+
 from __future__ import annotations
 
 import json
@@ -29,6 +30,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from voraussetzung import braucht_modul  # noqa: E402
+
 braucht_modul("onelogin", extra="saml")
 braucht_modul("joserfc", extra="oidc")
 braucht_modul("cryptography")
@@ -56,18 +58,37 @@ class _Claims(dict):
 
 
 idp = _saml_idp.IdP(BASE)
-auth = TinySesam(TinySesamConfig(
-    lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), base_url=BASE, cookie_secure=False,
-    passkey_enabled=False, apikey_enabled=True, approvals_enabled=True, stepup_max_age_sec=900,
-    available_roles=["editors"], oidc_enabled=True, oidc_issuer=OIDC_IDP, oidc_client_id="probe",
-    oidc_client_secret="secret", **idp.config()))
-auth.oidc._meta = {"issuer": OIDC_IDP, "authorization_endpoint": OIDC_IDP + "/authorize",
-                   "token_endpoint": OIDC_IDP + "/token", "userinfo_endpoint": OIDC_IDP + "/userinfo",
-                   "jwks_uri": OIDC_IDP + "/jwks"}
+auth = TinySesam(
+    TinySesamConfig(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        base_url=BASE,
+        cookie_secure=False,
+        passkey_enabled=False,
+        apikey_enabled=True,
+        approvals_enabled=True,
+        stepup_max_age_sec=900,
+        available_roles=["editors"],
+        oidc_enabled=True,
+        oidc_issuer=OIDC_IDP,
+        oidc_client_id="probe",
+        oidc_client_secret="secret",
+        **idp.config(),
+    )
+)
+auth.oidc._meta = {
+    "issuer": OIDC_IDP,
+    "authorization_endpoint": OIDC_IDP + "/authorize",
+    "token_endpoint": OIDC_IDP + "/token",
+    "userinfo_endpoint": OIDC_IDP + "/userinfo",
+    "jwks_uri": OIDC_IDP + "/jwks",
+}
 auth.oidc.userinfo = lambda at, expected_sub="": {}
 OIDC = {"claims": {}}
 auth.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-    _Claims({**OIDC["claims"], "nonce": nonce}), {"access_token": "at"})
+    _Claims({**OIDC["claims"], "nonce": nonce}),
+    {"access_token": "at"},
+)
 
 app = FastAPI()
 app.include_router(auth.router())
@@ -80,7 +101,7 @@ def editors_only(u=Depends(auth.require_role("editors", admin_implies=False))):
 
 def browser():
     c = TestClient(app, base_url=BASE, follow_redirects=False)
-    c.get("/auth/login")            # the CSRF cookie, as a browser gets it
+    c.get("/auth/login")  # the CSRF cookie, as a browser gets it
     return c
 
 
@@ -91,8 +112,10 @@ def tok(c):
 
 def make_stale(c):
     then = int(time.time()) - STALE
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(c.cookies.get(auth.session_cookie_name))))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
+        (then, then, auth.store.session_hash(c.cookies.get(auth.session_cookie_name))),
+    )
 
 
 def session_user(c):
@@ -114,6 +137,7 @@ def oidc_round(c, sub, query, age=0):
 
 class Local:
     """A local account: a password at the login form, the password at the confirmation and the approval."""
+
     name, amr = "local", ["pwd"]
 
     def sign_in(self, c):
@@ -122,8 +146,9 @@ class Local:
         return r.status_code
 
     def confirm(self, c, good):
-        return c.post("/auth/reauth", data={"password": PW if good else "wrong password 0000", "next": "/",
-                                            "_csrf": tok(c)}).status_code
+        return c.post(
+            "/auth/reauth", data={"password": PW if good else "wrong password 0000", "next": "/", "_csrf": tok(c)}
+        ).status_code
 
     def approve(self, c, aid, good):
         return decide(c, aid, password=PW if good else "wrong password 0000")
@@ -131,6 +156,7 @@ class Local:
 
 class Oidc:
     """An OIDC account: the provider at sign-in, `reauth=1` and `approval=<id>` with a fresh `auth_time`."""
+
     name, amr = "oidc", ["oidc"]
 
     def sign_in(self, c):
@@ -147,6 +173,7 @@ class Oidc:
 class Saml:
     """A SAML account: the test identity provider at sign-in, `ForceAuthn` with a fresh `AuthnInstant` at the
     confirmation and the approval."""
+
     name, amr = "saml", ["saml"]
 
     def sign_in(self, c):
@@ -161,7 +188,7 @@ class Saml:
         rid, req = _saml_idp.start(c, f"approval={aid}&next=/")
         assert 'ForceAuthn="true"' in req, "the approval's provider button did not force a sign-in"
         r = _saml_idp.acs(c, idp, rid, "sami", time.time() - (0 if good else 3600))
-        if not good:      # back to the approval page, which says why — no silent success
+        if not good:  # back to the approval page, which says why — no silent success
             assert r.headers["location"].endswith(f"/auth/approvals/{aid}?stepup=stale-saml"), r.headers
             assert auth.t("err.saml_reauth_stale") in c.get(r.headers["location"]).text
         return decide(c, aid, method="saml")
@@ -209,15 +236,17 @@ for origin in (Local(), Oidc(), Saml()):
     rec.append(("role after", c.get("/editors").status_code))
     rec.append(("has_role", auth.has_role(auth.get_user(uid), "editors")))
     # 3. admin action: stale → refused until the origin's own confirmation
-    rec.append(("make admin", panel(admin, f"/users/{uid}/roles", {"roles": ["editors"], "is_admin": True})
-                .status_code))
+    rec.append(
+        ("make admin", panel(admin, f"/users/{uid}/roles", {"roles": ["editors"], "is_admin": True}).status_code)
+    )
     target = int(auth.create_user(f"target-{origin.name}", password=PW))
     make_stale(c)
     r = panel(c, f"/users/{target}/disable", {"disabled": True})
     rec.append(("stale admin action", r.status_code, "x-tinysesam-reauth" in {k.lower() for k in r.headers}))
     origin.confirm(c, good=False)
-    rec.append(("after a stale/wrong confirmation", panel(c, f"/users/{target}/disable", {"disabled": True})
-                .status_code))
+    rec.append(
+        ("after a stale/wrong confirmation", panel(c, f"/users/{target}/disable", {"disabled": True}).status_code)
+    )
     origin.confirm(c, good=True)
     rec.append(("after the confirmation", panel(c, f"/users/{target}/disable", {"disabled": True}).status_code))
     rec.append(("target locked", bool(auth.store.get_user(target)["disabled"])))
@@ -227,8 +256,11 @@ for origin in (Local(), Oidc(), Saml()):
     assert key.status_code == 200, (origin.name, key.status_code, key.text[:300], rec)
     second = int(auth.create_user(f"second-{origin.name}", password=PW))
     machine = TestClient(app, base_url=BASE, follow_redirects=False)
-    asked = machine.post("/auth/api/approvals", headers={"X-Api-Key": key.json()["key"]},
-                         json={"type": "tinysesam.account.disable", "fields": {"account": str(second)}})
+    asked = machine.post(
+        "/auth/api/approvals",
+        headers={"X-Api-Key": key.json()["key"]},
+        json={"type": "tinysesam.account.disable", "fields": {"account": str(second)}},
+    )
     rec.append(("request", asked.status_code))
     aid = asked.json()["id"]
     rec.append(("without a step-up", decide(c, aid), approval_state(aid)))
@@ -261,12 +293,16 @@ for origin, who in ((Oidc(), "olga"), (Saml(), "sami")):
     ids = []
     for _ in range(2):
         victim = int(auth.create_user(f"v{len(ids)}-{origin.name}", password=PW))
-        r = machine.post("/auth/api/approvals", headers={"X-Api-Key": key},
-                         json={"type": "tinysesam.account.disable", "fields": {"account": str(victim)}})
+        r = machine.post(
+            "/auth/api/approvals",
+            headers={"X-Api-Key": key},
+            json={"type": "tinysesam.account.disable", "fields": {"account": str(victim)}},
+        )
         ids.append(r.json()["id"])
     assert origin.approve(c, ids[0], good=True) == 200 and approval_state(ids[0]) == "consumed"
-    assert decide(c, ids[1], method=origin.name) != 200 and approval_state(ids[1]) == "pending", \
+    assert decide(c, ids[1], method=origin.name) != 200 and approval_state(ids[1]) == "pending", (
         f"{origin.name}: one provider sign-in confirmed two approvals"
+    )
 ok("one provider sign-in confirms exactly one approval (OIDC and SAML)")
 
 # The SAML approval button appears only for an account bound at the SAML provider, and a foreign account's
@@ -276,12 +312,19 @@ c.post("/auth/login", data={"username": "lou", "password": PW, "_csrf": tok(c)})
 lou = session_user(c)
 lou_key = auth.create_api_key(lou, name="lou-2")["key"]
 vic = int(auth.create_user("v-lou", password=PW))
-aid = TestClient(app, base_url=BASE).post("/auth/api/approvals", headers={"X-Api-Key": lou_key}, json={
-    "type": "tinysesam.account.disable", "fields": {"account": str(vic)}}).json()["id"]
+aid = (
+    TestClient(app, base_url=BASE)
+    .post(
+        "/auth/api/approvals",
+        headers={"X-Api-Key": lou_key},
+        json={"type": "tinysesam.account.disable", "fields": {"account": str(vic)}},
+    )
+    .json()["id"]
+)
 page = c.get(f"/auth/approvals/{aid}").text
 assert "id=apvsaml" not in page and "id=apvoidc" not in page, "a provider button for a local account"
 rid, _ = _saml_idp.start(c, f"approval={aid}&next=/")
-_saml_idp.acs(c, idp, rid, "sami")                 # signs in as sami: another account, no step-up of lou's session
+_saml_idp.acs(c, idp, rid, "sami")  # signs in as sami: another account, no step-up of lou's session
 assert auth.store._one("SELECT 1 FROM flow WHERE key=?", ("apvsaml:" + aid,)) is None, "a grant for another account"
 c2 = browser()
 c2.post("/auth/login", data={"username": "lou", "password": PW, "_csrf": tok(c2)})

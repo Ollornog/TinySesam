@@ -42,6 +42,7 @@ audit keeps that as `actor_claimed=`, beside `actor=`, the service account — t
 The checks of the panel stay where they are: the roles and the lock go through `admin.PanelActions` (`app_set_roles`,
 `app_lock`), the whole-account rule is `config_check.may_manage`, shared with the delegates of the panel (T-74).
 """
+
 from __future__ import annotations
 
 import json
@@ -85,8 +86,13 @@ def _now() -> int:
 
 
 def _role_ok(r) -> bool:
-    return (isinstance(r, str) and 0 < len(r) <= 100 and "," not in r and r == r.strip()
-            and not any(ord(z) < 32 or ord(z) == 127 for z in r))
+    return (
+        isinstance(r, str)
+        and 0 < len(r) <= 100
+        and "," not in r
+        and r == r.strip()
+        and not any(ord(z) < 32 or ord(z) == 127 for z in r)
+    )
 
 
 def _int(value, default: int, low: int, high: int) -> int:
@@ -110,11 +116,17 @@ def normalize_apps(cfg) -> dict:
     delegates = set(delegates) if isinstance(delegates, dict) else set()
     mapped = set(config_check._mapped_roles(cfg))
     known = set(getattr(cfg, "available_roles", None) or [])
-    max_ttl = _int(getattr(cfg, "signin_link_max_ttl_min", 0), 24 * 60, 1, 10 ** 6)
+    max_ttl = _int(getattr(cfg, "signin_link_max_ttl_min", 0), 24 * 60, 1, 10**6)
     # Every role ANY application may grant: never an approver role (straw-account attack, `config_check`).
-    grantable = {r for e in raw.values() if isinstance(e, dict) and isinstance(e.get("provisioning"), dict)
-                 and isinstance(e["provisioning"].get("roles"), list) for r in e["provisioning"]["roles"]
-                 if isinstance(r, str)}
+    grantable = {
+        r
+        for e in raw.values()
+        if isinstance(e, dict)
+        and isinstance(e.get("provisioning"), dict)
+        and isinstance(e["provisioning"].get("roles"), list)
+        for r in e["provisioning"]["roles"]
+        if isinstance(r, str)
+    }
     out: dict = {}
     for app_id, entry in raw.items():
         if not isinstance(app_id, str) or not config_check.APP_ID.match(app_id) or not isinstance(entry, dict):
@@ -124,31 +136,50 @@ def normalize_apps(cfg) -> dict:
             continue
         raw_roles, raw_scopes, raw_limits = block.get("roles"), block.get("scopes"), block.get("limits")
         roles: list = raw_roles if isinstance(raw_roles, list) else []
-        allow = [r for r in dict.fromkeys(roles) if _role_ok(r) and r != "admin" and r not in delegates
-                 and r not in mapped and r in known]
+        allow = [
+            r
+            for r in dict.fromkeys(roles)
+            if _role_ok(r) and r != "admin" and r not in delegates and r not in mapped and r in known
+        ]
         scopes: list = raw_scopes if isinstance(raw_scopes, list) else []
         limits: dict = raw_limits if isinstance(raw_limits, dict) else {}
         name = entry.get("name")
         approver = block.get("approver_role")
         if not (_role_ok(approver) and approver != "admin" and approver in known and approver not in grantable):
             approver = None
-        granted = [s for s in config_check.PROVISIONING_SCOPES if s in scopes
-                   and (s != "users:reset" or approver is not None)]
+        granted = [
+            s for s in config_check.PROVISIONING_SCOPES if s in scopes and (s != "users:reset" or approver is not None)
+        ]
         out[app_id] = {
-            "id": app_id, "account": account, "name": name if isinstance(name, (str, dict)) else None,
-            "roles": allow, "scopes": granted, "approver_role": approver,
+            "id": app_id,
+            "account": account,
+            "name": name if isinstance(name, (str, dict)) else None,
+            "roles": allow,
+            "scopes": granted,
+            "approver_role": approver,
             # T-94: where the application's links lead after the first sign-in when a request names no `next`.
-            "welcome_url": block.get("welcome_url") if config_check.link_next_ok(cfg, block.get("welcome_url"))
+            "welcome_url": block.get("welcome_url")
+            if config_check.link_next_ok(cfg, block.get("welcome_url"))
             else None,
-            "link_ttl_min": min(_int(block.get("link_ttl_min"), config_check.PROVISIONING_DEFAULTS["link_ttl_min"],
-                                     1, max_ttl), max_ttl),
-            "max_accounts": _int(block.get("max_accounts"), config_check.PROVISIONING_DEFAULTS["max_accounts"],
-                                 1, config_check.PROVISIONING_MAX_ACCOUNTS),
-            "delete_grace_days": _int(block.get("delete_grace_days"),
-                                      config_check.PROVISIONING_DEFAULTS["delete_grace_days"],
-                                      0, config_check.PROVISIONING_GRACE_MAX),
-            "limits": {k: _int(limits.get(k), v, 1, config_check.PROVISIONING_LIMIT_MAX)
-                       for k, v in config_check.PROVISIONING_LIMITS.items()},
+            "link_ttl_min": min(
+                _int(block.get("link_ttl_min"), config_check.PROVISIONING_DEFAULTS["link_ttl_min"], 1, max_ttl), max_ttl
+            ),
+            "max_accounts": _int(
+                block.get("max_accounts"),
+                config_check.PROVISIONING_DEFAULTS["max_accounts"],
+                1,
+                config_check.PROVISIONING_MAX_ACCOUNTS,
+            ),
+            "delete_grace_days": _int(
+                block.get("delete_grace_days"),
+                config_check.PROVISIONING_DEFAULTS["delete_grace_days"],
+                0,
+                config_check.PROVISIONING_GRACE_MAX,
+            ),
+            "limits": {
+                k: _int(limits.get(k), v, 1, config_check.PROVISIONING_LIMIT_MAX)
+                for k, v in config_check.PROVISIONING_LIMITS.items()
+            },
         }
     return out
 
@@ -228,8 +259,15 @@ class Provisioning:
     def apps(self) -> dict:
         """`normalize_apps` of the running configuration — computed again when it changes at runtime."""
         try:
-            key = json.dumps([getattr(self.cfg, "apps", None), getattr(self.cfg, "admin_delegates", None),
-                              getattr(self.cfg, "available_roles", None)], sort_keys=True, default=repr)
+            key = json.dumps(
+                [
+                    getattr(self.cfg, "apps", None),
+                    getattr(self.cfg, "admin_delegates", None),
+                    getattr(self.cfg, "available_roles", None),
+                ],
+                sort_keys=True,
+                default=repr,
+            )
         except (TypeError, ValueError):
             return {}
         cached = getattr(self, "_cache", None)
@@ -271,8 +309,9 @@ class Provisioning:
             app = next((a for a in self.apps().values() if a["account"].lower() == name), None)
         if app is None:
             auth.audit("provision_denied", u["username"], None, f"reason=not_a_provisioning_app kind={_safe(kind)}")
-            raise ProvisioningError("not_a_provisioning_app", 403,
-                                    "the key does not belong to the service account of an application")
+            raise ProvisioningError(
+                "not_a_provisioning_app", 403, "the key does not belong to the service account of an application"
+            )
         return app
 
     def need(self, app: dict, scope: str) -> None:
@@ -321,12 +360,19 @@ class Provisioning:
                 self._throttled(app, action, day)
 
     def _throttled(self, app: dict, action: str, day: bool = False):
-        self.auth.audit("provision_throttled", None, None,
-                        f"app={app['id']} action={action} window={'day' if day else 'hour'}")
-        security.seclog.warning("account API throttled app=%s action=%s window=%s ip=%s", security.for_log(app["id"]),
-                                action, "day" if day else "hour", security.for_log((self._ip() or "-")))
-        raise ProvisioningError("limit", 429, f"{action}_per_{'day' if day else 'hour'}",
-                                retry_after=self._window(day)[1])
+        self.auth.audit(
+            "provision_throttled", None, None, f"app={app['id']} action={action} window={'day' if day else 'hour'}"
+        )
+        security.seclog.warning(
+            "account API throttled app=%s action=%s window=%s ip=%s",
+            security.for_log(app["id"]),
+            action,
+            "day" if day else "hour",
+            security.for_log((self._ip() or "-")),
+        )
+        raise ProvisioningError(
+            "limit", 429, f"{action}_per_{'day' if day else 'hour'}", retry_after=self._window(day)[1]
+        )
 
     def _ip(self) -> Optional[str]:
         return self.auth._request_ip()
@@ -353,9 +399,12 @@ class Provisioning:
         if not config_check.app_visible(app["id"], row, roles, delegates) or deletion_due(row):
             self.auth.audit("provision_denied", None, None, f"app={app['id']} reason=not_found uid={_safe(text)[:20]}")
             raise ProvisioningError("not_found", 404)
-        if whole and not config_check.may_manage(frozenset(app["roles"]), None, row, roles,
-                                                 delegate_roles=delegates, without_roles=True):
-            raise ProvisioningError("account_shared", 409, "the account holds roles outside the application's allowlist")
+        if whole and not config_check.may_manage(
+            frozenset(app["roles"]), None, row, roles, delegate_roles=delegates, without_roles=True
+        ):
+            raise ProvisioningError(
+                "account_shared", 409, "the account holds roles outside the application's allowlist"
+            )
         return row
 
     @staticmethod
@@ -379,12 +428,21 @@ class Provisioning:
         (another role is not its business, `other_roles` says that one exists)."""
         roles = [str(r) for r in self.auth.user_roles(row)]
         allow = set(app["roles"])
-        return {"id": int(row["id"]), "username": row["username"], "display_name": row["display_name"],
-                "email": row["email"], "email_verified": bool(row["email_verified"]),
-                "roles": sorted(r for r in roles if r in allow), "other_roles": any(r not in allow for r in roles),
-                "state": self.state(row), "created_at": row["created_at"], "first_login_at": row["first_login_at"],
-                "last_login_at": row["last_login_at"], "delete_after": row["delete_after"],
-                "source": self.auth.store.account_sources([row["id"]]).get(int(row["id"]), ["local"])}
+        return {
+            "id": int(row["id"]),
+            "username": row["username"],
+            "display_name": row["display_name"],
+            "email": row["email"],
+            "email_verified": bool(row["email_verified"]),
+            "roles": sorted(r for r in roles if r in allow),
+            "other_roles": any(r not in allow for r in roles),
+            "state": self.state(row),
+            "created_at": row["created_at"],
+            "first_login_at": row["first_login_at"],
+            "last_login_at": row["last_login_at"],
+            "delete_after": row["delete_after"],
+            "source": self.auth.store.account_sources([row["id"]]).get(int(row["id"]), ["local"]),
+        }
 
     # ---------- body checks ----------
     def _roles(self, app: dict, value, at_least_one: bool) -> list:
@@ -394,8 +452,12 @@ class Provisioning:
         outside = [r for r in wanted if r not in app["roles"]]
         if outside or (at_least_one and not wanted):
             self.auth.audit("provision_denied", None, None, f"app={app['id']} reason=role")
-            raise ProvisioningError("role_not_allowed", 400, "roles must come from the allowlist"
-                                    + ("" if wanted else ", at least one"), roles=list(app["roles"]))
+            raise ProvisioningError(
+                "role_not_allowed",
+                400,
+                "roles must come from the allowlist" + ("" if wanted else ", at least one"),
+                roles=list(app["roles"]),
+            )
         return wanted
 
     @staticmethod
@@ -423,12 +485,19 @@ class Provisioning:
         for k, v in app["limits"].items():
             action, unit = k.rsplit("_per_", 1)
             remaining[k] = max(0, v - self.store.counter(self._key(app, action, unit == "day")))
-        return {"app": app["id"], "name": app["name"], "scopes": app["scopes"], "roles": app["roles"],
-                "approver_role": app["approver_role"],
-                "link_ttl_min": app["link_ttl_min"], "max_accounts": app["max_accounts"],
-                "delete_grace_days": app["delete_grace_days"],
-                "accounts": self.store.count_managed(app["id"]), "limits": dict(app["limits"]),
-                "remaining": remaining}
+        return {
+            "app": app["id"],
+            "name": app["name"],
+            "scopes": app["scopes"],
+            "roles": app["roles"],
+            "approver_role": app["approver_role"],
+            "link_ttl_min": app["link_ttl_min"],
+            "max_accounts": app["max_accounts"],
+            "delete_grace_days": app["delete_grace_days"],
+            "accounts": self.store.count_managed(app["id"]),
+            "limits": dict(app["limits"]),
+            "remaining": remaining,
+        }
 
     def read(self, request: Request, uid) -> dict:
         app = self.caller(request)
@@ -481,7 +550,7 @@ class Provisioning:
         self.need(app, "users:invite")
         self.claim(request, app, write=True)
         b = self._fields(body, CREATE_FIELDS)
-        target = self._link_next(app, b.get("next"))       # before anything is written: a bad target is the caller's
+        target = self._link_next(app, b.get("next"))  # before anything is written: a bad target is the caller's
         roles = self._roles(app, b.get("roles"), at_least_one=True)
         email = None
         if b.get("email") not in (None, ""):
@@ -501,8 +570,11 @@ class Provisioning:
             username = email
         if not username:
             raise ProvisioningError("invalid", 400, "username")
-        if len(username) > auth.NAME_MAX or name_invalid(username) or (
-                cfg.login_identifier != "email" and "@" in norm_identifier(username)):
+        if (
+            len(username) > auth.NAME_MAX
+            or name_invalid(username)
+            or (cfg.login_identifier != "email" and "@" in norm_identifier(username))
+        ):
             raise ProvisioningError("name_invalid", 400, "username")
         display = self._display(b["display_name"]) if b.get("display_name") not in (None, "") else username
         if self._oracle_spent(app):
@@ -513,13 +585,17 @@ class Provisioning:
         # administrator at its first sign-in, and the allowlist stays hidden.
         allow = {norm_identifier(i) for i in (cfg.admin_identifiers or []) if str(i).strip()}
         for field, value in (("username", username), ("email", email)):
-            if value and (auth.identifier_taken(value) or norm_identifier(value) in allow
-                          or (field == "email" and auth._allowlist_address(value))):
+            if value and (
+                auth.identifier_taken(value)
+                or norm_identifier(value) in allow
+                or (field == "email" and auth._allowlist_address(value))
+            ):
                 raise self._taken(app, field)
         self.spend(app, "create")
         try:
-            uid = auth._create_account(username, roles=roles, display_name=display, email=email,
-                                       email_verified=False, managed_by=app["id"])
+            uid = auth._create_account(
+                username, roles=roles, display_name=display, email=email, email_verified=False, managed_by=app["id"]
+            )
         except ConfigError as e:
             raise self._taken(app, "email" if getattr(e, "field", None) == "email" else "username") from None
         auth.audit("user_create", None, None, f"{username} service=False uid={uid}")
@@ -529,8 +605,14 @@ class Provisioning:
             # The configuration changed at runtime (no sign-in link, no base_url): the account stands, the application
             # issues the link with `POST …/signin-link` once it works again.
             link = {"url": None, "expires_at": None, "qr": None}
-        return {"id": uid, "username": username, "signin_url": link["url"], "expires_at": link["expires_at"],
-                "qr": link["qr"], "user": self.view(app, self.store.get_user(uid))}
+        return {
+            "id": uid,
+            "username": username,
+            "signin_url": link["url"],
+            "expires_at": link["expires_at"],
+            "qr": link["qr"],
+            "user": self.view(app, self.store.get_user(uid)),
+        }
 
     def _link_next(self, app: dict, value) -> Optional[str]:
         """Where the one-time link leads once the first sign-in is complete (T-94): the request's `next`, else the
@@ -651,8 +733,12 @@ class Provisioning:
                 raise ProvisioningError("not_found", 404)
             return 202, {"id": target_id, "state": "deleting", "delete_after": int(now["delete_after"])}
         keys = auth._lock_effects(target_id)
-        auth.audit("provision_delete_scheduled", str(row["username"]), None,
-                   f"uid={target_id} delete_after={until}" + (f" api_keys_revoked={keys}" if keys else ""))
+        auth.audit(
+            "provision_delete_scheduled",
+            str(row["username"]),
+            None,
+            f"uid={target_id} delete_after={until}" + (f" api_keys_revoked={keys}" if keys else ""),
+        )
         return 202, {"id": target_id, "state": "deleting", "delete_after": until}
 
     def restore(self, request: Request, uid) -> dict:
@@ -677,6 +763,7 @@ def _safe(value) -> str:
 
 
 # ---------- routes ----------
+
 
 def register_routes(r, auth) -> None:
     """The routes of the account API on TinySesam's router (only when `apps` holds an application with

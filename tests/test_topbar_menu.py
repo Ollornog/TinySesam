@@ -8,6 +8,7 @@ and `/.tinysesam/topbar.json` carry them as `menu_links` (always present, `[]` s
 `brand_icon_title` becomes `title` on the logo `<img>` (escaped, at most 200 characters, no control characters);
 empty = byte-identical to before. The behaviour in a real browser (order at phone width) is in tests/test_browser.py.
 """
+
 import os
 import re
 import sys
@@ -24,8 +25,11 @@ from tinysesam import ConfigError, TinySesam, TinySesamConfig, config_check, gat
 
 HTML = {"Accept": "text/html"}
 BASE = "https://auth.example.com"
-MENU = [("My collections", "/collections"), ("Moderation", "/mod", {"role": "moderators"}),
-        ("App admin", "https://app.example.com/admin", {"admin": True})]
+MENU = [
+    ("My collections", "/collections"),
+    ("Moderation", "/mod", {"role": "moderators"}),
+    ("App admin", "https://app.example.com/admin", {"admin": True}),
+]
 PW = "a long test password 4711"
 
 
@@ -34,9 +38,17 @@ def ok(name):
 
 
 def make(**kw):
-    cfg = dict(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False, cookie_secure=False,
-               lang="en", base_url=BASE, trusted_redirect_hosts=["app.example.com"], topbar_menu_links=MENU,
-               topbar_links=[("Docs", "/docs")], available_roles=["moderators", "editors"])
+    cfg = dict(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        cookie_secure=False,
+        lang="en",
+        base_url=BASE,
+        trusted_redirect_hosts=["app.example.com"],
+        topbar_menu_links=MENU,
+        topbar_links=[("Docs", "/docs")],
+        available_roles=["moderators", "editors"],
+    )
     cfg.update(kw)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -45,6 +57,7 @@ def make(**kw):
     @app.get("/own", response_class=HTMLResponse)
     def own(request: Request):
         return f"<!doctype html><html><head>{auth.topbar_head()}</head><body>{auth.topbar(request)}</body></html>"
+
     return auth, app
 
 
@@ -69,8 +82,11 @@ mo = auth.create_user("mo", password=PW, roles=["moderators"])
 c_boss, c_carol, c_mo = (client(auth, app, u) for u in (boss, carol, mo))
 
 # ── visibility: the same filter as topbar_links, in the menu and in the JSON ──────────────────────────────────────
-for c, want in ((c_carol, ["My collections"]), (c_mo, ["My collections", "Moderation"]),
-                (c_boss, ["My collections", "Moderation", "App admin"])):
+for c, want in (
+    (c_carol, ["My collections"]),
+    (c_mo, ["My collections", "Moderation"]),
+    (c_boss, ["My collections", "Moderation", "App admin"]),
+):
     for path in ("/auth/account", "/own"):
         assert menu_titles(c.get(path, headers=HTML).text) == want, (path, want)
     assert [x["title"] for x in c.get("/auth/topbar.json").json()["menu_links"]] == want, want
@@ -88,8 +104,9 @@ pop = re.search(r"<div class=tsbar-pop id=tsbar-pop hidden>(.*?)</div></div></he
 i_who, i_mobile = pop.index("tsbar-who"), pop.index("tsbar-mlinks")
 i_menu, i_account = pop.index("tsbar-menulinks"), pop.index("/auth/account'")
 assert i_who < i_mobile < i_menu < i_account, (i_who, i_mobile, i_menu, i_account)
-assert "<div class=tsbar-sep></div></div><a class=tsbar-item href='/auth/account'" in pop.replace(
-    "__TS_P__", ""), "the menu links end with a separator of their own right before Account"
+assert "<div class=tsbar-sep></div></div><a class=tsbar-item href='/auth/account'" in pop.replace("__TS_P__", ""), (
+    "the menu links end with a separator of their own right before Account"
+)
 ok("order in the menu: Signed in as · bar links (phone) · menu links + separator · Account")
 
 # ── signed out, locked, API key: no menu links ─────────────────────────────────────────────────────────────────────
@@ -113,19 +130,33 @@ assert "<script>x</script>" not in page and "&lt;script&gt;x&lt;/script&gt;" in 
 ok("a menu link title with markup is escaped")
 
 # ── config_check: one rule for both fields ─────────────────────────────────────────────────────────────────────────
-for bad in ([("JS", "javascript:alert(1)")], [("Slash", "//evil.example/")], [("Back", "/\\evil.example")],
-            [("Evil", "https://evil.example/")], [("Quote", "/a'onmouseover=x")], [("Space", "/a b")],
-            [("Data", "data:text/html,x")], [("", "/x")], [("T" * 61, "/x")], [("Bell\x07", "/x")],
-            [("A", "/x", {"admin": False})], [("A", "/x", {"role": ""})], ["/x"]):
+for bad in (
+    [("JS", "javascript:alert(1)")],
+    [("Slash", "//evil.example/")],
+    [("Back", "/\\evil.example")],
+    [("Evil", "https://evil.example/")],
+    [("Quote", "/a'onmouseover=x")],
+    [("Space", "/a b")],
+    [("Data", "data:text/html,x")],
+    [("", "/x")],
+    [("T" * 61, "/x")],
+    [("Bell\x07", "/x")],
+    [("A", "/x", {"admin": False})],
+    [("A", "/x", {"role": ""})],
+    ["/x"],
+):
     try:
         make(topbar_menu_links=bad)
     except ConfigError as e:
         assert "topbar_menu_links" in str(e), (bad, e)
     else:
         raise AssertionError(f"topbar_menu_links={bad!r} accepted")
-_cfg = TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "c.db"), base_url=BASE, available_roles=["editors"],
-                       topbar_menu_links=[("Team", "/t", {"role": "teamadmin"})] + [(f"L{n}", f"/l{n}")
-                                                                                     for n in range(10)])
+_cfg = TinySesamConfig(
+    db_path=os.path.join(tempfile.mkdtemp(), "c.db"),
+    base_url=BASE,
+    available_roles=["editors"],
+    topbar_menu_links=[("Team", "/t", {"role": "teamadmin"})] + [(f"L{n}", f"/l{n}") for n in range(10)],
+)
 errors, warnings = config_check.check_config(_cfg)
 assert not errors, errors
 assert [w for w in warnings if "topbar_menu_links" in w and "'teamadmin'" in w], warnings
@@ -135,16 +166,24 @@ de = config_check.check_config(_cfg)[1]
 assert [w for w in de if "topbar_menu_links: 11 Einträge" in w] and [w for w in de if "steht — ein Tippfehler" in w], de
 _cfg.topbar_menu_links = _cfg.topbar_menu_links[:10]
 assert not [w for w in config_check.check_config(_cfg)[1] if "Einträge" in w], "10 entries must not warn"
-ok("config_check refuses javascript:, //, /\\, a foreign https host, ' and control characters in menu links; a role "
-   "outside available_roles and more than 10 entries warn (en/de)")
+ok(
+    "config_check refuses javascript:, //, /\\, a foreign https host, ' and control characters in menu links; a role "
+    "outside available_roles and more than 10 entries warn (en/de)"
+)
 
 # ── gateway environment ────────────────────────────────────────────────────────────────────────────────────────────
 _saved = dict(os.environ)
 try:
-    os.environ.update({"TINYSESAM_BASE_URL": BASE, "TINYSESAM_OIDC_ISSUER": "https://idp.example.com",
-                       "TINYSESAM_OIDC_CLIENT_ID": "x", "TINYSESAM_OIDC_CLIENT_SECRET": "y",
-                       "TINYSESAM_TOPBAR_MENU_LINKS": '[["Mine", "/mine"], ["Mod", "/mod", {"role": "moderators"}]]',
-                       "TINYSESAM_BRAND_ICON_TITLE": " Logo: Example Icons, CC BY 4.0 "})
+    os.environ.update(
+        {
+            "TINYSESAM_BASE_URL": BASE,
+            "TINYSESAM_OIDC_ISSUER": "https://idp.example.com",
+            "TINYSESAM_OIDC_CLIENT_ID": "x",
+            "TINYSESAM_OIDC_CLIENT_SECRET": "y",
+            "TINYSESAM_TOPBAR_MENU_LINKS": '[["Mine", "/mine"], ["Mod", "/mod", {"role": "moderators"}]]',
+            "TINYSESAM_BRAND_ICON_TITLE": " Logo: Example Icons, CC BY 4.0 ",
+        }
+    )
     _g = gateway.config_from_env()
     assert _g.topbar_menu_links == [("Mine", "/mine"), ("Mod", "/mod", {"role": "moderators"})], _g.topbar_menu_links
     assert _g.brand_icon_title == "Logo: Example Icons, CC BY 4.0"
@@ -168,16 +207,19 @@ ok("TINYSESAM_TOPBAR_MENU_LINKS and TINYSESAM_BRAND_ICON_TITLE reach the config;
 plain_img = topbar.logo(TinySesamConfig(brand_icon="/static/logo.svg"))
 assert plain_img == "<img class=tsbar-logo src='/static/logo.svg' alt='' width=26 height=26>", plain_img
 titled = topbar.logo(TinySesamConfig(brand_icon="/static/logo.svg", brand_icon_title="Logo: Example, CC BY 4.0"))
-assert titled == ("<img class=tsbar-logo src='/static/logo.svg' alt='' title='Logo: Example, CC BY 4.0' width=26 "
-                  "height=26>"), titled
+assert titled == (
+    "<img class=tsbar-logo src='/static/logo.svg' alt='' title='Logo: Example, CC BY 4.0' width=26 height=26>"
+), titled
 evil = topbar.logo(TinySesamConfig(brand_icon="/l.svg", brand_icon_title="x'><script>alert(1)</script>\""))
 assert "<script>" not in evil and "title='x&#x27;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&quot;'" in evil, evil
 assert evil.count("'") == 6, f"no attribute breakout: {evil}"
 for icon in ("", "none", "https://cdn.example.com/x.svg"):
     out = topbar.logo(TinySesamConfig(brand_icon=icon, brand_icon_title="Credit"))
     assert "title=" not in out and "Credit" not in out, (icon, out)
-ok("brand_icon_title: title on the <img>, escaped ('><script> cannot break out); empty → byte-identical img; built-in "
-   "mark and none carry no title")
+ok(
+    "brand_icon_title: title on the <img>, escaped ('><script> cannot break out); empty → byte-identical img; built-in "
+    "mark and none carry no title"
+)
 
 # Through a real page: the bar of the account page.
 auth_t, app_t = make(brand_icon="/static/logo.svg", brand_icon_title="Logo & Co")
@@ -193,10 +235,16 @@ for bad in ("x" * 201, "a\nb", "tab\there", "del\x7f", 5):
     else:
         raise AssertionError(f"brand_icon_title={bad!r} accepted")
 make(brand_icon="/l.svg", brand_icon_title="x" * 200)
-_w = config_check.check_config(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "w.db"),
-                                               brand_icon_title="Credit"))[1]
+_w = config_check.check_config(
+    TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "w.db"), brand_icon_title="Credit")
+)[1]
 assert [w for w in _w if "brand_icon_title works only with an image" in w], _w
-_w = config_check.check_config(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "w.db"),
-                                               brand_icon="data:image/png;base64,AAAA", brand_icon_title="Credit"))[1]
+_w = config_check.check_config(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "w.db"),
+        brand_icon="data:image/png;base64,AAAA",
+        brand_icon_title="Credit",
+    )
+)[1]
 assert not [w for w in _w if "brand_icon_title" in w], _w
 ok("brand_icon_title: more than 200 characters or a control character stops the start; without an image it warns")

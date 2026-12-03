@@ -11,12 +11,14 @@ import base64
 # ---------- the vault: context, re-encryption (T-48, T-54) ----------
 def _seal(self, plaintext: str, column: str, *parts) -> str:
     from .vault import context
+
     return self.vault.encrypt(plaintext, context(column, *parts))
 
 
 def _open(self, value, column: str, *parts):
     """Decrypt a stored value — `v2:` only (A-5)."""
     from .vault import context
+
     return self.vault.decrypt(value, context(column, *parts))
 
 
@@ -28,9 +30,11 @@ def reencrypt(self, *, limit: int = 0, progress=None, tenant_id: str = "main") -
     out = {}
     for column, select in self.ENCRYPTED:
         table, col = column.split(".")
-        rows = [r for r in self._all(select)
-                if r["value"] is not None and str(r["value"]).startswith("v2:")
-                and self.vault.needs_rewrite(r["value"])]
+        rows = [
+            r
+            for r in self._all(select)
+            if r["value"] is not None and str(r["value"]).startswith("v2:") and self.vault.needs_rewrite(r["value"])
+        ]
         if limit:
             rows = rows[:limit]
         done = 0
@@ -38,13 +42,15 @@ def reencrypt(self, *, limit: int = 0, progress=None, tenant_id: str = "main") -
             parts = [r[k] for k in r.keys() if k not in ("rid", "value")]
             plain = self._open(r["value"], column, *parts)
             new = self._seal(plain, column, *parts)
-            done += self._exec(f"UPDATE {table} SET {col}=? WHERE rowid=? AND {col}=?",
-                               (new, r["rid"], r["value"])).rowcount
+            done += self._exec(
+                f"UPDATE {table} SET {col}=? WHERE rowid=? AND {col}=?", (new, r["rid"], r["value"])
+            ).rowcount
             if progress is not None:
                 progress(column, done, len(rows))
         out[column] = done
     # B-24: the tenant's sign-in choice (T-174) keeps its provider secret inside a JSON setting, not in a column.
     from . import _tenant_sign_in
+
     done = _tenant_sign_in.reencrypt(self, tenant_id)
     if progress is not None and done:
         progress("setting.tenant_sign_in", done, done)
@@ -66,9 +72,13 @@ def ciphertext_counts(self) -> dict:
 def key_ring_rows(self, purpose: str) -> list:
     """The keys of `purpose` from `key_material`, decrypted — the active one first, then the newest previous."""
     from . import keys as _keys
+
     out = []
-    for r in self._all("SELECT kid, material, since, note FROM key_material WHERE purpose=? "
-                       "ORDER BY since IS NOT NULL, since DESC, created_at DESC", (purpose,)):
+    for r in self._all(
+        "SELECT kid, material, since, note FROM key_material WHERE purpose=? "
+        "ORDER BY since IS NOT NULL, since DESC, created_at DESC",
+        (purpose,),
+    ):
         raw = base64.b64decode(self._open(r["material"], "key_material.material", purpose, r["kid"]))
         if _keys.kid_for(purpose, raw) != r["kid"]:
             raise ValueError(f"key_material: the {purpose} key {r['kid']} does not match its ID")
@@ -80,11 +90,19 @@ def key_ring_rows(self, purpose: str) -> list:
 
 def _key_insert(self, purpose: str, material: bytes, since, note: str = "") -> str:
     from . import keys as _keys
+
     kid = _keys.kid_for(purpose, material)
-    self.db.execute("INSERT INTO key_material(purpose, kid, material, created_at, since, note) "
-                    "VALUES (?,?,?,?,?,?)",
-                    (purpose, kid, self._seal(base64.b64encode(material).decode("ascii"),
-                                              "key_material.material", purpose, kid), _store._now(), since, note))
+    self.db.execute(
+        "INSERT INTO key_material(purpose, kid, material, created_at, since, note) VALUES (?,?,?,?,?,?)",
+        (
+            purpose,
+            kid,
+            self._seal(base64.b64encode(material).decode("ascii"), "key_material.material", purpose, kid),
+            _store._now(),
+            since,
+            note,
+        ),
+    )
     return kid
 
 
@@ -118,5 +136,7 @@ def key_ring_retire(self, purpose: str, kids) -> int:
     kids = list(kids)
     if not kids:
         return 0
-    return self._exec(f"DELETE FROM key_material WHERE purpose=? AND since IS NOT NULL "
-                      f"AND kid IN ({','.join('?' * len(kids))})", (purpose, *kids)).rowcount
+    return self._exec(
+        f"DELETE FROM key_material WHERE purpose=? AND since IS NOT NULL AND kid IN ({','.join('?' * len(kids))})",
+        (purpose, *kids),
+    ).rowcount

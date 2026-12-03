@@ -1,4 +1,5 @@
 """The route of the TinySesam area (T-104, `_area.py`): registered with the account page (`account_enabled`)."""
+
 from __future__ import annotations
 
 from urllib.parse import quote
@@ -21,8 +22,9 @@ def add_routes(r, auth, cfg) -> None:
         ctx = _area.context(auth, request, app, next)
         host = ctx["frame"]["host"] if ctx["frame"] else None
         view = auth.account_overview(u, app_host=host, request=request) or {}
-        return auth.render_page("area", request=request, user=u, view=view,
-                                administers=_administers(auth, u, ctx["area_app"]), **ctx)
+        return auth.render_page(
+            "area", request=request, user=u, view=view, administers=_administers(auth, u, ctx["area_app"]), **ctx
+        )
 
 
 def _administers(auth, user, app_id: str) -> bool:
@@ -33,5 +35,6 @@ def _administers(auth, user, app_id: str) -> bool:
     if user["is_admin"]:
         return True
     delegates = getattr(auth.cfg, "admin_delegates", None) or {}
-    return bool(app_id) and any(app_id in ((delegates.get(role) or {}).get("apps") or [])
-                                for role in auth.user_roles(user))
+    return bool(app_id) and any(
+        app_id in ((delegates.get(role) or {}).get("apps") or []) for role in auth.user_roles(user)
+    )

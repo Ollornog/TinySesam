@@ -10,6 +10,7 @@ What it proves:
 - B-26: the quota `max_accounts` holds when the check before the INSERT is passed by a creation running at the same
   time — the INSERT counts again in the same statement; and many creations at once stop exactly at the quota.
 """
+
 from __future__ import annotations
 
 import os
@@ -46,8 +47,15 @@ def factory(auth):
 
 
 def config(folder, **kw):
-    base = dict(db_path=os.path.join(folder, "main.db"), base_url="https://auth.example.com", cookie_secure=False,
-                csrf_enabled=False, passkey_enabled=False, lang="en", trusted_proxies=["127.0.0.1/32"])
+    base = dict(
+        db_path=os.path.join(folder, "main.db"),
+        base_url="https://auth.example.com",
+        cookie_secure=False,
+        csrf_enabled=False,
+        passkey_enabled=False,
+        lang="en",
+        trusted_proxies=["127.0.0.1/32"],
+    )
     base.update(kw)
     return TinySesamConfig(**base, tenants={"hoster_db": os.path.join(folder, "hoster.db")})
 
@@ -55,16 +63,21 @@ def config(folder, **kw):
 def cli(*args):
     env = dict(os.environ, PYTHONPATH=ROOT)
     env.pop("TINYSESAM_SECRETS_KEY", None)
-    return subprocess.run([sys.executable, "-m", "tinysesam", "keys", *args], capture_output=True, text=True,
-                          env=env, timeout=120)
+    return subprocess.run(
+        [sys.executable, "-m", "tinysesam", "keys", *args], capture_output=True, text=True, env=env, timeout=120
+    )
 
 
 # ---------------------------------------------------------------- B-24
 D = tempfile.mkdtemp()
 main_db = os.path.join(D, "main.db")
 tenants = Tenants(config(D))
-ldap = {"url": "ldaps://ldap.example.com:636", "user_dn_template": "uid={username},ou=people,dc=example,dc=com",
-        "bind_dn": "cn=reader,dc=example,dc=com", "bind_password": SECRET}
+ldap = {
+    "url": "ldaps://ldap.example.com:636",
+    "user_dn_template": "uid={username},ou=people,dc=example,dc=com",
+    "bind_dn": "cn=reader,dc=example,dc=com",
+    "bind_password": SECRET,
+}
 tenants.set_tenant_sign_in("main", ["password", "ldap"], ldap=ldap)
 with tenants.open("main") as m:
     assert m.cfg.ldap_bind_password == SECRET
@@ -73,8 +86,10 @@ tenants.close()
 # The counting places (keys list, keys retire, the restore check of a backup) include the secret inside the setting.
 db = sqlite3.connect(main_db)
 counted = sum(int(n) for q in Store.ciphertext_count_queries() for _kid, n in db.execute(q))
-in_columns = sum(db.execute(f"SELECT COUNT(*) FROM {c.split('.')[0]} WHERE {c.split('.')[1]} LIKE 'v2:%'").fetchone()[0]
-                 for c, _q in Store.ENCRYPTED)
+in_columns = sum(
+    db.execute(f"SELECT COUNT(*) FROM {c.split('.')[0]} WHERE {c.split('.')[1]} LIKE 'v2:%'").fetchone()[0]
+    for c, _q in Store.ENCRYPTED
+)
 kids = {r[0] for q in Store.ciphertext_kid_queries() for r in db.execute(q)}
 db.close()
 assert counted == in_columns + 1 and kids == {before}, (counted, in_columns, kids)
@@ -94,8 +109,10 @@ with tenants.open("main") as m:
     assert m.cfg.ldap_bind_password == SECRET, "the provider secret of main no longer decrypts"
     assert SI.read(main_db, "main", m.store.vault)["ldap"]["bind_password"] == SECRET
 tenants.close()
-ok("B-24: keys reencrypt rewrites main's provider secret (tenant_sign_in), retire refuses before and works after — "
-   "the secret still decrypts with the new key alone")
+ok(
+    "B-24: keys reencrypt rewrites main's provider secret (tenant_sign_in), retire refuses before and works after — "
+    "the secret still decrypts with the new key alone"
+)
 
 # ---------------------------------------------------------------- B-25
 E = tempfile.mkdtemp()
@@ -106,28 +123,34 @@ tenants.create_tenant("beta", ["beta.example.com"])
 with tenants.open("main") as m:
     m.set_security("rate_limit_max", 4)
 with tenants.open("acme") as a:
-    a.set_security("rate_limit_max", 1000)               # a tenant administrator's own value, above the instance's
-    a.set_security("rate_limit_window_sec", 1)           # and a shorter window: another bucket in Redis
+    a.set_security("rate_limit_max", 1000)  # a tenant administrator's own value, above the instance's
+    a.set_security("rate_limit_window_sec", 1)  # and a shorter window: another bucket in Redis
     a.create_user("ann", password=PW)
 with tenants.open("beta") as b:
-    b.set_security("rate_limit_max", 3)                  # below the instance's: stricter is the tenant's to choose
+    b.set_security("rate_limit_max", 3)  # below the instance's: stricter is the tenant's to choose
     b.create_user("bob", password=PW)
 
 
 def attempts(host, user, address, n):
     c = TestClient(asgi, base_url=f"http://{host}", client=PROXY, headers={"X-Forwarded-For": address})
-    return [c.post("/auth/login", data={"username": user, "password": f"wrong {i} password"},
-                   follow_redirects=False).status_code for i in range(n)]
+    return [
+        c.post(
+            "/auth/login", data={"username": user, "password": f"wrong {i} password"}, follow_redirects=False
+        ).status_code
+        for i in range(n)
+    ]
 
 
 codes = attempts("acme.example.com", "ann", "203.0.113.20", 6)
 assert 429 not in codes[:4] and codes[4:] == [429, 429], ("acme's 1000 widened the shared budget", codes)
-time.sleep(1.2)                                          # past acme's own 1-second window, within the instance's
+time.sleep(1.2)  # past acme's own 1-second window, within the instance's
 assert attempts("acme.example.com", "ann", "203.0.113.20", 1) == [429], "acme's window moved the shared bucket"
 codes = attempts("beta.example.com", "bob", "203.0.113.21", 4)
 assert 429 not in codes[:3] and codes[3] == 429, ("beta's stricter 3 did not apply", codes)
-ok("B-25: a tenant's rate_limit_max above the instance's does not widen the shared address budget (refused at the "
-   "instance's 4); below it, the tenant's applies; the window is the instance's")
+ok(
+    "B-25: a tenant's rate_limit_max above the instance's does not widen the shared address budget (refused at the "
+    "instance's 4); below it, the tenant's applies; the window is the instance's"
+)
 tenants.close()
 
 # ---------------------------------------------------------------- B-26
@@ -136,9 +159,9 @@ tenants = Tenants(config(F))
 tenants.create_tenant("acme", ["acme.example.com"], quotas={"max_accounts": 2})
 with tenants.open("acme") as a:
     a.create_user("one", password=PW)
-    a.create_service("bot")                              # service accounts do not count
+    a.create_service("bot")  # service accounts do not count
     real = a.store.count_people
-    a.store.count_people = lambda: 0                     # the check before the INSERT, passed by a racing creation
+    a.store.count_people = lambda: 0  # the check before the INSERT, passed by a racing creation
     try:
         a.create_user("two")
         try:
@@ -150,9 +173,11 @@ with tenants.open("acme") as a:
     finally:
         a.store.count_people = real
     assert a.store.count_people() == 2 and a.find_user("three") is None
-    a.create_service("bot2")                             # still possible: no quota for service accounts
-ok("B-26: a creation that passed the check before the INSERT is refused by the INSERT itself (field quota); service "
-   "accounts are not counted")
+    a.create_service("bot2")  # still possible: no quota for service accounts
+ok(
+    "B-26: a creation that passed the check before the INSERT is refused by the INSERT itself (field quota); service "
+    "accounts are not counted"
+)
 
 tenants.set_tenant_quotas("acme", {"max_accounts": 7})
 with tenants.open("acme") as a:

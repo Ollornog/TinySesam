@@ -15,6 +15,7 @@ Pure functions of the ladders and a set of known roles (no configuration object,
 them per viewer (an administrator: `available_roles`; a delegated admin: the roles in their scope) and a role catalog
 can feed them later. Malformed ladders are skipped here (fail closed); `config_check` reports them at construction.
 """
+
 from __future__ import annotations
 
 PLACEHOLDER = "{1}"
@@ -41,7 +42,7 @@ def match(template: str, role: str) -> str | None:
     prefix, suffix = parts
     if len(role) <= len(prefix) + len(suffix) or not role.startswith(prefix) or not role.endswith(suffix):
         return None
-    return role[len(prefix):len(role) - len(suffix)]
+    return role[len(prefix) : len(role) - len(suffix)]
 
 
 def usable(ladders) -> list:
@@ -49,13 +50,27 @@ def usable(ladders) -> list:
     each with `name`, `role` (a usable template, none twice in the ladder) and optional `label`."""
     out, names = [], set()
     for ladder in ladders if isinstance(ladders, list) else []:
-        if not (isinstance(ladder, dict) and set(ladder) <= LADDER_KEYS and _name(ladder.get("name"))
-                and ladder["name"] not in names and _label(ladder.get("label"))):
+        if not (
+            isinstance(ladder, dict)
+            and set(ladder) <= LADDER_KEYS
+            and _name(ladder.get("name"))
+            and ladder["name"] not in names
+            and _label(ladder.get("label"))
+        ):
             continue
         levels = ladder.get("levels")
-        if not (isinstance(levels, list) and len(levels) >= 2 and all(
-                isinstance(v, dict) and set(v) <= LEVEL_KEYS and _name(v.get("name"))
-                and split(v.get("role")) is not None and _label(v.get("label")) for v in levels)):
+        if not (
+            isinstance(levels, list)
+            and len(levels) >= 2
+            and all(
+                isinstance(v, dict)
+                and set(v) <= LEVEL_KEYS
+                and _name(v.get("name"))
+                and split(v.get("role")) is not None
+                and _label(v.get("label"))
+                for v in levels
+            )
+        ):
             continue
         if len({v["role"] for v in levels}) != len(levels) or len({v["name"] for v in levels}) != len(levels):
             continue
@@ -86,8 +101,11 @@ def label(value, lang: str, fallback: str) -> str:
 def _templates(ladders) -> list:
     """Every `(literal length, ladder index, level index, template)`, the most specific first: a role matching
     `coll:{1}-read` and `coll:{1}` belongs to the first (key `a` for `coll:a-read`, not `a-read`)."""
-    found = [(len(v["role"]) - len(PLACEHOLDER), li, vi, v["role"])
-             for li, ladder in enumerate(ladders) for vi, v in enumerate(ladder["levels"])]
+    found = [
+        (len(v["role"]) - len(PLACEHOLDER), li, vi, v["role"])
+        for li, ladder in enumerate(ladders)
+        for vi, v in enumerate(ladder["levels"])
+    ]
     return sorted(found, key=lambda t: (-t[0], t[1], t[2]))
 
 
@@ -116,7 +134,7 @@ def entries(ladders, known) -> list:
         rows = []
         for key in sorted(found):
             own = [v["role"].replace(PLACEHOLDER, key) for v in ladder["levels"]]
-            offer = [all(r in known for r in own[:i + 1]) for i in range(len(own))]
+            offer = [all(r in known for r in own[: i + 1]) for i in range(len(own))]
             rows.append({"key": key, "own": own, "offer": offer})
         out.append(rows)
     return out
@@ -129,9 +147,14 @@ def view(ladders, known, lang: str = "en") -> list:
     out = []
     for ladder, rows in zip(ladders, entries(ladders, known)):
         if rows:
-            out.append({"name": ladder["name"], "label": label(ladder.get("label"), lang, ladder["name"]),
-                        "levels": [label(v.get("label"), lang, v["name"]) for v in ladder["levels"]],
-                        "entries": rows})
+            out.append(
+                {
+                    "name": ladder["name"],
+                    "label": label(ladder.get("label"), lang, ladder["name"]),
+                    "levels": [label(v.get("label"), lang, v["name"]) for v in ladder["levels"]],
+                    "entries": rows,
+                }
+            )
     return out
 
 

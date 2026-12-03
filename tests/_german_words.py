@@ -8,7 +8,9 @@ no English word (`ENGLISH_HOMOGRAPHS` are left out there: `art`, `stand`, `hand`
 technical word.
 """
 
-GERMAN_WORDS = frozenset("""
+GERMAN_WORDS = (
+    frozenset(
+        """
     ab abbild abbruch aber abfrage abfragen abgebrochen abgelaufen abgelaufene abgelehnt abgemeldet
     abgeschnitten abgesenkt abgestanden abgewiesen ablage ablauf ableiten abmelden abmeldungen abraeumen abrufe
     abschluss abschnitt abschnitte absenden absender absenken abstand abstuerze absturz abwarten abwehr
@@ -123,10 +125,15 @@ GERMAN_WORDS = frozenset("""
     zonen zu zuerst zugang zukunft zuletzt zum zuordnen zuordnung zur zurueck zuruecknehmen zuruecksetzen
     zusaetzliche zusage zusammen zusatz zustand zuweisung zuweisungen zweck zwei zweier zweit zweite zweiten
     zweiter zweites zwischen zyklen über
-""".split()) | frozenset("""
+""".split()
+    )
+    | frozenset(
+        """
     bericht generierte mitarbeiter redaktion seite trockenlauf
-""".split()) | frozenset(  # words found in string literals (test data, messages, snippets) by the string-literal follow-up
-    """
+""".split()
+    )
+    | frozenset(  # words found in string literals (test data, messages, snippets) by the string-literal follow-up
+        """
     egal verdacht anders irgendwas buchhaltung nachtrag erfunden unbeteiligt rennen meine kasse firma garten ruhig
     doppel pech referenz richtiges vertippt laut frisches gedrosselt quatsch gesund langes deren vorne klassik
     zweifach sicherung jemand falsches sofort leute ruft akte statt aktuelles orakel geheime einfach misst einzige
@@ -138,17 +145,21 @@ GERMAN_WORDS = frozenset("""
     hinaus weniger billige menschen nachgestellte angriffe uhrzeit besucher kyrillisch chinesisch konfiguration
     fremden eigenen sieben einzel weder woanders viel weist anmelde topfs falscher richtiger speicher verschachtelt
     tippfehler eingebaute sickert entscheidungen nirgends neuling persistentes
-""".split())
+""".split()
+    )
+)
 
 #: The words of `GERMAN_WORDS` that are also English words — counted in identifiers, not in English prose. Not `leer`:
 #: the English verb never stands in this repository, and as a homograph the German "empty" slipped through a config
 #: warning (`{groups} leer`, T-59 follow-up).
-ENGLISH_HOMOGRAPHS = frozenset("""
+ENGLISH_HOMOGRAPHS = frozenset(
+    """
     ab aber alles als alt altes art aus basis baum bis chef das datum dem den der des elf eng ersatz fall fang
     fest fort fund gilt gut hat hell hier hinter im intern interne jung kern klein knapp knopf lade laden
     lies locker los mit muss muster oder paar privater puffer quell rang rot salve seine sind spur stand stern
     tor tore tot toter und wand war wer
-""".split())
+""".split()
+)
 
 
 # ── History context of the docs ──────────────────────────────────────────────────────────────────────────
@@ -158,7 +169,8 @@ ENGLISH_HOMOGRAPHS = frozenset("""
 #: the last release that knew them (`_vocabulary.py`, `Store.RENAMED_*`, `Store.KEY_KINDS_OLD`; removed by T-111).
 #: A test string may name one of them to prove it does not come back (`assert "grund=" not in line`): the string
 #: guard exempts them as whole tokens — a compound always, a single word only as a key before `=`.
-OLD_NAMES = frozenset("""
+OLD_NAMES = frozenset(
+    """
     abgelaufen ablauf adresse_als_name akteur allowlist_nach_idp_entzug alt an andere_beenden anders_gebunden
     anzahl api_key_ungueltig api_keys_ruhen art audit_anonymisiert automat beim_bestaetigen beleg
     bereits_bestaetigt betreiber bis bleiben_gewaehlt durch email_unbestaetigt erfolg_at erst_admin
@@ -180,7 +192,8 @@ OLD_NAMES = frozenset("""
     trg_users_kennung_update trg_users_topf_mail trg_users_topf_name trg_users_wechsel_mail
     trg_users_wechsel_name uhr_stand unbefristet unbekannt unbekannter_schluessel ungueltig veraltet verbleibend
     verlangt verwendet verworfene_rollen verzeichnis wettlauf widerrufen wiederholt zuletzt zweck
-""".split())
+""".split()
+)
 
 # The English docs quote OLD names and values on purpose (migration tables, "up to 0.24.x `ja|nein`", rollback SQL).
 # Both doc guards — `tests/test_english_code.py` (no German words) and `tests/test_repo.py` (no stale names) —
@@ -191,7 +204,9 @@ import re as _re
 #: number (`0.24.x`, `0.22.0`), "German", "schema 15", "formerly", "previously", "old name/value/spelling ...".
 HISTORY_MARKER = _re.compile(
     r"`[^`\n]+`\s*→\s*`[^`\n]+`|\b0\.\d+\.[\dx]|\bGerman\b|\bschema \*{0,2}\d+|\bformerly\b|\bpreviously\b"
-    r"|\bold (?:name|value|spelling|word|text)s?\b", _re.I)
+    r"|\bold (?:name|value|spelling|word|text)s?\b",
+    _re.I,
+)
 #: Sections whose whole point is to name the old names (the rollback SQL and its tables).
 HISTORY_SECTION = _re.compile(r"^#{1,6} Rollback")
 
@@ -221,7 +236,7 @@ def history_lines(text: str) -> set:
             if HISTORY_MARKER.search(line):
                 exempt.add(n)
         else:
-            near = " ".join(lines[max(0, n - 2):n + 1]) if lines[n - 1].strip() else ""
+            near = " ".join(lines[max(0, n - 2) : n + 1]) if lines[n - 1].strip() else ""
             if HISTORY_MARKER.search(near):
                 exempt.add(n)
     return exempt

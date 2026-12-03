@@ -14,6 +14,7 @@ What it proves:
   host it fails (audience, then tenant), a forged `Remote-Tenant` in header mode fails;
 - `tinysesam keys rotate --purpose gate --tenant` is refused: the key belongs to the instance.
 """
+
 from __future__ import annotations
 
 import base64
@@ -47,10 +48,18 @@ def factory(auth):
 
 
 def config(folder, **kw):
-    base = dict(db_path=os.path.join(folder, "main.db"), base_url="https://auth.example.com", cookie_secure=False,
-                csrf_enabled=False, passkey_enabled=False, lang="en", forward_auth_enabled=True,
-                gate_token_enabled=True, trusted_proxies=["127.0.0.1/32"],
-                trusted_redirect_hosts=["app.example.com"])
+    base = dict(
+        db_path=os.path.join(folder, "main.db"),
+        base_url="https://auth.example.com",
+        cookie_secure=False,
+        csrf_enabled=False,
+        passkey_enabled=False,
+        lang="en",
+        forward_auth_enabled=True,
+        gate_token_enabled=True,
+        trusted_proxies=["127.0.0.1/32"],
+        trusted_redirect_hosts=["app.example.com"],
+    )
     base.update(kw)
     return TinySesamConfig(**base, tenants={"hoster_db": os.path.join(folder, "hoster.db")})
 
@@ -68,8 +77,11 @@ def sign_in(asgi, host):
 
 
 def forward(asgi, host, cookies, **headers):
-    return proxy(asgi).get("/auth/forward", cookies=cookies, headers={
-        "X-Forwarded-Host": host, "X-Forwarded-Proto": "https", "X-Forwarded-Uri": "/", **headers})
+    return proxy(asgi).get(
+        "/auth/forward",
+        cookies=cookies,
+        headers={"X-Forwarded-Host": host, "X-Forwarded-Proto": "https", "X-Forwarded-Uri": "/", **headers},
+    )
 
 
 def token_of(r):
@@ -99,29 +111,36 @@ with tenants.open("main") as main:
     main_jwks = main.gate_jwks()
 claims = gate.check(instance_key, tok, aud="acme.example.com", iss="https://acme.example.com", now=int(time.time()))
 assert claims and claims["ts_tenant"] == "acme", claims
-ok("forward auth of a tenant: Remote-Tenant and ts_tenant name it, the token is signed with the instance key and "
-   "says iss = the tenant's base URL")
+ok(
+    "forward auth of a tenant: Remote-Tenant and ts_tenant name it, the token is signed with the instance key and "
+    "says iss = the tenant's base URL"
+)
 
 r = forward(asgi, "acme.example.com", acme, **{"Remote-Tenant": "beta"})
 assert r.headers.get("Remote-Tenant") == "acme", "a client's Remote-Tenant changed the answer"
 r = forward(asgi, "beta.example.com", acme)
 assert r.status_code == 401 and "Remote-Tenant" not in r.headers, (r.status_code, dict(r.headers))
-ok("the tenant comes from the application's host, never from the request: a client's Remote-Tenant changes nothing, "
-   "acme's session is unknown at beta")
+ok(
+    "the tenant comes from the application's host, never from the request: a client's Remote-Tenant changes nothing, "
+    "acme's session is unknown at beta"
+)
 
 r = forward(asgi, "docs.acme.example.com", acme)
 assert r.status_code == 200 and r.headers["Remote-Tenant"] == "acme"
 r_alias_tok = token_of(r)
-assert r_alias_tok and gate.check(instance_key, r_alias_tok, aud="docs.acme.example.com",
-                                  iss="https://acme.example.com", now=int(time.time()))
+assert r_alias_tok and gate.check(
+    instance_key, r_alias_tok, aud="docs.acme.example.com", iss="https://acme.example.com", now=int(time.time())
+)
 ok("an alias host of the tenant gets the tenant and a gate token for itself")
 
 # A request that names another host in X-Forwarded-Host than its Host: the tenant of X-Forwarded-Host decides.
 r = TestClient(asgi, base_url="http://beta.example.com", client=PROXY).get(
-    "/auth/forward", cookies=acme, headers={"X-Forwarded-Host": "acme.example.com", "X-Forwarded-Uri": "/"})
+    "/auth/forward", cookies=acme, headers={"X-Forwarded-Host": "acme.example.com", "X-Forwarded-Uri": "/"}
+)
 assert r.status_code == 200 and r.headers["Remote-Tenant"] == "acme", (r.status_code, dict(r.headers))
 r = TestClient(asgi, base_url="http://acme.example.com", client=PROXY).get(
-    "/auth/forward", cookies=acme, headers={"X-Forwarded-Host": "unknown.example.com", "X-Forwarded-Uri": "/"})
+    "/auth/forward", cookies=acme, headers={"X-Forwarded-Host": "unknown.example.com", "X-Forwarded-Uri": "/"}
+)
 assert r.status_code == 404, ("an unknown application host fell back to the Host's tenant", r.status_code)
 r = TestClient(asgi, base_url="http://acme.example.com", client=PROXY).get("/auth/forward", cookies=acme)
 assert r.status_code == 200 and r.headers["Remote-Tenant"] == "acme", "without X-Forwarded-Host: the Host's tenant"
@@ -129,8 +148,10 @@ ok("forward auth picks the tenant of X-Forwarded-Host (unknown → 404, no fallb
 
 # A tenant issues only for its own hosts: never for a host of main's trusted_redirect_hosts.
 r = TestClient(asgi, base_url="http://acme.example.com", client=PROXY).get(
-    "/auth/forward", cookies=acme, headers={"X-Forwarded-Host": "acme.example.com",
-                                            "X-Original-URL": "https://app.example.com/"})
+    "/auth/forward",
+    cookies=acme,
+    headers={"X-Forwarded-Host": "acme.example.com", "X-Original-URL": "https://app.example.com/"},
+)
 assert r.status_code in (200, 401, 403, 400) and not token_of(r), (r.status_code, dict(r.headers))
 with tenants.open("acme") as a:
     assert a._gate_hosts() == {"acme.example.com", "docs.acme.example.com"}, a._gate_hosts()
@@ -148,14 +169,16 @@ for tid in ("acme", "beta"):
     with tenants.open(tid) as a:
         assert a.gate_jwks() == main_jwks and a._gate_keyring is not None
         assert a.store.key_ring_rows("gate") == [], f"{tid} made a gate key of its own"
-assert TestClient(asgi, base_url="http://beta.example.com", client=PROXY).get("/auth/gate/jwks.json").json() == main_jwks
+assert (
+    TestClient(asgi, base_url="http://beta.example.com", client=PROXY).get("/auth/gate/jwks.json").json() == main_jwks
+)
 ok("one gate key per instance: every tenant signs with main's keyring, serves the same JWKS, keeps no key of its own")
 
 # T-202: the proxy fetches the key set from TinySesam's service address (`jwk_url http://tinysesam:8000/…`), which
 # names no tenant host — it gets the instance's key set there too, and from an unknown or archived host, never more.
 tenants.create_tenant("gone", ["gone.example.com"])
 tenants.set_tenant_state("gone", "archived")
-tenants._drop("gone")                  # creating it opened it
+tenants._drop("gone")  # creating it opened it
 for base in ("http://tinysesam.example.net:8000", "http://unknown.example.org", "http://gone.example.com"):
     r = TestClient(asgi, base_url=base, client=PROXY).get("/auth/gate/jwks.json")
     assert r.status_code == 200 and r.json() == main_jwks, (base, r.status_code, r.text[:200])
@@ -170,14 +193,17 @@ assert "gone" not in {e.tenant_id for e in tenants._cache.values()}, "the archiv
 off = Tenants(config(tempfile.mkdtemp(), forward_auth_enabled=False, gate_token_enabled=False))
 assert proxy(off.app(factory)).get("/auth/gate/jwks.json").status_code == 404, "forward auth off: no key set"
 off.close()
-ok("the gate key set on every host (T-202): the service address, an unknown and an archived host get the instance's "
-   "public keys from any peer, no tenant opened; nothing else answers there, and nothing at all with forward auth off")
+ok(
+    "the gate key set on every host (T-202): the service address, an unknown and an archived host get the instance's "
+    "public keys from any peer, no tenant opened; nothing else answers there, and nothing at all with forward auth off"
+)
 
 # ---------------------------------------------------------------- the Python gate client with a tenant mapping
 mapping = {"acme.example.com": "acme", "beta.example.com": "beta"}
 pub = base64.b64encode(instance_key).decode()
-acme_client = gc.GateClient(mode="token", issuer="https://acme.example.com", audience="acme.example.com",
-                            gate_keys=[pub], tenants=mapping)
+acme_client = gc.GateClient(
+    mode="token", issuer="https://acme.example.com", audience="acme.example.com", gate_keys=[pub], tenants=mapping
+)
 ident = acme_client.identify({"Cookie": f"{gc.DEFAULT_GATE_COOKIE}={tok}"}, host="acme.example.com")
 assert ident.tenant == "acme" and ident.user == "ann", ident
 for host, error in (("beta.example.com", gc.TenantError), ("other.example.com", gc.TenantError)):
@@ -187,8 +213,9 @@ for host, error in (("beta.example.com", gc.TenantError), ("other.example.com", 
         pass
     else:
         raise AssertionError(f"acme's token passed with host {host}")
-beta_client = gc.GateClient(mode="token", issuer="https://beta.example.com", audience="beta.example.com",
-                            gate_keys=[pub], tenants=mapping)
+beta_client = gc.GateClient(
+    mode="token", issuer="https://beta.example.com", audience="beta.example.com", gate_keys=[pub], tenants=mapping
+)
 try:
     beta_client.identify({"Cookie": f"{gc.DEFAULT_GATE_COOKIE}={tok}"}, host="beta.example.com")
 except gc.IssuerError:
@@ -207,16 +234,27 @@ except gc.TenantError:
     pass
 else:
     raise AssertionError("acme's headers passed on beta's host")
-ok("the gate client with a tenant mapping: acme's token and headers pass on acme's host, fail on beta's (issuer, "
-   "tenant); without a mapping the tenant is ignored")
+ok(
+    "the gate client with a tenant mapping: acme's token and headers pass on acme's host, fail on beta's (issuer, "
+    "tenant); without a mapping the tenant is ignored"
+)
 
 tenants.close()
 
 # ---------------------------------------------------------------- without tenants nothing changes
 S = tempfile.mkdtemp()
-single = TinySesam(TinySesamConfig(db_path=os.path.join(S, "s.db"), base_url="https://auth.example.com",
-                                   cookie_secure=False, csrf_enabled=False, forward_auth_enabled=True,
-                                   gate_token_enabled=True, trusted_proxies=["127.0.0.1/32"], lang="en"))
+single = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(S, "s.db"),
+        base_url="https://auth.example.com",
+        cookie_secure=False,
+        csrf_enabled=False,
+        forward_auth_enabled=True,
+        gate_token_enabled=True,
+        trusted_proxies=["127.0.0.1/32"],
+        lang="en",
+    )
+)
 assert "tenant" not in single._forward_header_map(), single._forward_header_map()
 app = FastAPI()
 app.include_router(single.router())
@@ -225,8 +263,13 @@ c = TestClient(app, base_url="http://auth.example.com", client=PROXY)
 assert c.post("/auth/login", data={"username": "ann", "password": PW}, follow_redirects=False).status_code == 303
 r = c.get("/auth/forward", headers={"X-Forwarded-Host": "auth.example.com", "X-Forwarded-Uri": "/"})
 assert r.status_code == 200 and "remote-tenant" not in {k.lower() for k in r.headers}, dict(r.headers)
-assert "ts_tenant" not in gate.check(base64.b64decode(single.gate_public_key()), token_of(r), aud="auth.example.com",
-                                     iss="https://auth.example.com", now=int(time.time()))
+assert "ts_tenant" not in gate.check(
+    base64.b64decode(single.gate_public_key()),
+    token_of(r),
+    aud="auth.example.com",
+    iss="https://auth.example.com",
+    now=int(time.time()),
+)
 # Config fields are read at request time: a mapping changed afterwards to name the slot still sends no tenant.
 single.cfg.forward_headers = {"user": "Remote-User", "tenant": "Remote-Tenant"}
 r = c.get("/auth/forward", headers={"X-Forwarded-Host": "auth.example.com", "X-Forwarded-Uri": "/"})
@@ -234,8 +277,12 @@ assert r.status_code == 200 and "remote-tenant" not in {k.lower() for k in r.hea
 single.cfg.forward_headers = {}
 single.close()
 try:
-    TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "x.db"),
-                              forward_headers={"user": "Remote-User", "tenant": "Remote-Tenant"}))
+    TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "x.db"),
+            forward_headers={"user": "Remote-User", "tenant": "Remote-Tenant"},
+        )
+    )
 except ConfigError as e:
     assert "forward_headers['tenant']" in str(e), e
 else:
@@ -268,10 +315,17 @@ ok("with tenants: forward_headers renames the tenant slot, never drops it; a red
 env = dict(os.environ, PYTHONPATH=ROOT)
 toml = os.path.join(D, "t.toml")
 with open(toml, "w", encoding="utf-8") as f:
-    f.write(f'db_path = "{os.path.join(D, "main.db")}"\nbase_url = "https://auth.example.com"\n'
-            f'[tenants]\nhoster_db = "{os.path.join(D, "hoster.db")}"\n')
-p = subprocess.run([sys.executable, "-m", "tinysesam", "keys", "rotate", "--purpose", "gate", "--tenant", "acme",
-                    "--config", toml], capture_output=True, text=True, env=env, timeout=60)
+    f.write(
+        f'db_path = "{os.path.join(D, "main.db")}"\nbase_url = "https://auth.example.com"\n'
+        f'[tenants]\nhoster_db = "{os.path.join(D, "hoster.db")}"\n'
+    )
+p = subprocess.run(
+    [sys.executable, "-m", "tinysesam", "keys", "rotate", "--purpose", "gate", "--tenant", "acme", "--config", toml],
+    capture_output=True,
+    text=True,
+    env=env,
+    timeout=60,
+)
 assert p.returncode == 1 and "belongs to the instance" in p.stderr, (p.returncode, p.stdout, p.stderr)
 ok("tinysesam keys rotate --purpose gate --tenant is refused: the gate key belongs to the instance")
 

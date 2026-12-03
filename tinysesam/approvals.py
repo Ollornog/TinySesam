@@ -50,6 +50,7 @@ it against `/auth/approvals/jwks.json` (purpose `approval`, never the gate key) 
 exactly that registered address with `?approval=<id>&state=<state>` (and `&result=rejected|expired`), never with the
 confirmation.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -98,7 +99,7 @@ _STATE = re.compile(r"^[\x21-\x7e]{1,128}$")
 #: but a value must not reorder or break its own text either).
 _FORBIDDEN_IN_VALUE = re.compile("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ud800-\udfff]")
 #: JSON-safe integers in every language.
-_INT_LIMIT = 2 ** 53 - 1
+_INT_LIMIT = 2**53 - 1
 
 STATES = ("pending", "approved", "consumed", "rejected", "expired", "withdrawn")
 #: Outcome of a class (a) action (`result`): what the panel code answered, in one word.
@@ -118,8 +119,14 @@ STEPUP_TTL_SEC = 300
 CHALLENGE_PREFIX = b"tinysesam-approval:"
 #: RFC 8176 `amr` per step-up method; the provider confirmation has no RFC value of its own (the provider decides how
 #: it signed the person in), so TinySesam records `oidc` or `saml` (T-99).
-AMR = {"password": ["pwd"], "pin": ["pin"], "totp": ["otp"], "passkey": ["hwk", "user"], "oidc": ["oidc"],
-       "saml": ["saml"]}
+AMR = {
+    "password": ["pwd"],
+    "pin": ["pin"],
+    "totp": ["otp"],
+    "passkey": ["hwk", "user"],
+    "oidc": ["oidc"],
+    "saml": ["saml"],
+}
 #: The provider step-ups of an approval: the method word and its one-time grant in the flow table.
 PROVIDERS = {"oidc": "apvoidc:", "saml": "apvsaml:"}
 
@@ -155,7 +162,7 @@ def new_id() -> str:
 
 def new_match_code() -> str:
     """Six digits in two groups — shown by the requester and on the page, against mixing up two requests."""
-    n = f"{secrets.randbelow(10 ** 6):06d}"
+    n = f"{secrets.randbelow(10**6):06d}"
     return f"{n[:3]} {n[3:]}"
 
 
@@ -164,8 +171,13 @@ def valid_id(value: str) -> bool:
 
 
 def _role_ok(r) -> bool:
-    return (isinstance(r, str) and 0 < len(r) <= _MAX_ROLE_LEN and "," not in r and r == r.strip()
-            and not any(ord(z) < 32 or ord(z) == 127 for z in r))
+    return (
+        isinstance(r, str)
+        and 0 < len(r) <= _MAX_ROLE_LEN
+        and "," not in r
+        and r == r.strip()
+        and not any(ord(z) < 32 or ord(z) == 127 for z in r)
+    )
 
 
 def normalize(type_: Any, fields: Any) -> dict:
@@ -193,8 +205,12 @@ def normalize(type_: Any, fields: Any) -> dict:
                 raise ApprovalError("invalid_request", 400, f"field {name}")
             out[name] = value
         elif kind == "roles":
-            if (not isinstance(value, list) or len(value) > _MAX_ROLES or not all(_role_ok(r) for r in value)
-                    or len(set(value)) != len(value)):
+            if (
+                not isinstance(value, list)
+                or len(value) > _MAX_ROLES
+                or not all(_role_ok(r) for r in value)
+                or len(set(value)) != len(value)
+            ):
                 raise ApprovalError("invalid_request", 400, f"field {name}")
             out[name] = sorted(value)
     if type_ == "tinysesam.account.set_roles":
@@ -214,6 +230,7 @@ def _types_from_file(path: str) -> Optional[dict]:
     """The types of a `types_file`, read again only when the file changed (size or modification time) — None when it
     cannot be read (fail-closed: no types)."""
     import os
+
     try:
         st = os.stat(path)
     except (OSError, TypeError, ValueError):
@@ -238,8 +255,12 @@ def _compile_type(spec: dict) -> dict:
             f["min"] = schema.get("min", -_INT_LIMIT)
             f["max"] = schema.get("max", _INT_LIMIT)
         fields[name] = f
-    return {"fields": fields, "title": dict(spec["title"]), "summary": dict(spec["summary"]),
-            "irreversible": bool(spec.get("irreversible", False))}
+    return {
+        "fields": fields,
+        "title": dict(spec["title"]),
+        "summary": dict(spec["summary"]),
+        "irreversible": bool(spec.get("irreversible", False)),
+    }
 
 
 def normalize_app_approvals(cfg) -> dict:
@@ -263,25 +284,41 @@ def normalize_app_approvals(cfg) -> dict:
             return None
         if not isinstance(types, dict) or len(types) > config_check.APPROVAL_TYPES_MAX:
             return None
-        return {name: _compile_type(spec) for name, spec in types.items()
-                if not config_check.approval_type_findings(app_id, name, spec)}
+        return {
+            name: _compile_type(spec)
+            for name, spec in types.items()
+            if not config_check.approval_type_findings(app_id, name, spec)
+        }
 
     out: dict = {}
     for app_id, entry in raw.items():
-        if (not isinstance(app_id, str) or not config_check.APP_ID.match(app_id) or app_id == "tinysesam"
-                or not isinstance(entry, dict)):
+        if (
+            not isinstance(app_id, str)
+            or not config_check.APP_ID.match(app_id)
+            or app_id == "tinysesam"
+            or not isinstance(entry, dict)
+        ):
             continue
         block, account = entry.get("approvals"), entry.get("account")
-        if (not isinstance(block, dict) or set(block) - set(config_check.APPROVAL_KEYS)
-                or not isinstance(account, str) or not account.strip()):
+        if (
+            not isinstance(block, dict)
+            or set(block) - set(config_check.APPROVAL_KEYS)
+            or not isinstance(account, str)
+            or not account.strip()
+        ):
             continue
         source = app_id
         if "types_from" in block:
             source = block["types_from"]
             target = raw.get(source) if isinstance(source, str) else None
             tblock = target.get("approvals") if isinstance(target, dict) else None
-            if ("types" in block or "types_file" in block or source == app_id or not isinstance(tblock, dict)
-                    or "types_from" in tblock):
+            if (
+                "types" in block
+                or "types_file" in block
+                or source == app_id
+                or not isinstance(tblock, dict)
+                or "types_from" in tblock
+            ):
                 continue
             types = own_types(source, tblock)
         else:
@@ -290,10 +327,16 @@ def normalize_app_approvals(cfg) -> dict:
             continue
         urls = block.get("return_urls", [])
         name = entry.get("name")
-        out[app_id] = {"id": app_id, "account": account, "name": name if isinstance(name, (str, dict)) else None,
-                       "source": source, "types": types,
-                       "return_urls": [u for u in (urls if isinstance(urls, list) else [])
-                                       if config_check.approval_return_url_ok(u)]}
+        out[app_id] = {
+            "id": app_id,
+            "account": account,
+            "name": name if isinstance(name, (str, dict)) else None,
+            "source": source,
+            "types": types,
+            "return_urls": [
+                u for u in (urls if isinstance(urls, list) else []) if config_check.approval_return_url_ok(u)
+            ],
+        }
     return out
 
 
@@ -314,11 +357,14 @@ def validate_fields(spec: dict, fields: Any) -> dict:
         value = fields[name]
         kind = schema["type"]
         if kind == "string":
-            good = (isinstance(value, str) and len(value) <= schema["max"] and not _FORBIDDEN_IN_VALUE.search(value)
-                    and (schema["pattern"] is None or schema["pattern"].fullmatch(value) is not None))
+            good = (
+                isinstance(value, str)
+                and len(value) <= schema["max"]
+                and not _FORBIDDEN_IN_VALUE.search(value)
+                and (schema["pattern"] is None or schema["pattern"].fullmatch(value) is not None)
+            )
         elif kind == "integer":
-            good = (isinstance(value, int) and not isinstance(value, bool)
-                    and schema["min"] <= value <= schema["max"])
+            good = isinstance(value, int) and not isinstance(value, bool) and schema["min"] <= value <= schema["max"]
         else:
             good = isinstance(value, bool)
         if not good:
@@ -331,6 +377,7 @@ def render_summary(template: str, values: dict) -> list:
     """The operator's summary as parts `(text, is_value)` — the values stay data: the page escapes every part and puts
     each value in `<bdi>`. `{{`/`}}` are literal braces; a placeholder without a value stays visible as itself."""
     import string
+
     parts: list = []
     for literal, name, _spec, _conv in string.Formatter().parse(template):
         if literal:
@@ -421,8 +468,9 @@ class Approvals:
         return cached[1]
 
     def _no_approver(self, request: Request, u: dict, row) -> None:
-        self.auth.audit("approval_denied", u["username"], self.auth.client_ip(request),
-                        f"reason=no_approver key={row['id']}")
+        self.auth.audit(
+            "approval_denied", u["username"], self.auth.client_ip(request), f"reason=no_approver key={row['id']}"
+        )
         raise ApprovalError("no_approver", 403, "a service account cannot confirm an approval")
 
     def _key_holder(self, request: Request) -> tuple[dict, dict]:
@@ -491,16 +539,37 @@ class Approvals:
             auth.audit("approval_throttled", u["username"], ip, f"type={payload['type']} key={ref} reason={why}")
             raise ApprovalError("too_many_requests", 429, why)
         text = canonical(payload)
-        row = {"id": new_id(), "class": "tinysesam", "type": payload["type"], "app_id": None,
-               "subject_id": int(u["id"]), "requester_kind": "apikey", "requester_ref": ref,
-               "payload": text, "payload_hash": payload_hash(text), "match_code": new_match_code(),
-               "return_url": None, "state": "pending", "created_at": now,
-               "expires_at": now + int(self.cfg.approval_pending_sec), "ip_request": ip}
+        row = {
+            "id": new_id(),
+            "class": "tinysesam",
+            "type": payload["type"],
+            "app_id": None,
+            "subject_id": int(u["id"]),
+            "requester_kind": "apikey",
+            "requester_ref": ref,
+            "payload": text,
+            "payload_hash": payload_hash(text),
+            "match_code": new_match_code(),
+            "return_url": None,
+            "state": "pending",
+            "created_at": now,
+            "expires_at": now + int(self.cfg.approval_pending_sec),
+            "ip_request": ip,
+        }
         self.store.add_approval(row)
-        auth.audit("approval_requested", u["username"], ip,
-                   f"id={row['id']} type={row['type']} key={ref} hash={row['payload_hash']}")
-        return {"id": row["id"], "state": "pending", "match_code": row["match_code"],
-                "approve_url": self.approve_url(row["id"]), "expires_at": row["expires_at"]}
+        auth.audit(
+            "approval_requested",
+            u["username"],
+            ip,
+            f"id={row['id']} type={row['type']} key={ref} hash={row['payload_hash']}",
+        )
+        return {
+            "id": row["id"],
+            "state": "pending",
+            "match_code": row["match_code"],
+            "approve_url": self.approve_url(row["id"]),
+            "expires_at": row["expires_at"],
+        }
 
     def _create_for_app(self, request: Request, u: dict, app: dict, body: dict) -> dict:
         """`POST /auth/api/approvals` by an application's service account: only `APP_TYPES`, with `subject` (the
@@ -512,6 +581,7 @@ class Approvals:
         `approver_role` is NOT asked now — that is decided at confirmation time, and asking here would tell the key
         who the approvers are."""
         from .provisioning import ProvisioningError
+
         auth = self.auth
         prov = auth._provisioning()
         extra = sorted(set(body) - {"type", "subject", "fields"})
@@ -520,7 +590,9 @@ class Approvals:
         try:
             prov.claim(request, app, write=False)
             if body.get("type") not in APP_TYPES:
-                raise ApprovalError("invalid_type", 400, "an application requests only: " + ", ".join(sorted(APP_TYPES)))
+                raise ApprovalError(
+                    "invalid_type", 400, "an application requests only: " + ", ".join(sorted(APP_TYPES))
+                )
             prov.need(app, RESET_SCOPE)
             payload = normalize(body.get("type"), body.get("fields"))
             subject = body.get("subject")
@@ -546,16 +618,37 @@ class Approvals:
             auth.audit("approval_throttled", person["username"], ip, f"type={payload['type']} reason={why}")
             raise ApprovalError("too_many_requests", 429, why)
         text = canonical(payload)
-        row = {"id": new_id(), "class": "tinysesam", "type": payload["type"], "app_id": app["id"],
-               "subject_id": int(person["id"]), "requester_kind": "app", "requester_ref": ref,
-               "payload": text, "payload_hash": payload_hash(text), "match_code": new_match_code(),
-               "return_url": None, "state": "pending", "created_at": now,
-               "expires_at": now + int(self.cfg.approval_pending_sec), "ip_request": ip}
+        row = {
+            "id": new_id(),
+            "class": "tinysesam",
+            "type": payload["type"],
+            "app_id": app["id"],
+            "subject_id": int(person["id"]),
+            "requester_kind": "app",
+            "requester_ref": ref,
+            "payload": text,
+            "payload_hash": payload_hash(text),
+            "match_code": new_match_code(),
+            "return_url": None,
+            "state": "pending",
+            "created_at": now,
+            "expires_at": now + int(self.cfg.approval_pending_sec),
+            "ip_request": ip,
+        }
         self.store.add_approval(row)
-        auth.audit("approval_requested", person["username"], ip,
-                   f"id={row['id']} type={row['type']} account={payload['account']} hash={row['payload_hash']}")
-        return {"id": row["id"], "state": "pending", "match_code": row["match_code"],
-                "approve_url": self.approve_url(row["id"]), "expires_at": row["expires_at"]}
+        auth.audit(
+            "approval_requested",
+            person["username"],
+            ip,
+            f"id={row['id']} type={row['type']} account={payload['account']} hash={row['payload_hash']}",
+        )
+        return {
+            "id": row["id"],
+            "state": "pending",
+            "match_code": row["match_code"],
+            "approve_url": self.approve_url(row["id"]),
+            "expires_at": row["expires_at"],
+        }
 
     def _create_app_action(self, request: Request, u: dict, app: dict, body: dict) -> dict:
         """`POST /auth/api/approvals` by an application for one of ITS OWN action types (class b, stage B). Checked
@@ -582,8 +675,9 @@ class Approvals:
         type_ = body.get("type")
         if not isinstance(type_, str) or type_.split(".", 1)[0] != mine["source"]:
             auth.audit("approval_denied", None, ip, f"app={app['id']} reason=foreign_type type={_detail(type_)}")
-            raise ApprovalError("forbidden_type", 403, f"an application asks only for types beginning with "
-                                                       f"{mine['source']}.")
+            raise ApprovalError(
+                "forbidden_type", 403, f"an application asks only for types beginning with {mine['source']}."
+            )
         spec = mine["types"].get(type_)
         if spec is None:
             raise ApprovalError("invalid_type", 400, "not a type of apps[…].approvals")
@@ -607,17 +701,39 @@ class Approvals:
             auth.audit("approval_throttled", person["username"], ip, f"type={type_} app={app['id']} reason={why}")
             raise ApprovalError("too_many_requests", 429, why)
         text = canonical({"type": type_, **fields})
-        row = {"id": new_id(), "class": "app", "type": type_, "app_id": app["id"],
-               "subject_id": int(person["id"]), "requester_kind": "app", "requester_ref": ref,
-               "payload": text, "payload_hash": payload_hash(text), "match_code": new_match_code(),
-               "return_url": return_url, "nonce": state, "state": "pending", "created_at": now,
-               "expires_at": now + int(self.cfg.approval_pending_sec), "ip_request": ip}
+        row = {
+            "id": new_id(),
+            "class": "app",
+            "type": type_,
+            "app_id": app["id"],
+            "subject_id": int(person["id"]),
+            "requester_kind": "app",
+            "requester_ref": ref,
+            "payload": text,
+            "payload_hash": payload_hash(text),
+            "match_code": new_match_code(),
+            "return_url": return_url,
+            "nonce": state,
+            "state": "pending",
+            "created_at": now,
+            "expires_at": now + int(self.cfg.approval_pending_sec),
+            "ip_request": ip,
+        }
         self.store.add_approval(row)
-        auth.audit("approval_requested", person["username"], ip,
-                   f"id={row['id']} type={type_} app={app['id']} hash={row['payload_hash']}"
-                   f"{' entry=browser' if return_url else ''}")
-        return {"id": row["id"], "state": "pending", "match_code": row["match_code"],
-                "approve_url": self.approve_url(row["id"]), "expires_at": row["expires_at"]}
+        auth.audit(
+            "approval_requested",
+            person["username"],
+            ip,
+            f"id={row['id']} type={type_} app={app['id']} hash={row['payload_hash']}"
+            f"{' entry=browser' if return_url else ''}",
+        )
+        return {
+            "id": row["id"],
+            "state": "pending",
+            "match_code": row["match_code"],
+            "approve_url": self.approve_url(row["id"]),
+            "expires_at": row["expires_at"],
+        }
 
     def approve_url(self, approval_id: str) -> str:
         base = (security.normalize_base(str(self.cfg.base_url or "").strip()) or "").rstrip("/")
@@ -628,8 +744,12 @@ class Approvals:
         current row."""
         if row is not None and row["state"] in ("pending", "approved") and row["expires_at"] < _now():
             if self.store.approval_transition(row["id"], row["state"], "expired", decided_at=_now()):
-                self.auth.audit("approval_expired", self.auth._account_name(row["subject_id"]), None,
-                                f"id={row['id']} type={row['type']}")
+                self.auth.audit(
+                    "approval_expired",
+                    self.auth._account_name(row["subject_id"]),
+                    None,
+                    f"id={row['id']} type={row['type']}",
+                )
             row = self.store.get_approval(row["id"])
         return row
 
@@ -641,8 +761,12 @@ class Approvals:
         if app is None:
             mine = row is not None and row["requester_kind"] == "apikey" and row["requester_ref"] == str(key["id"])
         else:
-            mine = (row is not None and row["requester_kind"] == "app" and row["requester_ref"] == str(int(u["id"]))
-                    and row["app_id"] == app["id"])
+            mine = (
+                row is not None
+                and row["requester_kind"] == "app"
+                and row["requester_ref"] == str(int(u["id"]))
+                and row["app_id"] == app["id"]
+            )
         if not mine:
             raise ApprovalError("not_found", 404)
         return self._expire_if_due(row)
@@ -689,9 +813,16 @@ class Approvals:
         spec = app["types"].get(row["type"]) if app is not None else None
         requester = self.store.get_user(int(row["requester_ref"])) if _STR_ID.match(str(row["requester_ref"])) else None
         person = self.store.get_user(int(row["subject_id"]))
-        if (app is None or spec is None or requester is None or requester["is_service"] != 1
-                or str(requester["username"]).lower() != app["account"].lower()
-                or person is None or person["disabled"] or person["is_service"]):
+        if (
+            app is None
+            or spec is None
+            or requester is None
+            or requester["is_service"] != 1
+            or str(requester["username"]).lower() != app["account"].lower()
+            or person is None
+            or person["disabled"]
+            or person["is_service"]
+        ):
             return None, None, "forbidden"
         return app, spec, "ok"
 
@@ -700,19 +831,33 @@ class Approvals:
         Made here, after the transition to `consumed`, and returned in the one answer only: it is never stored, never
         in the audit (`approval_issued` names id, type and application), never in a log or a URL."""
         from . import approval_token
+
         auth = self.auth
         app, _spec, word = self._app_scope(row)
         if word != "ok" or app is None:
             return None, word
         now = _now()
         token = approval_token.issue(
-            auth._approval_private(), iss=auth.gate_issuer(), aud=app["id"], sub=str(int(row["subject_id"])),
-            jti=row["id"], entry=json.loads(row["payload"]), auth_time=int(row["auth_time"]),
-            amr=json.loads(row["stepup_amr"]), act=app["id"], now=now,
-            ttl=int(self.cfg.approval_token_ttl_sec), nonce=row["nonce"] or None)
+            auth._approval_private(),
+            iss=auth.gate_issuer(),
+            aud=app["id"],
+            sub=str(int(row["subject_id"])),
+            jti=row["id"],
+            entry=json.loads(row["payload"]),
+            auth_time=int(row["auth_time"]),
+            amr=json.loads(row["stepup_amr"]),
+            act=app["id"],
+            now=now,
+            ttl=int(self.cfg.approval_token_ttl_sec),
+            nonce=row["nonce"] or None,
+        )
         self.store.set_approval_fields(row["id"], "consumed", issued_at=now)
-        auth.audit("approval_issued", auth._account_name(row["subject_id"]), None,
-                   f"id={row['id']} type={row['type']} app={app['id']} hash={row['payload_hash']}")
+        auth.audit(
+            "approval_issued",
+            auth._account_name(row["subject_id"]),
+            None,
+            f"id={row['id']} type={row['type']} app={app['id']} hash={row['payload_hash']}",
+        )
         return token, "ok"
 
     def _reset_link(self, row) -> tuple[Optional[dict], str]:
@@ -721,6 +866,7 @@ class Approvals:
         A setup window opens for the link's lifetime plus an hour, so the person may set up the factors the chain
         demands although `first_login_at` stays (`mfa_enrollment`, `magiclink_first_login_only`)."""
         from .errors import ConfigError
+
         auth = self.auth
         app, target, word = self._reset_scope(row, None)
         if word != "ok" or app is None or target is None:
@@ -734,8 +880,12 @@ class Approvals:
         except (ValueError, ConfigError):
             auth.store.set_mfa_enroll_until(uid, None)
             return None, "conflict"
-        return {"account": str(uid), "signin_url": link["url"], "expires_at": link["expires_at"],
-                "qr": link["qr"]}, "ok"
+        return {
+            "account": str(uid),
+            "signin_url": link["url"],
+            "expires_at": link["expires_at"],
+            "qr": link["qr"],
+        }, "ok"
 
     def _reset_scope(self, row, me: Optional[dict]) -> tuple[Optional[dict], Any, str]:
         """(application, target row, "ok") when an access reset may happen NOW — otherwise a word of `RESULTS`.
@@ -745,14 +895,18 @@ class Approvals:
         the target; the target must still be one of the application's own accounts that it may act on as a whole
         (`app_visible`, `may_manage` — never an admin, owner, service account or delegate) and must not be disabled."""
         from . import config_check
+
         auth = self.auth
         prov = auth._provisioning()
         app = prov.apps().get(str(row["app_id"] or ""))
         if app is None or RESET_SCOPE not in app["scopes"] or not app["approver_role"]:
             return None, None, "forbidden"
         requester = self.store.get_user(int(row["requester_ref"])) if _STR_ID.match(str(row["requester_ref"])) else None
-        if (requester is None or requester["is_service"] != 1
-                or str(requester["username"]).lower() != app["account"].lower()):
+        if (
+            requester is None
+            or requester["is_service"] != 1
+            or str(requester["username"]).lower() != app["account"].lower()
+        ):
             return None, None, "forbidden"
         uid = int(json.loads(row["payload"])["account"])
         if me is not None:
@@ -765,8 +919,9 @@ class Approvals:
         delegates = prov._delegate_roles()
         if not config_check.app_visible(app["id"], target, roles, delegates):
             return None, None, "not_found"
-        if not config_check.may_manage(frozenset(app["roles"]), None, target, roles, delegate_roles=delegates,
-                                       without_roles=True):
+        if not config_check.may_manage(
+            frozenset(app["roles"]), None, target, roles, delegate_roles=delegates, without_roles=True
+        ):
             return None, None, "conflict"
         if target["disabled"]:
             return None, None, "conflict"
@@ -774,11 +929,16 @@ class Approvals:
 
     def withdraw(self, request: Request, approval_id: str) -> dict:
         row = self.own(request, approval_id)
-        if row["state"] != "pending" or not self.store.approval_transition(row["id"], "pending", "withdrawn",
-                                                                          decided_at=_now()):
+        if row["state"] != "pending" or not self.store.approval_transition(
+            row["id"], "pending", "withdrawn", decided_at=_now()
+        ):
             raise ApprovalError("conflict", 409, self.store.get_approval(row["id"])["state"])
-        self.auth.audit("approval_withdrawn", self.auth._account_name(row["subject_id"]),
-                        self.auth.client_ip(request), f"id={row['id']} type={row['type']}")
+        self.auth.audit(
+            "approval_withdrawn",
+            self.auth._account_name(row["subject_id"]),
+            self.auth.client_ip(request),
+            f"id={row['id']} type={row['type']}",
+        )
         return self.status(self.store.get_approval(row["id"]))
 
     # ---------- the person (a browser session) ----------
@@ -808,8 +968,10 @@ class Approvals:
         def account(uid_text):
             target = auth.store.get_user(int(uid_text))
             visible = target is not None and (
-                int(target["id"]) == int(viewer["id"]) or auth.is_admin(viewer)
-                or (scopes is not None and self._panel().visible(target, viewer, scopes)))
+                int(target["id"]) == int(viewer["id"])
+                or auth.is_admin(viewer)
+                or (scopes is not None and self._panel().visible(target, viewer, scopes))
+            )
             if not visible:
                 return f"#{uid_text}", None, False
             return f"{target['username']} (#{uid_text})", target, True
@@ -822,8 +984,11 @@ class Approvals:
             # The approver is usually neither admin nor delegate: the account is named when the viewer holds the
             # application's approver role right now and the account is one of the application's own.
             app, target, word = self._reset_scope(row, viewer)
-            entry = (getattr(self.cfg, "apps", None) or {}).get(row["app_id"]) if isinstance(
-                getattr(self.cfg, "apps", None), dict) else None
+            entry = (
+                (getattr(self.cfg, "apps", None) or {}).get(row["app_id"])
+                if isinstance(getattr(self.cfg, "apps", None), dict)
+                else None
+            )
             app_name = self._app_name(entry, row["app_id"])
             uid_text = json.loads(row["payload"])["account"]
             label = f"{target['username']} (#{uid_text})" if word == "ok" else f"#{uid_text}"
@@ -840,14 +1005,25 @@ class Approvals:
         elif type_ == "tinysesam.account.set_roles":
             label, target, visible = account(payload["account"])
             current = sorted(map(str, auth.user_roles(target))) if visible else None
-            after = (sorted((set(current) - set(payload["remove"])) | set(payload["add"]))
-                     if current is not None else None)
-            summary = t("apv.sum.set_roles", account=label, add=", ".join(payload["add"]) or "—",
-                        remove=", ".join(payload["remove"]) or "—")
-            rows = [(t("apv.f.account"), label), (t("apv.f.add"), ", ".join(payload["add"]) or "—"),
-                    (t("apv.f.remove"), ", ".join(payload["remove"]) or "—")]
+            after = (
+                sorted((set(current) - set(payload["remove"])) | set(payload["add"])) if current is not None else None
+            )
+            summary = t(
+                "apv.sum.set_roles",
+                account=label,
+                add=", ".join(payload["add"]) or "—",
+                remove=", ".join(payload["remove"]) or "—",
+            )
+            rows = [
+                (t("apv.f.account"), label),
+                (t("apv.f.add"), ", ".join(payload["add"]) or "—"),
+                (t("apv.f.remove"), ", ".join(payload["remove"]) or "—"),
+            ]
             if current is not None:
-                rows += [(t("apv.f.current"), ", ".join(current) or "—"), (t("apv.f.after"), ", ".join(after or []) or "—")]
+                rows += [
+                    (t("apv.f.current"), ", ".join(current) or "—"),
+                    (t("apv.f.after"), ", ".join(after or []) or "—"),
+                ]
             else:
                 rows.append((t("apv.f.current"), t("apv.not_visible")))
         elif type_ == "tinysesam.account.disable":
@@ -864,8 +1040,11 @@ class Approvals:
             if k is not None and (mine or auth.is_admin(viewer)):
                 owner = auth._account_name(k["user_id"]) or "?"
                 label = f"{k['name'] or '—'} ({k['prefix']}, #{payload['key']})"
-                rows = [(t("apv.f.key"), label), (t("apv.f.owner"), owner),
-                        (t("apv.f.state"), t("apv.revoked") if k["revoked"] else t("apv.active"))]
+                rows = [
+                    (t("apv.f.key"), label),
+                    (t("apv.f.owner"), owner),
+                    (t("apv.f.state"), t("apv.revoked") if k["revoked"] else t("apv.active")),
+                ]
             else:
                 label = f"#{payload['key']}"
                 rows = [(t("apv.f.key"), label), (t("apv.f.state"), t("apv.not_visible"))]
@@ -874,13 +1053,32 @@ class Approvals:
         if row["requester_kind"] == "app":
             via = t("apv.via_app", app=app_name or str(row["app_id"] or "—"))
         else:
-            via = (t("apv.via_key", name=key["name"] or "—", prefix=key["prefix"],
-                     date=time.strftime("%Y-%m-%d", time.gmtime(key["created_at"] or 0)))
-                   if key is not None else t("apv.via_gone"))
-        return {"id": row["id"], "type": type_, "title": t("apv.title." + type_), "summary": summary, "rows": rows,
-                "irreversible": type_ in IRREVERSIBLE, "warning": warning, "match_code": row["match_code"], "via": via,
-                "state": row["state"], "result": row["result"], "payload_hash": row["payload_hash"],
-                "expires_at": row["expires_at"], "minutes_left": max(0, (row["expires_at"] - _now() + 59) // 60)}
+            via = (
+                t(
+                    "apv.via_key",
+                    name=key["name"] or "—",
+                    prefix=key["prefix"],
+                    date=time.strftime("%Y-%m-%d", time.gmtime(key["created_at"] or 0)),
+                )
+                if key is not None
+                else t("apv.via_gone")
+            )
+        return {
+            "id": row["id"],
+            "type": type_,
+            "title": t("apv.title." + type_),
+            "summary": summary,
+            "rows": rows,
+            "irreversible": type_ in IRREVERSIBLE,
+            "warning": warning,
+            "match_code": row["match_code"],
+            "via": via,
+            "state": row["state"],
+            "result": row["result"],
+            "payload_hash": row["payload_hash"],
+            "expires_at": row["expires_at"],
+            "minutes_left": max(0, (row["expires_at"] - _now() + 59) // 60),
+        }
 
     def _app_view(self, row) -> dict:
         """The page of an application action: the application's name and the type's title and summary — the
@@ -893,8 +1091,11 @@ class Approvals:
         values = {k: v for k, v in payload.items() if k != "type"}
         app = self.app_approvals().get(str(row["app_id"] or ""))
         spec = app["types"].get(row["type"]) if app is not None else None
-        entry = (getattr(self.cfg, "apps", None) or {}).get(row["app_id"]) if isinstance(
-            getattr(self.cfg, "apps", None), dict) else None
+        entry = (
+            (getattr(self.cfg, "apps", None) or {}).get(row["app_id"])
+            if isinstance(getattr(self.cfg, "apps", None), dict)
+            else None
+        )
         app_name = self._app_name(entry, row["app_id"])
         lang = str(getattr(self.cfg, "lang", "en") or "en")
         if spec is not None:
@@ -905,14 +1106,27 @@ class Approvals:
             title, parts = row["type"], [(t("apv.app_type_gone"), False)]
         rows = [(t("apv.f.app"), app_name), (t("apv.f.type"), row["type"])]
         rows += [(k, "true" if v is True else "false" if v is False else str(v)) for k, v in sorted(values.items())]
-        out = {"id": row["id"], "type": row["type"], "title": title, "app_name": app_name,
-               "summary": "".join(text for text, _ in parts), "summary_parts": parts, "rows": rows,
-               "irreversible": bool(spec and spec["irreversible"]), "warning": None, "match_code": row["match_code"],
-               "via": t("apv.via_app", app=app_name), "state": row["state"],
-               "result": row["result"] or ("confirmed" if row["state"] in ("approved", "consumed") else None),
-               "payload_hash": row["payload_hash"], "expires_at": row["expires_at"],
-               "minutes_left": max(0, (row["expires_at"] - _now() + 59) // 60), "app_action": True,
-               "return_to": None, "return_origin": None}
+        out = {
+            "id": row["id"],
+            "type": row["type"],
+            "title": title,
+            "app_name": app_name,
+            "summary": "".join(text for text, _ in parts),
+            "summary_parts": parts,
+            "rows": rows,
+            "irreversible": bool(spec and spec["irreversible"]),
+            "warning": None,
+            "match_code": row["match_code"],
+            "via": t("apv.via_app", app=app_name),
+            "state": row["state"],
+            "result": row["result"] or ("confirmed" if row["state"] in ("approved", "consumed") else None),
+            "payload_hash": row["payload_hash"],
+            "expires_at": row["expires_at"],
+            "minutes_left": max(0, (row["expires_at"] - _now() + 59) // 60),
+            "app_action": True,
+            "return_to": None,
+            "return_origin": None,
+        }
         if row["return_url"] and row["nonce"]:
             word = {"rejected": "rejected", "expired": "expired"}.get(row["state"])
             if row["state"] in ("pending", "approved", "consumed", "rejected", "expired"):
@@ -926,6 +1140,7 @@ class Approvals:
         `approval` and `state` — and `result=rejected|expired` — never the confirmation (an address ends up in logs
         and in the Referer; the application picks the confirmation up in its back end)."""
         from urllib.parse import urlencode
+
         query = {"approval": row["id"], "state": row["nonce"]}
         if result:
             query["result"] = result
@@ -962,14 +1177,18 @@ class Approvals:
         t = self.auth.t
         sessions = int(store._one("SELECT COUNT(*) AS n FROM session WHERE user_id=?", (uid,))["n"])
         keys = sum(1 for k in store.list_api_keys(uid) if not k["revoked"])
-        parts = [(sessions, "apv.e.sessions"), (keys, "apv.e.api_keys"),
-                 (store.app_passwords_active(uid), "apv.e.app_passwords"),
-                 (len(store.oauth_service_ids(uid)), "apv.e.services"),
-                 (len(store.oauth_user_grant_ids(uid)), "apv.e.devices")]
+        parts = [
+            (sessions, "apv.e.sessions"),
+            (keys, "apv.e.api_keys"),
+            (store.app_passwords_active(uid), "apv.e.app_passwords"),
+            (len(store.oauth_service_ids(uid)), "apv.e.services"),
+            (len(store.oauth_user_grant_ids(uid)), "apv.e.devices"),
+        ]
         return ", ".join(t(key, n=n) for n, key in parts if n) or t("apv.m.none")
 
     def _panel(self):
         from .admin import PanelActions
+
         return PanelActions(self.auth)
 
     # ---------- passkey bound to the approval ----------
@@ -986,9 +1205,9 @@ class Approvals:
         if auth.webauthn is None or not auth.store.list_webauthn(u["id"]):
             raise HTTPException(400, auth.t("apv.no_passkey"))
         nonce = secrets.token_bytes(32)
-        auth.store.put_flow("apvpk:" + row["id"], {"nonce": _b64u(nonce), "user_id": int(u["id"])},
-                            ttl=STEPUP_TTL_SEC)
+        auth.store.put_flow("apvpk:" + row["id"], {"nonce": _b64u(nonce), "user_id": int(u["id"])}, ttl=STEPUP_TTL_SEC)
         from .webauthn_ import approval_options
+
         return approval_options(auth, u, challenge(nonce, row["id"], row["payload_hash"]))
 
     def _passkey_ok(self, u: dict, row, answer: str) -> bool:
@@ -996,8 +1215,10 @@ class Approvals:
         if not flow or int(flow.get("user_id") or 0) != int(u["id"]) or self.auth.webauthn is None:
             return False
         from .webauthn_ import approval_verify
-        return approval_verify(self.auth, u, answer,
-                               challenge(_unb64u(str(flow["nonce"])), row["id"], row["payload_hash"]))
+
+        return approval_verify(
+            self.auth, u, answer, challenge(_unb64u(str(flow["nonce"])), row["id"], row["payload_hash"])
+        )
 
     def _provider_ok(self, u: dict, row, method: str = "oidc") -> Optional[int]:
         """The provider's `auth_time` (OIDC) or `AuthnInstant` (SAML) of a fresh sign-in started from THIS approval's
@@ -1051,16 +1272,20 @@ class Approvals:
         if row["state"] != "pending":
             return 409, "closed", self.view(row, u)
         sent = str(form.get("payload_hash") or "")
-        if not sent or not secrets.compare_digest(sent, row["payload_hash"]) \
-                or payload_hash(row["payload"]) != row["payload_hash"]:
+        if (
+            not sent
+            or not secrets.compare_digest(sent, row["payload_hash"])
+            or payload_hash(row["payload"]) != row["payload_hash"]
+        ):
             auth.audit("approval_denied", u["username"], ip, f"id={row['id']} reason=payload_changed")
             return 409, "changed", self.view(row, u)
         now = _now()
         if decision == "reject":
             if not self.store.approval_transition(row["id"], "pending", "rejected", decided_at=now, ip_decision=ip):
                 return 409, "closed", self.view(self.store.get_approval(row["id"]), u)
-            auth.audit("approval_rejected", u["username"], ip, f"id={row['id']} type={row['type']} "
-                                                               f"key={row['requester_ref']}")
+            auth.audit(
+                "approval_rejected", u["username"], ip, f"id={row['id']} type={row['type']} key={row['requester_ref']}"
+            )
             return 200, "rejected", self.view(self.store.get_approval(row["id"]), u)
         method, refusal = self._step_up(request, u, row, form)
         if method is None:
@@ -1071,19 +1296,25 @@ class Approvals:
             return status, "stepup", view
         amr, at = method
         # THE transition: only one confirmation wins, and only the winner executes.
-        if not self.store.approval_transition(row["id"], "pending", "approved", decided_at=now, ip_decision=ip,
-                                              stepup_amr=json.dumps(amr), auth_time=at):
+        if not self.store.approval_transition(
+            row["id"], "pending", "approved", decided_at=now, ip_decision=ip, stepup_amr=json.dumps(amr), auth_time=at
+        ):
             return 409, "closed", self.view(self.store.get_approval(row["id"]), u)
         asker = f"app={row['app_id']}" if row["class"] == "app" else f"key={row['requester_ref']}"
-        auth.audit("approval_approved", u["username"], ip,
-                   f"id={row['id']} type={row['type']} {asker} amr={','.join(amr)} hash={row['payload_hash']}")
+        auth.audit(
+            "approval_approved",
+            u["username"],
+            ip,
+            f"id={row['id']} type={row['type']} {asker} amr={','.join(amr)} hash={row['payload_hash']}",
+        )
         if row["class"] == "app":
             return self._decided_app_action(u, row, now, ip)
         result = self.execute(request, u, json.loads(row["payload"]), row)
         if result == "ok" and row["type"] in PICKUP_TYPES:
             # Executed; the output waits for the requester (`pickup`), at most `approval_pending_sec` from now.
-            self.store.set_approval_fields(row["id"], "approved", result=result,
-                                           expires_at=now + int(self.cfg.approval_pending_sec))
+            self.store.set_approval_fields(
+                row["id"], "approved", result=result, expires_at=now + int(self.cfg.approval_pending_sec)
+            )
         else:
             self.store.approval_transition(row["id"], "approved", "consumed", result=result)
         auth.audit("approval_executed", u["username"], ip, f"id={row['id']} type={row['type']} result={result}")
@@ -1137,8 +1368,7 @@ class Approvals:
             app, target, word = self._reset_scope(row, me)
             if word != "ok" or app is None or target is None:
                 return word
-            auth._reset_access(int(target["id"]), app_id=app["id"], approved_by=me,
-                               detail=f"approval={row['id']}")
+            auth._reset_access(int(target["id"]), app_id=app["id"], approved_by=me, detail=f"approval={row['id']}")
             return "ok"
         pa = self._panel()
         scopes = None if auth.is_admin(me) else auth._delegate_scopes(me)
@@ -1167,8 +1397,7 @@ class Approvals:
             if target is None:
                 return "forbidden" if delegate else "not_found"
             current = [str(r) for r in auth.user_roles(target)]
-            roles = [r for r in current if r not in payload["remove"]] + \
-                    [r for r in payload["add"] if r not in current]
+            roles = [r for r in current if r not in payload["remove"]] + [r for r in payload["add"] if r not in current]
             pa.set_roles(request, me, scopes, uid, {"roles": roles})
             return "ok"
         except HTTPException as e:
@@ -1184,15 +1413,21 @@ class Approvals:
         now = _now()
         stale, away = self.store.gc_approvals(now, now - days * 86400)
         for row in stale:
-            self.store.audit_log("approval_expired", self.auth._account_name(row["subject_id"]), None,
-                                 f"id={row['id']} type={row['type']} source=gc")
+            self.store.audit_log(
+                "approval_expired",
+                self.auth._account_name(row["subject_id"]),
+                None,
+                f"id={row['id']} type={row['type']} source=gc",
+            )
         return {"approvals_expired": len(stale), "approvals_deleted": away}
 
 
 # ---------- routes ----------
 
+
 def _origin(url: str) -> Optional[str]:
     from urllib.parse import urlsplit
+
     try:
         p = urlsplit(url)
     except ValueError:
@@ -1246,7 +1481,7 @@ def register_routes(r, auth) -> None:
             while row["state"] == "pending" and time.monotonic() < deadline:
                 await asyncio.sleep(min(1.0, max(0.05, deadline - time.monotonic())))
                 fresh = auth.store.get_approval(row["id"])
-                if fresh is None:            # removed meanwhile (account deleted): the same answer as unknown
+                if fresh is None:  # removed meanwhile (account deleted): the same answer as unknown
                     raise ApprovalError("not_found", 404)
                 row = svc._expire_if_due(fresh)
             # `pickup`: a confirmed access reset hands out its one-time link here, exactly once.
@@ -1264,6 +1499,7 @@ def register_routes(r, auth) -> None:
     # --- the person's side ---
     def to_login(request: Request, path: str):
         from urllib.parse import quote
+
         return RedirectResponse(f"{auth.browser_path(request, auth.cfg.login_path)}?next={quote(path, safe='')}", 303)
 
     @r.get("/auth/approvals")
@@ -1285,16 +1521,26 @@ def register_routes(r, auth) -> None:
             return _no_framing(auth.render_page("approval", status=404, request=request, outcome="foreign"))
         if row["state"] in ("pending", "approved") and row["expires_at"] < _now():
             row = dict(row)
-            row["state"] = "expired"            # shown as expired; the row itself changes on a POST or in the gc
+            row["state"] = "expired"  # shown as expired; the row itself changes on a POST or in the gc
         view = svc.view(row, u)
         if row["state"] != "pending":
             return _no_framing(auth.render_page("approval", request=request, outcome="closed", approval=view))
-        error_text = {"stale": auth.t("err.oidc_reauth_stale"),
-                      "stale-saml": auth.t("err.saml_reauth_stale")}.get(stepup, "")
-        return _no_framing(auth.render_page("approval", request=request, outcome="open", approval=view,
-                                            methods=svc.methods(u), provider_ready=svc.provider_ready(u, row),
-                                            saml_ready=svc.provider_ready(u, row, "saml"),
-                                            error=error_text), view.get("return_origin"))
+        error_text = {"stale": auth.t("err.oidc_reauth_stale"), "stale-saml": auth.t("err.saml_reauth_stale")}.get(
+            stepup, ""
+        )
+        return _no_framing(
+            auth.render_page(
+                "approval",
+                request=request,
+                outcome="open",
+                approval=view,
+                methods=svc.methods(u),
+                provider_ready=svc.provider_ready(u, row),
+                saml_ready=svc.provider_ready(u, row, "saml"),
+                error=error_text,
+            ),
+            view.get("return_origin"),
+        )
 
     @r.post("/auth/approvals/{approval_id}")
     async def approval_decide(request: Request, approval_id: str):
@@ -1308,21 +1554,28 @@ def register_routes(r, auth) -> None:
         ctx: dict = {"outcome": outcome, "approval": view}
         if outcome == "stepup":
             u = auth.session_user(request)
-            ctx.update(outcome="open", methods=svc.methods(u) if u else [], error=view.get("error", ""),
-                       provider_ready=False)
+            ctx.update(
+                outcome="open", methods=svc.methods(u) if u else [], error=view.get("error", ""), provider_ready=False
+            )
         elif outcome == "changed":
             # The request is not the one the page showed: show the current one again, to be read anew.
             u = auth.session_user(request)
-            ctx.update(outcome="open", methods=svc.methods(u) if u else [], error=auth.t("apv.changed"),
-                       provider_ready=False)
-        return _no_framing(auth.render_page("approval", status=status, request=request, **ctx),
-                           view.get("return_origin"))
+            ctx.update(
+                outcome="open", methods=svc.methods(u) if u else [], error=auth.t("apv.changed"), provider_ready=False
+            )
+        return _no_framing(
+            auth.render_page("approval", status=status, request=request, **ctx), view.get("return_origin")
+        )
 
     if auth.webauthn is not None:
+
         @r.post("/auth/approvals/{approval_id}/passkey")
         def approval_passkey(request: Request, approval_id: str):
             if request.headers.get("authorization") or request.headers.get("x-api-key"):
                 raise HTTPException(403, auth.t("apv.token_refused"))
             auth.require_csrf(request, request.headers.get("x-csrf-token"))
-            return Response(content=svc.passkey_options(request, approval_id), media_type="application/json",
-                            headers={"Cache-Control": "no-store"})
+            return Response(
+                content=svc.passkey_options(request, approval_id),
+                media_type="application/json",
+                headers={"Cache-Control": "no-store"},
+            )

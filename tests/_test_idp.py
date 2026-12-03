@@ -14,6 +14,7 @@ What it checks of the client: the client id, the one redirect URI it learnt from
 (form post), the PKCE verifier (S256), a code used once. It issues no refresh token and never asks for consent. Test
 material only — the key is made per instance and thrown away with it.
 """
+
 from __future__ import annotations
 
 import base64
@@ -38,8 +39,14 @@ from _browser_stack import serve
 _PROVIDER_LINE = re.compile(r"^#(oidc_[a-z_]+ = .+)$", re.M)
 #: What the block must say: switched on, the provider, the client, its secret through the environment, the `groups`
 #: scope and the group that becomes the example's role.
-PROVIDER_KEYS = ("oidc_enabled", "oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_scopes",
-                 "oidc_group_role_map")
+PROVIDER_KEYS = (
+    "oidc_enabled",
+    "oidc_issuer",
+    "oidc_client_id",
+    "oidc_client_secret",
+    "oidc_scopes",
+    "oidc_group_role_map",
+)
 
 
 def deploy_provider(toml: str, where: str) -> tuple[str, dict]:
@@ -49,8 +56,9 @@ def deploy_provider(toml: str, where: str) -> tuple[str, dict]:
     assert not re.search(r"^oidc_", toml, re.M), f"{where}: the provider block is optional — its lines start with #"
     values = tomllib.loads("\n".join(_PROVIDER_LINE.findall(toml)))
     missing = [k for k in PROVIDER_KEYS if k not in values]
-    assert not missing and values["oidc_enabled"] is True, \
+    assert not missing and values["oidc_enabled"] is True, (
         f"{where}: the provider block lacks {missing or 'oidc_enabled = true'}"
+    )
     assert values["oidc_client_secret"].startswith("env:"), f"{where}: the client secret only as env:NAME"
     assert "groups" in values["oidc_scopes"].split(), f"{where}: oidc_scopes must ask for groups"
     return _PROVIDER_LINE.sub(r"\1", toml), values
@@ -71,10 +79,17 @@ class TestIdP:
     #: The button on the provider's page that signs in as `name`.
     PICK = "#idp-{name}"
 
-    def __init__(self, users: dict[str, dict], *, client_id: str = "ts-matrix",
-                 client_secret: str = "matrix-secret", issuer: str = ""):
-        self.users = {name: {"sub": f"{name}-sub", "preferred_username": name, **claims}
-                      for name, claims in users.items()}
+    def __init__(
+        self,
+        users: dict[str, dict],
+        *,
+        client_id: str = "ts-matrix",
+        client_secret: str = "matrix-secret",
+        issuer: str = "",
+    ):
+        self.users = {
+            name: {"sub": f"{name}-sub", "preferred_username": name, **claims} for name, claims in users.items()
+        }
         self.client_id, self.client_secret = client_id, client_secret
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self.kid = _b64u(secrets.token_bytes(8))
@@ -111,36 +126,62 @@ class TestIdP:
 
         @app.get("/.well-known/openid-configuration")
         def discovery():
-            return {"issuer": self.issuer, "authorization_endpoint": f"{self.issuer}/authorize",
-                    "token_endpoint": f"{self.issuer}/token", "userinfo_endpoint": f"{self.issuer}/userinfo",
-                    "jwks_uri": f"{self.issuer}/jwks", "response_types_supported": ["code"],
-                    "subject_types_supported": ["public"], "id_token_signing_alg_values_supported": ["RS256"],
-                    "code_challenge_methods_supported": ["S256"],
-                    "token_endpoint_auth_methods_supported": ["client_secret_post"]}
+            return {
+                "issuer": self.issuer,
+                "authorization_endpoint": f"{self.issuer}/authorize",
+                "token_endpoint": f"{self.issuer}/token",
+                "userinfo_endpoint": f"{self.issuer}/userinfo",
+                "jwks_uri": f"{self.issuer}/jwks",
+                "response_types_supported": ["code"],
+                "subject_types_supported": ["public"],
+                "id_token_signing_alg_values_supported": ["RS256"],
+                "code_challenge_methods_supported": ["S256"],
+                "token_endpoint_auth_methods_supported": ["client_secret_post"],
+            }
 
         @app.get("/jwks")
         def jwks():
             numbers = self.key.public_key().public_numbers()
-            return {"keys": [{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": self.kid,
-                              "n": _int_b64u(numbers.n), "e": _int_b64u(numbers.e)}]}
+            return {
+                "keys": [
+                    {
+                        "kty": "RSA",
+                        "use": "sig",
+                        "alg": "RS256",
+                        "kid": self.kid,
+                        "n": _int_b64u(numbers.n),
+                        "e": _int_b64u(numbers.e),
+                    }
+                ]
+            }
 
         @app.get("/authorize")
         def authorize(request: Request):
             q = request.query_params
-            if (q.get("client_id") != self.client_id or q.get("response_type") != "code" or not q.get("state")
-                    or q.get("code_challenge_method") != "S256" or not q.get("code_challenge")):
+            if (
+                q.get("client_id") != self.client_id
+                or q.get("response_type") != "code"
+                or not q.get("state")
+                or q.get("code_challenge_method") != "S256"
+                or not q.get("code_challenge")
+            ):
                 return HTMLResponse("<p id=idp-error>invalid request</p>", status_code=400)
             self.redirect_uri = self.redirect_uri or q.get("redirect_uri", "")
             if q.get("redirect_uri") != self.redirect_uri:
                 return HTMLResponse("<p id=idp-error>unknown redirect_uri</p>", status_code=400)
             tx = secrets.token_urlsafe(16)
             self._requests[tx] = dict(q)
-            buttons = "".join(f"<button name=user value='{html.escape(n)}' id='idp-{html.escape(n)}'>"
-                              f"Sign in as {html.escape(n)}</button>" for n in self.users)
-            return HTMLResponse(f"<!doctype html><title>Test provider</title><link rel=icon href=\"data:,\">"
-                                f"<h1>Test provider</h1>"
-                                f"<form method=post action=/authorize><input type=hidden name=tx value='{tx}'>"
-                                f"{buttons}</form>")
+            buttons = "".join(
+                f"<button name=user value='{html.escape(n)}' id='idp-{html.escape(n)}'>"
+                f"Sign in as {html.escape(n)}</button>"
+                for n in self.users
+            )
+            return HTMLResponse(
+                f'<!doctype html><title>Test provider</title><link rel=icon href="data:,">'
+                f"<h1>Test provider</h1>"
+                f"<form method=post action=/authorize><input type=hidden name=tx value='{tx}'>"
+                f"{buttons}</form>"
+            )
 
         @app.post("/authorize")
         def pick(tx: str = Form(...), user: str = Form(...)):
@@ -152,25 +193,49 @@ class TestIdP:
             self.signed_in.append(user)
             sep = "&" if "?" in req["redirect_uri"] else "?"
             from urllib.parse import urlencode
-            return RedirectResponse(f"{req['redirect_uri']}{sep}{urlencode({'code': code, 'state': req['state']})}",
-                                    status_code=303)
+
+            return RedirectResponse(
+                f"{req['redirect_uri']}{sep}{urlencode({'code': code, 'state': req['state']})}", status_code=303
+            )
 
         @app.post("/token")
-        def token(grant_type: str = Form(""), code: str = Form(""), redirect_uri: str = Form(""),
-                  client_id: str = Form(""), client_secret: str = Form(""), code_verifier: str = Form("")):
+        def token(
+            grant_type: str = Form(""),
+            code: str = Form(""),
+            redirect_uri: str = Form(""),
+            client_id: str = Form(""),
+            client_secret: str = Form(""),
+            code_verifier: str = Form(""),
+        ):
             grant = self._codes.pop(code, None)
             challenge = _b64u(hashlib.sha256(code_verifier.encode("ascii")).digest())
-            if (grant_type != "authorization_code" or grant is None or client_id != self.client_id
-                    or not secrets.compare_digest(client_secret, self.client_secret)
-                    or redirect_uri != grant["redirect_uri"] or challenge != grant["code_challenge"]):
+            if (
+                grant_type != "authorization_code"
+                or grant is None
+                or client_id != self.client_id
+                or not secrets.compare_digest(client_secret, self.client_secret)
+                or redirect_uri != grant["redirect_uri"]
+                or challenge != grant["code_challenge"]
+            ):
                 return JSONResponse({"error": "invalid_grant"}, status_code=400)
             now = int(time.time())
-            claims = {**self.users[grant["user"]], "iss": self.issuer, "aud": self.client_id, "iat": now,
-                      "exp": now + 300, "auth_time": grant["at"], "nonce": grant.get("nonce", "")}
+            claims = {
+                **self.users[grant["user"]],
+                "iss": self.issuer,
+                "aud": self.client_id,
+                "iat": now,
+                "exp": now + 300,
+                "auth_time": grant["at"],
+                "nonce": grant.get("nonce", ""),
+            }
             access = secrets.token_urlsafe(24)
             self._tokens[access] = grant["user"]
-            return {"access_token": access, "token_type": "Bearer", "expires_in": 300,
-                    "id_token": self._id_token(claims)}
+            return {
+                "access_token": access,
+                "token_type": "Bearer",
+                "expires_in": 300,
+                "id_token": self._id_token(claims),
+            }
 
         @app.get("/userinfo")
         def userinfo(request: Request):

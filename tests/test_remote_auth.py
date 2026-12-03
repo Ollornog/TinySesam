@@ -9,6 +9,7 @@ fast path at the proxy says the same as the way back. The header is a slot of `f
 A1–A7 are the acceptance tests of a deployment that asked for it; the real Caddy is measured in
 `tests/test_gate_caddy.py` (A5/A6 through the proxy itself).
 """
+
 import base64
 import hashlib
 import os
@@ -40,10 +41,20 @@ def ok(name):
 
 
 def build(**over):
-    cfg = dict(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False,
-               oidc_enabled=False, cookie_secure=False, base_url=BASE, forward_auth_enabled=True,
-               trusted_redirect_hosts=[APP, DAV], apikey_enabled=True, oauth_enabled=True, oauth_resources=[RESOURCE],
-               forward_apps={DAV: {"name": "Files", "app_passwords": True}})
+    cfg = dict(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        forward_auth_enabled=True,
+        trusted_redirect_hosts=[APP, DAV],
+        apikey_enabled=True,
+        oauth_enabled=True,
+        oauth_resources=[RESOURCE],
+        forward_apps={DAV: {"name": "Files", "app_passwords": True}},
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -67,22 +78,48 @@ def forward(app, headers=None, host=APP, uri="/", client=None):
 def oauth_token(auth, app, uid):
     """A real access token for RESOURCE through the authorization-code flow (PKCE, consent)."""
     c = session_client(auth, app, uid)
-    cid = c.post("/auth/oauth/register", json={
-        "client_name": "Agent (test)", "redirect_uris": [CB], "grant_types": ["authorization_code"],
-        "response_types": ["code"], "token_endpoint_auth_method": "none"}).json()["client_id"]
+    cid = c.post(
+        "/auth/oauth/register",
+        json={
+            "client_name": "Agent (test)",
+            "redirect_uris": [CB],
+            "grant_types": ["authorization_code"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+        },
+    ).json()["client_id"]
     verifier = base64.urlsafe_b64encode(os.urandom(40)).decode().rstrip("=")
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    r = c.get("/auth/oauth/authorize", params={
-        "response_type": "code", "client_id": cid, "redirect_uri": CB, "code_challenge": challenge,
-        "code_challenge_method": "S256", "state": "s", "scope": "mcp", "resource": RESOURCE})
+    r = c.get(
+        "/auth/oauth/authorize",
+        params={
+            "response_type": "code",
+            "client_id": cid,
+            "redirect_uri": CB,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "s",
+            "scope": "mcp",
+            "resource": RESOURCE,
+        },
+    )
     loc = r.headers["location"]
     page = c.get(loc)
     csrf = re.search(r"name=_csrf value='([^']*)'", page.text).group(1)
-    r = c.post("/auth/oauth/consent", data={"_csrf": csrf, "txn": parse_qs(urlsplit(loc).query)["txn"][0],
-                                            "decision": "allow"})
+    r = c.post(
+        "/auth/oauth/consent", data={"_csrf": csrf, "txn": parse_qs(urlsplit(loc).query)["txn"][0], "decision": "allow"}
+    )
     code = parse_qs(urlsplit(r.headers["location"]).query)["code"][0]
-    r = c.post("/auth/oauth/token", data={"grant_type": "authorization_code", "code": code, "redirect_uri": CB,
-                                          "code_verifier": verifier, "client_id": cid})
+    r = c.post(
+        "/auth/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": CB,
+            "code_verifier": verifier,
+            "client_id": cid,
+        },
+    )
     assert r.status_code == 200, r.text
     return r.json()["access_token"]
 
@@ -106,13 +143,16 @@ for uid, name in ((anna, "anna"), (boss, "boss")):
     at = oauth_token(auth, app, uid)
     assert at.startswith("tsat_")
     r = TestClient(app, base_url="http://testserver").get(
-        "/auth/forward", headers={"X-Original-URL": RESOURCE, "Authorization": f"Bearer {at}"})
+        "/auth/forward", headers={"X-Original-URL": RESOURCE, "Authorization": f"Bearer {at}"}
+    )
     assert r.status_code == 200 and r.headers["Remote-Auth"] == "oauth", (r.status_code, dict(r.headers))
     assert r.headers["Remote-User"] == name
     assert "admin" not in r.headers["Remote-Groups"].split(","), r.headers["Remote-Groups"]
     assert "editors" in r.headers["Remote-Groups"].split(",")
-ok("A2: tsat_ token at its resource (X-Original-URL) → 200, Remote-Auth: oauth, Remote-Groups without admin, "
-   "also for an admin account")
+ok(
+    "A2: tsat_ token at its resource (X-Original-URL) → 200, Remote-Auth: oauth, Remote-Groups without admin, "
+    "also for an admin account"
+)
 
 # ══ A3: an API key, as Bearer and as X-Api-Key ══════════════════════════════════════════════════════════════════
 key = auth.create_api_key(boss, name="ci")["key"]
@@ -159,11 +199,18 @@ _tok_s, _ = auth_g.start_session(anna_g, "password")
 _row = auth_g.store.get_session(_tok_s)
 _dict = {**dict(auth_g._as_dict(auth_g.store.get_user(anna_g))), "_via": "apikey"}
 _cookie = auth_g._gate_cookie(None, _dict, f"https://{APP}/", [], session=_row)
-_claims = gate.check(base64.b64decode(auth_g.gate_public_key()), _cookie.split(";", 1)[0].split("=", 1)[1],
-                     aud=APP, iss=BASE, now=int(time.time()))
+_claims = gate.check(
+    base64.b64decode(auth_g.gate_public_key()),
+    _cookie.split(";", 1)[0].split("=", 1)[1],
+    aud=APP,
+    iss=BASE,
+    now=int(time.time()),
+)
 assert _claims["ts_auth"] == "session", _claims.get("ts_auth")
-ok("A5: gate token carries ts_auth=session (signed, a changed claim fails), the same as the header; "
-   "no gate token for an API key; the claim follows the session row, not the way the account dict came in")
+ok(
+    "A5: gate token carries ts_auth=session (signed, a changed claim fails), the same as the header; "
+    "no gate token for an API key; the claim follows the session row, not the way the account dict came in"
+)
 
 # ══ A7: a slot of forward_headers — renamed or left out ═════════════════════════════════════════════════════════
 auth_r, app_r = build(gate_token_enabled=True, forward_headers={"user": "Remote-User", "auth": "X-Auth-Kind"})
@@ -191,8 +238,10 @@ except ConfigError as e:
     assert "forward_headers['auth']" in str(e), e
 else:
     raise AssertionError("an invalid header name for the auth slot starts")
-ok("A7: forward_headers renames the slot (header and claim follow), leaves it out (no header, no claim), "
-   "takes a list, checks the name")
+ok(
+    "A7: forward_headers renames the slot (header and claim follow), leaves it out (no header, no claim), "
+    "takes a list, checks the name"
+)
 
 # Unknown way in → empty value, the header carries nothing (fail-closed: no invented kind).
 _values = auth._forward_values({**dict(auth._as_dict(auth.store.get_user(anna))), "_via": "something"})
@@ -208,8 +257,13 @@ def code_of(text: str) -> str:
 # Remote-Tenant (T-176) is sent only by a tenant, but every template strips and sets it like the default set.
 SLOTS = {**TinySesam.FORWARD_HEADERS_DEFAULT, "tenant": TinySesam._FORWARD_TENANT_HEADER}
 DEFAULT = list(SLOTS.values())
-CADDYFILES = ("deploy/forward-auth/Caddyfile", "deploy/forward-auth/Caddyfile.gate", "deploy/home-network/Caddyfile",
-              "deploy/quickstart/Caddyfile", "deploy/quickstart/Caddyfile.tenants")
+CADDYFILES = (
+    "deploy/forward-auth/Caddyfile",
+    "deploy/forward-auth/Caddyfile.gate",
+    "deploy/home-network/Caddyfile",
+    "deploy/quickstart/Caddyfile",
+    "deploy/quickstart/Caddyfile.tenants",
+)
 
 
 def caddy_gaps(text: str) -> list:
@@ -294,8 +348,9 @@ _c = (ROOT / CADDYFILES[0]).read_text(encoding="utf-8")
 assert caddy_gaps(_c.replace("request_header -Remote-Auth", "", 1)), "Caddy rule blind for the strip"
 assert caddy_gaps(_c.replace("request_header @ts_auth Remote-Auth", "request_header @ts_auth X-Other", 1))
 _g = (ROOT / CADDYFILES[1]).read_text(encoding="utf-8")
-assert gate_fast_path_gaps(_g.replace(" ts_auth ts_kind ts_perms ts_tenant\n", " ts_kind ts_perms ts_tenant\n", 1)), \
+assert gate_fast_path_gaps(_g.replace(" ts_auth ts_kind ts_perms ts_tenant\n", " ts_kind ts_perms ts_tenant\n", 1)), (
     "gate rule blind for meta_claims"
+)
 assert gate_fast_path_gaps(_g.replace("header_up Remote-Auth {http.auth.user.ts_auth}", "", 1))
 _n = (ROOT / "deploy/forward-auth/nginx.conf").read_text(encoding="utf-8")
 assert nginx_gaps(_n.replace("proxy_set_header Remote-Auth $ts_auth;", "", 1)), "nginx rule blind"
@@ -307,7 +362,9 @@ assert traefik_gaps(_t.replace('          - "Remote-Auth"\n', "", 1)), "Traefik 
 # Remote-Kind (spec v2) the same way: the strip, the way back, the fast path, meta_claims, nginx, FastCGI, Traefik.
 assert caddy_gaps(_c.replace("request_header -Remote-Kind", "", 1)), "Caddy rule blind for the Remote-Kind strip"
 assert caddy_gaps(_c.replace("request_header @ts_kind Remote-Kind", "request_header @ts_kind X-Other", 1))
-assert gate_fast_path_gaps(_g.replace(" ts_kind ts_perms ts_tenant\n", " ts_perms ts_tenant\n", 1)), "gate rule blind for ts_kind in meta_claims"
+assert gate_fast_path_gaps(_g.replace(" ts_kind ts_perms ts_tenant\n", " ts_perms ts_tenant\n", 1)), (
+    "gate rule blind for ts_kind in meta_claims"
+)
 assert gate_fast_path_gaps(_g.replace("header_up Remote-Kind {http.auth.user.ts_kind}", "", 1))
 assert nginx_gaps(_n.replace("proxy_set_header Remote-Kind $ts_kind;", "", 1))
 assert fastcgi_gaps(_p.replace('fastcgi_param HTTP_REMOTE_KIND   "";', "", 1))
@@ -316,7 +373,9 @@ assert traefik_gaps(_t.replace('          - "Remote-Kind"\n', "", 1))
 # Remote-Permissions (T-101) the same way.
 assert caddy_gaps(_c.replace("request_header -Remote-Permissions", "", 1)), "Caddy rule blind for Remote-Permissions"
 assert caddy_gaps(_c.replace("request_header @ts_perms Remote-Permissions", "request_header @ts_perms X-Other", 1))
-assert gate_fast_path_gaps(_g.replace(" ts_perms ts_tenant\n", " ts_tenant\n", 1)), "gate rule blind for ts_perms in meta_claims"
+assert gate_fast_path_gaps(_g.replace(" ts_perms ts_tenant\n", " ts_tenant\n", 1)), (
+    "gate rule blind for ts_perms in meta_claims"
+)
 assert gate_fast_path_gaps(_g.replace("header_up Remote-Permissions {http.auth.user.ts_perms}", "", 1))
 assert nginx_gaps(_n.replace("proxy_set_header Remote-Permissions $ts_perms;", "", 1))
 assert fastcgi_gaps(_p.replace('fastcgi_param HTTP_REMOTE_PERMISSIONS "";', "", 1))
@@ -331,5 +390,7 @@ assert nginx_gaps(_n.replace("proxy_set_header Remote-Tenant $ts_tenant;", "", 1
 assert fastcgi_gaps(_p.replace('fastcgi_param HTTP_REMOTE_TENANT "";', "", 1))
 assert fastcgi_gaps(_p.replace("fastcgi_param HTTP_REMOTE_TENANT $ts_tenant;", "", 1))
 assert traefik_gaps(_t.replace('          - "Remote-Tenant"\n', "", 1))
-ok(f"A6 (templates): {len(CHECKS)} checks over Caddy ×4, the gate fast path, nginx, nginx/FastCGI and Traefik — "
-   "every Remote-* incl. Remote-Auth stripped and set from TinySesam; self-probes see a missing line")
+ok(
+    f"A6 (templates): {len(CHECKS)} checks over Caddy ×4, the gate fast path, nginx, nginx/FastCGI and Traefik — "
+    "every Remote-* incl. Remote-Auth stripped and set from TinySesam; self-probes see a missing line"
+)

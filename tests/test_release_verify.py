@@ -11,6 +11,7 @@ or foreign-signed attestation, a wrong digest, a missing platform, `latest` on t
 bytes or yanked, the Go proxy from another commit or not at all — and every one must turn the run red, with its
 reason. A lagging proxy that answers on the second attempt stays green.
 """
+
 from __future__ import annotations
 
 import copy
@@ -35,8 +36,10 @@ TAG, VERSION = "v0.34.0", "0.34.0"
 COMMIT = "0e17e12d4c3c06b968786c02802565d70d712999"
 WHEEL, SDIST = f"tinysesam-{VERSION}-py3-none-any.whl", f"tinysesam-{VERSION}.tar.gz"
 SBOM, SUMS = "tinysesam-sbom.spdx.json", "SHA256SUMS"
-DIGESTS = {"tinysesam": "sha256:ab20b3e4a294fee987343391bd7cae97c9c4d19324fdc9dcd0d85f268b52cfe1",
-           "tinysesam-caddy-gate": "sha256:e62bff56cd381d3aaab7e1995346d16b296b6596da6fe061f0650703a209f462"}
+DIGESTS = {
+    "tinysesam": "sha256:ab20b3e4a294fee987343391bd7cae97c9c4d19324fdc9dcd0d85f268b52cfe1",
+    "tinysesam-caddy-gate": "sha256:e62bff56cd381d3aaab7e1995346d16b296b6596da6fe061f0650703a209f462",
+}
 PROVENANCE = "provenance"
 
 work = pathlib.Path(tempfile.mkdtemp(prefix="ts-release-verify-"))
@@ -51,32 +54,59 @@ def sha(data: bytes) -> str:
 
 
 # ---------------------------------------------------------------- the published state of v0.34.0, as data
-FILES = {WHEEL: b"wheel bytes of 0.34.0\n", SDIST: b"sdist bytes of 0.34.0\n",
-         SBOM: json.dumps({"spdxVersion": "SPDX-2.3", "name": "tinysesam"}).encode()}
+FILES = {
+    WHEEL: b"wheel bytes of 0.34.0\n",
+    SDIST: b"sdist bytes of 0.34.0\n",
+    SBOM: json.dumps({"spdxVersion": "SPDX-2.3", "name": "tinysesam"}).encode(),
+}
 FILES[SUMS] = f"{sha(FILES[WHEEL])}  ./{WHEEL}\n{sha(FILES[SDIST])}  ./{SDIST}\n".encode()
 
 
 def index(*platforms):
-    return {"mediaType": "application/vnd.oci.image.index.v1+json", "schemaVersion": 2,
-            "manifests": [{"mediaType": "application/vnd.oci.image.manifest.v1+json",
-                           "platform": {"os": p.split("/")[0], "architecture": p.split("/")[1]}} for p in platforms]}
+    return {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "schemaVersion": 2,
+        "manifests": [
+            {
+                "mediaType": "application/vnd.oci.image.manifest.v1+json",
+                "platform": {"os": p.split("/")[0], "architecture": p.split("/")[1]},
+            }
+            for p in platforms
+        ],
+    }
 
 
 BASE = {
     "release": {"tagName": TAG, "isDraft": False, "isPrerelease": False, "assets": [{"name": n} for n in FILES]},
     "files": {n: data.decode() for n, data in FILES.items()},
     # (subject digest, signer workflow, source ref, predicate) of every attestation that verifies
-    "attested": [[sha(FILES[n]), rv.SIGNER_DIST, f"refs/tags/{TAG}", p] for n in (WHEEL, SDIST)
-                 for p in (PROVENANCE, rv.SBOM_PREDICATE)]
-    + [[d.removeprefix("sha256:"), rv.SIGNER_IMAGE, f"refs/tags/{TAG}", p] for d in DIGESTS.values()
-       for p in (PROVENANCE, rv.SBOM_PREDICATE)],
+    "attested": [
+        [sha(FILES[n]), rv.SIGNER_DIST, f"refs/tags/{TAG}", p]
+        for n in (WHEEL, SDIST)
+        for p in (PROVENANCE, rv.SBOM_PREDICATE)
+    ]
+    + [
+        [d.removeprefix("sha256:"), rv.SIGNER_IMAGE, f"refs/tags/{TAG}", p]
+        for d in DIGESTS.values()
+        for p in (PROVENANCE, rv.SBOM_PREDICATE)
+    ],
     "manifests": {image: {"digest": d, "index": index("linux/amd64", "linux/arm64")} for image, d in DIGESTS.items()},
-    "tags": {image: [["v0.33.0", f"sha256-{'a' * 64}"], ["v0.34.0"]] for image in DIGESTS},   # two pages each
-    "pypi": {"info": {"version": VERSION},
-             "urls": [{"filename": n, "digests": {"sha256": sha(FILES[n])}, "yanked": False} for n in (WHEEL, SDIST)]},
-    "go": {"Version": TAG, "Origin": {"VCS": "git", "URL": "https://github.com/Ollornog/TinySesam",
-                                      "Subdir": "clients/go", "Hash": COMMIT, "Ref": f"refs/tags/clients/go/{TAG}"}},
-    "go_misses": 0,     # the proxy answers 404 this many times before it knows the version (it can lag)
+    "tags": {image: [["v0.33.0", f"sha256-{'a' * 64}"], ["v0.34.0"]] for image in DIGESTS},  # two pages each
+    "pypi": {
+        "info": {"version": VERSION},
+        "urls": [{"filename": n, "digests": {"sha256": sha(FILES[n])}, "yanked": False} for n in (WHEEL, SDIST)],
+    },
+    "go": {
+        "Version": TAG,
+        "Origin": {
+            "VCS": "git",
+            "URL": "https://github.com/Ollornog/TinySesam",
+            "Subdir": "clients/go",
+            "Hash": COMMIT,
+            "Ref": f"refs/tags/clients/go/{TAG}",
+        },
+    },
+    "go_misses": 0,  # the proxy answers 404 this many times before it knows the version (it can lag)
 }
 STATE: dict = {}
 KNOWN_IMAGES = {name: name for name in DIGESTS}
@@ -91,7 +121,7 @@ def publish(state: dict) -> None:
 
 # ---------------------------------------------------------------- the stand-in server: registry, PyPI, Go proxy
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):   # quiet
+    def log_message(self, *args):  # quiet
         pass
 
     def answer(self, status: int, body: object, headers: dict | None = None):
@@ -104,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def do_GET(self):   # noqa: N802 — the http.server interface
+    def do_GET(self):  # noqa: N802 — the http.server interface
         url = urlparse(self.path)
         query = parse_qs(url.query)
         if url.path == "/token":
@@ -113,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             if self.headers.get("Authorization") != "Bearer probe-token":
                 return self.answer(401, {"errors": [{"code": "UNAUTHORIZED"}]})
-            image = KNOWN_IMAGES.get(m.group(1))     # a fixed name, never the request's text (it goes into a header)
+            image = KNOWN_IMAGES.get(m.group(1))  # a fixed name, never the request's text (it goes into a header)
             kind, rest = m.group(2), m.group(3)
             if image is None:
                 return self.answer(404, {"errors": [{"code": "NAME_UNKNOWN"}]})
@@ -144,7 +174,8 @@ HERE = f"http://127.0.0.1:{server.server_address[1]}"
 
 # ---------------------------------------------------------------- the stand-in gh
 FAKE_GH = work / "gh"
-FAKE_GH.write_text(f"""#!{sys.executable}
+FAKE_GH.write_text(
+    f"""#!{sys.executable}
 import hashlib, json, os, sys
 state = json.load(open({str(STATE_FILE)!r}, encoding="utf-8"))
 a = sys.argv[1:]
@@ -170,7 +201,9 @@ elif a[:2] == ["attestation", "verify"]:
         sys.exit("Error: no attestation matches " + json.dumps(wanted))
 else:
     sys.exit("unknown call " + " ".join(a))
-""", encoding="utf-8")
+""",
+    encoding="utf-8",
+)
 FAKE_GH.chmod(0o755)
 SRC = rv.Live(registry=HERE, pypi=HERE, proxy=HERE, gh=str(FAKE_GH))
 
@@ -209,9 +242,27 @@ assert out.count("✓") == 22, out
 publish(BASE)
 cli = io.StringIO()
 with redirect_stdout(cli):
-    rc = rv.main(["--tag", TAG, "--commit", COMMIT, "--registry", HERE, "--pypi", HERE, "--proxy", HERE,
-                  "--gh", str(FAKE_GH), "--attempts", "1", "--pause", "0",
-                  *[f"--digest={image}={d}" for image, d in DIGESTS.items()]])
+    rc = rv.main(
+        [
+            "--tag",
+            TAG,
+            "--commit",
+            COMMIT,
+            "--registry",
+            HERE,
+            "--pypi",
+            HERE,
+            "--proxy",
+            HERE,
+            "--gh",
+            str(FAKE_GH),
+            "--attempts",
+            "1",
+            "--pause",
+            "0",
+            *[f"--digest={image}={d}" for image, d in DIGESTS.items()],
+        ]
+    )
 assert rc == 0 and "everything published as it should be" in cli.getvalue(), cli.getvalue()
 ok("the intact release: 22 checks green, through the command line too (exit 0)")
 
@@ -227,27 +278,46 @@ red(changed(release__assets=[{"name": n} for n in (WHEEL, SDIST, SUMS)]), f"miss
 gone = changed()
 del gone["files"][SBOM]
 red(gone, "no SPDX document", "the SBOM not downloadable")
-red(changed(files__SHA256SUMS=BASE["files"][SUMS].replace(sha(FILES[WHEEL]), "0" * 64)),
-    f"does not match: {WHEEL}", "a falsified checksum")
+red(
+    changed(files__SHA256SUMS=BASE["files"][SUMS].replace(sha(FILES[WHEEL]), "0" * 64)),
+    f"does not match: {WHEEL}",
+    "a falsified checksum",
+)
 tampered = changed()
 tampered["files"][SDIST] += "x"
 red(tampered, f"does not match: {SDIST}", "a changed byte in the sdist")
 red(tampered, f"{SDIST}: provenance attestation does not verify", "a changed sdist (its attestation)")
-red(changed(files__SHA256SUMS=BASE["files"][SUMS] + f"{'1' * 64}  ./extra.bin\n"), "SHA256SUMS names",
-    "a foreign name in SHA256SUMS")
+red(
+    changed(files__SHA256SUMS=BASE["files"][SUMS] + f"{'1' * 64}  ./extra.bin\n"),
+    "SHA256SUMS names",
+    "a foreign name in SHA256SUMS",
+)
 no_sbom = changed()
 no_sbom["attested"] = [a for a in BASE["attested"] if not (a[0] == sha(FILES[SDIST]) and a[3] == rv.SBOM_PREDICATE)]
 red(no_sbom, f"{SDIST}: SBOM attestation does not verify", "the sdist's SBOM not attested")
 foreign = changed()
-foreign["attested"] = [[a[0], "Someone/Else/.github/workflows/x.yml", a[2], a[3]]
-                       if a[0] == DIGESTS["tinysesam-caddy-gate"].removeprefix("sha256:") else a for a in BASE["attested"]]
-red(foreign, "tinysesam-caddy-gate: provenance attestation does not verify", "a Caddy image signed by a foreign workflow")
+foreign["attested"] = [
+    [a[0], "Someone/Else/.github/workflows/x.yml", a[2], a[3]]
+    if a[0] == DIGESTS["tinysesam-caddy-gate"].removeprefix("sha256:")
+    else a
+    for a in BASE["attested"]
+]
+red(
+    foreign,
+    "tinysesam-caddy-gate: provenance attestation does not verify",
+    "a Caddy image signed by a foreign workflow",
+)
 wrong_ref = changed()
-wrong_ref["attested"] = [[a[0], a[1], "refs/heads/main", a[3]] if a[0] == sha(FILES[WHEEL]) else a
-                         for a in BASE["attested"]]
+wrong_ref["attested"] = [
+    [a[0], a[1], "refs/heads/main", a[3]] if a[0] == sha(FILES[WHEEL]) else a for a in BASE["attested"]
+]
 red(wrong_ref, f"{WHEEL}: provenance attestation does not verify", "a wheel attested for a branch, not the tag")
-red(BASE, "the build pushed sha256:" + "0" * 64, "a wrong digest",
-    digests={**DIGESTS, "tinysesam": "sha256:" + "0" * 64})
+red(
+    BASE,
+    "the build pushed sha256:" + "0" * 64,
+    "a wrong digest",
+    digests={**DIGESTS, "tinysesam": "sha256:" + "0" * 64},
+)
 red(changed(manifests__tinysesam__index=index("linux/amd64")), "platforms ['linux/amd64']", "an image without arm64")
 single = changed(manifests__tinysesam__index={"mediaType": "application/vnd.oci.image.manifest.v1+json"})
 red(single, "tinysesam:v0.34.0: application/vnd.oci.image.manifest.v1+json", "a single-platform manifest")
@@ -275,13 +345,33 @@ red(BASE, "--digest expects", "a digest for an unknown image", digests={"other":
 publish(changed(release__isDraft=True))
 cli = io.StringIO()
 with redirect_stdout(cli):
-    rc = rv.main(["--tag", TAG, "--commit", COMMIT, "--registry", HERE, "--pypi", HERE, "--proxy", HERE,
-                  "--gh", str(FAKE_GH), "--attempts", "1", "--pause", "0"])
+    rc = rv.main(
+        [
+            "--tag",
+            TAG,
+            "--commit",
+            COMMIT,
+            "--registry",
+            HERE,
+            "--pypi",
+            HERE,
+            "--proxy",
+            HERE,
+            "--gh",
+            str(FAKE_GH),
+            "--attempts",
+            "1",
+            "--pause",
+            "0",
+        ]
+    )
 assert rc == 1 and "::error::" in cli.getvalue(), cli.getvalue()
-ok("broken one at a time — draft, pre-release, missing or unreadable SBOM, falsified checksum, changed byte, foreign "
-   "name in SHA256SUMS, missing or foreign-signed or branch-ref attestation, wrong digest, no arm64, no index, `latest` "
-   "on page two, tag missing, unknown image, other bytes or yanked or missing on PyPI, Go module from another commit or "
-   "missing or late beyond the attempts, bad arguments — each turns the run red for its reason (exit 1)")
+ok(
+    "broken one at a time — draft, pre-release, missing or unreadable SBOM, falsified checksum, changed byte, foreign "
+    "name in SHA256SUMS, missing or foreign-signed or branch-ref attestation, wrong digest, no arm64, no index, `latest` "
+    "on page two, tag missing, unknown image, other bytes or yanked or missing on PyPI, Go module from another commit or "
+    "missing or late beyond the attempts, bad arguments — each turns the run red for its reason (exit 1)"
+)
 
 server.shutdown()
 server.server_close()

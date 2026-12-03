@@ -5,6 +5,7 @@ It needs `cryptography`, `lxml` and python3-saml and says so itself (exit 77, sk
 `IdP(base)` builds the key; `response(...)` signs a SAMLResponse to one AuthnRequest; `cert_b64` is the certificate as
 `saml_idp_x509cert` wants it; `start`/`acs` drive the two routes with a `TestClient`.
 """
+
 from __future__ import annotations
 
 import base64
@@ -14,6 +15,7 @@ import zlib
 from urllib.parse import parse_qs, urlsplit
 
 from voraussetzung import braucht_modul
+
 braucht_modul("onelogin", extra="saml")
 braucht_modul("cryptography")
 braucht_modul("lxml")
@@ -43,11 +45,19 @@ class IdP:
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         now = dt.datetime.now(dt.timezone.utc)
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "idp.example.com")])
-        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
-                .serial_number(1).not_valid_before(now - dt.timedelta(days=1))
-                .not_valid_after(now + dt.timedelta(days=30)).sign(key, hashes.SHA256()))
-        self.key_pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                         serialization.NoEncryption()).decode()
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(name)
+            .public_key(key.public_key())
+            .serial_number(1)
+            .not_valid_before(now - dt.timedelta(days=1))
+            .not_valid_after(now + dt.timedelta(days=30))
+            .sign(key, hashes.SHA256())
+        )
+        self.key_pem = key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        ).decode()
         self.cert_pem = cert.public_bytes(serialization.Encoding.PEM).decode()
         self._n = 0
 
@@ -70,29 +80,43 @@ class IdP:
         if attrs is None:
             attrs = {"email": [f"{nameid}@example.com"]}
         values = "".join(
-            f'<saml:Attribute Name="{k}">' + "".join(f"<saml:AttributeValue>{v}</saml:AttributeValue>" for v in vs)
-            + "</saml:Attribute>" for k, vs in attrs.items())
+            f'<saml:Attribute Name="{k}">'
+            + "".join(f"<saml:AttributeValue>{v}</saml:AttributeValue>" for v in vs)
+            + "</saml:Attribute>"
+            for k, vs in attrs.items()
+        )
         xml = (
             '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" '
             f'xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_r{n}" Version="2.0" '
             f'IssueInstant="{prior}" Destination="{self.acs_url}" InResponseTo="{rid}">'
-            f'<saml:Issuer>{self.entity}</saml:Issuer><samlp:Status><samlp:StatusCode '
+            f"<saml:Issuer>{self.entity}</saml:Issuer><samlp:Status><samlp:StatusCode "
             'Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>'
             f'<saml:Assertion ID="_a{n}x{int(t * 1000)}" Version="2.0" IssueInstant="{prior}">'
-            f'<saml:Issuer>{self.entity}</saml:Issuer>'
-            f'<saml:Subject><saml:NameID>{nameid}</saml:NameID><saml:SubjectConfirmation '
+            f"<saml:Issuer>{self.entity}</saml:Issuer>"
+            f"<saml:Subject><saml:NameID>{nameid}</saml:NameID><saml:SubjectConfirmation "
             'Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData '
             f'NotOnOrAfter="{after}" Recipient="{self.acs_url}" InResponseTo="{rid}"/></saml:SubjectConfirmation>'
             f'</saml:Subject><saml:Conditions NotBefore="{prior}" NotOnOrAfter="{after}">'
-            f'<saml:AudienceRestriction><saml:Audience>{self.sp}</saml:Audience></saml:AudienceRestriction>'
+            f"<saml:AudienceRestriction><saml:Audience>{self.sp}</saml:Audience></saml:AudienceRestriction>"
             f'</saml:Conditions><saml:AuthnStatement AuthnInstant="{authn}" SessionIndex="_s{n}">'
-            '<saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password'
-            '</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>'
-            f'<saml:AttributeStatement>{values}</saml:AttributeStatement></saml:Assertion></samlp:Response>')
+            "<saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password"
+            "</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>"
+            f"<saml:AttributeStatement>{values}</saml:AttributeStatement></saml:Assertion></samlp:Response>"
+        )
         doc = etree.fromstring(xml.encode())
         claim = doc.find("{urn:oasis:names:tc:SAML:2.0:assertion}Assertion")
-        doc.replace(claim, etree.fromstring(Utils.add_sign(etree.tostring(claim), self.key_pem, self.cert_pem,
-                                                           sign_algorithm=K.RSA_SHA256, digest_algorithm=K.SHA256)))
+        doc.replace(
+            claim,
+            etree.fromstring(
+                Utils.add_sign(
+                    etree.tostring(claim),
+                    self.key_pem,
+                    self.cert_pem,
+                    sign_algorithm=K.RSA_SHA256,
+                    digest_algorithm=K.SHA256,
+                )
+            ),
+        )
         return base64.b64encode(etree.tostring(doc)).decode()
 
 
@@ -104,16 +128,21 @@ def start(c, query: str = "next=/") -> "tuple[str, str]":
     return r.cookies.get(FLOW) or c.cookies.get(FLOW) or "", zlib.decompress(base64.b64decode(req), -15).decode()
 
 
-def acs(c, idp: IdP, rid: str, nameid: str, authn_at: "float | None" = None, relay: str = "/",
-        attrs: "dict | None" = None):
+def acs(
+    c, idp: IdP, rid: str, nameid: str, authn_at: "float | None" = None, relay: str = "/", attrs: "dict | None" = None
+):
     """POST the signed answer to `rid` to the ACS in the browser `c` (the flow cookie set as the browser would)."""
     c.cookies.set(FLOW, rid)
-    return c.post("/auth/saml/acs", data={"SAMLResponse": idp.response(rid, nameid, authn_at, attrs),
-                                          "RelayState": relay}, follow_redirects=False)
+    return c.post(
+        "/auth/saml/acs",
+        data={"SAMLResponse": idp.response(rid, nameid, authn_at, attrs), "RelayState": relay},
+        follow_redirects=False,
+    )
 
 
-def round_trip(c, idp: IdP, nameid: str, query: str = "next=/", authn_at: "float | None" = None,
-               attrs: "dict | None" = None):
+def round_trip(
+    c, idp: IdP, nameid: str, query: str = "next=/", authn_at: "float | None" = None, attrs: "dict | None" = None
+):
     """`start` + `acs`: one complete round through the identity provider."""
     rid, _ = start(c, query)
     return acs(c, idp, rid, nameid, authn_at, attrs=attrs)

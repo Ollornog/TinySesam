@@ -4,6 +4,7 @@
 "Weiter als …" on the login page. "all" ends the session and — for an OIDC sign-in with
 oidc_rp_logout — the one at the provider, with the ID token as `id_token_hint`.
 """
+
 import os
 import re
 import tempfile
@@ -22,20 +23,30 @@ def ok(name):
     print(f"  ✓ {name}")
 
 
-META = {"issuer": "https://id.example.com", "jwks_uri": "https://id.example.com/jwks",
-        "token_endpoint": "https://id.example.com/token",
-        "authorization_endpoint": "https://id.example.com/auth",
-        "end_session_endpoint": "https://id.example.com/api/oidc/end-session"}
+META = {
+    "issuer": "https://id.example.com",
+    "jwks_uri": "https://id.example.com/jwks",
+    "token_endpoint": "https://id.example.com/token",
+    "authorization_endpoint": "https://id.example.com/auth",
+    "end_session_endpoint": "https://id.example.com/api/oidc/end-session",
+}
 APP = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "app.example.com"}
 WIKI = {**APP, "X-Forwarded-Host": "wiki.example.com"}
 
 
 def instance(**extra):
-    values = dict(issuer="https://id.example.com", client_id="main", client_secret="s",
-                 base_url="https://auth.example.com", db_path=os.path.join(tempfile.mkdtemp(), "g.db"),
-                 trusted_redirect_hosts=["app.example.com", "wiki.example.com"],
-                 allowed_groups=["people"], oidc_scopes="openid profile email groups",
-                 https_mode="off", lang="de")
+    values = dict(
+        issuer="https://id.example.com",
+        client_id="main",
+        client_secret="s",
+        base_url="https://auth.example.com",
+        db_path=os.path.join(tempfile.mkdtemp(), "g.db"),
+        trusted_redirect_hosts=["app.example.com", "wiki.example.com"],
+        allowed_groups=["people"],
+        oidc_scopes="openid profile email groups",
+        https_mode="off",
+        lang="de",
+    )
     values.update(extra)
     cfg = TinySesamConfig.oidc_gateway(**values)
     cfg.cookie_secure = False
@@ -61,17 +72,18 @@ def signed_in(auth, app, name="anna", id_token=None):
 
 
 def forward(c, head, uri="/page"):
-    return c.get("/auth/forward", headers={**head, "X-Forwarded-Uri": uri,
-                                           "Sec-Fetch-Mode": "navigate", "Accept": "text/html"})
+    return c.get(
+        "/auth/forward", headers={**head, "X-Forwarded-Uri": uri, "Sec-Fetch-Mode": "navigate", "Accept": "text/html"}
+    )
 
 
 def gate_deleted(r, auth):
-    return any(v.startswith(f"{auth.cfg.gate_cookie_name}=;") and "Max-Age=0" in v
-               for v in r.headers.get_list("set-cookie"))
+    return any(
+        v.startswith(f"{auth.cfg.gate_cookie_name}=;") and "Max-Age=0" in v for v in r.headers.get_list("set-cookie")
+    )
 
 
-auth, app = instance(gate_token_enabled=True,
-                    forward_apps={"wiki.example.com": {"name": "Wiki", "logout": "app"}})
+auth, app = instance(gate_token_enabled=True, forward_apps={"wiki.example.com": {"name": "Wiki", "logout": "app"}})
 assert auth.cfg.forward_logout == "all" and auth.cfg.oidc_rp_logout is True
 ok("Gateway: default forward_logout=all, oidc_rp_logout=True")
 
@@ -94,8 +106,9 @@ ok("afterwards: wiki → 401 app-signed-out to the login page (not direct), app 
 
 page_html = c.get(loc.path + "?" + loc.query)
 assert page_html.status_code == 200, page_html.status_code
-assert "<h1>Anmelden bei Wiki</h1>" in page_html.text and "Weiter als anna" in page_html.text, \
-    re.findall(r"<h1>.*?</h1>|<button[^>]*>[^<]*", page_html.text)
+assert "<h1>Anmelden bei Wiki</h1>" in page_html.text and "Weiter als anna" in page_html.text, re.findall(
+    r"<h1>.*?</h1>|<button[^>]*>[^<]*", page_html.text
+)
 ok("login page instead of jump back (no loop): “Anmelden bei Wiki” with “Weiter als anna”")
 
 nxt = parse_qs(loc.query)["next"][0]
@@ -124,7 +137,9 @@ r = c2.get("/.tinysesam/logout?scope=all", headers=APP, follow_redirects=False)
 assert r.status_code == 303, r.status_code
 destination = urlsplit(r.headers["location"])
 q = parse_qs(destination.query)
-assert f"{destination.scheme}://{destination.netloc}{destination.path}" == META["end_session_endpoint"], r.headers["location"]
+assert f"{destination.scheme}://{destination.netloc}{destination.path}" == META["end_session_endpoint"], r.headers[
+    "location"
+]
 assert q["id_token_hint"] == ["eyJ.ID.TOKEN"] and q["client_id"] == ["main"], q
 assert q["post_logout_redirect_uri"] == ["https://app.example.com/.tinysesam/after-logout"], q
 assert not auth.store.get_session(token2), "the session must end"
@@ -137,14 +152,18 @@ assert r.status_code == 200 and "Abgemeldet" in r.text and gate_deleted(r, auth)
 assert "content='10;url=/'" in r.text, "mode direct (oidc_gateway): after 10 s back to the application"
 _pa, _papp = instance(forward_login="page")
 _pr = TestClient(_papp).get("/.tinysesam/after-logout", headers=APP, follow_redirects=False)
-assert "http-equiv=refresh" not in _pr.text and "Wieder anmelden" in _pr.text, "mode page: the page does not continue on its own"
+assert "http-equiv=refresh" not in _pr.text and "Wieder anmelden" in _pr.text, (
+    "mode page: the page does not continue on its own"
+)
 ok("after-logout without session: page “Abgemeldet” (no new round), gate cookie deleted")
 
 # Chain from the application (its RP logout → provider → after-logout): the session is still alive.
 c3, token3, _ = signed_in(auth, app, "cleo", id_token="eyJ.C")
 r = c3.get("/.tinysesam/after-logout", headers={**APP, "Sec-Fetch-Site": "same-site"}, follow_redirects=False)
 assert not auth.store.get_session(token3), "after-logout must end the still living session"
-assert r.status_code == 303 and r.headers["location"].startswith(META["end_session_endpoint"]), r.headers.get("location")
+assert r.status_code == 303 and r.headers["location"].startswith(META["end_session_endpoint"]), r.headers.get(
+    "location"
+)
 ok("after-logout with still living session (chain from the app): session ends")
 
 # From a foreign page: ask first (logout CSRF, F-07).
@@ -184,6 +203,7 @@ r = TestClient(app).get("/.tinysesam/logout", headers={**APP, "X-Forwarded-Host"
 assert r.status_code == 404
 ok("a host that this installation does not protect → 404")
 
+
 # ---------- Configuration check ----------
 def findings(**w):
     return config_check.check_config(TinySesamConfig(db_path=":memory:", **w))[0]
@@ -191,8 +211,9 @@ def findings(**w):
 
 assert any("forward_logout" in b for b in findings(forward_logout="only_here"))
 assert any("['logout']" in b for b in findings(forward_apps={"a.example.com": {"logout": "now"}}))
-assert not [b for b in findings(forward_logout="ask", forward_apps={"a.example.com": {"logout": "app"}})
-            if "logout" in b]
+assert not [
+    b for b in findings(forward_logout="ask", forward_apps={"a.example.com": {"logout": "app"}}) if "logout" in b
+]
 ok("configuration check: unknown logout mode (global and per app)")
 
 print("Logout-Modi OK")

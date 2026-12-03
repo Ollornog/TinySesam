@@ -22,8 +22,9 @@ def session_hash(self, token: str) -> str:
     a new row gets the active pepper. Without a pepper the store refuses — a plain digest is exactly what T-71
     closed, and a silent fallback to it would reopen it."""
     if not self.session_peppers:
-        raise RuntimeError("Store.session_peppers is not set: session digests need the pepper keyring "
-                           "(TinySesam sets it at startup).")
+        raise RuntimeError(
+            "Store.session_peppers is not set: session digests need the pepper keyring (TinySesam sets it at startup)."
+        )
     plain = hashlib.sha256((token or "").encode()).hexdigest()
     candidates = [self._session_digest(p, plain) for p in self.session_peppers]
     if len(candidates) == 1:
@@ -42,8 +43,9 @@ def token_digests(self, raw: str, kind: str) -> list:
     if kind not in self.TOKEN_KINDS:
         raise ValueError(f"unknown token kind {kind!r}")
     if not self.session_peppers:
-        raise RuntimeError("Store.session_peppers is not set: token digests need the pepper keyring "
-                           "(TinySesam sets it at startup).")
+        raise RuntimeError(
+            "Store.session_peppers is not set: token digests need the pepper keyring (TinySesam sets it at startup)."
+        )
     return [self._token_digest(p, kind, raw) for p in self.session_peppers]
 
 
@@ -58,8 +60,9 @@ def token_digest(self, raw: str, kind: str) -> str:
     if len(candidates) == 1 or where is None:
         return candidates[0]
     table, column = where
-    r = self._one(f"SELECT {column} AS h FROM {table} WHERE {column} IN ({','.join('?' * len(candidates))}) "
-                  "LIMIT 1", candidates)
+    r = self._one(
+        f"SELECT {column} AS h FROM {table} WHERE {column} IN ({','.join('?' * len(candidates))}) LIMIT 1", candidates
+    )
     return str(r["h"]) if r is not None else candidates[0]
 
 
@@ -73,42 +76,67 @@ def rewrite_api_key_digest(self, old: str, new: str) -> int:
 def tokens_live_before(self, when: int, now: int) -> tuple:
     """(one-time tokens, API keys) made up to `when` that may still carry a digest of a pepper retired at `when`:
     open one-time tokens not yet expired, and API keys neither revoked, expired nor used since (T-72)."""
-    magic = self._one("SELECT COUNT(*) AS n FROM magic_token WHERE created_at <= ? AND expires_at > ? "
-                      "AND used_at IS NULL", (when, now))["n"]
-    keys = self._one("SELECT COUNT(*) AS n FROM api_key WHERE created_at <= ? AND revoked = 0 "
-                     "AND (expires_at IS NULL OR expires_at > ?) AND (last_used IS NULL OR last_used <= ?)",
-                     (when, now, when))["n"]
+    magic = self._one(
+        "SELECT COUNT(*) AS n FROM magic_token WHERE created_at <= ? AND expires_at > ? AND used_at IS NULL",
+        (when, now),
+    )["n"]
+    keys = self._one(
+        "SELECT COUNT(*) AS n FROM api_key WHERE created_at <= ? AND revoked = 0 "
+        "AND (expires_at IS NULL OR expires_at > ?) AND (last_used IS NULL OR last_used <= ?)",
+        (when, now, when),
+    )["n"]
     return int(magic), int(keys)
 
 
 def sessions_live_before(self, when: int, now: int) -> int:
     """Sessions and app-host links created up to `when` that still run — what a pepper retired at `when` would
     end (their digest was made with it, T-71)."""
-    return int(self._one("SELECT (SELECT COUNT(*) FROM session WHERE created_at <= ? AND expires_at > ?) + "
-                         "(SELECT COUNT(*) FROM gate_link l JOIN session s ON s.token_hash = l.token_hash "
-                         "WHERE l.created_at <= ? AND s.expires_at > ?) AS n", (when, now, when, now))["n"])
+    return int(
+        self._one(
+            "SELECT (SELECT COUNT(*) FROM session WHERE created_at <= ? AND expires_at > ?) + "
+            "(SELECT COUNT(*) FROM gate_link l JOIN session s ON s.token_hash = l.token_hash "
+            "WHERE l.created_at <= ? AND s.expires_at > ?) AS n",
+            (when, now, when, now),
+        )["n"]
+    )
 
 
-def create_session(self, user_id, ttl_seconds, mfa_ok, method, ip=None, ua=None, remember=True,
-                   factors=None) -> str:
+def create_session(self, user_id, ttl_seconds, mfa_ok, method, ip=None, ua=None, remember=True, factors=None) -> str:
     token = secrets.token_urlsafe(32)
     now = _store._now()
-    self._exec("INSERT INTO session(token_hash, user_id, created_at, expires_at, mfa_ok, mfa_at, "
-               "method, factors_done, remember, ip, user_agent, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-               (self.session_hash(token), user_id, now, now + ttl_seconds, 1 if mfa_ok else 0,
-                (now if mfa_ok else None), method, json.dumps(list(factors or [])),
-                1 if remember else 0, ip, ua, now))
+    self._exec(
+        "INSERT INTO session(token_hash, user_id, created_at, expires_at, mfa_ok, mfa_at, "
+        "method, factors_done, remember, ip, user_agent, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            self.session_hash(token),
+            user_id,
+            now,
+            now + ttl_seconds,
+            1 if mfa_ok else 0,
+            (now if mfa_ok else None),
+            method,
+            json.dumps(list(factors or [])),
+            1 if remember else 0,
+            ip,
+            ua,
+            now,
+        ),
+    )
     return token
 
 
 def set_session_factors(self, handle, factors, mfa_ok=None):
     h = self._handle(handle)
     if mfa_ok is None:
-        self._exec("UPDATE session SET factors_done=?, mfa_at=? WHERE token_hash=?",
-                   (json.dumps(list(factors)), _store._now(), h))
+        self._exec(
+            "UPDATE session SET factors_done=?, mfa_at=? WHERE token_hash=?",
+            (json.dumps(list(factors)), _store._now(), h),
+        )
     else:
-        self._exec("UPDATE session SET factors_done=?, mfa_ok=?, mfa_at=? WHERE token_hash=?",
-                   (json.dumps(list(factors)), 1 if mfa_ok else 0, _store._now(), h))
+        self._exec(
+            "UPDATE session SET factors_done=?, mfa_ok=?, mfa_at=? WHERE token_hash=?",
+            (json.dumps(list(factors)), 1 if mfa_ok else 0, _store._now(), h),
+        )
 
 
 def get_session(self, token) -> Optional[sqlite3.Row]:
@@ -158,8 +186,10 @@ def set_session_end_others(self, handle):
 
 
 def set_session_mfa(self, handle, ok=True):
-    self._exec("UPDATE session SET mfa_ok=?, mfa_at=? WHERE token_hash=?",
-               (1 if ok else 0, (_store._now() if ok else None), self._handle(handle)))
+    self._exec(
+        "UPDATE session SET mfa_ok=?, mfa_at=? WHERE token_hash=?",
+        (1 if ok else 0, (_store._now() if ok else None), self._handle(handle)),
+    )
 
 
 def backdate_confirmation(self, token, at: int) -> None:
@@ -167,8 +197,10 @@ def backdate_confirmation(self, token, at: int) -> None:
 
     For a sign-in through a provider whose own sign-in lies further back (`auth_time`): the session is new, the
     confirmation is not."""
-    self._exec("UPDATE session SET mfa_at=MIN(COALESCE(mfa_at, ?), ?) WHERE token_hash=?",
-               (int(at), int(at), self.session_hash(token)))
+    self._exec(
+        "UPDATE session SET mfa_at=MIN(COALESCE(mfa_at, ?), ?) WHERE token_hash=?",
+        (int(at), int(at), self.session_hash(token)),
+    )
 
 
 def delete_session(self, token):
@@ -201,13 +233,17 @@ def rotate_session(self, handle, mercy_sec: int = 0) -> Optional[str]:
     old = self._handle(handle)
     token = secrets.token_urlsafe(32)
     new = self.session_hash(token)
-    columns = ("user_id, created_at, expires_at, mfa_ok, mfa_at, method, factors_done, "
-               "remember, ip, user_agent, last_seen, stay_chosen")
+    columns = (
+        "user_id, created_at, expires_at, mfa_ok, mfa_at, method, factors_done, "
+        "remember, ip, user_agent, last_seen, stay_chosen"
+    )
     with self._lock:
         try:
             cur = self.db.execute(
                 f"INSERT INTO session(token_hash, {columns}) SELECT ?, {columns} FROM session "
-                "WHERE token_hash=? AND successor IS NULL", (new, old))
+                "WHERE token_hash=? AND successor IS NULL",
+                (new, old),
+            )
             if cur.rowcount != 1:
                 self.db.rollback()
                 return None
@@ -220,8 +256,10 @@ def rotate_session(self, handle, mercy_sec: int = 0) -> Optional[str]:
             self.db.execute("DELETE FROM session_handle WHERE token_hash=?", (new,))
             self.db.execute("UPDATE session_handle SET token_hash=? WHERE token_hash=?", (new, old))
             if mercy_sec > 0:
-                self.db.execute("UPDATE session SET expires_at=MIN(expires_at, ?), mfa_at=NULL, "
-                                "successor=? WHERE token_hash=?", (_store._now() + int(mercy_sec), new, old))
+                self.db.execute(
+                    "UPDATE session SET expires_at=MIN(expires_at, ?), mfa_at=NULL, successor=? WHERE token_hash=?",
+                    (_store._now() + int(mercy_sec), new, old),
+                )
                 # An earlier predecessor that points to the old token now points to the new one —
                 # otherwise it would survive a sign-out of the new session.
                 self.db.execute("UPDATE session SET successor=? WHERE successor=?", (new, old))
@@ -255,8 +293,10 @@ def gc_sessions(self) -> int:
 def list_sessions(self, user_id=None):
     # Superseded tokens in the grace period (A-6) are not a session of their own. `public_handle`: the session handle
     # (T-105), None for a session without one.
-    query = ("SELECT s.*, h.handle AS public_handle FROM session s "
-             "LEFT JOIN session_handle h ON h.token_hash = s.token_hash WHERE s.successor IS NULL")
+    query = (
+        "SELECT s.*, h.handle AS public_handle FROM session s "
+        "LEFT JOIN session_handle h ON h.token_hash = s.token_hash WHERE s.successor IS NULL"
+    )
     if user_id is not None:
         return self._all(query + " AND s.user_id=? ORDER BY s.created_at DESC", (user_id,))
     return self._all(query + " ORDER BY s.created_at DESC")
@@ -267,8 +307,11 @@ def end_session_by_public_handle(self, user_id, handle) -> bool:
     the grace period. False when the account has no such session: a handle of another account ends nothing."""
     if not isinstance(handle, str) or not handle:
         return False
-    row = self._one("SELECT s.token_hash FROM session_handle h JOIN session s ON s.token_hash = h.token_hash "
-                    "WHERE h.handle=? AND s.user_id=? AND s.successor IS NULL", (handle, int(user_id)))
+    row = self._one(
+        "SELECT s.token_hash FROM session_handle h JOIN session s ON s.token_hash = h.token_hash "
+        "WHERE h.handle=? AND s.user_id=? AND s.successor IS NULL",
+        (handle, int(user_id)),
+    )
     if row is None:
         return False
     self.delete_session_by_handle(row["token_hash"])

@@ -13,6 +13,7 @@ Until H1 both SECURITY.md said TOTP secrets were stored unencrypted — wrong si
       every linked test file exists, every promise ID the page names is in the table; SECURITY.md en/de link the page.
       Self-probe: a promise without a link, a link to a missing test and an unknown ID are each reported
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -43,16 +44,34 @@ assert vault.PREFIX_V2 == "v2:" and vault.ENV_VAR == "TINYSESAM_SECRETS_KEY"
 vault_src = (ROOT / "tinysesam" / "vault.py").read_text(encoding="utf-8")
 assert "AES-256-GCM" in vault_src and "AESGCM" in vault_src
 for name, text in (("SECURITY.md", EN), ("SECURITY.de.md", DE)):
-    for must in ("AES-256-GCM", vault.ENV_VAR, "secrets_key_file", "<db>.key", "0.21.0", "ADR-9", "ADR-12",
-                 "TINYSESAM_GATE_KEY", "tinysesam keys rotate"):
+    for must in (
+        "AES-256-GCM",
+        vault.ENV_VAR,
+        "secrets_key_file",
+        "<db>.key",
+        "0.21.0",
+        "ADR-9",
+        "ADR-12",
+        "TINYSESAM_GATE_KEY",
+        "tinysesam keys rotate",
+    ):
         assert must in text, f"{name}: {must!r} missing"
     flat = " ".join(text.split()).lower()
-    for wrong in ("stored unencrypted", "liegen unverschlüsselt", "is planned (t-13", "ist geplant (t-13",
-                  "same key derives the signing key", "aus demselben schlüssel entsteht", "rotation) does not exist",
-                  "rotation) gibt es noch nicht"):
+    for wrong in (
+        "stored unencrypted",
+        "liegen unverschlüsselt",
+        "is planned (t-13",
+        "ist geplant (t-13",
+        "same key derives the signing key",
+        "aus demselben schlüssel entsteht",
+        "rotation) does not exist",
+        "rotation) gibt es noch nicht",
+    ):
         assert wrong not in flat, f"{name} still says {wrong!r}"
-ok("SECURITY.md en/de: vault as built (AES-256-GCM, TINYSESAM_SECRETS_KEY, <db>.key, own gate key, rotation), "
-   "no 'unencrypted', no 'derived', no 'no rotation'")
+ok(
+    "SECURITY.md en/de: vault as built (AES-256-GCM, TINYSESAM_SECRETS_KEY, <db>.key, own gate key, rotation), "
+    "no 'unencrypted', no 'derived', no 'no rotation'"
+)
 
 # ---------- (b) deadlines ↔ the image scan ----------
 assert re.search(r"\| Critical \| \*\*7 days\*\* \|", EN) and re.search(r"\| High \| \*\*30 days\*\* \|", EN)
@@ -64,8 +83,13 @@ i_exc = next(i for i, s in enumerate(steps) if "scripts/_grype_exceptions.py" in
 i_scan = next(i for i, s in enumerate(steps) if "anchore/scan-action@" in s)
 assert i_exc < i_scan, "the exceptions must be checked BEFORE the scan"
 scan = steps[i_scan]
-for must in ("image: tinysesam-probe:local", "fail-build: true", "severity-cutoff: high", "only-fixed: true",
-             "config: .grype.yaml"):
+for must in (
+    "image: tinysesam-probe:local",
+    "fail-build: true",
+    "severity-cutoff: high",
+    "only-fixed: true",
+    "config: .grype.yaml",
+):
     assert must in scan, f"release.yml image scan without {must!r}"
 assert re.search(r"anchore/scan-action@[0-9a-f]{40}\b", scan), "scan-action not pinned by SHA"
 assert "continue-on-error" not in probe
@@ -74,24 +98,28 @@ assert "continue-on-error" not in probe
 # its own build. The job stays red through the failed step itself — no continue-on-error (above).
 caddy_build = next(s for s in steps if 'name: "Caddy image: build' in s)
 caddy_scan = next(s for s in steps if 'name: "Caddy image: scan' in s)
-assert re.search(r"^\s*if: \$\{\{ !cancelled\(\) \}\}$", caddy_build, re.M) and "id: build-caddy" in caddy_build, \
+assert re.search(r"^\s*if: \$\{\{ !cancelled\(\) \}\}$", caddy_build, re.M) and "id: build-caddy" in caddy_build, (
     "the Caddy build is skipped when a gateway step is red"
-assert "if: ${{ !cancelled() && steps.build-caddy.outcome == 'success' }}" in caddy_scan, \
+)
+assert "if: ${{ !cancelled() && steps.build-caddy.outcome == 'success' }}" in caddy_scan, (
     "the Caddy scan is skipped when a gateway step is red, or runs without its build"
+)
 assert "if: always()" in next(s for s in steps if "--report" in s), "the report step must run after a red scan"
-ok("deadlines named (en/de); image scan: fixable ≥ high fails, exceptions from .grype.yaml checked before the scan; "
-   "the Caddy image is built and scanned also after a red gateway step")
+ok(
+    "deadlines named (en/de); image scan: fixable ≥ high fails, exceptions from .grype.yaml checked before the scan; "
+    "the Caddy image is built and scanned also after a red gateway step"
+)
 
 # ---------- (c) the exception check ----------
 import _grype_exceptions as ge  # noqa: E402
 
 today = dt.date(2026, 11, 20)
-rule = '''ignore:
+rule = """ignore:
   - vulnerability: CVE-1
     package:
       name: x
     reason: "until {d}: because"
-'''
+"""
 assert ge.problems(rule.format(d="2026-12-07"), today) == []
 assert ge.problems(rule.format(d="2026-11-20"), today) == []
 assert "expired" in ge.problems(rule.format(d="2026-11-19"), today)[0]
@@ -109,11 +137,15 @@ assert all(not ge.problems(shipped, d) for d in until), "a shipped exception is 
 if until:
     with contextlib.redirect_stdout(io.StringIO()) as _cli:
         assert ge.main(["--today", min(until).isoformat()]) == 0, "a shipped exception is refused on its last day"
-        assert ge.main(["--today", (max(until) + dt.timedelta(days=1)).isoformat()]) == 1, \
+        assert ge.main(["--today", (max(until) + dt.timedelta(days=1)).isoformat()]) == 1, (
             "an expired exception does not turn the check red"
+        )
     assert "expired" in _cli.getvalue()
-ok(f"_grype_exceptions: no end / expired / > 31 days each refused; .grype.yaml well-formed ({n_rules} rule(s)); "
-   "the CLI is red the day after the deadline")
+ok(
+    f"_grype_exceptions: no end / expired / > 31 days each refused; .grype.yaml well-formed ({n_rules} rule(s)); "
+    "the CLI is red the day after the deadline"
+)
+
 
 # ---------- (d) no exception that matches nothing (T-59) ----------
 # After the scans: a rule that no ignored match in any report names has outlived its reason. The zlib rule for
@@ -127,8 +159,9 @@ _ok_rule = rule.format(d="2026-12-07")
 assert ge.unmatched(_ok_rule, [_report(_hit)]) == []
 assert ge.unmatched(_ok_rule, [_report(), _report(_hit)]) == [], "a rule needs a match in ONE of the reports"
 assert "matches nothing" in ge.unmatched(_ok_rule, [_report({"namespace": "", "fix-state": "not-fixed"})])[0]
-assert ge.unmatched(_ok_rule, [_report({"vulnerability": "CVE-1", "package": {"name": "y"}})]), \
+assert ge.unmatched(_ok_rule, [_report({"vulnerability": "CVE-1", "package": {"name": "y"}})]), (
     "the same CVE in a different package is not the excepted finding"
+)
 assert ge.unmatched("ignore: []\n", [_report(_hit)]) == []
 with tempfile.TemporaryDirectory() as _d:
     _p = Path(_d, "r.json")
@@ -147,8 +180,10 @@ for i in scans:
     _id = re.search(r"^\s+id: (\S+)", steps[i], re.M)
     assert _id and "output-format: json" in steps[i], f"scan step {i} without id or JSON report"
     assert f"steps.{_id.group(1)}.outputs.json" in steps[i_after], f"the report of {_id.group(1)} is not checked"
-ok("_grype_exceptions --report: a rule without a match in any image is refused, a missing report too; "
-   "runs after both scans with always()")
+ok(
+    "_grype_exceptions --report: a rule without a match in any image is refused, a missing report too; "
+    "runs after both scans with always()"
+)
 
 # ---------- (e) the threat model: every promise names the test that holds it ----------
 PROMISE_ROW = re.compile(r"^\| *(P\d+) *\|")
@@ -186,15 +221,19 @@ def promise_problems(text: str, root: Path) -> list:
 MODEL = (ROOT / "docs" / "threat-model.md").read_text(encoding="utf-8")
 assert promise_problems(MODEL, ROOT) == [], promise_problems(MODEL, ROOT)
 first = next(line for line in MODEL.splitlines() if PROMISE_ROW.match(line))
-probes = {"no link": MODEL.replace(first, TEST_LINK.sub("](nowhere)", first)),
-          "missing test": MODEL.replace(first, first.replace("](../tests/test_", "](../tests/test_gone_")),
-          "unknown ID": MODEL + "\nSee P999.\n",
-          "no ID": MODEL.replace(first, "| x" + first[first.index(" |"):])}
+probes = {
+    "no link": MODEL.replace(first, TEST_LINK.sub("](nowhere)", first)),
+    "missing test": MODEL.replace(first, first.replace("](../tests/test_", "](../tests/test_gone_")),
+    "unknown ID": MODEL + "\nSee P999.\n",
+    "no ID": MODEL.replace(first, "| x" + first[first.index(" |") :]),
+}
 for what, text in probes.items():
     assert promise_problems(text, ROOT), f"self-probe {what}: the broken page passed"
 for name, text in (("SECURITY.md", EN), ("SECURITY.de.md", DE)):
     assert "threat-model.md" in text, f"{name} does not link the threat model"
-ok(f"threat model: {sum(1 for x in MODEL.splitlines() if PROMISE_ROW.match(x))} promises, each with an existing test; self-probes (no link, missing "
-   "test, unknown ID, no ID) caught; SECURITY.md en/de link it")
+ok(
+    f"threat model: {sum(1 for x in MODEL.splitlines() if PROMISE_ROW.match(x))} promises, each with an existing test; self-probes (no link, missing "
+    "test, unknown ID, no ID) caught; SECURITY.md en/de link it"
+)
 
 print("\nSECURITY DOC OK ✅")

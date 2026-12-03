@@ -8,6 +8,7 @@ Done criteria from the backlog entry, each pinned here:
 * self-request off ⇒ `/auth/magic/request` is 404, while issued links still redeem;
 * `config_check`: the mailer is only needed for the self-request.
 """
+
 import os
 import re
 import tempfile
@@ -28,9 +29,16 @@ JSON = {"Accept": "application/json"}
 
 
 def build(**over):
-    cfg = dict(csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-               passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-               magiclink_enabled=True, base_url=BASE)
+    cfg = dict(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        magiclink_enabled=True,
+        base_url=BASE,
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     auth.set_security("password_min_length_single_factor", 8)
@@ -40,6 +48,7 @@ def build(**over):
     @app.get("/who")
     def who(u=Depends(auth.require_user)):
         return {"u": u["username"]}
+
     return auth, app
 
 
@@ -80,7 +89,7 @@ ok("self-request off: GET and POST /auth/magic/request answer 404")
 
 page = guest.get("/auth/login").text
 assert "/auth/magic/request" not in page and "Email me a sign-in link" not in page, page[:400]
-ok("self-request off: the login page shows no \"email me a link\" button")
+ok('self-request off: the login page shows no "email me a link" button')
 
 link = auth.create_signin_link(bob, next="/who")
 assert link["url"].startswith(BASE + "/auth/magic/"), link
@@ -106,15 +115,19 @@ assert any("magiclink_enabled=True" in w and "smtp_host" in w for w in warn_on),
 assert not any("smtp_host" in w for w in warn_off), warn_off
 ok("config_check: no mailer warning without the self-request, unchanged with it")
 
-chain = TinySesamConfig(magiclink_enabled=True, magiclink_self_request=False, base_url=BASE,
-                        login_chain=["magic"]).validate()
+chain = TinySesamConfig(
+    magiclink_enabled=True, magiclink_self_request=False, base_url=BASE, login_chain=["magic"]
+).validate()
 assert any("magiclink_self_request=False" in w for w in chain), chain
 ok("config_check: a chain step 'magic' without self-request is named")
 
 # Still mandatory: links are absolute addresses, built only from base_url.
 try:
-    TinySesam(TinySesamConfig(magiclink_enabled=True, magiclink_self_request=False,
-                              db_path=os.path.join(tempfile.mkdtemp(), "t.db")))
+    TinySesam(
+        TinySesamConfig(
+            magiclink_enabled=True, magiclink_self_request=False, db_path=os.path.join(tempfile.mkdtemp(), "t.db")
+        )
+    )
     raise AssertionError("magiclink without base_url must not start")
 except Exception as e:
     assert "base_url" in str(e), e
@@ -156,6 +169,7 @@ else:
     import base64 as _b64
     import subprocess as _sp
     import sys as _sys
+
     _svg = _b64.b64decode(res["qr"].split(",", 1)[1]).decode()
     _code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
     _code.add_data(res["url"])
@@ -172,19 +186,30 @@ else:
     assert "style" not in _svg and "<script" not in _svg and "on" not in re.sub(r"[^ ]+='[^']*'", "", _svg), _svg[:200]
     assert set(re.findall(r"#[0-9a-fA-F]{3,6}\b", _svg)) == {"#fff"}, re.findall(r"#[0-9a-fA-F]{3,6}\b", _svg)
     # Without Pillow (and without pypng): the QR still comes — measured in a process where both cannot be imported.
-    _no_pillow = "\n".join((
-        "import sys; sys.modules['PIL'] = None; sys.modules['png'] = None",
-        "from tinysesam import totp; u = totp.qr_data_uri('https://auth.example.com/x')",
-        "assert u and u.startswith('data:image/svg+xml;base64,'), u",
-        "assert not any(m == 'PIL' or m.startswith('PIL.') for m in sys.modules if sys.modules[m])"))
-    _probe = _sp.run([_sys.executable, "-c", _no_pillow], capture_output=True, text=True,
-                     cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    _no_pillow = "\n".join(
+        (
+            "import sys; sys.modules['PIL'] = None; sys.modules['png'] = None",
+            "from tinysesam import totp; u = totp.qr_data_uri('https://auth.example.com/x')",
+            "assert u and u.startswith('data:image/svg+xml;base64,'), u",
+            "assert not any(m == 'PIL' or m.startswith('PIL.') for m in sys.modules if sys.modules[m])",
+        )
+    )
+    _probe = _sp.run(
+        [_sys.executable, "-c", _no_pillow],
+        capture_output=True,
+        text=True,
+        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    )
     assert _probe.returncode == 0, _probe.stderr[-800:]
     ok("the QR is SVG: the path is exactly qrcode's matrix, no style/script/colour, drawn without Pillow")
 
 line = audit_events(auth, "signin_link_issue")
-assert line and line[0]["username"] == "bob" and "actor=admin" in (line[0]["detail"] or "") \
-    and "ttl_min=30" in line[0]["detail"], [dict(a) for a in line]
+assert (
+    line
+    and line[0]["username"] == "bob"
+    and "actor=admin" in (line[0]["detail"] or "")
+    and "ttl_min=30" in line[0]["detail"]
+), [dict(a) for a in line]
 ok("audit: signin_link_issue under the account, with the admin as actor")
 
 # Host header does not get into the link: base_url wins.
@@ -300,8 +325,9 @@ ok("panel button and route only with magiclink_enabled")
 # The mechanics of the request with bob, an account without a second factor: that needs the switch
 # `qr_login_require_second_factor=False` since H2 (T-44) — the default refusal and the number
 # matching are measured in tests/test_h2_hardening.py.
-auth, app = build(magiclink_enabled=False, qr_login_enabled=True, apikey_enabled=True,
-                  qr_login_require_second_factor=False)
+auth, app = build(
+    magiclink_enabled=False, qr_login_enabled=True, apikey_enabled=True, qr_login_require_second_factor=False
+)
 auth.ensure_admin("admin", "adminpw12345")
 auth.create_user("bob", password="bobpw12345")
 auth.create_user("tina", password="tinapw12345")
@@ -348,7 +374,9 @@ r = TestClient(app).get(f"/auth/qr/approve?code={code}", follow_redirects=False)
 assert r.status_code == 303 and r.headers["location"].startswith("/auth/login?next="), r.headers.get("location")
 assert TestClient(app).post("/auth/qr/approve", data={"code": code, "match": MATCH.get(code, "")}).status_code == 401
 key = auth.create_api_key(bob, name="ci")["key"]
-r = TestClient(app).post("/auth/qr/approve", data={"code": code, "match": MATCH.get(code, "")}, headers={"Authorization": f"Bearer {key}"})
+r = TestClient(app).post(
+    "/auth/qr/approve", data={"code": code, "match": MATCH.get(code, "")}, headers={"Authorization": f"Bearer {key}"}
+)
 assert r.status_code == 401, r.status_code
 half = TestClient(app)
 r = half.post("/auth/login", data={"username": "tina", "password": "tinapw12345"}, follow_redirects=False)

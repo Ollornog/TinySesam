@@ -22,6 +22,7 @@ of an app password can never equal the digest of an OAuth token with the same te
 argon2: the secret has 124 bits of entropy (nothing to stretch), and a client sends it with every request — a
 WebDAV sync of a thousand files would otherwise cost a thousand argon2 runs.
 """
+
 from __future__ import annotations
 
 import base64
@@ -58,7 +59,7 @@ MAX_NAME = 80
 def generate() -> str:
     """A new app password in its display form: ``xxxxx-xxxxx-xxxxx-xxxxx-xxxxx``."""
     raw = "".join(secrets.choice(ALPHABET) for _ in range(LENGTH))
-    return "-".join(raw[i:i + GROUP_LENGTH] for i in range(0, LENGTH, GROUP_LENGTH))
+    return "-".join(raw[i : i + GROUP_LENGTH] for i in range(0, LENGTH, GROUP_LENGTH))
 
 
 def normalize(text: str) -> Optional[str]:

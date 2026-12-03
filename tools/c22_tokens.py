@@ -10,6 +10,7 @@ The header names the C22 commit, so a reader knows which state the list describe
 
 Nothing in TinySesam's runtime or CI reads the C22 repository; only this list is versioned.
 """
+
 import argparse
 import glob
 import os
@@ -34,14 +35,14 @@ def tokens_of(css: str) -> set:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("c22", help="path of a C22 checkout with built pack stylesheets")
-    parser.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "tests", "fixtures",
-                                                      "c22_tokens.txt"))
+    parser.add_argument(
+        "--out", default=os.path.join(os.path.dirname(__file__), "..", "tests", "fixtures", "c22_tokens.txt")
+    )
     parser.add_argument("--commit", help="C22 commit to name in the header (for an export without .git)")
     args = parser.parse_args()
     packs = sorted(glob.glob(os.path.join(args.c22, "c22", "static", "css", "c22-*.css")))
     if not packs:
-        print("no c22/static/css/c22-*.css — build the packs in C22 first (scripts/build-gallery.sh)",
-              file=sys.stderr)
+        print("no c22/static/css/c22-*.css — build the packs in C22 first (scripts/build-gallery.sh)", file=sys.stderr)
         return 1
     sets = []
     for path in packs:
@@ -50,11 +51,15 @@ def main() -> int:
     common = sorted(set.intersection(*sets))
     sha = args.commit
     try:
-        sha = sha or subprocess.run(["git", "-C", args.c22, "rev-parse", "HEAD"], capture_output=True, text=True,
-                             check=True).stdout.strip()
+        sha = (
+            sha
+            or subprocess.run(
+                ["git", "-C", args.c22, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+            ).stdout.strip()
+        )
     except (OSError, subprocess.CalledProcessError):
         sha = "unknown (not a git checkout)"
-    names = ", ".join(os.path.basename(p)[len("c22-"):-len(".css")] for p in packs)
+    names = ", ".join(os.path.basename(p)[len("c22-") : -len(".css")] for p in packs)
     with open(args.out, "w", encoding="utf-8") as f:
         f.write("# C22 token names defined by every pack on :root/.dark — read by tests/test_c22_adapter.py.\n")
         f.write(f"# C22 commit: {sha}\n")

@@ -9,6 +9,7 @@ An export is a single-tenant TinySesam backup: the database copy and, beside it,
 keyring as a keyring file (mode 0600), each key noted `tenant:<id>`. It opens anywhere with `secrets_key_file` set to
 that file, and `restore_tenant` takes it back — into the same tenant only.
 """
+
 from __future__ import annotations
 
 import os
@@ -24,6 +25,7 @@ from .errors import ConfigError
 
 #: The note on every key of an export's key file: the tenant it belongs to.
 NOTE = "tenant:"
+
 
 def read_only(path: str) -> sqlite3.Connection:
     return sqlite3.connect(f"file:{quote(os.path.abspath(path))}?mode=ro", uri=True)
@@ -48,8 +50,9 @@ def wrapped_of(hoster_db: str, tenant_id: str) -> list:
     try:
         if db.execute("SELECT 1 FROM tenant WHERE id=?", (tenant_id,)).fetchone() is None:
             raise KeyError(tenant_id)
-        return [r[0] for r in db.execute("SELECT wrapped FROM tenant_key WHERE tenant_id=? ORDER BY position",
-                                         (tenant_id,))]
+        return [
+            r[0] for r in db.execute("SELECT wrapped FROM tenant_key WHERE tenant_id=? ORDER BY position", (tenant_id,))
+        ]
     finally:
         db.close()
 
@@ -66,6 +69,7 @@ def export(db: str, destination: str, tenant_id: str, ring: Optional["_keys.Keyr
     """Consistent copy of a tenant's database (also while it serves) plus its key file; `ring` None: `main`, whose key
     is the instance key and is never written out. Nothing is overwritten."""
     from .store import Store
+
     key_file = destination + ".key" if ring is not None else None
     for path in (destination, key_file):
         if path and os.path.exists(path):
@@ -86,6 +90,7 @@ def check_backup(source: str, ring: Optional["_keys.Keyring"]) -> dict:
     """A backup worth restoring: readable, `integrity_check` ok, a schema this version knows, and every stored secret
     under a key of `ring` (None: `main`, checked against nothing here — its key is the instance key)."""
     from .store import Store
+
     if not os.path.exists(source):
         raise Refused("invalid", f"No backup at {source}.")
     try:
@@ -108,18 +113,24 @@ def check_backup(source: str, ring: Optional["_keys.Keyring"]) -> dict:
     if schema > Store.SCHEMA_VERSION:
         raise Refused("invalid", f"The backup carries schema {schema}, this version knows {Store.SCHEMA_VERSION}.")
     if ring is not None and not kids <= set(ring.kids()):
-        raise Refused("key_mismatch", f"The backup holds secrets under key(s) {', '.join(sorted(kids - set(ring.kids())))} "
-                                      "the key file does not have — restore it with the key file of its export.")
+        raise Refused(
+            "key_mismatch",
+            f"The backup holds secrets under key(s) {', '.join(sorted(kids - set(ring.kids())))} "
+            "the key file does not have — restore it with the key file of its export.",
+        )
     return {"accounts": int(accounts), "schema": int(schema)}
 
 
 def key_file_ring(path: str, tenant_id: str) -> "_keys.Keyring":
     """The keyring of an export's key file — refused when its keys are noted for another tenant."""
     keys = _keys.read_file(_keys.VAULT, path, "key file")
-    others = {k.note[len(NOTE):] for k in keys if k.note.startswith(NOTE)} - {tenant_id}
+    others = {k.note[len(NOTE) :] for k in keys if k.note.startswith(NOTE)} - {tenant_id}
     if others:
-        raise Refused("other_tenant", f"The key file {path} belongs to the tenant {sorted(others)[0]!r}, not "
-                                      f"{tenant_id!r} — an export is restored into its own tenant only.")
+        raise Refused(
+            "other_tenant",
+            f"The key file {path} belongs to the tenant {sorted(others)[0]!r}, not "
+            f"{tenant_id!r} — an export is restored into its own tenant only.",
+        )
     return _keys.Keyring(_keys.VAULT, keys, "file", path)
 
 
@@ -138,6 +149,7 @@ def retire_keys(hoster, instance, db: str, tenant_id: str, kids: Optional[list] 
     """Remove a tenant's previous keys (`kids`: only these) that no stored value of its file names any more. Returns
     (retired key IDs, refusals); a key a value still needs stays, with the reason in the refusals."""
     from .store import Store
+
     ring = ring_of(instance, tenant_id, hoster.wrapped_keys(tenant_id))
     counts: dict = {}
     conn = read_only(db)
@@ -154,8 +166,10 @@ def retire_keys(hoster, instance, db: str, tenant_id: str, kids: Optional[list] 
             keep.append(k)
         elif counts.get(k.kid) or old:
             keep.append(k)
-            refusals.append(f"{k.kid}: {counts.get(k.kid) or old} stored value(s) still need it — "
-                            f"`tinysesam keys reencrypt --tenant {tenant_id}`")
+            refusals.append(
+                f"{k.kid}: {counts.get(k.kid) or old} stored value(s) still need it — "
+                f"`tinysesam keys reencrypt --tenant {tenant_id}`"
+            )
         else:
             retired.append(k.kid)
     if retired:
@@ -170,13 +184,19 @@ def rotate(hoster, instance, db: str, tenant_id: str, actor: str) -> dict:
     "retired", "kept"}` — `kept`: a previous key a value still needs, with the reason (none, unless a value lies where
     `reencrypt` does not look; it stays until `keys retire`)."""
     from .store import Store
+
     ring = add_key(hoster, instance, tenant_id)
     done = reencrypt_file(db, tenant_id, ring)
     retired, kept = retire_keys(hoster, instance, db, tenant_id)
     store = Store(db)
     try:
-        store.audit_log("key_rotated", None, None, f"purpose=vault kid={ring.active.kid} tenant={tenant_id} "
-                                                   f"retired={','.join(retired) or '-'} source={actor or 'library'}")
+        store.audit_log(
+            "key_rotated",
+            None,
+            None,
+            f"purpose=vault kid={ring.active.kid} tenant={tenant_id} "
+            f"retired={','.join(retired) or '-'} source={actor or 'library'}",
+        )
     finally:
         store.close()
     return {"kid": ring.active.kid, "reencrypted": done, "retired": retired, "kept": kept}
@@ -189,14 +209,16 @@ def key_step(a, store) -> dict:
     "retired", "refusals"}`. The same steps as for the instance key, with a restart and `keys reencrypt --tenant` in
     between; each is an audit line in the tenant's file, a rotation also an event of the hoster database."""
     from ._hoster_store import HosterStore
+
     cfg = load_config(a.config)
     instance = instance_vault(cfg.db_path, cfg.secrets_key_file)
     hoster = HosterStore(settings(cfg)[0])
     try:
         if a.action == "rotate":
             ring = add_key(hoster, instance, a.tenant)
-            store.audit_log("key_rotated", None, None, f"purpose=vault kid={ring.active.kid} tenant={a.tenant} "
-                                                       "source=cli")
+            store.audit_log(
+                "key_rotated", None, None, f"purpose=vault kid={ring.active.kid} tenant={a.tenant} source=cli"
+            )
             hoster.add_event("tenant.key_rotated", a.tenant, "cli", {"kid": ring.active.kid})
             return {"kid": ring.active.kid, "previous": ring.previous[0].kid}
         ring = ring_of(instance, a.tenant, hoster.wrapped_keys(a.tenant))
@@ -214,12 +236,13 @@ def key_step(a, store) -> dict:
 def replace_file(source: str, db: str) -> None:
     """The order of `tinysesam restore`: -wal/-shm away first, then the copy (mode 0600) — atomically in place."""
     from .store import Store
+
     between = f"{db}.restore-{os.getpid()}"
     shutil.copyfile(source, between)
     try:
         os.chmod(between, Store.FILE_PERMISSIONS)
     except OSError:
-        pass   # a file system without Unix permissions — the copy itself is complete
+        pass  # a file system without Unix permissions — the copy itself is complete
     for rest in ("-wal", "-shm"):
         if os.path.exists(db + rest):
             os.remove(db + rest)
@@ -232,16 +255,19 @@ def load_config(spec: str):
     `tinysesam diagnose`. Default: `TINYSESAM_CONFIG`."""
     spec = spec or os.environ.get("TINYSESAM_CONFIG", "")
     if not spec:
-        raise ConfigError("--config: the configuration with [tenants] (a TOML file or module:attr), or set "
-                          "TINYSESAM_CONFIG")
+        raise ConfigError(
+            "--config: the configuration with [tenants] (a TOML file or module:attr), or set TINYSESAM_CONFIG"
+        )
     if spec.endswith(".toml"):
         from ._server_config import FileError, config_from_file
+
         try:
             cfg = config_from_file(spec, {})
         except FileError as e:
             raise ConfigError(str(e)) from None
     else:
         from ._diagnose import _load_config
+
         cfg = _load_config(spec)
     if not cfg.tenants:
         raise ConfigError(f"{spec}: no [tenants] table — without tenants use --db")
@@ -269,18 +295,34 @@ def run(argv: list, prog: str = "tinysesam tenants", passwd=None) -> int:
     so that this module does not import the command line)."""
     import argparse
     import sys
-    ap = argparse.ArgumentParser(prog=prog, description="The tenants of an instance (T-177): list them, export one "
-                                 "tenant's database with its key, restore one tenant. Never prints key material.")
+
+    ap = argparse.ArgumentParser(
+        prog=prog,
+        description="The tenants of an instance (T-177): list them, export one "
+        "tenant's database with its key, restore one tenant. Never prints key material.",
+    )
     sub = ap.add_subparsers(dest="action", required=True)
-    for name, text in (("list", "every tenant with state and host names (read-only)"),
-                       ("export", "a consistent copy of one tenant's database plus <destination>.key (its own key) — "
-                                  "also while the service runs; writes nothing else"),
-                       ("restore", "replace one tenant's database and key by an export — stop the service first"),
-                       ("admin", "a hoster administrator (T-173): an owner account of the tenant hoster — created if "
-                                 "missing — and its password (the hoster panel's first sign-in)")):
+    for name, text in (
+        ("list", "every tenant with state and host names (read-only)"),
+        (
+            "export",
+            "a consistent copy of one tenant's database plus <destination>.key (its own key) — "
+            "also while the service runs; writes nothing else",
+        ),
+        ("restore", "replace one tenant's database and key by an export — stop the service first"),
+        (
+            "admin",
+            "a hoster administrator (T-173): an owner account of the tenant hoster — created if "
+            "missing — and its password (the hoster panel's first sign-in)",
+        ),
+    ):
         p = sub.add_parser(name, help=text, description=text)
-        p.add_argument("--config", default="", help="the configuration with [tenants]: a TOML file of the server or "
-                                                    "module:attr (default: TINYSESAM_CONFIG)")
+        p.add_argument(
+            "--config",
+            default="",
+            help="the configuration with [tenants]: a TOML file of the server or "
+            "module:attr (default: TINYSESAM_CONFIG)",
+        )
         if name == "admin":
             p.add_argument("username", help="the hoster administrator's username")
             p.add_argument("--stdin", action="store_true", help="read the password from standard input")
@@ -304,15 +346,21 @@ def run(argv: list, prog: str = "tinysesam tenants", passwd=None) -> int:
             db = hoster_admin(cfg, a.username)
             print(f"'{a.username}' is a hoster administrator (owner of the tenant hoster).", file=sys.stderr)
             if passwd is None:
-                raise ConfigError("tenants admin: the password is set through the command line (tinysesam tenants "
-                                  "admin …)")
+                raise ConfigError(
+                    "tenants admin: the password is set through the command line (tinysesam tenants admin …)"
+                )
             return passwd([a.username, "--db", db] + (["--stdin"] if a.stdin else []))
         db, ring, hoster_db = tenant_target(cfg, a.tenant)
         if a.action == "export":
             out = export(db, a.destination, a.tenant, None if a.tenant == MAIN else ring)
-            print(f"Exported the tenant {a.tenant}: {out['file']} ({out['bytes']} bytes, mode 0600)"
-                  + (f", its key in {out['key_file']} (mode 0600) — keep the two apart." if out["key_file"] else
-                     ". The tenant main keeps the instance key: back it up separately (it is not in the export)."))
+            print(
+                f"Exported the tenant {a.tenant}: {out['file']} ({out['bytes']} bytes, mode 0600)"
+                + (
+                    f", its key in {out['key_file']} (mode 0600) — keep the two apart."
+                    if out["key_file"]
+                    else ". The tenant main keeps the instance key: back it up separately (it is not in the export)."
+                )
+            )
             return 0
         new_ring = None if a.tenant == MAIN else key_file_ring(a.key_file or a.source + ".key", a.tenant)
         found = check_backup(a.source, new_ring)
@@ -323,18 +371,22 @@ def run(argv: list, prog: str = "tinysesam tenants", passwd=None) -> int:
                 print("Aborted.")
                 return 1
         from ._hoster_store import HosterStore
+
         hoster = HosterStore(hoster_db)
         try:
             if new_ring is not None:
                 instance = instance_vault(cfg.db_path, cfg.secrets_key_file)
-                hoster.replace_keys(a.tenant, [wrap(instance, a.tenant, i, k.material)
-                                               for i, k in enumerate(new_ring.keys)])
+                hoster.replace_keys(
+                    a.tenant, [wrap(instance, a.tenant, i, k.material) for i, k in enumerate(new_ring.keys)]
+                )
             replace_file(a.source, db)
             hoster.add_event("tenant.restored", a.tenant, "cli", found)
         finally:
             hoster.close()
-        print(f"Restored the tenant {a.tenant}: {db} (mode 0600); the other tenants are untouched. Start the "
-              "service again.")
+        print(
+            f"Restored the tenant {a.tenant}: {db} (mode 0600); the other tenants are untouched. Start the "
+            "service again."
+        )
         return 0
     except (ConfigError, Refused, KeyError, OSError) as e:
         print(str(e), file=sys.stderr)
@@ -348,10 +400,12 @@ def hoster_admin(cfg, username: str) -> str:
     database of the tenant `hoster`."""
     from ._hoster_store import HOSTER
     from .store import Store, name_invalid
+
     db, _ring, _hoster_db = tenant_target(cfg, HOSTER)
     if not os.path.exists(db):
-        raise ConfigError(f"No database of the tenant hoster at {db} — set tenants.hoster_host and start the service "
-                          "once.")
+        raise ConfigError(
+            f"No database of the tenant hoster at {db} — set tenants.hoster_host and start the service once."
+        )
     if not username or len(username) > 150 or name_invalid(username) or username != username.strip():
         raise ConfigError(f"username {username!r}: at most 150 characters, no control characters or outer spaces")
     store = Store(db)

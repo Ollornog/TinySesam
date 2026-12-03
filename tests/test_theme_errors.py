@@ -1,4 +1,5 @@
 """G1/G2: zentraler Theming-Hook (brand_css) + themed Fehlerseiten (install_error_pages)."""
+
 import os
 import tempfile
 from fastapi import FastAPI, Depends, HTTPException
@@ -12,9 +13,20 @@ def ok(name):
 
 BRAND = "body{background:#123456}.card{border-color:#abcdef}"
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(db_path=db, rp_name="Test", lang="de", brand_css=BRAND,
-                                 passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-                                 csrf_enabled=False, pin_enabled=True, allow_signup=True))
+auth = TinySesam(
+    TinySesamConfig(
+        db_path=db,
+        rp_name="Test",
+        lang="de",
+        brand_css=BRAND,
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        csrf_enabled=False,
+        pin_enabled=True,
+        allow_signup=True,
+    )
+)
 auth.ensure_admin("admin", "dummy123")
 app = FastAPI()
 app.include_router(auth.router())
@@ -83,10 +95,21 @@ import tempfile as _tf
 from tinysesam.admin import render_panel as _rp
 
 _db = _os.path.join(_tf.mkdtemp(), "t.db")
-_a = TinySesam(TinySesamConfig(db_path=_db, csrf_enabled=False, lang="de", passkey_enabled=False,
-                               allow_signup=True, magiclink_enabled=True, brand_icon="/logo.png",
-                               base_url="https://auth.example.com"))
-_app = FastAPI(); _app.include_router(_a.router()); _a.install_error_pages(_app)
+_a = TinySesam(
+    TinySesamConfig(
+        db_path=_db,
+        csrf_enabled=False,
+        lang="de",
+        passkey_enabled=False,
+        allow_signup=True,
+        magiclink_enabled=True,
+        brand_icon="/logo.png",
+        base_url="https://auth.example.com",
+    )
+)
+_app = FastAPI()
+_app.include_router(_a.router())
+_a.install_error_pages(_app)
 _c = TestClient(_app, headers={"accept": "text/html"}, raise_server_exceptions=False)
 for _p in ("/auth/login", "/auth/register", "/auth/magic/request", "/gibtsnicht"):
     assert "rel=icon href='/logo.png'" in _c.get(_p).text, _p
@@ -95,29 +118,42 @@ os.unlink(_db)
 
 _db = _os.path.join(_tf.mkdtemp(), "t.db")
 _a = TinySesam(TinySesamConfig(db_path=_db, csrf_enabled=False, lang="de", passkey_enabled=False))
-_app = FastAPI(); _app.include_router(_a.router())
-assert "rel=icon href='data:image/svg+xml;base64," in TestClient(_app).get("/auth/login").text, \
+_app = FastAPI()
+_app.include_router(_a.router())
+assert "rel=icon href='data:image/svg+xml;base64," in TestClient(_app).get("/auth/login").text, (
     "without brand_icon the built-in default favicon (since 0.24.8)"
+)
 os.unlink(_db)
 print("OK brand_icon: favicon centrally on all built-in pages")
 
 
 # ---------- Demo notice stands outside the login card ----------
 _db = _os.path.join(_tf.mkdtemp(), "t.db")
-_a = TinySesam(TinySesamConfig(db_path=_db, csrf_enabled=False, lang="de", passkey_enabled=False,
-                               pin_enabled=True, demo_mode=True, cookie_secure=False))
-_app = FastAPI(); _app.include_router(_a.router())
+_a = TinySesam(
+    TinySesamConfig(
+        db_path=_db,
+        csrf_enabled=False,
+        lang="de",
+        passkey_enabled=False,
+        pin_enabled=True,
+        demo_mode=True,
+        cookie_secure=False,
+    )
+)
+_app = FastAPI()
+_app.include_router(_a.router())
 _c = TestClient(_app, headers={"accept": "text/html"})
 _lp = _c.get("/auth/login").text
 assert _lp.index("class=demobar") < _lp.index("<div class=card>"), "notice before the card"
-assert "<div class=card>" not in _lp[:_lp.index("class=demobar")], "and outside"
+assert "<div class=card>" not in _lp[: _lp.index("class=demobar")], "and outside"
 assert "demo_mode" in _lp, "warning that it belongs off in production"
 os.unlink(_db)
 
 # without demo_mode no notice
 _db = _os.path.join(_tf.mkdtemp(), "t.db")
 _a = TinySesam(TinySesamConfig(db_path=_db, csrf_enabled=False, lang="de", passkey_enabled=False))
-_app = FastAPI(); _app.include_router(_a.router())
+_app = FastAPI()
+_app.include_router(_a.router())
 assert "class=demobar" not in TestClient(_app).get("/auth/login").text
 os.unlink(_db)
 print("OK demo notice: outside the card, only with demo_mode")
@@ -132,12 +168,24 @@ def _hdr(a):
     return "<nav id=meinenav>NAV</nav>"
 
 
-_a = TinySesam(TinySesamConfig(db_path=_db, csrf_enabled=False, lang="de", passkey_enabled=False,
-                              cookie_secure=False, allow_signup=True, signup_require_email=False,
-                              login_identifier="username",
-                              brand_header=_hdr, brand_footer="<footer id=meinfooter>F</footer>"))
+_a = TinySesam(
+    TinySesamConfig(
+        db_path=_db,
+        csrf_enabled=False,
+        lang="de",
+        passkey_enabled=False,
+        cookie_secure=False,
+        allow_signup=True,
+        signup_require_email=False,
+        login_identifier="username",
+        brand_header=_hdr,
+        brand_footer="<footer id=meinfooter>F</footer>",
+    )
+)
 _a.create_user("max", password="dummy12345", is_admin=True)
-_app = FastAPI(); _app.include_router(_a.router()); _a.install_error_pages(_app)
+_app = FastAPI()
+_app.include_router(_a.router())
+_a.install_error_pages(_app)
 _c = TestClient(_app, headers={"accept": "text/html"}, raise_server_exceptions=False)
 
 for _p in ("/auth/login", "/auth/register", "/gibtsnicht"):
@@ -159,7 +207,8 @@ os.unlink(_db)
 # without brand_header/-footer everything stays as before
 _db = _os.path.join(_tf.mkdtemp(), "t.db")
 _a = TinySesam(TinySesamConfig(db_path=_db, csrf_enabled=False, lang="de", passkey_enabled=False))
-_app = FastAPI(); _app.include_router(_a.router())
+_app = FastAPI()
+_app.include_router(_a.router())
 _t = TestClient(_app).get("/auth/login").text
 assert "<body><header class=tsbar>" in _t, "the top bar (T-64) opens the body"
 _a.cfg.topbar_enabled = False

@@ -3,6 +3,7 @@
 Methods of `Store`, loaded on first use (`Store.__getattr__`, the index `store._PARTS`). Each takes the store as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import json
@@ -21,30 +22,49 @@ def sync_permissions(self, app: str, source: str, specs: list, now: Optional[int
     out: dict = {"added": [], "updated": [], "returned": [], "orphaned": []}
     with self._writing():
         self._begin_immediate()
-        have = {r["name"]: dict(r) for r in self.db.execute(
-            "SELECT name, label, description, danger, suggested_roles, source, orphaned_at FROM app_permission "
-            "WHERE app = ?", (app,))}
+        have = {
+            r["name"]: dict(r)
+            for r in self.db.execute(
+                "SELECT name, label, description, danger, suggested_roles, source, orphaned_at FROM app_permission "
+                "WHERE app = ?",
+                (app,),
+            )
+        }
         named = set()
         for spec in specs:
             name = spec["name"]
             named.add(name)
-            values = (json.dumps(spec["label"], sort_keys=True), json.dumps(spec["description"], sort_keys=True),
-                      1 if spec["danger"] else 0, json.dumps(spec["suggested_roles"]))
+            values = (
+                json.dumps(spec["label"], sort_keys=True),
+                json.dumps(spec["description"], sort_keys=True),
+                1 if spec["danger"] else 0,
+                json.dumps(spec["suggested_roles"]),
+            )
             row = have.get(name)
             if row is None:
-                self.db.execute("INSERT INTO app_permission(app, name, label, description, danger, suggested_roles, "
-                                "source, registered_at) VALUES (?,?,?,?,?,?,?,?)", (app, name, *values, source, now))
+                self.db.execute(
+                    "INSERT INTO app_permission(app, name, label, description, danger, suggested_roles, "
+                    "source, registered_at) VALUES (?,?,?,?,?,?,?,?)",
+                    (app, name, *values, source, now),
+                )
                 out["added"].append(name)
                 continue
             if row["orphaned_at"] is not None:
-                self.db.execute("UPDATE app_permission SET orphaned_at = NULL, source = ? WHERE app = ? AND name = ?",
-                                (source, app, name))
+                self.db.execute(
+                    "UPDATE app_permission SET orphaned_at = NULL, source = ? WHERE app = ? AND name = ?",
+                    (source, app, name),
+                )
                 out["returned"].append(name)
                 row["source"] = source
-            if row["source"] == source and (row["label"], row["description"], row["danger"],
-                                            row["suggested_roles"]) != values:
-                self.db.execute("UPDATE app_permission SET label = ?, description = ?, danger = ?, suggested_roles = ? "
-                                "WHERE app = ? AND name = ?", (*values, app, name))
+            if (
+                row["source"] == source
+                and (row["label"], row["description"], row["danger"], row["suggested_roles"]) != values
+            ):
+                self.db.execute(
+                    "UPDATE app_permission SET label = ?, description = ?, danger = ?, suggested_roles = ? "
+                    "WHERE app = ? AND name = ?",
+                    (*values, app, name),
+                )
                 out["updated"].append(name)
         gone = [n for n, r in have.items() if r["source"] == source and r["orphaned_at"] is None and n not in named]
         for name in gone:
@@ -63,8 +83,10 @@ def permission_apps(self, source: Optional[str] = None) -> list:
 
 def active_permission_count(self, app: str, besides_source: str) -> int:
     """How many current (not orphaned) permissions of `app` another source than `besides_source` declares."""
-    r = self._one("SELECT COUNT(*) AS n FROM app_permission WHERE app = ? AND source <> ? AND orphaned_at IS NULL",
-                  (app, besides_source))
+    r = self._one(
+        "SELECT COUNT(*) AS n FROM app_permission WHERE app = ? AND source <> ? AND orphaned_at IS NULL",
+        (app, besides_source),
+    )
     return int(r["n"]) if r else 0
 
 
@@ -96,26 +118,38 @@ def effective_permissions(self, roles, app: str) -> list:
     roles = sorted({r for r in roles or [] if isinstance(r, str)})
     if not roles:
         return []
-    return [r["name"] for r in self._all(
-        "SELECT DISTINCT name FROM role_permission JOIN app_permission USING (app, name) "
-        f"WHERE app = ? AND active = 1 AND orphaned_at IS NULL AND role IN ({','.join('?' * len(roles))}) "
-        "ORDER BY name", (app, *roles))]
+    return [
+        r["name"]
+        for r in self._all(
+            "SELECT DISTINCT name FROM role_permission JOIN app_permission USING (app, name) "
+            f"WHERE app = ? AND active = 1 AND orphaned_at IS NULL AND role IN ({','.join('?' * len(roles))}) "
+            "ORDER BY name",
+            (app, *roles),
+        )
+    ]
 
 
 def role_permissions(self, app: str) -> dict:
     """Role → the set of permissions of `app` it holds: assigned, active, not orphaned — `effective_permissions` for
     every role at once (the administration data, T-167)."""
     out: dict = {}
-    for r in self._all("SELECT role, name FROM role_permission JOIN app_permission USING (app, name) "
-                       "WHERE app = ? AND active = 1 AND orphaned_at IS NULL", (app,)):
+    for r in self._all(
+        "SELECT role, name FROM role_permission JOIN app_permission USING (app, name) "
+        "WHERE app = ? AND active = 1 AND orphaned_at IS NULL",
+        (app,),
+    ):
         out.setdefault(r["role"], set()).add(r["name"])
     return out
 
 
 def current_permissions(self, app: str) -> list:
     """Every current (not orphaned) permission name of `app` — what `admin_implies_permissions` gives an administrator."""
-    return [r["name"] for r in self._all("SELECT name FROM app_permission WHERE app = ? AND orphaned_at IS NULL "
-                                         "ORDER BY name", (app,))]
+    return [
+        r["name"]
+        for r in self._all(
+            "SELECT name FROM app_permission WHERE app = ? AND orphaned_at IS NULL ORDER BY name", (app,)
+        )
+    ]
 
 
 def grant_role_permission(self, role: str, app: str, name: str, by: Optional[str], now: Optional[int] = None) -> str:
@@ -124,18 +158,23 @@ def grant_role_permission(self, role: str, app: str, name: str, by: Optional[str
     now = _store._now() if now is None else int(now)
     with self._writing():
         self._begin_immediate()
-        perm = self.db.execute("SELECT orphaned_at FROM app_permission WHERE app = ? AND name = ?",
-                               (app, name)).fetchone()
+        perm = self.db.execute(
+            "SELECT orphaned_at FROM app_permission WHERE app = ? AND name = ?", (app, name)
+        ).fetchone()
         if perm is None or perm["orphaned_at"] is not None:
             self.db.rollback()
             return "missing" if perm is None else "orphaned"
-        row = self.db.execute("SELECT active FROM role_permission WHERE role = ? AND app = ? AND name = ?",
-                              (role, app, name)).fetchone()
+        row = self.db.execute(
+            "SELECT active FROM role_permission WHERE role = ? AND app = ? AND name = ?", (role, app, name)
+        ).fetchone()
         if row is not None and row["active"]:
             self.db.rollback()
             return "exists"
-        self.db.execute("INSERT OR REPLACE INTO role_permission(role, app, name, active, granted_at, granted_by) "
-                        "VALUES (?,?,?,1,?,?)", (role, app, name, now, by))
+        self.db.execute(
+            "INSERT OR REPLACE INTO role_permission(role, app, name, active, granted_at, granted_by) "
+            "VALUES (?,?,?,1,?,?)",
+            (role, app, name, now, by),
+        )
         self.db.commit()
     return "ok"
 
@@ -155,8 +194,12 @@ def suspend_assignments_of_removed_roles(self, known) -> list:
     where = f"role NOT IN ({marks})" if known else "1"
     with self._writing():
         self._begin_immediate()
-        rows = [dict(r) for r in self.db.execute(
-            f"SELECT role, app, name, active FROM role_permission WHERE {where} ORDER BY role, app, name", known)]
+        rows = [
+            dict(r)
+            for r in self.db.execute(
+                f"SELECT role, app, name, active FROM role_permission WHERE {where} ORDER BY role, app, name", known
+            )
+        ]
         if any(r["active"] for r in rows):
             self.db.execute(f"UPDATE role_permission SET active = 0 WHERE active = 1 AND {where}", known)
         self.db.commit()
@@ -165,16 +208,19 @@ def suspend_assignments_of_removed_roles(self, known) -> list:
 
 def revoke_role_permission(self, role: str, app: str, name: str) -> bool:
     """Withdraw an assignment (also a suspended one). True if there was one."""
-    return self._exec("DELETE FROM role_permission WHERE role = ? AND app = ? AND name = ?",
-                      (role, app, name)).rowcount > 0
+    return (
+        self._exec("DELETE FROM role_permission WHERE role = ? AND app = ? AND name = ?", (role, app, name)).rowcount
+        > 0
+    )
 
 
 def delete_orphaned_permission(self, app: str, name: str) -> str:
     """Delete an orphaned permission and its assignments: `ok`, `missing` or `current` (still declared — refused)."""
     with self._writing():
         self._begin_immediate()
-        row = self.db.execute("SELECT orphaned_at FROM app_permission WHERE app = ? AND name = ?",
-                              (app, name)).fetchone()
+        row = self.db.execute(
+            "SELECT orphaned_at FROM app_permission WHERE app = ? AND name = ?", (app, name)
+        ).fetchone()
         if row is None or row["orphaned_at"] is None:
             self.db.rollback()
             return "missing" if row is None else "current"

@@ -26,6 +26,7 @@ of its names carries tier A.
   (j) test fakes: ineffective and loud on the old name, effective on the new one
   (k) the names: English, each one in tier A
 """
+
 from __future__ import annotations
 
 import ast
@@ -56,18 +57,28 @@ from tinysesam.security import seclog  # noqa: E402
 from _kit.report import Report  # noqa: E402
 
 r = Report("The secure sign-in building block for custom pages (login_password/_pin/_totp, 0.22.0)")
-PW = "Signin-Pw-2026x"          # 15 characters: the password signs in alone (B2-4)
+PW = "Signin-Pw-2026x"  # 15 characters: the password signs in alone (B2-4)
 PIN = "4711"
 IP = ("203.0.113.9", 50000)
-LOOSE = {"max_login_attempts": 1000, "rate_limit_max": 100000,
-          "account_max_consecutive_failures": 100000, "pin_max_attempts": 100}
+LOOSE = {
+    "max_login_attempts": 1000,
+    "rate_limit_max": 100000,
+    "account_max_consecutive_failures": 100000,
+    "pin_max_attempts": 100,
+}
 
 
 def _app(hardening=None, **cfg):
     """TinySesam with built-in routes AND custom routes that only call the block."""
-    reason = dict(db_path=str(Path(tempfile.mkdtemp()) / "t.db"), cookie_secure=False,
-                 csrf_enabled=False, base_url="http://testserver", lang="de",
-                 passkey_enabled=False, oidc_enabled=False)
+    reason = dict(
+        db_path=str(Path(tempfile.mkdtemp()) / "t.db"),
+        cookie_secure=False,
+        csrf_enabled=False,
+        base_url="http://testserver",
+        lang="de",
+        passkey_enabled=False,
+        oidc_enabled=False,
+    )
     reason.update(cfg)
     auth = TinySesam(TinySesamConfig(**reason))
     for k, v in {**LOOSE, **(hardening or {})}.items():
@@ -79,24 +90,42 @@ def _app(hardening=None, **cfg):
         # The README pattern: on failure the custom form (JSON here) with the status of the
         # built-in page, on success the redirect with cookie.
         if not erg:
-            return JSONResponse({"reason": erg.reason, "message": erg.message, "next_url": erg.next_url,
-                                 "next_factor": erg.next_factor}, status_code=erg.status)
+            return JSONResponse(
+                {
+                    "reason": erg.reason,
+                    "message": erg.message,
+                    "next_url": erg.next_url,
+                    "next_factor": erg.next_factor,
+                },
+                status_code=erg.status,
+            )
         return erg.redirect()
 
     @app.post("/own/login")
-    def _own_login(request: Request, username: str = Form(""), password: str = Form(""),
-                     next: str = Form(""), csrf: str = Form("", alias="_csrf"), stay: str = Form("")):
-        return response(auth.login_password(request, username, password, next=next, csrf=csrf,
-                                              remember=True if stay else None))
+    def _own_login(
+        request: Request,
+        username: str = Form(""),
+        password: str = Form(""),
+        next: str = Form(""),
+        csrf: str = Form("", alias="_csrf"),
+        stay: str = Form(""),
+    ):
+        return response(
+            auth.login_password(request, username, password, next=next, csrf=csrf, remember=True if stay else None)
+        )
 
     @app.post("/own/pin")
-    def _own_pin(request: Request, pin: str = Form(""), username: str = Form(""),
-                   next: str = Form(""), csrf: str = Form("", alias="_csrf")):
+    def _own_pin(
+        request: Request,
+        pin: str = Form(""),
+        username: str = Form(""),
+        next: str = Form(""),
+        csrf: str = Form("", alias="_csrf"),
+    ):
         return response(auth.login_pin(request, pin, username, next=next, csrf=csrf))
 
     @app.post("/own/totp")
-    def _own_totp(request: Request, code: str = Form(""), next: str = Form(""),
-                    csrf: str = Form("", alias="_csrf")):
+    def _own_totp(request: Request, code: str = Form(""), next: str = Form(""), csrf: str = Form("", alias="_csrf")):
         return response(auth.login_totp(request, code, next=next, csrf=csrf))
 
     @app.post("/own/json")
@@ -163,8 +192,10 @@ def _audit(auth):
 
 
 def _attempts(auth):
-    return [tuple(z) for z in auth.store._all(
-        "SELECT username, ip, success, method, pending FROM login_attempt ORDER BY id")]
+    return [
+        tuple(z)
+        for z in auth.store._all("SELECT username, ip, success, method, pending FROM login_attempt ORDER BY id")
+    ]
 
 
 def _series(auth):
@@ -183,23 +214,31 @@ c = _client(app)
 with Recording() as log_a:
     sequence_a = [_post(c, "/own/login", username="alice", password=f"wrong-{i}") for i in range(5)]
     correct_a = _post(c, "/own/login", username="alice", password=PW)
-r.check("(a) custom login page: after 3 failed attempts 429 `locked` — no further guessing",
-        [a.status_code for a in sequence_a] == [401, 401, 401, 429, 429]
-        and [_reason(a) for a in sequence_a] == ["invalid"] * 3 + ["locked"] * 2
-        and sequence_a[3].json()["message"] == auth.t("err.locked"),
-        f"{[a.status_code for a in sequence_a]} {[_reason(a) for a in sequence_a]}")
-r.check("(a) … even the correct password then opens no session (429, no cookie)",
-        correct_a.status_code == 429 and _session(auth, correct_a) is None,
-        f"HTTP {correct_a.status_code}, Cookie {_session(auth, correct_a)!r}")
+r.check(
+    "(a) custom login page: after 3 failed attempts 429 `locked` — no further guessing",
+    [a.status_code for a in sequence_a] == [401, 401, 401, 429, 429]
+    and [_reason(a) for a in sequence_a] == ["invalid"] * 3 + ["locked"] * 2
+    and sequence_a[3].json()["message"] == auth.t("err.locked"),
+    f"{[a.status_code for a in sequence_a]} {[_reason(a) for a in sequence_a]}",
+)
+r.check(
+    "(a) … even the correct password then opens no session (429, no cookie)",
+    correct_a.status_code == 429 and _session(auth, correct_a) is None,
+    f"HTTP {correct_a.status_code}, Cookie {_session(auth, correct_a)!r}",
+)
 _f2b = _failregex()
 _hit_a = [m.group("host") for m in (_f2b.match(z) for z in log_a.lines()) if m]
-r.check("(a) … and every failed attempt like every rejection is in the security log as a fail2ban line",
-        _hit_a.count(IP[0]) == 6 and len(log_a.lines("reason=lockout_user")) == 3,
-        f"{len(_hit_a)} hits:{log_a.lines()[:4]}")
-r.check("(a) … and in the audit log (login_fail per attempt, with reason)",
-        [e[0] for e in _audit(auth)].count("login_fail") == 3
-        and all(e[3].startswith("password reason=") for e in _audit(auth) if e[0] == "login_fail"),
-        str(_audit(auth)[-4:]))
+r.check(
+    "(a) … and every failed attempt like every rejection is in the security log as a fail2ban line",
+    _hit_a.count(IP[0]) == 6 and len(log_a.lines("reason=lockout_user")) == 3,
+    f"{len(_hit_a)} hits:{log_a.lines()[:4]}",
+)
+r.check(
+    "(a) … and in the audit log (login_fail per attempt, with reason)",
+    [e[0] for e in _audit(auth)].count("login_fail") == 3
+    and all(e[3].startswith("password reason=") for e in _audit(auth) if e[0] == "login_fail"),
+    str(_audit(auth)[-4:]),
+)
 
 # IP throttle: many accounts from one address — the block throttles per IP before it checks.
 auth, app = _app(hardening={"rate_limit_max": 4})
@@ -207,44 +246,61 @@ auth.create_user("bob", password=PW)
 c = _client(app, ("198.51.100.44", 1))
 _throttle = [_post(c, "/own/login", username=f"account{i}", password="whatever-it-1") for i in range(6)]
 _other_network = _post(_client(app, ("198.51.100.45", 1)), "/own/login", username="bob", password=PW)
-r.check("(a) IP throttle: after rate_limit_max requests 429 `ratelimit` with the text of the throttle",
-        [a.status_code for a in _throttle][-2:] == [429, 429] and _reason(_throttle[-1]) == "ratelimit"
-        and _throttle[-1].json()["message"] == auth.t("err.rate"),
-        f"{[(a.status_code, _reason(a)) for a in _throttle]}")
-r.check("(a) … another address still signs in (counter-check: the throttle applies per IP)",
-        _other_network.status_code == 303 and _session(auth, _other_network), f"HTTP {_other_network.status_code}")
+r.check(
+    "(a) IP throttle: after rate_limit_max requests 429 `ratelimit` with the text of the throttle",
+    [a.status_code for a in _throttle][-2:] == [429, 429]
+    and _reason(_throttle[-1]) == "ratelimit"
+    and _throttle[-1].json()["message"] == auth.t("err.rate"),
+    f"{[(a.status_code, _reason(a)) for a in _throttle]}",
+)
+r.check(
+    "(a) … another address still signs in (counter-check: the throttle applies per IP)",
+    _other_network.status_code == 303 and _session(auth, _other_network),
+    f"HTTP {_other_network.status_code}",
+)
 
 # Series (B2-6): slow guessing under every window limit — after N failed attempts in a row it is closed.
 auth, app = _app(hardening={"account_max_consecutive_failures": 10})
 auth.create_user("carol", password=PW)
 _series_sequence = []
 with Recording() as log_s:
-    for i in range(11):    # every request from a different address: no window applies
-        _series_sequence.append(_post(_client(app, (f"192.0.2.{10 + i}", 1)), "/own/login",
-                                  username="carol", password=f"wrong-{i}"))
+    for i in range(11):  # every request from a different address: no window applies
+        _series_sequence.append(
+            _post(_client(app, (f"192.0.2.{10 + i}", 1)), "/own/login", username="carol", password=f"wrong-{i}")
+        )
     _series_correct = _post(_client(app, ("192.0.2.99", 1)), "/own/login", username="carol", password=PW)
-r.check("(a) series: after 10 failed attempts in a row 429 `locked_series` with the text of the series lock",
-        [a.status_code for a in _series_sequence] == [401] * 10 + [429]
-        and _reason(_series_sequence[-1]) == "locked_series"
-        and _series_sequence[-1].json()["message"] == auth.t("err.locked_series"),
-        f"{[(a.status_code, _reason(a)) for a in _series_sequence]}")
-r.check("(a) … it does not expire: even the correct password from a new address stays out",
-        _series_correct.status_code == 429 and _reason(_series_correct) == "locked_series",
-        f"HTTP {_series_correct.status_code}")
-r.check("(a) … audit `lockout_series` and the log line for the operator",
-        any(e[0] == "lockout_series" for e in _audit(auth))
-        and log_s.lines("Sign-in for user=carol locked: 10 failed attempts in a row"),
-        f"{[e[0] for e in _audit(auth)]} {log_s.lines('locked')[:2]}")
+r.check(
+    "(a) series: after 10 failed attempts in a row 429 `locked_series` with the text of the series lock",
+    [a.status_code for a in _series_sequence] == [401] * 10 + [429]
+    and _reason(_series_sequence[-1]) == "locked_series"
+    and _series_sequence[-1].json()["message"] == auth.t("err.locked_series"),
+    f"{[(a.status_code, _reason(a)) for a in _series_sequence]}",
+)
+r.check(
+    "(a) … it does not expire: even the correct password from a new address stays out",
+    _series_correct.status_code == 429 and _reason(_series_correct) == "locked_series",
+    f"HTTP {_series_correct.status_code}",
+)
+r.check(
+    "(a) … audit `lockout_series` and the log line for the operator",
+    any(e[0] == "lockout_series" for e in _audit(auth))
+    and log_s.lines("Sign-in for user=carol locked: 10 failed attempts in a row"),
+    f"{[e[0] for e in _audit(auth)]} {log_s.lines('locked')[:2]}",
+)
 
 # Success: redirect with cookie, result complete, the cookie carries a full session.
 auth, app = _app()
 auth.create_user("dora", password=PW)
 c = _client(app)
 _ok = _post(c, "/own/login", username="dora", password=PW)
-r.check("(a) success: 303 to next, session cookie set, the session carries /inside",
-        _ok.status_code == 303 and _ok.headers["location"] == "/inside" and _session(auth, _ok)
-        and c.get("/inside").json() == {"u": "dora"},
-        f"HTTP {_ok.status_code} {_ok.headers.get('location')}")
+r.check(
+    "(a) success: 303 to next, session cookie set, the session carries /inside",
+    _ok.status_code == 303
+    and _ok.headers["location"] == "/inside"
+    and _session(auth, _ok)
+    and c.get("/inside").json() == {"u": "dora"},
+    f"HTTP {_ok.status_code} {_ok.headers.get('location')}",
+)
 # “Stay signed in” (F-05): without `remember` a session cookie (ends with the browser), with
 # `remember=True` a persistent one — like the checkbox of the built-in page.
 _short = _post(_client(app, ("203.0.113.20", 1)), "/own/login", username="dora", password=PW)
@@ -252,13 +308,18 @@ _lang = _post(_client(app, ("203.0.113.21", 1)), "/own/login", username="dora", 
 
 
 def _max_age(response):
-    return [z for z in response.headers.get_list("set-cookie")
-            if z.startswith(auth.session_cookie_name + "=") and "Max-Age=" in z]
+    return [
+        z
+        for z in response.headers.get_list("set-cookie")
+        if z.startswith(auth.session_cookie_name + "=") and "Max-Age=" in z
+    ]
 
 
-r.check("(a) remember: without the checkbox no Max-Age on the session cookie, with remember=True one",
-        _short.status_code == _lang.status_code == 303 and not _max_age(_short) and _max_age(_lang),
-        f"{_short.headers.get_list('set-cookie')} | {_lang.headers.get_list('set-cookie')}")
+r.check(
+    "(a) remember: without the checkbox no Max-Age on the session cookie, with remember=True one",
+    _short.status_code == _lang.status_code == 303 and not _max_age(_short) and _max_age(_lang),
+    f"{_short.headers.get_list('set-cookie')} | {_lang.headers.get_list('set-cookie')}",
+)
 
 
 # ── (b) LDAP via the block ────────────────────────────────────────────────────────────────────
@@ -275,8 +336,14 @@ class Directory:
         e = self.entries.get(username)
         if not e or e["pw"] != password:
             return None
-        return {"username": username, "email": e.get("email"), "name": username, "groups": [],
-                "id": e.get("id"), "email_verified": None}
+        return {
+            "username": username,
+            "email": e.get("email"),
+            "name": username,
+            "groups": [],
+            "id": e.get("id"),
+            "email_verified": None,
+        }
 
 
 LPW = "Directory-Pw1xx"
@@ -286,20 +353,27 @@ auth.ldap = Directory({"lena": {"pw": LPW, "id": "uuid-lena"}})
 c = _client(app)
 _l_ok = _post(c, "/own/login", username="lena", password=LPW)
 _l_uid = auth.store.get_user_by_name("lena")["id"] if auth.store.get_user_by_name("lena") else None
-r.check("(b) LDAP fallback via the block: account from the directory, session, audit `login_ldap`",
-        _l_ok.status_code == 303 and _l_uid and auth.store.get_federated_user("ldap", "uuid-lena") == _l_uid
-        and any(e[0] == "login_ldap" and e[1] == "lena" for e in _audit(auth)),
-        f"HTTP {_l_ok.status_code}, {[e[0] for e in _audit(auth)]}")
+r.check(
+    "(b) LDAP fallback via the block: account from the directory, session, audit `login_ldap`",
+    _l_ok.status_code == 303
+    and _l_uid
+    and auth.store.get_federated_user("ldap", "uuid-lena") == _l_uid
+    and any(e[0] == "login_ldap" and e[1] == "lena" for e in _audit(auth)),
+    f"HTTP {_l_ok.status_code}, {[e[0] for e in _audit(auth)]}",
+)
 _l_wrong = _post(c, "/own/login", username="lena", password="wrong-wrong-1xx")
-r.check("(b) … rejected: 401 `invalid`, login_fail with source=local+ldap (both asked)",
-        _l_wrong.status_code == 401 and _reason(_l_wrong) == "invalid"
-        and any(e[0] == "login_fail" and "source=local+ldap" in (e[3] or "") for e in _audit(auth)),
-        f"HTTP {_l_wrong.status_code}")
+r.check(
+    "(b) … rejected: 401 `invalid`, login_fail with source=local+ldap (both asked)",
+    _l_wrong.status_code == 401
+    and _reason(_l_wrong) == "invalid"
+    and any(e[0] == "login_fail" and "source=local+ldap" in (e[3] or "") for e in _audit(auth)),
+    f"HTTP {_l_wrong.status_code}",
+)
 
 # Outage: without a local password the pre-booking is rolled back, with a local one the failed attempt counts.
 auth, app = _app(**LDAP)
 auth.create_user("emergency", password=PW)
-auth.create_user("dir")                                   # directory account without local password
+auth.create_user("dir")  # directory account without local password
 auth.ldap = Directory({}, away=True)
 c = _client(app)
 with Recording() as log_b:
@@ -307,20 +381,29 @@ with Recording() as log_b:
     _away_local = _post(c, "/own/login", username="emergency", password="wrong-wrong-1xx")
     _z = {u: [v for v in _attempts(auth) if v[0] == u] for u in ("dir", "emergency")}
     _away_correct = _post(c, "/own/login", username="emergency", password=PW)
-r.check("(b) directory gone: 503 `directory_down` with the text of the outage",
-        _away_dir.status_code == 503 and _reason(_away_dir) == "directory_down"
-        and _away_dir.json()["message"] == auth.t("err.directory_down"),
-        f"HTTP {_away_dir.status_code} {_reason(_away_dir)}")
-r.check("(b) … without a local password it is no failed attempt: pre-booking rolled back, no `failed login`",
-        _z["dir"] == [] and not [z for z in log_b.lines("failed login") if "user=dir" in z]
-        and log_b.lines("LDAP unreachable user=dir"),
-        f"{_z['dir']} {log_b.lines()[:3]}")
-r.check("(b) … with a wrong local password it counts (A-1), the local emergency account signs in",
-        [v[2:] for v in _z["emergency"]] == [(0, "password", 0)] and _away_local.status_code == 503
-        and any(e[0] == "login_fail" and e[1] == "emergency" and "source=local" in (e[3] or "")
-                for e in _audit(auth))
-        and _away_correct.status_code == 303 and _session(auth, _away_correct),
-        f"{_z['emergency']} {_away_local.status_code} {_away_correct.status_code}")
+r.check(
+    "(b) directory gone: 503 `directory_down` with the text of the outage",
+    _away_dir.status_code == 503
+    and _reason(_away_dir) == "directory_down"
+    and _away_dir.json()["message"] == auth.t("err.directory_down"),
+    f"HTTP {_away_dir.status_code} {_reason(_away_dir)}",
+)
+r.check(
+    "(b) … without a local password it is no failed attempt: pre-booking rolled back, no `failed login`",
+    _z["dir"] == []
+    and not [z for z in log_b.lines("failed login") if "user=dir" in z]
+    and log_b.lines("LDAP unreachable user=dir"),
+    f"{_z['dir']} {log_b.lines()[:3]}",
+)
+r.check(
+    "(b) … with a wrong local password it counts (A-1), the local emergency account signs in",
+    [v[2:] for v in _z["emergency"]] == [(0, "password", 0)]
+    and _away_local.status_code == 503
+    and any(e[0] == "login_fail" and e[1] == "emergency" and "source=local" in (e[3] or "") for e in _audit(auth))
+    and _away_correct.status_code == 303
+    and _session(auth, _away_correct),
+    f"{_z['emergency']} {_away_local.status_code} {_away_correct.status_code}",
+)
 
 # One identifier, one account (review round 2026-09-27): Mallory is called `alice.neu` locally, Alice in the
 # directory too — her LDAP password opens nothing under this identifier via the block.
@@ -331,13 +414,15 @@ _alice = auth.store.get_user_by_name("alice")["id"]
 auth.create_user("alice.new", password="Mallory-Pw-15xy")
 auth.ldap = Directory({"alice.new": {"pw": LPW, "id": "uuid-alice"}})
 _foreign = _post(_client(app), "/own/login", username="alice.new", password=LPW)
-r.check("(b) one identifier, one account: the LDAP password of another person opens no session under a locally "
-        "assigned identifier (401), audit `ldap_identifier_rejected` names Alice's account "
-        "as owner of the directory entry",
-        _foreign.status_code == 401 and _session(auth, _foreign) is None
-        and any(e[0] == "ldap_identifier_rejected" and f"directory={_alice}" in (e[3] or "")
-                for e in _audit(auth)),
-        f"HTTP {_foreign.status_code}, {[(e[0], e[3]) for e in _audit(auth)][-3:]}")
+r.check(
+    "(b) one identifier, one account: the LDAP password of another person opens no session under a locally "
+    "assigned identifier (401), audit `ldap_identifier_rejected` names Alice's account "
+    "as owner of the directory entry",
+    _foreign.status_code == 401
+    and _session(auth, _foreign) is None
+    and any(e[0] == "ldap_identifier_rejected" and f"directory={_alice}" in (e[3] or "") for e in _audit(auth)),
+    f"HTTP {_foreign.status_code}, {[(e[0], e[3]) for e in _audit(auth)][-3:]}",
+)
 
 
 # ── (c) Equality with the built-in route ──────────────────────────────────────────────────────
@@ -346,25 +431,28 @@ r.check("(b) one identifier, one account: the LDAP password of another person op
 # security log, attempts and series table. This is the proof for "one source".
 def _execution(built_in: bool, steps, setup):
     auth, app = setup()
-    paths = {"login": "/auth/login", "pin": "/auth/pin", "totp": "/auth/totp"} if built_in else \
-        {"login": "/own/login", "pin": "/own/pin", "totp": "/own/totp"}
+    paths = (
+        {"login": "/auth/login", "pin": "/auth/pin", "totp": "/auth/totp"}
+        if built_in
+        else {"login": "/own/login", "pin": "/own/pin", "totp": "/own/totp"}
+    )
     c = _client(app)
     result = []
     with Recording() as log:
         for kind, data in steps(auth):
             a = _post(c, paths[kind], **data)
             result.append((a.status_code, a.headers.get("location")))
-    return dict(status=result, audit=_audit(auth), log=log.lines(), attempts=_attempts(auth),
-                series=_series(auth))
+    return dict(status=result, audit=_audit(auth), log=log.lines(), attempts=_attempts(auth), series=_series(auth))
 
 
 def _comparison(name, steps, setup):
     one, own = _execution(True, steps, setup), _execution(False, steps, setup)
     deviating = [k for k in one if one[k] != own[k]]
-    r.check(f"(c) {name}: built-in and custom route — the same status, audit, log and counter rows",
-            not deviating and len(one["audit"]) >= 3 and one["log"],
-            "; ".join(f"{k}: built-in {one[k]} ≠ own {own[k]}" for k in deviating)[:900]
-            or f"too few measured: {one}")
+    r.check(
+        f"(c) {name}: built-in and custom route — the same status, audit, log and counter rows",
+        not deviating and len(one["audit"]) >= 3 and one["log"],
+        "; ".join(f"{k}: built-in {one[k]} ≠ own {own[k]}" for k in deviating)[:900] or f"too few measured: {one}",
+    )
     return one
 
 
@@ -375,18 +463,24 @@ def _setup_pw():
     return auth, app
 
 
-_c_pw = _comparison("Password (wrong, empty, correct, lockout, unknown name)", lambda a: [
-    ("login", {"username": "erika", "password": "wrong-1"}),
-    ("login", {"username": "erika", "password": ""}),
-    ("login", {"username": "fritz", "password": PW}),
-    ("login", {"username": "erika", "password": "wrong-2"}),
-    ("login", {"username": "erika", "password": "wrong-3"}),
-    ("login", {"username": "erika", "password": PW}),                # pair locked
-    ("login", {"username": "nobody", "password": "wrong-4"}),
-], _setup_pw)
-r.check("(c) … the sequence saw lock and success (otherwise it compared little)",
-        [s for s, _ in _c_pw["status"]] == [401, 400, 303, 401, 401, 429, 401],
-        str(_c_pw["status"]))
+_c_pw = _comparison(
+    "Password (wrong, empty, correct, lockout, unknown name)",
+    lambda a: [
+        ("login", {"username": "erika", "password": "wrong-1"}),
+        ("login", {"username": "erika", "password": ""}),
+        ("login", {"username": "fritz", "password": PW}),
+        ("login", {"username": "erika", "password": "wrong-2"}),
+        ("login", {"username": "erika", "password": "wrong-3"}),
+        ("login", {"username": "erika", "password": PW}),  # pair locked
+        ("login", {"username": "nobody", "password": "wrong-4"}),
+    ],
+    _setup_pw,
+)
+r.check(
+    "(c) … the sequence saw lock and success (otherwise it compared little)",
+    [s for s, _ in _c_pw["status"]] == [401, 400, 303, 401, 401, 429, 401],
+    str(_c_pw["status"]),
+)
 
 
 def _setup_ldap():
@@ -406,10 +500,12 @@ def _ldap_sequence(auth):
     yield "login", {"username": "emergency", "password": PW}
 
 
-_c_ldap = _comparison("LDAP (fallback, rejected, outage with and without local password)", _ldap_sequence,
-                     _setup_ldap)
-r.check("(c) … LDAP sequence: 303, 401, 503, 503, 303",
-        [s for s, _ in _c_ldap["status"]] == [303, 401, 503, 503, 303], str(_c_ldap["status"]))
+_c_ldap = _comparison("LDAP (fallback, rejected, outage with and without local password)", _ldap_sequence, _setup_ldap)
+r.check(
+    "(c) … LDAP sequence: 303, 401, 503, 503, 303",
+    [s for s, _ in _c_ldap["status"]] == [303, 401, 503, 503, 303],
+    str(_c_ldap["status"]),
+)
 
 
 def _setup_pin():
@@ -419,15 +515,22 @@ def _setup_pin():
     return auth, app
 
 
-_c_pin = _comparison("PIN as first factor (wrong, lock of the PIN bucket)", lambda a: [
-    ("pin", {"username": "gustav", "pin": "0000"}),
-    ("pin", {"username": "gustav", "pin": ""}),
-    ("pin", {"username": "gustav", "pin": "0001"}),
-    ("pin", {"username": "gustav", "pin": "0002"}),
-    ("pin", {"username": "gustav", "pin": PIN}),
-], _setup_pin)
-r.check("(c) … PIN sequence: 401, 400, 401, 401, 429", [s for s, _ in _c_pin["status"]] == [401, 400, 401, 401, 429],
-        str(_c_pin["status"]))
+_c_pin = _comparison(
+    "PIN as first factor (wrong, lock of the PIN bucket)",
+    lambda a: [
+        ("pin", {"username": "gustav", "pin": "0000"}),
+        ("pin", {"username": "gustav", "pin": ""}),
+        ("pin", {"username": "gustav", "pin": "0001"}),
+        ("pin", {"username": "gustav", "pin": "0002"}),
+        ("pin", {"username": "gustav", "pin": PIN}),
+    ],
+    _setup_pin,
+)
+r.check(
+    "(c) … PIN sequence: 401, 400, 401, 401, 429",
+    [s for s, _ in _c_pin["status"]] == [401, 400, 401, 401, 429],
+    str(_c_pin["status"]),
+)
 
 
 # ── (d) PIN via the block ─────────────────────────────────────────────────────────────────────
@@ -437,10 +540,15 @@ auth.set_pin(uid, PIN)
 c = _client(app)
 _p_wrong = _post(c, "/own/pin", username="hanna", pin="0000")
 _p_ok = _post(c, "/own/pin", username="hanna", pin=PIN)
-r.check("(d) guest path: wrong PIN 401 `invalid` (next_factor None), correct PIN 303 with session",
-        _p_wrong.status_code == 401 and _reason(_p_wrong) == "invalid" and _p_wrong.json()["next_factor"] is None
-        and _p_ok.status_code == 303 and c.get("/inside").json() == {"u": "hanna"},
-        f"{_p_wrong.status_code} {_p_ok.status_code}")
+r.check(
+    "(d) guest path: wrong PIN 401 `invalid` (next_factor None), correct PIN 303 with session",
+    _p_wrong.status_code == 401
+    and _reason(_p_wrong) == "invalid"
+    and _p_wrong.json()["next_factor"] is None
+    and _p_ok.status_code == 303
+    and c.get("/inside").json() == {"u": "hanna"},
+    f"{_p_wrong.status_code} {_p_ok.status_code}",
+)
 
 auth, app = _app(pin_enabled=True, pin_login=False, login_chain=["password", "pin"])
 uid = auth.create_user("ines", password=PW)
@@ -449,28 +557,45 @@ c = _client(app)
 _k1 = _post(c, "/own/login", username="ines", password=PW)
 _k_inside = c.get("/inside", headers={"Accept": "application/json"}, follow_redirects=False)
 _k_wrong = _post(c, "/own/pin", pin="0000")
-_k_series = [(z["kind"], z["count"]) for z in auth.store._all(
-    "SELECT kind, count FROM failure_series WHERE folded='ines' AND count > 0")]
-_k_page_html = c.post("/auth/pin", data={"pin": "0001", "next": "/inside"}, headers={"Accept": "text/html"},
-                  follow_redirects=False)
+_k_series = [
+    (z["kind"], z["count"])
+    for z in auth.store._all("SELECT kind, count FROM failure_series WHERE folded='ines' AND count > 0")
+]
+_k_page_html = c.post(
+    "/auth/pin", data={"pin": "0001", "next": "/inside"}, headers={"Accept": "text/html"}, follow_redirects=False
+)
 _k_ok = _post(c, "/own/pin", pin=PIN)
 _guest = _post(_client(app), "/own/pin", username="ines", pin=PIN)
-r.check("(d) chain step: after the password `next_url` leads to /auth/pin, /inside still closed",
-        _k1.status_code == 303 and _k1.headers["location"].startswith("/auth/pin")
-        and _k_inside.status_code != 200,
-        f"{_k1.status_code} {_k1.headers.get('location')}")
-r.check("(d) … wrong PIN in the chain step: 401, `next_factor` stays \"pin\", series under its own kind",
-        _k_wrong.status_code == 401 and _k_wrong.json()["next_factor"] == "pin"
-        and _k_series == [(TinySesam._PIN_CHAIN_SERIES, 1)],
-        f"{_k_wrong.status_code} {_k_wrong.text[:120]} {_k_series}")
-r.check("(d) … the built-in route then shows the PIN page again: without name field, with the account "
-        "of the session (401)",
-        _k_page_html.status_code == 401 and "name=pin " in _k_page_html.text and "name=username" not in _k_page_html.text
-        and auth.t("reauth.hint", user="ines") in _k_page_html.text, _k_page_html.text[:200])
-r.check("(d) … correct PIN without name field: 303, full session",
-        _k_ok.status_code == 303 and c.get("/inside").json() == {"u": "ines"}, f"{_k_ok.status_code}")
-r.check("(d) … without a session the PIN is no first factor here: 404 `method_disabled`",
-        _guest.status_code == 404 and _reason(_guest) == "method_disabled", f"{_guest.status_code} {_guest.text[:80]}")
+r.check(
+    "(d) chain step: after the password `next_url` leads to /auth/pin, /inside still closed",
+    _k1.status_code == 303 and _k1.headers["location"].startswith("/auth/pin") and _k_inside.status_code != 200,
+    f"{_k1.status_code} {_k1.headers.get('location')}",
+)
+r.check(
+    '(d) … wrong PIN in the chain step: 401, `next_factor` stays "pin", series under its own kind',
+    _k_wrong.status_code == 401
+    and _k_wrong.json()["next_factor"] == "pin"
+    and _k_series == [(TinySesam._PIN_CHAIN_SERIES, 1)],
+    f"{_k_wrong.status_code} {_k_wrong.text[:120]} {_k_series}",
+)
+r.check(
+    "(d) … the built-in route then shows the PIN page again: without name field, with the account of the session (401)",
+    _k_page_html.status_code == 401
+    and "name=pin " in _k_page_html.text
+    and "name=username" not in _k_page_html.text
+    and auth.t("reauth.hint", user="ines") in _k_page_html.text,
+    _k_page_html.text[:200],
+)
+r.check(
+    "(d) … correct PIN without name field: 303, full session",
+    _k_ok.status_code == 303 and c.get("/inside").json() == {"u": "ines"},
+    f"{_k_ok.status_code}",
+)
+r.check(
+    "(d) … without a session the PIN is no first factor here: 404 `method_disabled`",
+    _guest.status_code == 404 and _reason(_guest) == "method_disabled",
+    f"{_guest.status_code} {_guest.text[:80]}",
+)
 
 # Without `pin_enabled` the route does not exist — the block says the same, even if a PIN hash
 # from earlier is still in the database, and also on a full session.
@@ -483,10 +608,14 @@ c = _client(app)
 _p_from = _post(c, "/own/pin", username="jan", pin=PIN)
 _post(c, "/own/login", username="jan", password=PW)
 _p_from_full = _post(c, "/own/pin", pin=PIN)
-r.check("(d) without pin_enabled: `method_disabled` (404) — as guest and on a full session, despite PIN hash",
-        _p_from.status_code == 404 and _reason(_p_from) == "method_disabled"
-        and _p_from_full.status_code == 404 and _reason(_p_from_full) == "method_disabled",
-        f"{_p_from.status_code} {_p_from_full.status_code}")
+r.check(
+    "(d) without pin_enabled: `method_disabled` (404) — as guest and on a full session, despite PIN hash",
+    _p_from.status_code == 404
+    and _reason(_p_from) == "method_disabled"
+    and _p_from_full.status_code == 404
+    and _reason(_p_from_full) == "method_disabled",
+    f"{_p_from.status_code} {_p_from_full.status_code}",
+)
 
 
 # ── (e) TOTP via the block ────────────────────────────────────────────────────────────────────
@@ -500,41 +629,64 @@ _t1 = _post(c, "/own/login", username="karl", password=PW)
 _half = _session(auth, _t1)
 _t_wrong = _post(c, "/own/totp", code="000000")
 _t_ok = _post(c, "/own/totp", code=pyotp.TOTP(secret_text).now())
-r.check("(e) password with TOTP: 303 to /auth/totp, half session (no /inside)",
-        _t1.status_code == 303 and _t1.headers["location"].startswith("/auth/totp") and _half,
-        f"{_t1.status_code} {_t1.headers.get('location')}")
-r.check("(e) … wrong code: 401 `invalid`, `next_factor` stays \"totp\", text of the code",
-        _t_wrong.status_code == 401 and _t_wrong.json()["next_factor"] == "totp"
-        and _t_wrong.json()["message"] == auth.t("err.code"), _t_wrong.text[:160])
-r.check("(e) … correct code: new token (privilege change), session full, the half token dead",
-        _t_ok.status_code == 303 and _t_ok.headers["location"] == "/inside"
-        and _session(auth, _t_ok) not in (None, _half) and c.get("/inside").json() == {"u": "karl"}
-        and auth.store.get_session(_half) is None, f"{_t_ok.status_code}")
+r.check(
+    "(e) password with TOTP: 303 to /auth/totp, half session (no /inside)",
+    _t1.status_code == 303 and _t1.headers["location"].startswith("/auth/totp") and _half,
+    f"{_t1.status_code} {_t1.headers.get('location')}",
+)
+r.check(
+    '(e) … wrong code: 401 `invalid`, `next_factor` stays "totp", text of the code',
+    _t_wrong.status_code == 401
+    and _t_wrong.json()["next_factor"] == "totp"
+    and _t_wrong.json()["message"] == auth.t("err.code"),
+    _t_wrong.text[:160],
+)
+r.check(
+    "(e) … correct code: new token (privilege change), session full, the half token dead",
+    _t_ok.status_code == 303
+    and _t_ok.headers["location"] == "/inside"
+    and _session(auth, _t_ok) not in (None, _half)
+    and c.get("/inside").json() == {"u": "karl"}
+    and auth.store.get_session(_half) is None,
+    f"{_t_ok.status_code}",
+)
 
 _j = _client(app, ("203.0.113.12", 1)).post("/own/json", json={"username": "karl", "password": PW})
-r.check("(e) the result after the password names the open step: done False, next_factor \"totp\", "
-        "next_url to /auth/totp",
-        _j.status_code == 200 and _j.json()["done"] is False and _j.json()["next_factor"] == "totp"
-        and _j.json()["next_url"].startswith("/auth/totp"), _j.text[:200])
+r.check(
+    '(e) the result after the password names the open step: done False, next_factor "totp", next_url to /auth/totp',
+    _j.status_code == 200
+    and _j.json()["done"] is False
+    and _j.json()["next_factor"] == "totp"
+    and _j.json()["next_url"].startswith("/auth/totp"),
+    _j.text[:200],
+)
 
 c2 = _client(app, ("203.0.113.10", 1))
 _post(c2, "/own/login", username="karl", password=PW)
 _rc = _post(c2, "/own/totp", code=codes[0])
-r.check("(e) one-time code instead of TOTP: accepted, like /auth/totp", _rc.status_code == 303
-        and c2.get("/inside").json() == {"u": "karl"}, f"{_rc.status_code}")
+r.check(
+    "(e) one-time code instead of TOTP: accepted, like /auth/totp",
+    _rc.status_code == 303 and c2.get("/inside").json() == {"u": "karl"},
+    f"{_rc.status_code}",
+)
 
 _without = _post(_client(app), "/own/totp", code="123456")
-r.check("(e) without a session: 401 `no_session`, `next_url` is the login page",
-        _without.status_code == 401 and _reason(_without) == "no_session"
-        and _without.json()["next_url"] == "/auth/login", _without.text[:160])
+r.check(
+    "(e) without a session: 401 `no_session`, `next_url` is the login page",
+    _without.status_code == 401 and _reason(_without) == "no_session" and _without.json()["next_url"] == "/auth/login",
+    _without.text[:160],
+)
 
 c3 = _client(app, ("203.0.113.11", 1))
 _post(c3, "/own/login", username="karl", password=PW)
 _t_lock = [_post(c3, "/own/totp", code=f"00000{i}") for i in range(4)]
-r.check("(e) TOTP guessing: after 3 misses 429 `locked` with the text of the page (err.retry)",
-        [a.status_code for a in _t_lock] == [401, 401, 401, 429] and _reason(_t_lock[-1]) == "locked"
-        and _t_lock[-1].json()["message"] == auth.t("err.retry"),
-        f"{[(a.status_code, _reason(a)) for a in _t_lock]}")
+r.check(
+    "(e) TOTP guessing: after 3 misses 429 `locked` with the text of the page (err.retry)",
+    [a.status_code for a in _t_lock] == [401, 401, 401, 429]
+    and _reason(_t_lock[-1]) == "locked"
+    and _t_lock[-1].json()["message"] == auth.t("err.retry"),
+    f"{[(a.status_code, _reason(a)) for a in _t_lock]}",
+)
 
 
 # The TOTP sequence needs the secret of its instance per run (each one rolls its own).
@@ -559,21 +711,26 @@ def _totp_steps(auth):
 
 
 _c_totp = _comparison("TOTP (password, wrong code, empty, right code)", _totp_steps, _setup_totp_with)
-r.check("(c) … TOTP sequence: 303, 401, 400, 303", [s for s, _ in _c_totp["status"]] == [303, 401, 400, 303],
-        str(_c_totp["status"]))
+r.check(
+    "(c) … TOTP sequence: 303, 401, 400, 303",
+    [s for s, _ in _c_totp["status"]] == [303, 401, 400, 303],
+    str(_c_totp["status"]),
+)
 
 
 # ── (f) CSRF, fail-closed, the result type ────────────────────────────────────────────────────
 auth, app = _app(csrf_enabled=True)
 auth.create_user("mia", password=PW)
 c = _client(app)
-c.get("/auth/login")                                          # sets the CSRF cookie
+c.get("/auth/login")  # sets the CSRF cookie
 tok = c.cookies.get(auth.csrf_cookie_name)
 _without_tok = _post(c, "/own/login", username="mia", password=PW)
 _with_tok = _post(c, "/own/login", username="mia", password=PW, _csrf=tok)
-r.check("(f) CSRF like every sign-in route: without token 403, with token 303",
-        _without_tok.status_code == 403 and _session(auth, _without_tok) is None and _with_tok.status_code == 303,
-        f"{_without_tok.status_code} {_with_tok.status_code}")
+r.check(
+    "(f) CSRF like every sign-in route: without token 403, with token 303",
+    _without_tok.status_code == 403 and _session(auth, _without_tok) is None and _with_tok.status_code == 303,
+    f"{_without_tok.status_code} {_with_tok.status_code}",
+)
 c = _client(app)
 c.get("/auth/login")
 tok = c.cookies.get(auth.csrf_cookie_name)
@@ -583,14 +740,22 @@ _json_without = _client(app).post("/own/json", json={"username": "mia", "passwor
 # token would be wrong anyway — then the probe would check nothing.
 c_empty = _client(app)
 c_empty.get("/auth/login")
-_empty_arg = c_empty.post("/own/login", data={"username": "mia", "password": PW, "_csrf": ""},
-                        headers={"X-CSRF-Token": c_empty.cookies.get(auth.csrf_cookie_name)},
-                        follow_redirects=False)
-r.check("(f) `csrf=None` takes the X-CSRF-Token header (JSON path), without it 403; an empty "
-        "form field does NOT fall back to the header (like the form route)",
-        _json.status_code == 200 and _json.json()["done"] is True and _session(auth, _json)
-        and _json_without.status_code == 403 and _empty_arg.status_code == 403,
-        f"{_json.status_code} {_json_without.status_code} {_empty_arg.status_code}")
+_empty_arg = c_empty.post(
+    "/own/login",
+    data={"username": "mia", "password": PW, "_csrf": ""},
+    headers={"X-CSRF-Token": c_empty.cookies.get(auth.csrf_cookie_name)},
+    follow_redirects=False,
+)
+r.check(
+    "(f) `csrf=None` takes the X-CSRF-Token header (JSON path), without it 403; an empty "
+    "form field does NOT fall back to the header (like the form route)",
+    _json.status_code == 200
+    and _json.json()["done"] is True
+    and _session(auth, _json)
+    and _json_without.status_code == 403
+    and _empty_arg.status_code == 403,
+    f"{_json.status_code} {_json_without.status_code} {_empty_arg.status_code}",
+)
 
 # Fail-closed: a failure carries no token — whoever "forwards" it anyway sets no cookie.
 auth, app = _app()
@@ -602,48 +767,80 @@ _results = {}
 def _raw(request: Request, username: str = Form(""), password: str = Form("")):
     erg = auth.login_password(request, username, password, next="/inside")
     _results[password] = erg
-    return erg.redirect()                # the result ignored — the worst case
+    return erg.redirect()  # the result ignored — the worst case
 
 
 c = _client(app)
 _ign = c.post("/own/raw", data={"username": "nora", "password": "wrong-1"}, follow_redirects=False)
 _ign_destination = c.get("/inside", headers={"Accept": "application/json"})
-r.check("(f) fail-closed: whoever ignores the result and redirects ends up on /inside without a session (401)",
-        _ign.status_code == 303 and "set-cookie" not in {k.lower() for k in _ign.headers}
-        and _ign_destination.status_code == 401, f"{_ign.status_code} {dict(_ign.headers)} {_ign_destination.status_code}")
+r.check(
+    "(f) fail-closed: whoever ignores the result and redirects ends up on /inside without a session (401)",
+    _ign.status_code == 303
+    and "set-cookie" not in {k.lower() for k in _ign.headers}
+    and _ign_destination.status_code == 401,
+    f"{_ign.status_code} {dict(_ign.headers)} {_ign_destination.status_code}",
+)
 c.post("/own/raw", data={"username": "nora", "password": PW}, follow_redirects=False)
 _success = _results[PW]
 _fields = {f.name for f in dataclasses.fields(LoginResult)}
-r.check("(f) result type: bool = ok, the token is no field and appears neither in repr() nor in asdict()",
-        bool(_success) and not bool(_results["wrong-1"]) and _success.done and _success.user["username"] == "nora"
-        and _results["wrong-1"].user is None
-        and _fields == {"ok", "reason", "status", "message", "next_url", "next_factor", "done", "user"}
-        and _success._token and _success._token not in repr(_success)
-        and _success._token not in repr(dataclasses.asdict(_success)),
-        repr(_success)[:200])
+r.check(
+    "(f) result type: bool = ok, the token is no field and appears neither in repr() nor in asdict()",
+    bool(_success)
+    and not bool(_results["wrong-1"])
+    and _success.done
+    and _success.user["username"] == "nora"
+    and _results["wrong-1"].user is None
+    and _fields == {"ok", "reason", "status", "message", "next_url", "next_factor", "done", "user"}
+    and _success._token
+    and _success._token not in repr(_success)
+    and _success._token not in repr(dataclasses.asdict(_success)),
+    repr(_success)[:200],
+)
 try:
-    _success.ok = False                   # type: ignore[misc]
+    _success.ok = False  # type: ignore[misc]
     _frozen = False
 except dataclasses.FrozenInstanceError:
     _frozen = True
 _wrong_built = []
-for kw in ({"ok": False, "reason": "invented", "status": 400}, {"ok": True, "reason": "invalid", "status": 303},
-           {"ok": False, "reason": "ok", "status": 303}):
+for kw in (
+    {"ok": False, "reason": "invented", "status": 400},
+    {"ok": True, "reason": "invalid", "status": 303},
+    {"ok": False, "reason": "ok", "status": 303},
+):
     try:
         LoginResult(**kw)
         _wrong_built.append(kw)
     except ValueError:
         pass  # expected: the constructor rejects the combination
-r.check("(f) … frozen, and a reason outside REASONS or an ok contradicting the reason raises",
-        _frozen and not _wrong_built, f"{_frozen} {_wrong_built}")
+r.check(
+    "(f) … frozen, and a reason outside REASONS or an ok contradicting the reason raises",
+    _frozen and not _wrong_built,
+    f"{_frozen} {_wrong_built}",
+)
 _replaced = dataclasses.replace(_success)
 _response = JSONResponse({})
 _replaced.set_cookie(_response)
-r.check("(f) … a copy via dataclasses.replace carries no token (sets no cookie)",
-        "set-cookie" not in {k.lower() for k in _response.headers}, str(dict(_response.headers)))
-r.check("(f) every reason the block returns is in REASONS (also the measured ones)",
-        {"ok", "missing", "invalid", "locked", "locked_series", "ratelimit", "directory_down", "method_disabled",
-         "no_session"} == set(LoginResult.REASONS), str(LoginResult.REASONS))
+r.check(
+    "(f) … a copy via dataclasses.replace carries no token (sets no cookie)",
+    "set-cookie" not in {k.lower() for k in _response.headers},
+    str(dict(_response.headers)),
+)
+r.check(
+    "(f) every reason the block returns is in REASONS (also the measured ones)",
+    {
+        "ok",
+        "missing",
+        "invalid",
+        "locked",
+        "locked_series",
+        "ratelimit",
+        "directory_down",
+        "method_disabled",
+        "no_session",
+    }
+    == set(LoginResult.REASONS),
+    str(LoginResult.REASONS),
+)
 
 
 # ── (g) The unexpected in the check counts immediately ────────────────────────────────────────
@@ -672,10 +869,12 @@ for kind in ("totp", "pin"):
         auth._check_pin = _broken
         _k = _post(c, "/own/pin", username="otto", pin=PIN)
     _line = [v for v in _attempts(auth) if v[3] == kind]
-    r.check(f"(g) {kind}: exception in the check → 500, the attempt is closed as a failed attempt, "
-            "no series pre-booking is left over",
-            _k.status_code == 500 and _line and _line[-1][2:] == (0, kind, 0) and not auth._series_prebookings,
-            f"{_k.status_code} {_line} {auth._series_prebookings}")
+    r.check(
+        f"(g) {kind}: exception in the check → 500, the attempt is closed as a failed attempt, "
+        "no series pre-booking is left over",
+        _k.status_code == 500 and _line and _line[-1][2:] == (0, kind, 0) and not auth._series_prebookings,
+        f"{_k.status_code} {_line} {auth._series_prebookings}",
+    )
 
 
 # ── (h) One source: the routes call the block, no inner verifier ──────────────────────────────
@@ -683,10 +882,26 @@ for kind in ("totp", "pin"):
 # block would be the weaker path. The routes may call the block and render the result;
 # every name of the bookkeeping is forbidden to them.
 # (Mutation probe: call `auth._check_password(...)` again in `login_submit` → red.)
-INNER = {"_check_password", "_check_pin", "_check_ldap", "_verify_totp", "_verify_recovery_code",
-          "_verify_user_pin", "_begin_attempt", "_attempt_failed", "_attempt_withdraw",
-          "_record_login", "_rate_ok", "_series_full", "apply_factor", "complete_totp", "set_cookie",
-          "start_session", "_login_redirect_after", "_pin_chainstep"}
+INNER = {
+    "_check_password",
+    "_check_pin",
+    "_check_ldap",
+    "_verify_totp",
+    "_verify_recovery_code",
+    "_verify_user_pin",
+    "_begin_attempt",
+    "_attempt_failed",
+    "_attempt_withdraw",
+    "_record_login",
+    "_rate_ok",
+    "_series_full",
+    "apply_factor",
+    "complete_totp",
+    "set_cookie",
+    "start_session",
+    "_login_redirect_after",
+    "_pin_chainstep",
+}
 ROUTES = {"login_submit": "login_password", "pin_submit": "login_pin", "totp_submit": "login_totp"}
 
 
@@ -706,14 +921,23 @@ def _routes_findings(source_text):
 
 _router = (ROOT / "tinysesam" / "router.py").read_text(encoding="utf-8")
 _itself = {
-    "clean": ("def login_submit(r):\n    erg = auth.login_password(r, 'a', 'b')\n    return erg.redirect()\n"
-               "def pin_submit(r):\n    return auth.login_pin(r, '1')\n"
-               "def totp_submit(r):\n    return auth.login_totp(r, '1')\n", []),
-    "double": ("def login_submit(r):\n    auth._check_password('a', 'b')\n    return auth.login_password(r, 'a', 'b')\n"
-                "def pin_submit(r):\n    return auth.login_pin(r, '1')\n"
-                "def totp_submit(r):\n    return auth.login_totp(r, '1')\n", ["login_submit calls _check_password itself"]),
-    "over": ("def login_submit(r):\n    return auth._begin_attempt('a', 'b', 'password')\n"
-               "def pin_submit(r):\n    return auth.login_pin(r, '1')\n", None),
+    "clean": (
+        "def login_submit(r):\n    erg = auth.login_password(r, 'a', 'b')\n    return erg.redirect()\n"
+        "def pin_submit(r):\n    return auth.login_pin(r, '1')\n"
+        "def totp_submit(r):\n    return auth.login_totp(r, '1')\n",
+        [],
+    ),
+    "double": (
+        "def login_submit(r):\n    auth._check_password('a', 'b')\n    return auth.login_password(r, 'a', 'b')\n"
+        "def pin_submit(r):\n    return auth.login_pin(r, '1')\n"
+        "def totp_submit(r):\n    return auth.login_totp(r, '1')\n",
+        ["login_submit calls _check_password itself"],
+    ),
+    "over": (
+        "def login_submit(r):\n    return auth._begin_attempt('a', 'b', 'password')\n"
+        "def pin_submit(r):\n    return auth.login_pin(r, '1')\n",
+        None,
+    ),
 }
 for _probe, (_text, _expected) in _itself.items():
     _b = _routes_findings(_text)
@@ -722,9 +946,12 @@ for _probe, (_text, _expected) in _itself.items():
     else:
         assert _b == _expected, (_probe, _b)
 _findings_h = _routes_findings(_router)
-r.check("(h) one source: login_submit, pin_submit, totp_submit call their block and no "
-        "inner verifier, no bookkeeping, no session creation themselves (AST, 3 self-probes)",
-        not _findings_h, "; ".join(_findings_h))
+r.check(
+    "(h) one source: login_submit, pin_submit, totp_submit call their block and no "
+    "inner verifier, no bookkeeping, no session creation themselves (AST, 3 self-probes)",
+    not _findings_h,
+    "; ".join(_findings_h),
+)
 
 
 # ── (i) The README example is itself protected ────────────────────────────────────────────────
@@ -744,29 +971,46 @@ for _file, _head in (("README.md", "## Your own login page\n"), ("i18n/README.de
     _source = _readme_example(_file, _head)
     _db = str(Path(tempfile.mkdtemp()) / "app.db")
     _ns: dict = {"__name__": "readme_example"}
-    exec(compile(_source.replace('db_path="app.db"', f"db_path={_db!r}"), _file, "exec"), _ns)   # noqa: S102
+    exec(compile(_source.replace('db_path="app.db"', f"db_path={_db!r}"), _file, "exec"), _ns)  # noqa: S102
     _auth, _app_r = _ns.get("auth"), _ns.get("app")
     _auth.create_user("quentin", password=PW)
     _c = TestClient(_app_r, base_url="https://testserver", client=IP)
     _c.get("/auth/login")
     _tok = _c.cookies.get(_auth.csrf_cookie_name)
     _limit = _auth.all_security()["max_login_attempts"]
-    _sequence = [_c.post("/login", data={"username": "quentin", "password": f"wrong-{i}", "_csrf": _tok},
-                      follow_redirects=False).status_code for i in range(_limit + 1)]
-    _locked = _c.post("/login", data={"username": "quentin", "password": PW, "_csrf": _tok},
-                        follow_redirects=False)
+    _sequence = [
+        _c.post(
+            "/login", data={"username": "quentin", "password": f"wrong-{i}", "_csrf": _tok}, follow_redirects=False
+        ).status_code
+        for i in range(_limit + 1)
+    ]
+    _locked = _c.post("/login", data={"username": "quentin", "password": PW, "_csrf": _tok}, follow_redirects=False)
     _c2 = TestClient(_app_r, base_url="https://testserver", client=("203.0.113.77", 1))
     _c2.get("/auth/login")
-    _free = _c2.post("/login", data={"username": "quentin", "password": PW, "next": "/auth/me",
-                                     "_csrf": _c2.cookies.get(_auth.csrf_cookie_name)}, follow_redirects=False)
+    _free = _c2.post(
+        "/login",
+        data={
+            "username": "quentin",
+            "password": PW,
+            "next": "/auth/me",
+            "_csrf": _c2.cookies.get(_auth.csrf_cookie_name),
+        },
+        follow_redirects=False,
+    )
     _without_csrf = TestClient(_app_r, base_url="https://testserver").post(
-        "/login", data={"username": "quentin", "password": PW}, follow_redirects=False)
-    r.check(f"(i) {_file}: the example “custom login route” locks after {_limit} failed attempts (429), "
-            "signs in from another address (303, cookie) and requires CSRF (403)",
-            "login_password" in _source and _sequence == [401] * _limit + [429]
-            and _locked.status_code == 429 and _free.status_code == 303
-            and _free.cookies.get(_auth.session_cookie_name) and _without_csrf.status_code == 403,
-            f"{_sequence} {_locked.status_code} {_free.status_code} {_without_csrf.status_code}")
+        "/login", data={"username": "quentin", "password": PW}, follow_redirects=False
+    )
+    r.check(
+        f"(i) {_file}: the example “custom login route” locks after {_limit} failed attempts (429), "
+        "signs in from another address (303, cookie) and requires CSRF (403)",
+        "login_password" in _source
+        and _sequence == [401] * _limit + [429]
+        and _locked.status_code == 429
+        and _free.status_code == 303
+        and _free.cookies.get(_auth.session_cookie_name)
+        and _without_csrf.status_code == 403,
+        f"{_sequence} {_locked.status_code} {_free.status_code} {_without_csrf.status_code}",
+    )
 
 
 # ── (j) Test fakes: on the implementation name ───────────────────────────────────────────────
@@ -783,16 +1027,19 @@ def _fake(*a, **k):
     return None
 
 
-r.check("(j) the old tier-C names are gone from the class (`check_password`, `rate_ok`, `complete_mfa`)",
-        not any(hasattr(TinySesam, n) for n in ("check_password", "rate_ok", "complete_mfa", "verify_totp")))
+r.check(
+    "(j) the old tier-C names are gone from the class (`check_password`, `rate_ok`, `complete_mfa`)",
+    not any(hasattr(TinySesam, n) for n in ("check_password", "rate_ok", "complete_mfa", "verify_totp")),
+)
 with warnings.catch_warnings(record=True) as _w_new:
     warnings.simplefilter("always")
     auth._check_password = _fake
-    _s_new = _post(_client(app, ("203.0.113.11", 1)), "/auth/login", username="fritz",
-                   password=PW).status_code
-r.check("(j) the same fake on the new name (`auth._check_password = fake`) works: called, 401, "
-        "no warning",
-        _calls and _s_new == 401 and not _w_new, f"{_calls} {_s_new} {[str(w.message) for w in _w_new]}")
+    _s_new = _post(_client(app, ("203.0.113.11", 1)), "/auth/login", username="fritz", password=PW).status_code
+r.check(
+    "(j) the same fake on the new name (`auth._check_password = fake`) works: called, 401, no warning",
+    _calls and _s_new == 401 and not _w_new,
+    f"{_calls} {_s_new} {[str(w.message) for w in _w_new]}",
+)
 
 # ── (k) The names: English, each one in tier A ────────────────────────────────────────────────
 # PO decision 2026-09-27: the block is named in English like the rest of the tier-A surface — renamed
@@ -819,14 +1066,17 @@ from test_api_surface import german_in  # noqa: E402
 
 def _block(klass, type_name) -> tuple:
     """(methods, [(where, name)]) — the tier-A surface of the block, measured on the object."""
-    methods = sorted(n for n, f in vars(klass).items()
-                      if inspect.isfunction(f) and not n.startswith("_")
-                      and inspect.signature(f).return_annotation in (type_name, type_name.__name__))
+    methods = sorted(
+        n
+        for n, f in vars(klass).items()
+        if inspect.isfunction(f)
+        and not n.startswith("_")
+        and inspect.signature(f).return_annotation in (type_name, type_name.__name__)
+    )
     names = {("tinysesam", type_name.__name__), ("Module", type_name.__module__)}
     for n in methods:
         names.add((klass.__name__, n))
-        names |= {(f"{klass.__name__}.{n}()", p) for p in inspect.signature(vars(klass)[n]).parameters
-                  if p != "self"}
+        names |= {(f"{klass.__name__}.{n}()", p) for p in inspect.signature(vars(klass)[n]).parameters if p != "self"}
     names |= {(type_name.__name__, f.name) for f in dataclasses.fields(type_name)}
     names |= {(type_name.__name__, n) for n in vars(type_name) if not n.startswith("_")}
     names |= {(f"{type_name.__name__}.REASONS", w) for w in getattr(type_name, "REASONS", ())}
@@ -834,16 +1084,18 @@ def _block(klass, type_name) -> tuple:
 
 
 def _german(names) -> list:
-    return [f"{where}: {name!r} ({', '.join(sorted(german_in(name)))})"
-            for where, name in names if german_in(name)]
+    return [f"{where}: {name!r} ({', '.join(sorted(german_in(name)))})" for where, name in names if german_in(name)]
 
 
 def _tier_findings(methods, type_name, storage) -> list:
     """Every name of the block is in the guard's store, and in tier A."""
     findings = []
     public = {f.name for f in dataclasses.fields(type_name)} | {n for n in vars(type_name) if not n.startswith("_")}
-    for area, names in (("TinySesam", methods), ("exports", [type_name.__name__]),
-                           (type_name.__name__, sorted(public))):
+    for area, names in (
+        ("TinySesam", methods),
+        ("exports", [type_name.__name__]),
+        (type_name.__name__, sorted(public)),
+    ):
         for n in names:
             tier = storage.get(area, {}).get(n, {}).get("tier")
             if tier != "A":
@@ -889,20 +1141,25 @@ _p_methods, _p_names = _block(ProbeClass, ProbeResult)
 _p_hits = {name for where, name in _p_names if german_in(name)}
 assert _p_methods == [_PROBE_GERMAN[2], "login_other"], _p_methods
 assert _p_hits == {_PROBE_GERMAN[2], _PROBE_GERMAN[3], _PROBE_GERMAN[4], _PROBE_GERMAN[5], _PROBE_GERMAN[0]}, _p_hits
-assert _tier_findings(["login_other"], ProbeResult,
-                      {"TinySesam": {"login_other": {"tier": "B"}}}) [:1] == [
-    "TinySesam.login_other: tier 'B' instead of 'A'"], "tier B must stand out"
+assert _tier_findings(["login_other"], ProbeResult, {"TinySesam": {"login_other": {"tier": "B"}}})[:1] == [
+    "TinySesam.login_other: tier 'B' instead of 'A'"
+], "tier B must stand out"
 
 _methods_k, _names_k = _block(TinySesam, LoginResult)
 _storage_k = json.loads((ROOT / "tests" / "api_surface.json").read_text(encoding="utf-8"))
 _german_k = _german(_names_k)
 _tier_k = _tier_findings(_methods_k, LoginResult, _storage_k)
-r.check(f"(k) the tier-A surface of the block is English: {len(_names_k)} names "
-        f"({', '.join(_methods_k)}, `{LoginResult.__name__}` with fields, methods, reasons), "
-        "no German word; every name in tier A (4 self-probes)",
-        {"login_password", "login_pin", "login_totp"} <= set(_methods_k) and len(_names_k) >= 35
-        and len(LoginResult.REASONS) >= 9 and not _german_k and not _tier_k,
-        "; ".join(_german_k + _tier_k) or f"too few measured: {_methods_k} {len(_names_k)}")
+r.check(
+    f"(k) the tier-A surface of the block is English: {len(_names_k)} names "
+    f"({', '.join(_methods_k)}, `{LoginResult.__name__}` with fields, methods, reasons), "
+    "no German word; every name in tier A (4 self-probes)",
+    {"login_password", "login_pin", "login_totp"} <= set(_methods_k)
+    and len(_names_k) >= 35
+    and len(LoginResult.REASONS) >= 9
+    and not _german_k
+    and not _tier_k,
+    "; ".join(_german_k + _tier_k) or f"too few measured: {_methods_k} {len(_names_k)}",
+)
 
 
 sys.exit(r.done())

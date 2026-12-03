@@ -18,6 +18,7 @@ Expected outcomes — old password wrong, lockout, throttle, new password too we
 **results, not exceptions**; `status` and `message` are what `POST /auth/password`
 answers (the route calls exactly this building block).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -61,8 +62,20 @@ class PasswordChangeResult:
     #: `method_disabled` (password sign-in off, 404); `stepup` (the account has a factor, but no fresh
     #: confirmation, 403 — the reauth page helps); `relogin` (the account has no factor and the sign-in
     #: is older than `stepup_max_age_sec`, 403 — only a new sign-in helps).
-    REASONS: ClassVar[tuple] = ("ok", "missing", "invalid", "locked", "ratelimit", "policy", "no_session",
-                                "has_password", "directory", "method_disabled", "stepup", "relogin")
+    REASONS: ClassVar[tuple] = (
+        "ok",
+        "missing",
+        "invalid",
+        "locked",
+        "ratelimit",
+        "policy",
+        "no_session",
+        "has_password",
+        "directory",
+        "method_disabled",
+        "stepup",
+        "relogin",
+    )
 
     def __post_init__(self) -> None:
         if self.reason not in self.REASONS:

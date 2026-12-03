@@ -11,6 +11,7 @@ sign-in with `next` to a protected host, signing out at the provider and “Weit
 Mutations 2026-10-11: hosts from `trusted_redirect_hosts` not in form-action → (b) red; `form-action` removed entirely → (c)
 red.
 """
+
 import asyncio
 import http.server
 import json
@@ -36,7 +37,7 @@ from fastapi import FastAPI  # noqa: E402
 
 from tinysesam import TinySesam, TinySesamConfig  # noqa: E402
 
-CHROME = find_chrome()    # `CHROME` wins over the name lookup (B-13)
+CHROME = find_chrome()  # `CHROME` wins over the name lookup (B-13)
 braucht(CHROME, "no Chrome found")
 
 
@@ -81,9 +82,17 @@ threading.Thread(target=_zs.serve_forever, daemon=True).start()
 _app_sock = _sock()
 APP = _app_sock.getsockname()[1]
 BASE = f"http://127.0.0.1:{APP}"
-auth = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False,
-                                 csrf_enabled=False, passkey_enabled=False, base_url=BASE, lang="de",
-                                 trusted_redirect_hosts=["localhost"]))
+auth = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        csrf_enabled=False,
+        passkey_enabled=False,
+        base_url=BASE,
+        lang="de",
+        trusted_redirect_hosts=["localhost"],
+    )
+)
 auth.set_security("rate_limit_max", 100000)
 auth.create_user("anna", "Correct-Pw-2026xx")
 app = FastAPI()
@@ -108,11 +117,22 @@ assert fa and fa[0].split()[1] == "'self'" and "localhost:*" in fa[0].split() an
 ok(f"Header: {fa[0]}")
 
 _profile = tempfile.mkdtemp()
-prewarm_chrome(CHROME)      # B-13: cold Chrome files are read before the timed start, not inside its 30 s
+prewarm_chrome(CHROME)  # B-13: cold Chrome files are read before the timed start, not inside its 30 s
 _log = tempfile.NamedTemporaryFile(prefix="chrome-", suffix=".log", delete=False)
-_chrome = subprocess.Popen([CHROME, "--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage",
-                            f"--user-data-dir={_profile}", "--remote-debugging-port=0", "about:blank"],
-                           stdout=_log, stderr=subprocess.STDOUT)
+_chrome = subprocess.Popen(
+    [
+        CHROME,
+        "--headless=new",
+        "--disable-gpu",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        f"--user-data-dir={_profile}",
+        "--remote-debugging-port=0",
+        "about:blank",
+    ],
+    stdout=_log,
+    stderr=subprocess.STDOUT,
+)
 
 
 def _ws_url():
@@ -159,9 +179,11 @@ async def _execution():
         destination = f"http://localhost:{DESTINATION}/target"
         await cmd("Page.navigate", url=f"{BASE}/auth/login?next={destination}")
         await wait_on(lambda: js("!!document.querySelector('input[name=password]')"))
-        await js("document.querySelector('input[name=username]').value='anna';"
-                 "document.querySelector('input[name=password]').value='Correct-Pw-2026xx';"
-                 "document.querySelector('input[name=password]').form.submit()")
+        await js(
+            "document.querySelector('input[name=username]').value='anna';"
+            "document.querySelector('input[name=password]').value='Correct-Pw-2026xx';"
+            "document.querySelector('input[name=password]').form.submit()"
+        )
         arrived = await wait_on(lambda: js(f"location.href === {json.dumps(destination)}"))
         assert arrived, (await js("location.href"), DESTINATION_CALLS)
         ok("sign-in with next to an allowed host: Chrome follows the redirect")
@@ -174,8 +196,10 @@ async def _execution():
         assert await wait_on(lambda: js("!!document.querySelector('input[name=password]')")), await js("location.href")
         before = len(DESTINATION_CALLS)
         foreign = f"http://127.0.0.1:{DESTINATION}/foreign"
-        await js(f"const f=document.createElement('form');f.method='post';f.action={json.dumps(foreign)};"
-                 "document.body.appendChild(f);f.submit()")
+        await js(
+            f"const f=document.createElement('form');f.method='post';f.action={json.dumps(foreign)};"
+            "document.body.appendChild(f);f.submit()"
+        )
         await asyncio.sleep(2)
         assert not any(p == "/foreign" for _, p in DESTINATION_CALLS[before:]), DESTINATION_CALLS
         assert (await js("location.href")).startswith(BASE), await js("location.href")

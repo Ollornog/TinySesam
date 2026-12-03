@@ -31,6 +31,7 @@ call is. Tests, scripts and tools are not shipped and not scanned (fuzz harnesse
     python tests/test_crypto_inventory.py            # the suite
     python tests/test_crypto_inventory.py --missing  # print the rows that are missing, ready to paste
 """
+
 from __future__ import annotations
 
 import ast
@@ -46,16 +47,42 @@ from _kit.report import Report  # noqa: E402
 DOC = ROOT / "docs" / "crypto.md"
 
 #: Python modules whose calls are cryptographic (the first component of the dotted name).
-CRYPTO_MODULES = frozenset({"hashlib", "hmac", "secrets", "ssl", "cryptography", "joserfc", "webauthn", "argon2",
-                            "pyotp", "onelogin", "nacl", "jwt", "authlib"})
+CRYPTO_MODULES = frozenset(
+    {
+        "hashlib",
+        "hmac",
+        "secrets",
+        "ssl",
+        "cryptography",
+        "joserfc",
+        "webauthn",
+        "argon2",
+        "pyotp",
+        "onelogin",
+        "nacl",
+        "jwt",
+        "authlib",
+    }
+)
 #: Module objects that a sibling module may hand on (`from .store import hashlib`): known by their bare name too.
 BARE_MODULES = ("hashlib", "hmac", "secrets", "ssl", "pyotp")
 #: Methods that are cryptographic on whatever object they are called.
 CRYPTO_METHODS = frozenset({"sign", "verify", "encrypt", "decrypt", "derive"})
 #: Not counted (see the module docstring): randomness, constant-time comparison, encodings.
-EXCLUDED = ("secrets.token_bytes", "secrets.token_hex", "secrets.token_urlsafe", "secrets.choice", "secrets.randbelow",
-            "secrets.randbits", "secrets.SystemRandom", "secrets.compare_digest", "hmac.compare_digest",
-            "pyotp.utils.strings_equal", "webauthn.helpers.", "webauthn.options_to_json")
+EXCLUDED = (
+    "secrets.token_bytes",
+    "secrets.token_hex",
+    "secrets.token_urlsafe",
+    "secrets.choice",
+    "secrets.randbelow",
+    "secrets.randbits",
+    "secrets.SystemRandom",
+    "secrets.compare_digest",
+    "hmac.compare_digest",
+    "pyotp.utils.strings_equal",
+    "webauthn.helpers.",
+    "webauthn.options_to_json",
+)
 #: Shortened in the rows (the prefix carries no information).
 _SHORT = (("cryptography.hazmat.primitives.", "hazmat."), ("cryptography.hazmat.", "hazmat."))
 
@@ -63,7 +90,7 @@ _SHORT = (("cryptography.hazmat.primitives.", "hazmat."), ("cryptography.hazmat.
 def _short(name: str) -> str:
     for long, short in _SHORT:
         if name.startswith(long):
-            return short + name[len(long):]
+            return short + name[len(long) :]
     return name
 
 
@@ -111,8 +138,12 @@ def python_sites(source: str, rel: str) -> set:
                     name = ".".join([alias[root], *attrs])
                     if not _excluded(name):
                         found.add((rel, where, _short(name)))
-                elif root == "getattr" and child.args and isinstance(child.args[0], ast.Name) \
-                        and child.args[0].id in alias:
+                elif (
+                    root == "getattr"
+                    and child.args
+                    and isinstance(child.args[0], ast.Name)
+                    and child.args[0].id in alias
+                ):
                     found.add((rel, where, alias[child.args[0].id] + ".<getattr>"))
                 elif attrs and attrs[-1] in CRYPTO_METHODS:
                     found.add((rel, where, "." + attrs[-1]))
@@ -129,11 +160,15 @@ _JS_NODE = re.compile(r"""import\s*\{([^}]*)\}\s*from\s*['"](?:node:)?crypto['"]
 _JS_NODE_FREE = frozenset({"randomBytes", "randomUUID", "randomInt", "getRandomValues", "timingSafeEqual"})
 _GO_IMPORT = re.compile(r'"((?:crypto|golang\.org/x/crypto)/[\w/.-]+)"')
 _GO_FREE = frozenset({"crypto/rand", "crypto/subtle"})
-_RUST_USE = re.compile(r"\buse\s+(ed25519_dalek|x25519_dalek|curve25519_dalek|sha1|sha2|sha3|hmac|ring|p256|p384|"
-                       r"ecdsa|rsa|aes_gcm|aes|chacha20poly1305|blake2|blake3|argon2|pbkdf2|hkdf|rustls|ml_dsa|"
-                       r"ml_kem|signature)\b")
-_PHP_CALL = re.compile(r"(?<![\w$>:])\\?(sodium_\w+|openssl_\w+|hash_hmac|hash_pbkdf2|hash|password_hash|"
-                       r"password_verify|crypt)\s*\(")
+_RUST_USE = re.compile(
+    r"\buse\s+(ed25519_dalek|x25519_dalek|curve25519_dalek|sha1|sha2|sha3|hmac|ring|p256|p384|"
+    r"ecdsa|rsa|aes_gcm|aes|chacha20poly1305|blake2|blake3|argon2|pbkdf2|hkdf|rustls|ml_dsa|"
+    r"ml_kem|signature)\b"
+)
+_PHP_CALL = re.compile(
+    r"(?<![\w$>:])\\?(sodium_\w+|openssl_\w+|hash_hmac|hash_pbkdf2|hash|password_hash|"
+    r"password_verify|crypt)\s*\("
+)
 
 
 def client_sites(text: str, rel: str) -> set:
@@ -146,8 +181,11 @@ def client_sites(text: str, rel: str) -> set:
     elif rel.endswith((".ts", ".js", ".mjs")):
         found |= {(rel, "—", "crypto.subtle." + m) for m in _JS_SUBTLE.findall(text) if m != "getRandomValues"}
         for group in _JS_NODE.findall(text):
-            found |= {(rel, "—", "node:crypto." + n.strip()) for n in group.split(",")
-                      if n.strip() and n.strip() not in _JS_NODE_FREE}
+            found |= {
+                (rel, "—", "node:crypto." + n.strip())
+                for n in group.split(",")
+                if n.strip() and n.strip() not in _JS_NODE_FREE
+            }
     elif rel.endswith(".php"):
         found |= {(rel, "—", m + "()") for m in _PHP_CALL.findall(text)}
     return found
@@ -156,8 +194,12 @@ def client_sites(text: str, rel: str) -> set:
 def _client_files():
     """The clients' shipped sources: no tests, no examples, no vendored or built files."""
     base = ROOT / "clients"
-    picks = list((base / "go").glob("*.go")) + list((base / "rust" / "src").rglob("*.rs")) \
-        + list((base / "js" / "src").rglob("*.ts")) + list((base / "php" / "src").rglob("*.php"))
+    picks = (
+        list((base / "go").glob("*.go"))
+        + list((base / "rust" / "src").rglob("*.rs"))
+        + list((base / "js" / "src").rglob("*.ts"))
+        + list((base / "php" / "src").rglob("*.php"))
+    )
     return sorted(p for p in picks if not p.name.endswith("_test.go"))
 
 
@@ -211,113 +253,187 @@ found = scan()
 
 # ---------------------------------------------------------------- (a) + (b) the code and the list agree
 missing, stale = sorted(found - set(rows)), sorted(set(rows) - found)
-r.check(f"every cryptographic call is in docs/crypto.md ({len(found)} call sites)", not missing,
-        "new, not in the inventory — add the row and its entry (`--missing` prints them):\n    "
-        + "\n    ".join(row(s) for s in missing))
-r.check("no row of docs/crypto.md names a call that no longer exists", not stale,
-        "stale rows:\n    " + "\n    ".join(row(s, rows[s]) for s in stale))
+r.check(
+    f"every cryptographic call is in docs/crypto.md ({len(found)} call sites)",
+    not missing,
+    "new, not in the inventory — add the row and its entry (`--missing` prints them):\n    "
+    + "\n    ".join(row(s) for s in missing),
+)
+r.check(
+    "no row of docs/crypto.md names a call that no longer exists",
+    not stale,
+    "stale rows:\n    " + "\n    ".join(row(s, rows[s]) for s in stale),
+)
 unknown = sorted({e for e in rows.values() if e not in entries})
-r.check(f"every row names an entry of the inventory ({len(entries)} entries)", not unknown, f"unknown entries: {unknown}")
+r.check(
+    f"every row names an entry of the inventory ({len(entries)} entries)", not unknown, f"unknown entries: {unknown}"
+)
 unused = sorted(e for e in entries if e not in set(rows.values()) and not e.startswith(("K", "X")))
-r.check("every entry with calls has at least one row (key entries K… and transport X… may have none)", not unused,
-        f"entries without a call site: {unused}")
-r.check("the scan reaches the package and all four clients",
-        all(any(s[0].startswith(p) for s in found)
-            for p in ("tinysesam/", "clients/go/", "clients/rust/", "clients/js/", "clients/php/")))
+r.check(
+    "every entry with calls has at least one row (key entries K… and transport X… may have none)",
+    not unused,
+    f"entries without a call site: {unused}",
+)
+r.check(
+    "the scan reaches the package and all four clients",
+    all(
+        any(s[0].startswith(p) for s in found)
+        for p in ("tinysesam/", "clients/go/", "clients/rust/", "clients/js/", "clients/php/")
+    ),
+)
 
 # ---------------------------------------------------------------- (c) self-probes
 vault_src = (ROOT / "tinysesam" / "vault.py").read_text(encoding="utf-8")
 base = python_sites(vault_src, "tinysesam/vault.py")
 planted = python_sites(vault_src + "\n\ndef _probe(k):\n    return hashlib.md5(k).hexdigest()\n", "tinysesam/vault.py")
-r.check("self-probe: a planted hashlib.md5 in a real module is a new site",
-        planted - base == {("tinysesam/vault.py", "_probe", "hashlib.md5")}, str(planted - base))
-r.check("self-probe: a planted call goes red against the real list",
-        bool(planted - set(rows)) and not (base - set(rows)))
-r.check("self-probe: a renamed import is resolved (import hashlib as h; h.sha1)",
-        ("x.py", "f", "hashlib.sha1") in python_sites("import hashlib as h\ndef f():\n    h.sha1(b'')\n", "x.py"))
-r.check("self-probe: a from-import is resolved (from cryptography…aead import AESGCM)",
-        ("x.py", "f", "hazmat.ciphers.aead.AESGCM") in python_sites(
-            "def f(k):\n    from cryptography.hazmat.primitives.ciphers.aead import AESGCM\n    return AESGCM(k)\n",
-            "x.py"))
-r.check("self-probe: a module handed on by a sibling (from .store import hashlib) is still hashlib",
-        ("x.py", "C.m", "hashlib.sha256") in python_sites(
-            "from .store import hashlib\nclass C:\n    def m(self):\n        hashlib.sha256(b'')\n", "x.py"))
-r.check("self-probe: getattr on a crypto module is a site",
-        ("x.py", "f", "hashlib.<getattr>") in python_sites("import hashlib\ndef f(n):\n    getattr(hashlib, n)\n",
-                                                            "x.py"))
-r.check("self-probe: .sign on a key object from elsewhere is a site",
-        ("x.py", "f", ".sign") in python_sites("def f(key, m):\n    return key.sign(m)\n", "x.py"))
-r.check("self-probe: JavaScript in a Python string is scanned",
-        ("x.py", "<js>", "crypto.subtle.deriveKey") in python_sites('JS = "crypto.subtle.deriveKey(a, b)"\n', "x.py"))
-r.check("counter-probe: randomness and constant-time comparison are not sites",
-        not python_sites("import secrets, hmac\ndef f(a, b):\n    secrets.token_urlsafe(32)\n"
-                         "    secrets.token_bytes(16)\n    return hmac.compare_digest(a, b)\n", "x.py"))
-r.check("counter-probe: a non-crypto call is not a site",
-        not python_sites("import json\ndef f(x):\n    return json.dumps(x)\n", "x.py"))
-r.check("self-probe: Go — a new crypto/hmac import is a site, crypto/rand is not",
-        client_sites('import (\n\t"crypto/hmac"\n\t"crypto/rand"\n)\n', "clients/go/x.go")
-        == {("clients/go/x.go", "—", "crypto/hmac")})
-r.check("self-probe: Rust — a new `use hmac` is a site",
-        client_sites("use hmac::Hmac;\nuse serde::Deserialize;\n", "clients/rust/src/x.rs")
-        == {("clients/rust/src/x.rs", "—", "use hmac")})
-r.check("self-probe: TypeScript — crypto.subtle.encrypt and node:crypto createHash are sites, randomBytes is not",
-        client_sites("import { createHash, randomBytes } from 'node:crypto';\nawait crypto.subtle.encrypt(a, k, d);\n",
-                     "clients/js/src/x.ts")
-        == {("clients/js/src/x.ts", "—", "crypto.subtle.encrypt"), ("clients/js/src/x.ts", "—", "node:crypto.createHash")})
-r.check("self-probe: PHP — hash_hmac and openssl_verify are sites, hash_equals and function_exists('sodium_…') are not",
-        client_sites("<?php\n$a = \\hash_hmac('sha256', $m, $k);\nopenssl_verify($d, $s, $k);\n"
-                     "hash_equals($a, $b);\n\\function_exists('sodium_crypto_sign_verify_detached');\n"
-                     "$this->hash($x);\n", "clients/php/src/X.php")
-        == {("clients/php/src/X.php", "—", "hash_hmac()"), ("clients/php/src/X.php", "—", "openssl_verify()")})
+r.check(
+    "self-probe: a planted hashlib.md5 in a real module is a new site",
+    planted - base == {("tinysesam/vault.py", "_probe", "hashlib.md5")},
+    str(planted - base),
+)
+r.check(
+    "self-probe: a planted call goes red against the real list", bool(planted - set(rows)) and not (base - set(rows))
+)
+r.check(
+    "self-probe: a renamed import is resolved (import hashlib as h; h.sha1)",
+    ("x.py", "f", "hashlib.sha1") in python_sites("import hashlib as h\ndef f():\n    h.sha1(b'')\n", "x.py"),
+)
+r.check(
+    "self-probe: a from-import is resolved (from cryptography…aead import AESGCM)",
+    ("x.py", "f", "hazmat.ciphers.aead.AESGCM")
+    in python_sites(
+        "def f(k):\n    from cryptography.hazmat.primitives.ciphers.aead import AESGCM\n    return AESGCM(k)\n", "x.py"
+    ),
+)
+r.check(
+    "self-probe: a module handed on by a sibling (from .store import hashlib) is still hashlib",
+    ("x.py", "C.m", "hashlib.sha256")
+    in python_sites("from .store import hashlib\nclass C:\n    def m(self):\n        hashlib.sha256(b'')\n", "x.py"),
+)
+r.check(
+    "self-probe: getattr on a crypto module is a site",
+    ("x.py", "f", "hashlib.<getattr>") in python_sites("import hashlib\ndef f(n):\n    getattr(hashlib, n)\n", "x.py"),
+)
+r.check(
+    "self-probe: .sign on a key object from elsewhere is a site",
+    ("x.py", "f", ".sign") in python_sites("def f(key, m):\n    return key.sign(m)\n", "x.py"),
+)
+r.check(
+    "self-probe: JavaScript in a Python string is scanned",
+    ("x.py", "<js>", "crypto.subtle.deriveKey") in python_sites('JS = "crypto.subtle.deriveKey(a, b)"\n', "x.py"),
+)
+r.check(
+    "counter-probe: randomness and constant-time comparison are not sites",
+    not python_sites(
+        "import secrets, hmac\ndef f(a, b):\n    secrets.token_urlsafe(32)\n"
+        "    secrets.token_bytes(16)\n    return hmac.compare_digest(a, b)\n",
+        "x.py",
+    ),
+)
+r.check(
+    "counter-probe: a non-crypto call is not a site",
+    not python_sites("import json\ndef f(x):\n    return json.dumps(x)\n", "x.py"),
+)
+r.check(
+    "self-probe: Go — a new crypto/hmac import is a site, crypto/rand is not",
+    client_sites('import (\n\t"crypto/hmac"\n\t"crypto/rand"\n)\n', "clients/go/x.go")
+    == {("clients/go/x.go", "—", "crypto/hmac")},
+)
+r.check(
+    "self-probe: Rust — a new `use hmac` is a site",
+    client_sites("use hmac::Hmac;\nuse serde::Deserialize;\n", "clients/rust/src/x.rs")
+    == {("clients/rust/src/x.rs", "—", "use hmac")},
+)
+r.check(
+    "self-probe: TypeScript — crypto.subtle.encrypt and node:crypto createHash are sites, randomBytes is not",
+    client_sites(
+        "import { createHash, randomBytes } from 'node:crypto';\nawait crypto.subtle.encrypt(a, k, d);\n",
+        "clients/js/src/x.ts",
+    )
+    == {("clients/js/src/x.ts", "—", "crypto.subtle.encrypt"), ("clients/js/src/x.ts", "—", "node:crypto.createHash")},
+)
+r.check(
+    "self-probe: PHP — hash_hmac and openssl_verify are sites, hash_equals and function_exists('sodium_…') are not",
+    client_sites(
+        "<?php\n$a = \\hash_hmac('sha256', $m, $k);\nopenssl_verify($d, $s, $k);\n"
+        "hash_equals($a, $b);\n\\function_exists('sodium_crypto_sign_verify_detached');\n"
+        "$this->hash($x);\n",
+        "clients/php/src/X.php",
+    )
+    == {("clients/php/src/X.php", "—", "hash_hmac()"), ("clients/php/src/X.php", "—", "openssl_verify()")},
+)
 _probe_doc = text.replace(row(sorted(rows)[0], rows[sorted(rows)[0]]), "", 1)
-r.check("self-probe: a row deleted from the document is missing again",
-        sorted(rows)[0] not in doc_rows(_probe_doc)[0])
+r.check("self-probe: a row deleted from the document is missing again", sorted(rows)[0] not in doc_rows(_probe_doc)[0])
 
 # ---------------------------------------------------------------- (d) transport: the templates keep the hybrid group
 # Caddy ≥ 2.10 offers X25519MLKEM768 by default (`defaultCurves` = x25519mlkem768, x25519, secp256r1); a `curves` list
 # in a `tls` block REPLACES it, so a list without x25519mlkem768 switches post-quantum key exchange off (measured in
 # docs/crypto.md). Same for nginx (`ssl_ecdh_curve`, `ssl_conf_command Groups`) and Traefik (`curvePreferences`).
-TEMPLATES = sorted(p for p in (ROOT / "deploy").rglob("*")
-                   if p.is_file() and (p.name.startswith("Caddyfile") or p.suffix in (".conf", ".yml", ".yaml", ".toml")))
+TEMPLATES = sorted(
+    p
+    for p in (ROOT / "deploy").rglob("*")
+    if p.is_file() and (p.name.startswith("Caddyfile") or p.suffix in (".conf", ".yml", ".yaml", ".toml"))
+)
 
 
 def tls_group_findings(rel: str, text: str) -> list:
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         code = line.split("#", 1)[0]
-        m = re.search(r"^\s*(curves|ssl_ecdh_curve|ssl_conf_command\s+(?:Groups|Curves)|curvePreferences|"
-                      r"curve_preferences)\b[:=]?(.*)$", code, re.I)
+        m = re.search(
+            r"^\s*(curves|ssl_ecdh_curve|ssl_conf_command\s+(?:Groups|Curves)|curvePreferences|"
+            r"curve_preferences)\b[:=]?(.*)$",
+            code,
+            re.I,
+        )
         if m and "x25519mlkem768" not in m.group(2).lower():
             out.append(f"{rel}:{n}: {line.strip()}")
     return out
 
 
 _tls = [f for p in TEMPLATES for f in tls_group_findings(p.relative_to(ROOT).as_posix(), p.read_text(encoding="utf-8"))]
-r.check(f"no shipped template overrides the TLS groups without X25519MLKEM768 ({len(TEMPLATES)} files)", not _tls,
-        "\n    ".join(_tls))
-r.check("self-probe: `curves x25519 secp256r1` in a Caddyfile is a finding",
-        bool(tls_group_findings("Caddyfile", "x {\n\ttls {\n\t\tcurves x25519 secp256r1\n\t}\n}\n")))
-r.check("self-probe: nginx `ssl_ecdh_curve X25519:prime256v1;` and Traefik `curvePreferences:` are findings",
-        bool(tls_group_findings("n.conf", "    ssl_ecdh_curve X25519:prime256v1;\n"))
-        and bool(tls_group_findings("t.yml", "      curvePreferences:\n        - X25519\n")))
-r.check("counter-probe: a list that keeps x25519mlkem768 is fine",
-        not tls_group_findings("Caddyfile", "\tcurves x25519mlkem768 x25519 secp256r1\n"))
+r.check(
+    f"no shipped template overrides the TLS groups without X25519MLKEM768 ({len(TEMPLATES)} files)",
+    not _tls,
+    "\n    ".join(_tls),
+)
+r.check(
+    "self-probe: `curves x25519 secp256r1` in a Caddyfile is a finding",
+    bool(tls_group_findings("Caddyfile", "x {\n\ttls {\n\t\tcurves x25519 secp256r1\n\t}\n}\n")),
+)
+r.check(
+    "self-probe: nginx `ssl_ecdh_curve X25519:prime256v1;` and Traefik `curvePreferences:` are findings",
+    bool(tls_group_findings("n.conf", "    ssl_ecdh_curve X25519:prime256v1;\n"))
+    and bool(tls_group_findings("t.yml", "      curvePreferences:\n        - X25519\n")),
+)
+r.check(
+    "counter-probe: a list that keeps x25519mlkem768 is fine",
+    not tls_group_findings("Caddyfile", "\tcurves x25519mlkem768 x25519 secp256r1\n"),
+)
 
 
 def _versions(pattern: str) -> list:
     out = []
     for p in sorted((ROOT / "deploy").rglob("*")):
         if p.is_file() and (p.name in ("Dockerfile", "docker-compose.yml") or p.name.startswith("docker-compose")):
-            out += [(p.relative_to(ROOT).as_posix(), tuple(int(x) for x in v))
-                    for v in re.findall(pattern, p.read_text(encoding="utf-8"))]
+            out += [
+                (p.relative_to(ROOT).as_posix(), tuple(int(x) for x in v))
+                for v in re.findall(pattern, p.read_text(encoding="utf-8"))
+            ]
     return out
 
 
 _caddy = _versions(r"\bcaddy:(\d+)\.(\d+)\.\d+")
 _go = _versions(r"\bgolang:(\d+)\.(\d+)")
-r.check(f"every pinned Caddy is ≥ 2.10 (x25519mlkem768 on by default): {sorted({v for _, v in _caddy})}",
-        bool(_caddy) and all(v >= (2, 10) for _, v in _caddy), str(_caddy))
-r.check(f"every Go that builds Caddy is ≥ 1.24 (X25519MLKEM768 in crypto/tls): {sorted({v for _, v in _go})}",
-        bool(_go) and all(v >= (1, 24) for _, v in _go), str(_go))
+r.check(
+    f"every pinned Caddy is ≥ 2.10 (x25519mlkem768 on by default): {sorted({v for _, v in _caddy})}",
+    bool(_caddy) and all(v >= (2, 10) for _, v in _caddy),
+    str(_caddy),
+)
+r.check(
+    f"every Go that builds Caddy is ≥ 1.24 (X25519MLKEM768 in crypto/tls): {sorted({v for _, v in _go})}",
+    bool(_go) and all(v >= (1, 24) for _, v in _go),
+    str(_go),
+)
 
 sys.exit(r.done())

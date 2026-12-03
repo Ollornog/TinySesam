@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import json
@@ -62,8 +63,9 @@ def set_owner(self, user_id: int, owner: bool) -> bool:
         return True
     if u["is_owner"]:
         if self.store.owner_count(without=user_id) == 0:
-            raise StateError(f"Account {user_id} is the last owner. Appoint another owner "
-                             "first, then hand over the role.")
+            raise StateError(
+                f"Account {user_id} is the last owner. Appoint another owner first, then hand over the role."
+            )
         self.store.set_owner(user_id, False)
         self.audit("owner_revoke", u["username"])
     return True
@@ -107,17 +109,30 @@ def identifier_taken(self, identifier, exclude_id=None) -> Optional[dict]:
     identifier = (identifier or "").strip()
     if not identifier:
         return None
-    for hit in (self.store.get_user_by_name(identifier), self.store.get_user_by_email(identifier),
-                    self.store.account_by_bucket(identifier, other_than=exclude_id),
-                    self.store.account_with_directory_name(identifier, other_than=exclude_id)):
+    for hit in (
+        self.store.get_user_by_name(identifier),
+        self.store.get_user_by_email(identifier),
+        self.store.account_by_bucket(identifier, other_than=exclude_id),
+        self.store.account_with_directory_name(identifier, other_than=exclude_id),
+    ):
         if hit is not None and hit["id"] != exclude_id:
             return self._as_dict(hit)
     return None
 
 
-def create_user(self, username, password=None, is_admin=False, roles=None,
-                display_name=None, email=None, is_service=False,
-                email_verified: bool = True, *, self_chosen_name: bool = False) -> int:
+def create_user(
+    self,
+    username,
+    password=None,
+    is_admin=False,
+    roles=None,
+    display_name=None,
+    email=None,
+    is_service=False,
+    email_verified: bool = True,
+    *,
+    self_chosen_name: bool = False,
+) -> int:
     """Create an account and return its ID. `is_service=True` for machines: no
     login, API keys only. An identifier that is already taken raises `ConfigError` — **new
     also for a duplicate username**, which up to 0.18.x came as `sqlite3.IntegrityError` from the
@@ -162,14 +177,34 @@ def create_user(self, username, password=None, is_admin=False, roles=None,
     their own passes it too. Default `False`: the operator assigns the name. Whoever
     creates accounts from their OWN foreign source (another identity provider) passes it
     too: names chosen there say nothing about who in the directory has that name."""
-    return self._create_account(username, password, is_admin, roles, display_name, email,
-                               is_service, email_verified, name_itself_chosen=self_chosen_name)
+    return self._create_account(
+        username,
+        password,
+        is_admin,
+        roles,
+        display_name,
+        email,
+        is_service,
+        email_verified,
+        name_itself_chosen=self_chosen_name,
+    )
 
 
-def _create_account(self, username, password=None, is_admin=False, roles=None, display_name=None,
-                   email=None, is_service=False, email_verified: bool = True, *,
-                   name_itself_chosen: bool = False, name_source: Optional[str] = None,
-                   managed_by: Optional[str] = None) -> int:
+def _create_account(
+    self,
+    username,
+    password=None,
+    is_admin=False,
+    roles=None,
+    display_name=None,
+    email=None,
+    is_service=False,
+    email_verified: bool = True,
+    *,
+    name_itself_chosen: bool = False,
+    name_source: Optional[str] = None,
+    managed_by: Optional[str] = None,
+) -> int:
     """`create_user` including the origin of the name (`users.name_source`, attack round 2026-09-26):
     creation from OIDC, SAML and LDAP. A name that a source brings along never binds the account
     via the name to ANOTHER one (`_rebinding_reason`) — `preferred_username`, NameID and
@@ -188,12 +223,12 @@ def _create_account(self, username, password=None, is_admin=False, roles=None, d
         error.field = "username"
         raise error
     self._refuse_role_names(roles)
-    for slot, key_name, identifier in (("username", "username", username),
-                                      ("email address", "email", email)):
+    for slot, key_name, identifier in (("username", "username", username), ("email address", "email", email)):
         owner = self.identifier_taken(identifier) if identifier else None
         if owner:
             security.seclog.warning(
-                "Account not created: %s is already the login identifier of user_id=%s", slot, owner["id"])
+                "Account not created: %s is already the login identifier of user_id=%s", slot, owner["id"]
+            )
             # The wording is that of 0.18.x ("… is already taken", then German). Because a
             # `ConfigError` alone does not reveal WHAT collided, callers check the text —
             # the most brittle way to control a program, but a common one. A fix
@@ -207,11 +242,21 @@ def _create_account(self, username, password=None, is_admin=False, roles=None, d
             raise error
     limit = self._refuse_over_quota(is_service)
     from ._store_users import QuotaReached
+
     try:
-        uid = self.store.create_user(username, display_name, email, is_admin, roles, is_service,
-                                     email_verified=email_verified,
-                                     name_itself_chosen=name_itself_chosen,
-                                     name_source=name_source, managed_by=managed_by, max_people=limit)
+        uid = self.store.create_user(
+            username,
+            display_name,
+            email,
+            is_admin,
+            roles,
+            is_service,
+            email_verified=email_verified,
+            name_itself_chosen=name_itself_chosen,
+            name_source=name_source,
+            managed_by=managed_by,
+            max_people=limit,
+        )
     except QuotaReached:
         # B-26: another creation took the last place between the check and the INSERT — the INSERT counted again.
         raise self._quota_error(limit) from None
@@ -221,13 +266,16 @@ def _create_account(self, username, password=None, is_admin=False, roles=None, d
         # name or address). Every IntegrityError of this INSERT means "taken". Which
         # identifier, a second check says — if the other account is already gone again, it stays
         # with the username without an owner.
-        hit = [(slot, key_name, self.identifier_taken(identifier) if identifier else None)
-                   for slot, key_name, identifier in (("username", "username", username),
-                                                     ("email address", "email", email))]
+        hit = [
+            (slot, key_name, self.identifier_taken(identifier) if identifier else None)
+            for slot, key_name, identifier in (("username", "username", username), ("email address", "email", email))
+        ]
         slot, key_name, owner = next((t for t in hit if t[2]), hit[0])
         security.seclog.warning(
-            "Account not created (race): %s became the login identifier of user_id=%s "
-            "between check and creation", slot, owner["id"] if owner else "?")
+            "Account not created (race): %s became the login identifier of user_id=%s between check and creation",
+            slot,
+            owner["id"] if owner else "?",
+        )
         error = ConfigError(f"{slot} is already taken")
         error.field = key_name
         error.owner_id = int(owner["id"]) if owner else None
@@ -252,8 +300,11 @@ def _refuse_over_quota(self, is_service):
 
 
 def _quota_error(self, limit) -> ConfigError:
-    security.seclog.warning("Account not created: the tenant %s holds %s accounts, its quota max_accounts",
-                            self.__dict__.get("_tenant"), limit)
+    security.seclog.warning(
+        "Account not created: the tenant %s holds %s accounts, its quota max_accounts",
+        self.__dict__.get("_tenant"),
+        limit,
+    )
     error = ConfigError(f"the account quota of this tenant is reached ({limit})")
     error.field = "quota"
     return error
@@ -369,6 +420,7 @@ def known_roles(self) -> list:
     """The roles the admin panel offers an administrator: `available_roles` ∪ the role catalog, sorted. Only a
     list to choose from — it grants nothing, and `set_roles` stores any valid role as before."""
     from . import _role_catalog
+
     return _role_catalog.known(self.cfg, self.store)
 
 
@@ -377,6 +429,7 @@ def role_catalog(self) -> list:
     `[{"name", "created_at", "created_by", "in_config"}]` — `in_config` = the configuration names the role too
     (then the configuration owns it, and the catalog row may be deleted)."""
     from . import _role_catalog
+
     owned = _role_catalog.config_names(self.cfg)
     return [dict(r, in_config=r["name"] in owned) for r in self.store.catalog_roles()]
 
@@ -393,12 +446,13 @@ def _catalog_actor(self, actor) -> Optional[str]:
     """The name the catalog records for `actor` — None for the operator's own code; `RoleError("forbidden")` for
     an actor that is no administrator (delegated admins do not change the catalog)."""
     from .errors import RoleError
+
     if actor is None:
         return None
     try:
         admin, name = actor["is_admin"], actor["username"]
     except (KeyError, IndexError, TypeError):
-        admin, name = False, None         # not an account row: no administrator either
+        admin, name = False, None  # not an account row: no administrator either
     if not admin:
         raise RoleError("forbidden", "Only an administrator changes the role catalog")
     return str(name)
@@ -412,6 +466,7 @@ def create_role(self, name: str, actor=None) -> dict:
     level entry), `in_config` (the configuration names it, or `admin`), `exists` (also as another case),
     `full`, `forbidden`. Audit `role_created`. Returns `{"name"}`."""
     from . import _role_catalog
+
     by = self._catalog_actor(actor)
     result = _role_catalog.create(self.cfg, self.store, name, by)
     self.audit("role_created", by, None, f"name={_role_catalog.detail(name)} via=code")
@@ -425,14 +480,14 @@ def delete_role(self, name: str, actor=None) -> dict:
     cascades — remove the role from accounts and keys first. Audit `role_deleted`. Returns `{"name",
     "in_config"}` (`in_config`: the configuration names it, so it stays known)."""
     from . import _role_catalog
+
     by = self._catalog_actor(actor)
     result = _role_catalog.delete(self.cfg, self.store, name)
     self.audit("role_deleted", by, None, f"name={_role_catalog.detail(name)} via=code")
     return result
 
 
-def apply_idp_groups(self, user_id, groups, mapping: dict, substring: Optional[bool] = None,
-                     dn: bool = False):
+def apply_idp_groups(self, user_id, groups, mapping: dict, substring: Optional[bool] = None, dn: bool = False):
     """IdP groups → local roles (at login). Mapped roles are synchronised (removed when
     the group goes away), manually granted roles remain. Target '__admin__' sets the
     admin flag and takes it back again if it came from the provider (H-5).
@@ -457,8 +512,7 @@ def apply_idp_groups(self, user_id, groups, mapping: dict, substring: Optional[b
     if substring is None:
         substring = self.cfg.group_match == "substring"
     gs = [str(g) for g in (groups or [])]
-    matched = {role for key, role in mapping.items()
-               if any(group_fits(key, g, substring, dn) for g in gs)}
+    matched = {role for key, role in mapping.items() if any(group_fits(key, g, substring, dn) for g in gs)}
     if dn and not substring:
         for key in mapping:
             _substring_notice(key, gs, "ldap_group_role_map")
@@ -467,9 +521,12 @@ def apply_idp_groups(self, user_id, groups, mapping: dict, substring: Optional[b
     # construction, this catches a map changed at runtime. Skipped with a security line, not stripped: `ad\x01min`
     # must not become `admin`.
     for bad in sorted(r for r in matched if r != "__admin__" and role_invalid(r)):
-        security.seclog.warning("Role from the identity provider skipped: the role name %s holds a comma, a control "
-                                "character or surrounding spaces (user_id=%s)", security.for_log(repr(bad)),
-                                user_id)
+        security.seclog.warning(
+            "Role from the identity provider skipped: the role name %s holds a comma, a control "
+            "character or surrounding spaces (user_id=%s)",
+            security.for_log(repr(bad)),
+            user_id,
+        )
     matched = {r for r in matched if r == "__admin__" or not role_invalid(r)}
     current = set(self.store.get_roles(user_id))
     new_roles = (current - managed) | {r for r in matched if r != "__admin__"}
@@ -485,8 +542,10 @@ def apply_idp_groups(self, user_id, groups, mapping: dict, substring: Optional[b
         # it granted goes. Loudly, because it can also be the last admin.
         self.store.set_admin(user_id, False)
         self.audit("idp_admin_revoke", u["username"], detail="source=idp group_removed=1")
-        security.seclog.warning("Admin flag withdrawn: user=%s, the identity provider no longer "
-                                "delivers the admin group.", security.for_log(u["username"]))
+        security.seclog.warning(
+            "Admin flag withdrawn: user=%s, the identity provider no longer delivers the admin group.",
+            security.for_log(u["username"]),
+        )
         if not self.admin_exists():
             # If it was the last admin (G6), the allowlist stays closed from now on: otherwise
             # `_maybe_promote_admin` in the same login — via `apply_factor` — would promote the person again,
@@ -501,7 +560,8 @@ def apply_idp_groups(self, user_id, groups, mapping: dict, substring: Optional[b
                 "No admin left: the identity provider has withdrawn the instance's last admin. "
                 "admin_identifiers promotes nobody afterwards. Emergency route: "
                 "tinysesam owner --db <file> <user> or /auth/claim-admin with the "
-                "one-time token (console or admin_claim_token_file).")
+                "one-time token (console or admin_claim_token_file)."
+            )
             tok = self.admin_claim_token()
             if tok:
                 self._admin_claim_announce(tok)
@@ -540,10 +600,12 @@ def delete_user(self, user_id: int) -> bool:
     u = self.store.get_user(user_id)
     if not u:
         return False
-    lock = self.store.deletion_guard(u)        # the same rule as `tinysesam delete`
+    lock = self.store.deletion_guard(u)  # the same rule as `tinysesam delete`
     if lock == "owner":
-        raise StateError(f"Account {user_id} is an owner and cannot be deleted — hand over the "
-                         "owner role first (this requires another owner to exist).")
+        raise StateError(
+            f"Account {user_id} is an owner and cannot be deleted — hand over the "
+            "owner role first (this requires another owner to exist)."
+        )
     if lock == "last_admin":
         raise StateError(f"Account {user_id} is the last admin and cannot be deleted.")
     # The one deletion path (`Store.remove_account`) — the same through which `gc()`, `tinysesam gc`
@@ -612,12 +674,23 @@ def _reset_access(self, user_id: int, *, app_id: str, approved_by: dict, detail:
     self.store.set_mfa_enroll_until(uid, None)
     who = f"{approved_by['username']}#{int(approved_by['id'])}"
     numbers = " ".join(f"{k}={int(v)}" for k, v in counts.items())
-    self.audit("account_access_reset", self._account_name(uid),
-               detail=f"app={app_id} approved_by={who} {numbers}" + (f" {detail}" if detail else ""))
-    self._security_event("access_reset", uid, app=app_id, approved_by=str(approved_by["username"]),
-                         password=counts["password"], pin=counts["pin"], totp=counts["totp"],
-                         recovery_codes=counts["recovery_codes"], passkeys=counts["passkeys"],
-                         api_keys=counts["api_keys"])
+    self.audit(
+        "account_access_reset",
+        self._account_name(uid),
+        detail=f"app={app_id} approved_by={who} {numbers}" + (f" {detail}" if detail else ""),
+    )
+    self._security_event(
+        "access_reset",
+        uid,
+        app=app_id,
+        approved_by=str(approved_by["username"]),
+        password=counts["password"],
+        pin=counts["pin"],
+        totp=counts["totp"],
+        recovery_codes=counts["recovery_codes"],
+        passkeys=counts["passkeys"],
+        api_keys=counts["api_keys"],
+    )
     return counts
 
 
@@ -643,9 +716,11 @@ def _lock_audit(self, u, disabled: bool, keys: int) -> None:
     From a request with a signed-in account (panel, own admin route) `audit()` names the actor as the account —
     the same line the panel itself wrote up to 0.21.x."""
     request = _REQUEST.get() or {}
-    self.audit("user_disable" if disabled else "user_enable",
-               None if request.get("actor") else str(u["username"]),
-               detail=f"uid={int(u['id'])}" + (f" api_keys_revoked={keys}" if keys else ""))
+    self.audit(
+        "user_disable" if disabled else "user_enable",
+        None if request.get("actor") else str(u["username"]),
+        detail=f"uid={int(u['id'])}" + (f" api_keys_revoked={keys}" if keys else ""),
+    )
 
 
 def own_events(self, user_id: int, limit: int = 20) -> list:
@@ -685,15 +760,15 @@ def own_events(self, user_id: int, limit: int = 20) -> list:
     audit_from = self.store.identifier_limits(u).get(norm_identifier(name), (None, None))[1]
     since, since_id = self.store.setup_limit(u) if audit_from is None else (None, 0)
     hide = tuple(e for e, view in self._OWN_VIEW.items() if view is None)
-    for z in self.store.recent_audit(max(1, int(limit)), username=name, since=since, since_id=since_id,
-                                     from_id=audit_from, without_events=hide):
-        detail = f' {z["detail"] or ""} '
+    for z in self.store.recent_audit(
+        max(1, int(limit)), username=name, since=since, since_id=since_id, from_id=audit_from, without_events=hide
+    ):
+        detail = f" {z['detail'] or ''} "
         foreign = " actor=" in detail
         event = z["event"]
         if " on_confirmation=1 " not in detail:
             event = self._OWN_VIEW.get(event, event)
-        from_.append({"ts": z["ts"], "event": event,
-                    "ip": None if foreign else z["ip"], "by_admin": foreign})
+        from_.append({"ts": z["ts"], "event": event, "ip": None if foreign else z["ip"], "by_admin": foreign})
     return from_
 
 
@@ -702,8 +777,7 @@ def admin_exists(self) -> bool:
     return any(u["is_admin"] for u in self.store.list_users())
 
 
-def _maybe_promote_admin(self, user, email_confirmed: Optional[bool] = None,
-                         factor: Optional[str] = None) -> bool:
+def _maybe_promote_admin(self, user, email_confirmed: Optional[bool] = None, factor: Optional[str] = None) -> bool:
     """Path 1: allowlist. Whoever is in `admin_identifiers` becomes admin at login — regardless of
     the method (also OIDC/SAML/LDAP); an allowlist ADDRESS, however, only with evidence
     that it belongs to the person signing in, and via SAML/LDAP there is none. Never again afterwards —
@@ -768,7 +842,9 @@ def _maybe_promote_admin(self, user, email_confirmed: Optional[bool] = None,
             "First admin NOT granted: %s is in admin_identifiers, but the identity "
             "provider has withdrawn the instance's last admin — the allowlist does not open "
             "again afterwards. Emergency route: tinysesam owner --db <file> <user> or "
-            "/auth/claim-admin.", security.for_log(user["username"]))
+            "/auth/claim-admin.",
+            security.for_log(user["username"]),
+        )
         self.audit("admin_bootstrap_denied", user["username"], detail="after_idp_withdrawal")
         return False
     if hits_address and not hits_name:
@@ -789,15 +865,16 @@ def _maybe_promote_admin(self, user, email_confirmed: Optional[bool] = None,
                 "email_verified; SAML and LDAP have none; otherwise the note on the account). "
                 "The address stays on the account, it just does not support this decision. "
                 "Evidenced route: /auth/claim-admin.",
-                security.for_log(user["username"]), security.for_log(user["email"]),
-                factor or "?")
+                security.for_log(user["username"]),
+                security.for_log(user["email"]),
+                factor or "?",
+            )
             self.audit("admin_bootstrap_denied", user["username"], detail=reason)
             return False
     self.store.set_admin(user["id"], True)
     self._first_owner(user["id"])
     self.audit("admin_bootstrap", user["username"], detail="admin_identifiers")
-    security.seclog.warning("First admin granted via admin_identifiers: %s",
-                            security.for_log(user["username"]))
+    security.seclog.warning("First admin granted via admin_identifiers: %s", security.for_log(user["username"]))
     return True
 
 
@@ -822,8 +899,9 @@ def _claim_file_away(self) -> None:
         except FileNotFoundError:
             pass  # already gone (never created or already redeemed) — exactly the target state
         except OSError as e:
-            security.seclog.warning("Token file %s could not be removed (%s) — its "
-                                    "content is invalid.", path, type(e).__name__)
+            security.seclog.warning(
+                "Token file %s could not be removed (%s) — its content is invalid.", path, type(e).__name__
+            )
 
 
 def _admin_claim_announce(self, token: str) -> None:
@@ -858,10 +936,13 @@ def _admin_claim_announce(self, token: str) -> None:
         automatic = bool(path)
     # What the line in the log says must be true — also in the fallback. Up to 0.21.x it said there
     # "The value is deliberately NOT in the log" while in the container it stood two lines above.
-    where_to = ("is on the console (stderr), not in this line" if console else
-             "is on stderr — and stderr is NOT a console here: the value is therefore in the "
-             "service's log (journal, docker logs). Remedy: set admin_claim_token_file "
-             "or use a database file instead of :memory:")
+    where_to = (
+        "is on the console (stderr), not in this line"
+        if console
+        else "is on stderr — and stderr is NOT a console here: the value is therefore in the "
+        "service's log (journal, docker logs). Remedy: set admin_claim_token_file "
+        "or use a database file instead of :memory:"
+    )
     written = False
     if path:
         try:
@@ -882,16 +963,20 @@ def _admin_claim_announce(self, token: str) -> None:
             # No reason to refuse startup — but the operator must get the token,
             # otherwise they cannot reach their own instance.
             name = "the token file" if automatic else "admin_claim_token_file"
-            _on_stderr(f"TinySesam: {name} {path} not writable "
-                        f"({type(e).__name__}) — the token is here instead:")
+            _on_stderr(f"TinySesam: {name} {path} not writable ({type(e).__name__}) — the token is here instead:")
             where_to = f"{where_to} ({path} was not writable: {type(e).__name__})"
     if not written:
-        _on_stderr(f"TinySesam: No admin exists. Set the first admin — sign in, then "
-                    f"/auth/claim-admin?token={token} (valid {ttl} minutes, can be redeemed "
-                    f"exactly once).")
+        _on_stderr(
+            f"TinySesam: No admin exists. Set the first admin — sign in, then "
+            f"/auth/claim-admin?token={token} (valid {ttl} minutes, can be redeemed "
+            f"exactly once)."
+        )
     security.seclog.warning(
         "No admin exists. The one-time token for /auth/claim-admin %s — valid %d "
-        "minutes, can be redeemed exactly once.", where_to, ttl)
+        "minutes, can be redeemed exactly once.",
+        where_to,
+        ttl,
+    )
 
 
 def admin_claim_token(self) -> Optional[str]:
@@ -924,21 +1009,21 @@ def _consume_admin_claim(self, token, user) -> bool:
     want, exp = raw.split(":", 1)
     if int(exp) <= _manager._now() or not secrets.compare_digest(token, want):
         return False
-    self.store.set_setting("admin_claim", "")     # one-time
-    self._claim_file_away()                        # the file now holds only invalid content (T-17)
+    self.store.set_setting("admin_claim", "")  # one-time
+    self._claim_file_away()  # the file now holds only invalid content (T-17)
     self.store.set_admin(user["id"], True)
     self._first_owner(user["id"])
     self.audit("admin_bootstrap", user["username"], detail="claim_token")
-    security.seclog.warning("First admin granted via one-time token: %s",
-                            security.for_log(user["username"]))
+    security.seclog.warning("First admin granted via one-time token: %s", security.for_log(user["username"]))
     return True
 
 
 def _admin_claim_failure(self, username, ip) -> None:
     """Record a failed first-admin claim — audit log and security log (B5-16)."""
     self.audit("admin_claim_fail", username, ip)
-    security.seclog.warning("%s user=%s ip=%s method=claim_admin", security.LOG_CHECK,
-                            security.for_log(username), security.for_log(ip))
+    security.seclog.warning(
+        "%s user=%s ip=%s method=claim_admin", security.LOG_CHECK, security.for_log(username), security.for_log(ip)
+    )
 
 
 def _seed_demo(self) -> None:
@@ -953,7 +1038,8 @@ def _seed_demo(self) -> None:
         raise ConfigError(
             "seed_demo() requires demo_mode=True. Without the switch two accounts able to "
             "sign in with a known password would be created — one of them admin — and the "
-            "warning in the log would be missing.")
+            "warning in the log would be missing."
+        )
     ids = []
     for name in self._DEMO_USERS:
         u = self.store.get_user_by_name(name)
@@ -1016,16 +1102,18 @@ def _renew_user(self, request) -> Optional[dict]:
     return u
 
 
-def _renew_password(self, request: Request, new: str, *,
-                    csrf: Optional[str] = None) -> tuple[PasswordChangeResult, Optional[str]]:
+def _renew_password(
+    self, request: Request, new: str, *, csrf: Optional[str] = None
+) -> tuple[PasswordChangeResult, Optional[str]]:
     """Replace the start secret with an own password — `POST /auth/password/set` from the half
     session (T-46). The new one has to follow the rule and must not be the admin's. On success the
     sign-in completes under a NEW token (privilege change), which is returned for the cookie."""
     self.require_csrf(request, self._csrf_sent_along(request, csrf))
     u = self._renew_user(request)
     if u is None:
-        return PasswordChangeResult(ok=False, reason="no_session", status=401,
-                                    message=self.t("api.not_signed_in")), None
+        return PasswordChangeResult(
+            ok=False, reason="no_session", status=401, message=self.t("api.not_signed_in")
+        ), None
     ip = self.client_ip(request)
     if not self._rate_ok(ip, login=False):
         return PasswordChangeResult(ok=False, reason="ratelimit", status=429, message=self.t("api.too_many")), None
@@ -1034,9 +1122,8 @@ def _renew_password(self, request: Request, new: str, *,
         return PasswordChangeResult(ok=False, reason="policy", status=400, message=defect), None
     current = self.store.get_password_hash(u["id"])
     if current and verify_password(str(new or ""), current):
-        return PasswordChangeResult(ok=False, reason="policy", status=400,
-                                    message=self.t("api.password_same")), None
-    self.set_password(u["id"], new)              # clears the mark, event `password_changed`
+        return PasswordChangeResult(ok=False, reason="policy", status=400, message=self.t("api.password_same")), None
+    self.set_password(u["id"], new)  # clears the mark, event `password_changed`
     self.audit("password_renewed", u["username"], ip, "start_secret_replaced=1")
     s = self._session_from_request(request)
     done = json.loads(s["factors_done"] or "[]")
@@ -1045,8 +1132,16 @@ def _renew_password(self, request: Request, new: str, *,
     self._sign_in_complete(u["id"], s["ip"], "password")
     self._note_login(u["id"])
     self._lift_after_sign_in(u["id"], s["ip"])
-    new_token = self._create_session(u["id"], self._ttl(bool(s["remember"])), True, s["method"],
-                                     s["ip"], s["user_agent"], bool(s["remember"]), factors=done)
+    new_token = self._create_session(
+        u["id"],
+        self._ttl(bool(s["remember"])),
+        True,
+        s["method"],
+        s["ip"],
+        s["user_agent"],
+        bool(s["remember"]),
+        factors=done,
+    )
     self._successor(s, new_token)
     if self._setup_session(s):
         self._setup_finished(s, done)
@@ -1078,11 +1173,24 @@ def _precreated_by_mail(self, mail):
     if row is None:
         return None
     uid = int(row["id"])
-    if (row["disabled"] or row["is_service"] or row["is_admin"] or row["is_owner"] or row["managed_by"]
-            or row["first_login_at"] or row["last_login_at"] or row["name_self_chosen"]):
+    if (
+        row["disabled"]
+        or row["is_service"]
+        or row["is_admin"]
+        or row["is_owner"]
+        or row["managed_by"]
+        or row["first_login_at"]
+        or row["last_login_at"]
+        or row["name_self_chosen"]
+    ):
         return None
-    if (self.store.get_password_hash(uid) or self.store.list_webauthn(uid) or self.store.has_pin(uid)
-            or self.store.has_confirmed_totp(uid) or self.store.has_foreign_identity(uid)):
+    if (
+        self.store.get_password_hash(uid)
+        or self.store.list_webauthn(uid)
+        or self.store.has_pin(uid)
+        or self.store.has_confirmed_totp(uid)
+        or self.store.has_foreign_identity(uid)
+    ):
         return None
     return row
 
@@ -1092,8 +1200,9 @@ def _remember_oidc_session(self, token, client, sub, refresh_token) -> None:
     which it went."""
     if not int(self.cfg.oidc_session_refresh_minutes or 0) or not token:
         return
-    self.store.set_oidc_session(self.store.session_hash(token), client, sub, refresh_token,
-                                client_id=self.oidc_clients[client].client_id)
+    self.store.set_oidc_session(
+        self.store.session_hash(token), client, sub, refresh_token, client_id=self.oidc_clients[client].client_id
+    )
 
 
 def _mercy(self) -> int:
@@ -1134,17 +1243,20 @@ def _oidc_recheck(self, s) -> bool:
             # from the provider — the API keys therefore do not go dormant (finding 8 stays with the real no).
             self.store.delete_session_by_handle(s["token_hash"])
             account_name = account["username"] if account else None
-            self.store.audit_log("oidc_unconfirmed", account_name, s["ip"],
-                                 f"client={z['client']} hours={limit // 3600}")
+            self.store.audit_log(
+                "oidc_unconfirmed", account_name, s["ip"], f"client={z['client']} hours={limit // 3600}"
+            )
             security.seclog.warning(
                 "OIDC re-check without result for over %d hours — session ended. Check: "
                 "client secret/client at the provider, reachability. user=%s",
-                limit // 3600, security.for_log(account_name))
+                limit // 3600,
+                security.for_log(account_name),
+            )
             return False
         if now - int(z["checked_at"]) < deadline:
             continue
         if not self.store.claim_oidc_session(s["token_hash"], z["client"], z["checked_at"], now):
-            continue          # another request is exchanging right now
+            continue  # another request is exchanging right now
         if not self._oidc_outcome.enqueue(lambda z=z: self._oidc_swap(s, z, deadline)):
             # Queue full: give the claim back, the next request tries again.
             self.store.oidc_session_checked(s["token_hash"], z["client"], z["checked_at"])
@@ -1169,22 +1281,22 @@ def _oidc_swap(self, s, z, deadline) -> None:
         issued_for = z["client_id"]
     except (IndexError, KeyError):
         issued_for = None
-    if not self.oidc_clients.known(client) or (
-            issued_for and issued_for != self.oidc_clients[client].client_id):
+    if not self.oidc_clients.known(client) or (issued_for and issued_for != self.oidc_clients[client].client_id):
         # The application was removed from `oidc_clients`, or the client was recreated
         # at the provider (different client_id). The exchange would run with wrong credentials, the
         # provider would say no, and that would hit the account (attack on the third round and
         # counter-check). The row goes, the session stays until its expiry.
         self.store.discard_oidc_session(handle, client)
-        security.seclog.warning("OIDC re-check: client %s is no longer set up (like this) — "
-                                "row discarded, not counted as a no. user=%s",
-                                security.for_log(client), security.for_log(name))
+        security.seclog.warning(
+            "OIDC re-check: client %s is no longer set up (like this) — row discarded, not counted as a no. user=%s",
+            security.for_log(client),
+            security.for_log(name),
+        )
         return
     try:
         refresh = self.store.oidc_refresh_plain(z) or ""
-    except Exception:   # noqa: BLE001 — wrong key: the start checks that; do not burn anything here
-        self.store.oidc_session_checked(handle, client, _manager._now() - deadline + 60,
-                                         old_encrypted=z["refresh"])
+    except Exception:  # noqa: BLE001 — wrong key: the start checks that; do not burn anything here
+        self.store.oidc_session_checked(handle, client, _manager._now() - deadline + 60, old_encrypted=z["refresh"])
         return
     asked = _manager._now()
     status, info, tok = self.oidc_clients[client].refresh(refresh, z["sub"])
@@ -1194,19 +1306,23 @@ def _oidc_swap(self, s, z, deadline) -> None:
     handle = self.store.oidc_session_handle(client, z["refresh"]) or handle
     if status == "error":
         self.store.oidc_session_checked(handle, client, now - deadline + 60, old_encrypted=z["refresh"])
-        security.seclog.warning("OIDC re-check without result (%s): provider unreachable or "
-                                "a client error (credentials, grant) — session stays, "
-                                "new attempt in one minute. user=%s",
-                                security.for_log(str(tok.get("error", "?"))), security.for_log(name))
+        security.seclog.warning(
+            "OIDC re-check without result (%s): provider unreachable or "
+            "a client error (credentials, grant) — session stays, "
+            "new attempt in one minute. user=%s",
+            security.for_log(str(tok.get("error", "?"))),
+            security.for_log(name),
+        )
         return
     if status == "rejected":
         self.store.delete_session_by_handle(handle)
-        error = security.for_log(str(tok.get('error', '?')))
+        error = security.for_log(str(tok.get("error", "?")))
         self.store.audit_log("oidc_revoked", name, s["ip"], f"client={client} reason={error}")
         self._idp_no(s["user_id"], name, s["ip"], client, error)
         return
-    lives = self.store.oidc_session_checked(handle, client, now, tok.get("refresh_token"),
-                                            old_encrypted=z["refresh"], success=True)
+    lives = self.store.oidc_session_checked(
+        handle, client, now, tok.get("refresh_token"), old_encrypted=z["refresh"], success=True
+    )
     entry = self.oidc_clients.entry(client)
     groups = None
     if self.cfg.oidc_group_claim in info:
@@ -1303,10 +1419,10 @@ def _determine_current_user(self, request) -> Optional[dict]:
                 # from the machine key, and for that it may carry the full rights.
                 if not (s and s["mfa_ok"] and s["user_id"] == u["id"]):
                     security.seclog.warning(
-                        "API key of kind 'human' presented without a matching session "
-                        "(user=%s ip=%s) — rejected.",
+                        "API key of kind 'human' presented without a matching session (user=%s ip=%s) — rejected.",
                         security.for_log(str(u["username"])),
-                        security.for_log(self.client_ip(request)))
+                        security.for_log(self.client_ip(request)),
+                    )
                     return None
             if u:
                 d = dict(u)
@@ -1396,8 +1512,11 @@ def totp_enrollment_user(self, request) -> Optional[dict]:
         if offered is None:
             done = json.loads(s["factors_done"] or "[]")
             if self._setup_blocker(s["user_id"], done):
-                self.audit("mfa_enrollment_denied", self._account_name(s["user_id"]),
-                           detail="account has a second factor that is missing in this session")
+                self.audit(
+                    "mfa_enrollment_denied",
+                    self._account_name(s["user_id"]),
+                    detail="account has a second factor that is missing in this session",
+                )
         return offered
     u = self.pending_user(request)
     if not u or self.store.has_confirmed_totp(u["id"]):
@@ -1416,8 +1535,11 @@ def totp_enrollment_user(self, request) -> Optional[dict]:
     window = account["mfa_enroll_until"] if account else None
     needed = any("totp" in options for _, options in self._setup_missing(u["id"]))
     if not needed and not (window and int(window) > _manager._now()):
-        self.audit("mfa_enrollment_denied", str(account["username"]) if account else None,
-                   detail="the account covers every step of the chain with the factors it has")
+        self.audit(
+            "mfa_enrollment_denied",
+            str(account["username"]) if account else None,
+            detail="the account covers every step of the chain with the factors it has",
+        )
         return None
     if self.store.list_webauthn(u["id"]):
         # If the account already has a strong second factor (passkey), it sets up a
@@ -1432,8 +1554,11 @@ def totp_enrollment_user(self, request) -> Optional[dict]:
         account = self.store.get_user(u["id"])
         window = account["mfa_enroll_until"] if account else None
         if "passkey" not in done and not (window and int(window) > _manager._now()):
-            self.audit("mfa_enrollment_denied", str(account["username"]) if account else None,
-                       detail="account has a passkey that is missing in this session")
+            self.audit(
+                "mfa_enrollment_denied",
+                str(account["username"]) if account else None,
+                detail="account has a passkey that is missing in this session",
+            )
             return None
     if not self.mfa_enrollment_allowed(u["id"]):
         # No silent no: whoever fails here has the correct password and stands before
@@ -1449,9 +1574,13 @@ def totp_enrollment_user(self, request) -> Optional[dict]:
             "be set up here any more. Route: auth.grant_mfa_enrollment(uid) or the "
             "admin panel.",
             security.for_log(str(account["username"]) if account else "?"),
-            self.cfg.mfa_enrollment)
-        self.audit("mfa_enrollment_denied", str(account["username"]) if account else None,
-                   detail=f"kind={self.cfg.mfa_enrollment}")
+            self.cfg.mfa_enrollment,
+        )
+        self.audit(
+            "mfa_enrollment_denied",
+            str(account["username"]) if account else None,
+            detail=f"kind={self.cfg.mfa_enrollment}",
+        )
         return None
     return u
 
@@ -1476,7 +1605,7 @@ def mfa_enrollment_allowed(self, user_id: int, now: Optional[int] = None) -> boo
     try:
         window = u["mfa_enroll_until"]
     except (IndexError, KeyError):
-        window = None            # file from before schema 8
+        window = None  # file from before schema 8
     if window and int(window) > now:
         return True
     kind = str(self.cfg.mfa_enrollment or "first_login")
@@ -1489,7 +1618,7 @@ def mfa_enrollment_allowed(self, user_id: int, now: Optional[int] = None) -> boo
     try:
         return u["first_login_at"] is None
     except (IndexError, KeyError):
-        return True               # file from before schema 8: the chance remains
+        return True  # file from before schema 8: the chance remains
 
 
 def grant_mfa_enrollment(self, user_id: int, minutes: int = 60) -> int:
@@ -1501,8 +1630,7 @@ def grant_mfa_enrollment(self, user_id: int, minutes: int = 60) -> int:
     until = _manager._now() + max(1, int(minutes)) * 60
     self.store.set_mfa_enroll_until(user_id, until)
     u = self.store.get_user(user_id)
-    self.audit("mfa_enrollment_granted", str(u["username"]) if u else None,
-               detail=f"minutes={minutes}")
+    self.audit("mfa_enrollment_granted", str(u["username"]) if u else None, detail=f"minutes={minutes}")
     return until
 
 

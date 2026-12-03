@@ -16,6 +16,7 @@
 The software authenticator below builds real WebAuthn registration answers (attestation "none", P-256): the
 library's real verification runs, nothing of it is replaced.
 """
+
 import base64
 import hashlib
 import json
@@ -43,9 +44,16 @@ def ok(name):
 
 
 def build(**over):
-    cfg = dict(csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-               passkey_enabled=False, oidc_enabled=False, cookie_secure=False, base_url=BASE,
-               stepup_max_age_sec=900)
+    cfg = dict(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        stepup_max_age_sec=900,
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     auth.set_security("password_min_length_single_factor", 8)
@@ -65,7 +73,7 @@ def totp_account(window=None):
     auth, _ = build(**over)
     uid = auth.create_user("tina", password=PW)
     secret = auth.totp_begin(uid)["secret"]
-    auth.store.confirm_totp(uid)          # confirmed without consuming a step: every step is still free
+    auth.store.confirm_totp(uid)  # confirmed without consuming a step: every step is still free
     return auth, uid, pyotp.TOTP(secret)
 
 
@@ -124,20 +132,36 @@ def software_registration(options: dict, origin: str, rp_id: str, uv: bool) -> d
     numbers = key.public_key().public_numbers()
     cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: numbers.x.to_bytes(32, "big"), -3: numbers.y.to_bytes(32, "big")})
     cred_id = os.urandom(32)
-    flags = 0x01 | 0x40 | (0x04 if uv else 0)          # UP, AT, UV
-    auth_data = (hashlib.sha256(rp_id.encode()).digest() + bytes([flags]) + (0).to_bytes(4, "big")
-                 + bytes(16) + len(cred_id).to_bytes(2, "big") + cred_id + cose)
+    flags = 0x01 | 0x40 | (0x04 if uv else 0)  # UP, AT, UV
+    auth_data = (
+        hashlib.sha256(rp_id.encode()).digest()
+        + bytes([flags])
+        + (0).to_bytes(4, "big")
+        + bytes(16)
+        + len(cred_id).to_bytes(2, "big")
+        + cred_id
+        + cose
+    )
     attestation = cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": auth_data})
-    client_data = json.dumps({"type": "webauthn.create", "challenge": options["challenge"],
-                              "origin": origin, "crossOrigin": False}).encode()
-    return {"id": b64u(cred_id), "rawId": b64u(cred_id), "type": "public-key",
-            "response": {"clientDataJSON": b64u(client_data), "attestationObject": b64u(attestation),
-                         "transports": ["internal"]}}
+    client_data = json.dumps(
+        {"type": "webauthn.create", "challenge": options["challenge"], "origin": origin, "crossOrigin": False}
+    ).encode()
+    return {
+        "id": b64u(cred_id),
+        "rawId": b64u(cred_id),
+        "type": "public-key",
+        "response": {
+            "clientDataJSON": b64u(client_data),
+            "attestationObject": b64u(attestation),
+            "transports": ["internal"],
+        },
+    }
 
 
 try:
     import cbor2  # noqa: F401
     import webauthn  # noqa: F401
+
     HAS_PASSKEY = True
 except ModuleNotFoundError:
     HAS_PASSKEY = False
@@ -152,8 +176,7 @@ if HAS_PASSKEY:
     def signed_in(auth, app, name):
         uid = auth.create_user(name, password=PW)
         c = TestClient(app, raise_server_exceptions=False)
-        assert c.post("/auth/login", data={"username": name, "password": PW},
-                      follow_redirects=False).status_code == 303
+        assert c.post("/auth/login", data={"username": name, "password": PW}, follow_redirects=False).status_code == 303
         return uid, c
 
     def register(c, uv):
@@ -202,8 +225,7 @@ assert auth.cfg.magiclink_ttl_min == 10 and auth.cfg.signin_link_max_ttl_min == 
 uid = auth.create_user("lena", password=PW)
 before = time.time()
 raw = auth.create_magic_token("login", user_id=uid)
-row = auth.store._one("SELECT expires_at FROM magic_token WHERE token_hash=?",
-                      (auth.store.token_digest(raw, "magic"),))
+row = auth.store._one("SELECT expires_at FROM magic_token WHERE token_hash=?", (auth.store.token_digest(raw, "magic"),))
 assert before + 600 - 5 <= row["expires_at"] <= time.time() + 600 + 5, row["expires_at"] - before
 assert auth.create_signin_link(uid, ttl_min=24 * 60)["expires_at"] <= time.time() + 24 * 3600 + 5
 for bad in (24 * 60 + 1, 7 * 24 * 60):
@@ -217,8 +239,10 @@ uid_w = auth_w.create_user("lena", password=PW)
 assert auth_w.create_signin_link(uid_w, ttl_min=7 * 24 * 60)["url"]
 assert any("signin_link_max_ttl_min" in e for e in errors_of(signin_link_max_ttl_min=7 * 24 * 60 + 1))
 assert any("signin_link_max_ttl_min" in e for e in errors_of(signin_link_max_ttl_min=0))
-assert any("below magiclink_ttl_min" in e
-           for e in errors_of(magiclink_enabled=True, signin_link_max_ttl_min=5, magiclink_ttl_min=10))
+assert any(
+    "below magiclink_ttl_min" in e
+    for e in errors_of(magiclink_enabled=True, signin_link_max_ttl_min=5, magiclink_ttl_min=10)
+)
 assert not any("below magiclink_ttl_min" in e for e in errors_of(magiclink_enabled=True))
 ok("T-51: one-time links 10 min by default; issued link at most 24 h, a week only on purpose")
 
@@ -246,7 +270,7 @@ assert sign_in(app, PW).status_code == 303
 after = [d for e, d in events if e == "signed_in_after_failures"]
 assert after and after[0]["failures"] == 3 and after[0]["ip"] == "testclient", events
 assert any(ev["event"] == "login_after_failures" for ev in auth.own_events(uid)), "not on the account page"
-auth._notice_outcome.wait()            # the outbox sends in the background
+auth._notice_outcome.wait()  # the outbox sends in the background
 assert mails and "after 3 failed attempts" in mails[0][1], mails
 # The streak is over: the next sign-in reports nothing.
 events.clear()
@@ -284,12 +308,23 @@ def t49():
             pass
 
     def oidc_app(**over):
-        auth, app = build(oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe", oidc_client_secret="secret",
-                          password_enabled=True, **over)
-        auth.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize",
-                           "token_endpoint": IDP + "/token", "userinfo_endpoint": IDP + "/userinfo",
-                           "jwks_uri": IDP + "/jwks"}
+        auth, app = build(
+            oidc_enabled=True,
+            oidc_issuer=IDP,
+            oidc_client_id="probe",
+            oidc_client_secret="secret",
+            password_enabled=True,
+            **over,
+        )
+        auth.oidc._meta = {
+            "issuer": IDP,
+            "authorization_endpoint": IDP + "/authorize",
+            "token_endpoint": IDP + "/token",
+            "userinfo_endpoint": IDP + "/userinfo",
+            "jwks_uri": IDP + "/jwks",
+        }
         from tinysesam.oidc import OIDCClient
+
         auth.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo({}, expected_sub)
         return auth, app
 
@@ -299,7 +334,9 @@ def t49():
         if auth_time != "none" and auth_time is not None:
             claims["auth_time"] = auth_time
         auth.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-            _Claims({**claims, "nonce": nonce}), {"access_token": "at"})
+            _Claims({**claims, "nonce": nonce}),
+            {"access_token": "at"},
+        )
         start = c.get("/auth/oidc/start?next=" + nxt + ("&reauth=1" if reauth else ""), follow_redirects=False)
         query = parse_qs(urlparse(start.headers["location"]).query)
         r = c.get(f"/auth/oidc/callback?code=x&state={query['state'][0]}", follow_redirects=False)
@@ -310,8 +347,9 @@ def t49():
 
     def age_session(auth, c, seconds):
         h = auth.store.session_hash(c.cookies.get(auth.session_cookie_name))
-        auth.store._exec("UPDATE session SET mfa_at=mfa_at-?, created_at=created_at-? WHERE token_hash=?",
-                         (seconds, seconds, h))
+        auth.store._exec(
+            "UPDATE session SET mfa_at=mfa_at-?, created_at=created_at-? WHERE token_hash=?", (seconds, seconds, h)
+        )
 
     class _Req:
         def __init__(self, c, auth):
@@ -329,7 +367,9 @@ def t49():
     query, r = provider_round(auth, c, auth_time=int(time.time()) - 3600)
     assert r.status_code == 303 and "prompt" not in query and "max_age" not in query, query
     row = session_row(auth, c)
-    assert row and row["mfa_ok"] and time.time() - row["mfa_at"] >= 3590, "the session counts from the round instead of auth_time"
+    assert row and row["mfa_ok"] and time.time() - row["mfa_at"] >= 3590, (
+        "the session counts from the round instead of auth_time"
+    )
     assert not fresh(auth, c), "a silent sign-in an hour after the last one counts as fresh"
     ok("T-49: a new session through a running provider session counts from the provider's auth_time")
 
@@ -370,8 +410,10 @@ def t49():
     query, r = provider_round(a2, c2, auth_time=int(time.time()) - 3600)
     assert r.status_code == 303 and "prompt" not in query
     assert not fresh(a2, c2) and c2.cookies.get(a2.session_cookie_name) == token_before
-    assert any(z["event"] == "stepup_not_counted" and "no_fresh_auth_time" in (z["detail"] or "")
-               for z in a2.store.recent_audit(20))
+    assert any(
+        z["event"] == "stepup_not_counted" and "no_fresh_auth_time" in (z["detail"] or "")
+        for z in a2.store.recent_audit(20)
+    )
     ok("T-49: a silent round on a full session no longer refreshes it (audit stepup_not_counted)")
 
     # (6) The switch keeps the old behaviour.

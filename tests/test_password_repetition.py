@@ -14,6 +14,7 @@ banned the IP on top. Now:
       success — and only the first line hits the shipped failregex
   (g) no password is in memory, only 8-byte fingerprints
 """
+
 from __future__ import annotations
 
 import os
@@ -43,9 +44,17 @@ def ok(text):
 def _app(**hardening):
     d = tempfile.mkdtemp()
     log = os.path.join(d, "security.log")
-    auth = TinySesam(TinySesamConfig(db_path=os.path.join(d, "t.db"), cookie_secure=False, csrf_enabled=False,
-                                     base_url="http://testserver", lang="de", passkey_enabled=False,
-                                     security_log=log))
+    auth = TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(d, "t.db"),
+            cookie_secure=False,
+            csrf_enabled=False,
+            base_url="http://testserver",
+            lang="de",
+            passkey_enabled=False,
+            security_log=log,
+        )
+    )
     for k, v in {"rate_limit_max": 100000, **hardening}.items():
         auth.set_security(k, v)
     auth.create_user("anna", PW)
@@ -55,8 +64,9 @@ def _app(**hardening):
 
 
 def _login(app, pw, ip=IP_A):
-    return TestClient(app, client=ip).post("/auth/login", data={"username": "anna", "password": pw, "next": "/"},
-                                           follow_redirects=False)
+    return TestClient(app, client=ip).post(
+        "/auth/login", data={"username": "anna", "password": pw, "next": "/"}, follow_redirects=False
+    )
 
 
 def _lines(log, word):
@@ -78,7 +88,9 @@ auth, app, log = _app()
 responses = [_login(app, OLD) for _ in range(10)]
 assert all(r.status_code == responses[0].status_code for r in responses), [r.status_code for r in responses]
 assert responses[0].status_code in (200, 401), responses[0].status_code
-assert len({re.sub(r"[A-Za-z0-9_-]{20,}", "", r.text) for r in responses}) == 1, "the response to a repetition differs from the first failed attempt"
+assert len({re.sub(r"[A-Za-z0-9_-]{20,}", "", r.text) for r in responses}) == 1, (
+    "the response to a repetition differs from the first failed attempt"
+)
 ok("ten times the same wrong password: the same response every time (except for the nonce)")
 assert len(_audit(auth, "login_fail")) == 1 and len(_audit(auth, "login_repeat")) == 9
 ok("audit: ten times login_fail, nine of them with reason=repeated")
@@ -132,7 +144,9 @@ for _ in range(2):
     for i in range(3):
         _login(app, f"circle-{i}-xxxxxxxx")
 assert len(_audit(auth, "login_fail")) == 6 and not _audit(auth, "login_repeat"), (
-    len(_audit(auth, "login_fail")), len(_audit(auth, "login_repeat")))
+    len(_audit(auth, "login_fail")),
+    len(_audit(auth, "login_repeat")),
+)
 ok("three passwords in a circle with memory 2: each counts")
 
 print("Password repetition OK")

@@ -16,6 +16,7 @@ What it proves:
   the rules of `passwd`), who then signs in on the hoster host and opens the panel.
 Library (`Tenants.app`) and server (TOML with `[tenants]`) alike.
 """
+
 from __future__ import annotations
 
 import os
@@ -43,8 +44,18 @@ def ok(name):
 
 
 def base(folder, **kw):
-    return {**dict(db_path=os.path.join(folder, "main.db"), base_url="https://auth.example.com", cookie_secure=False,
-                   csrf_enabled=True, passkey_enabled=False, lang="en", apikey_enabled=True), **kw}
+    return {
+        **dict(
+            db_path=os.path.join(folder, "main.db"),
+            base_url="https://auth.example.com",
+            cookie_secure=False,
+            csrf_enabled=True,
+            passkey_enabled=False,
+            lang="en",
+            apikey_enabled=True,
+        ),
+        **kw,
+    }
 
 
 def config(folder, hoster_host="hoster.example.com", **kw):
@@ -119,7 +130,10 @@ def panel_vectors(asgi, tenants, label, make=factory):
             assert c.get(path, headers={"Accept": "text/html"}).status_code == 404, (label, c.base_url, path)
     hc = client(asgi, "hoster.example.com")
     r = hc.get(PANEL, headers={"Accept": "text/html"}, follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"].startswith("/auth/login?next=/auth/hoster"), (label, r.status_code)
+    assert r.status_code == 307 and r.headers["location"].startswith("/auth/login?next=/auth/hoster"), (
+        label,
+        r.status_code,
+    )
     assert hc.get(API).status_code == 401
     nils = signed_in(asgi, "hoster.example.com", "nils")
     assert nils.get(API).status_code == 403 and nils.get(PANEL).status_code == 403
@@ -131,18 +145,23 @@ def panel_vectors(asgi, tenants, label, make=factory):
     assert page.status_code == 200 and "text/html" in page.headers["content-type"], (label, page.status_code)
     csp = page.headers["content-security-policy"]
     nonce = re.search(r"'nonce-([^']+)'", csp).group(1)
-    assert all(f'nonce="{nonce}"' in tag or f"nonce={nonce}" in tag
-               for tag in re.findall(r"<(?:script|style)\b[^>]*>", page.text, flags=re.I)), "a tag without the nonce"
-    assert not re.search(r"<[^>]+\son[a-z]+\s*=", page.text, flags=re.I) and " style=" not in page.text.lower(), \
+    assert all(
+        f'nonce="{nonce}"' in tag or f"nonce={nonce}" in tag
+        for tag in re.findall(r"<(?:script|style)\b[^>]*>", page.text, flags=re.I)
+    ), "a tag without the nonce"
+    assert not re.search(r"<[^>]+\son[a-z]+\s*=", page.text, flags=re.I) and " style=" not in page.text.lower(), (
         "an inline handler or style"
+    )
     for banned in ("alert(", "confirm(", "prompt("):
         assert not re.search(r"(?<![A-Za-z.])" + re.escape(banned), page.text), f"a system dialog: {banned}"
     csrf = {"X-CSRF-Token": csrf_of(hana, csrf_name)}
     assert csrf["X-CSRF-Token"], "the panel page sets no CSRF cookie"
     r = hana.put(API + "/acme/name", json={"name": "x"})
     assert r.status_code == 403, (label, "no CSRF", r.status_code)
-    ok(f"{label}: the panel only on the hoster host, only for its administrator with a session — no session (sign-in, "
-       "401), a person (403), keys (403), no CSRF (403); on main and a tenant's hosts 404; strict CSP, no system dialog")
+    ok(
+        f"{label}: the panel only on the hoster host, only for its administrator with a session — no session (sign-in, "
+        "401), a person (403), keys (403), no CSRF (403); on main and a tenant's hosts 404; strict CSP, no system dialog"
+    )
 
     # --- what it shows
     listing = hana.get(API)
@@ -156,29 +175,40 @@ def panel_vectors(asgi, tenants, label, make=factory):
         assert secret not in listing.text and secret not in page.text, (label, secret)
     assert hana.get(API + "?offset=1&limit=1").json()["tenants"][0]["id"] == "hoster"
     paths = sorted({path for _m, path in walk(tenants._hoster_panel(_open_auth(tenants)).routes)})
-    assert paths == [PANEL, API, API + "/{tenant_id}", API + "/{tenant_id}/hosts", API + "/{tenant_id}/name",
-                     API + "/{tenant_id}/quotas", API + "/{tenant_id}/state"], paths
-    ok(f"{label}: the list carries the tenant fields and the numbers (people, service accounts) — no username, address "
-       "or audit row of a tenant; the panel has no route into a tenant's accounts")
+    assert paths == [
+        PANEL,
+        API,
+        API + "/{tenant_id}",
+        API + "/{tenant_id}/hosts",
+        API + "/{tenant_id}/name",
+        API + "/{tenant_id}/quotas",
+        API + "/{tenant_id}/state",
+    ], paths
+    ok(
+        f"{label}: the list carries the tenant fields and the numbers (people, service accounts) — no username, address "
+        "or audit row of a tenant; the panel has no route into a tenant's accounts"
+    )
 
     # --- what it does
-    calls = [("post", API, {"id": "beta", "hosts": ["beta.example.com"], "name": "Beta"}, 200),
-             ("post", API, {"id": "beta", "hosts": ["beta2.example.com"]}, 409),
-             ("post", API, {"id": "hoster", "hosts": ["h2.example.com"]}, 409),
-             ("post", API, ["no"], 400),
-             ("put", API + "/beta/name", {"name": "Beta GmbH"}, 200),
-             ("put", API + "/beta/name", {}, 400),
-             ("put", API + "/nope/name", {"name": "x"}, 404),
-             ("put", API + "/beta/state", {"state": "locked"}, 200),
-             ("put", API + "/hoster/state", {"state": "locked"}, 409),
-             ("put", API + "/beta/hosts", {"hosts": ["beta.example.com", "b.example.org"]}, 200),
-             ("put", API + "/beta/hosts", {"hosts": ["acme.example.com"]}, 409),
-             ("put", API + "/beta/quotas", {"quotas": {"max_accounts": 3}}, 200),
-             ("delete", API + "/beta?confirm=beta", None, 409),
-             ("put", API + "/beta/state", {"state": "archived"}, 200),
-             ("delete", API + "/beta?confirm=Beta", None, 409),
-             ("delete", API + "/main?confirm=main", None, 409),
-             ("delete", API + "/beta?confirm=beta", None, 200)]
+    calls = [
+        ("post", API, {"id": "beta", "hosts": ["beta.example.com"], "name": "Beta"}, 200),
+        ("post", API, {"id": "beta", "hosts": ["beta2.example.com"]}, 409),
+        ("post", API, {"id": "hoster", "hosts": ["h2.example.com"]}, 409),
+        ("post", API, ["no"], 400),
+        ("put", API + "/beta/name", {"name": "Beta GmbH"}, 200),
+        ("put", API + "/beta/name", {}, 400),
+        ("put", API + "/nope/name", {"name": "x"}, 404),
+        ("put", API + "/beta/state", {"state": "locked"}, 200),
+        ("put", API + "/hoster/state", {"state": "locked"}, 409),
+        ("put", API + "/beta/hosts", {"hosts": ["beta.example.com", "b.example.org"]}, 200),
+        ("put", API + "/beta/hosts", {"hosts": ["acme.example.com"]}, 409),
+        ("put", API + "/beta/quotas", {"quotas": {"max_accounts": 3}}, 200),
+        ("delete", API + "/beta?confirm=beta", None, 409),
+        ("put", API + "/beta/state", {"state": "archived"}, 200),
+        ("delete", API + "/beta?confirm=Beta", None, 409),
+        ("delete", API + "/main?confirm=main", None, 409),
+        ("delete", API + "/beta?confirm=beta", None, 200),
+    ]
     for method, url, body, status in calls:
         r = hana.request(method.upper(), url, headers=csrf, **({} if body is None else {"json": body}))
         assert r.status_code == status, (label, method, url, r.status_code, r.text[:300])
@@ -188,11 +218,20 @@ def panel_vectors(asgi, tenants, label, make=factory):
             assert r.json().get("detail"), (url, r.text)
     assert tenants.get_tenant("beta") is None
     mine = [e for e in tenants.tenant_events(after=0, limit=1000) if e["tenant_id"] == "beta"]
-    assert [e["event"] for e in mine] == ["tenant.created", "tenant.renamed", "tenant.state", "tenant.hosts",
-                                          "tenant.quotas", "tenant.state", "tenant.deleted"], mine
+    assert [e["event"] for e in mine] == [
+        "tenant.created",
+        "tenant.renamed",
+        "tenant.state",
+        "tenant.hosts",
+        "tenant.quotas",
+        "tenant.state",
+        "tenant.deleted",
+    ], mine
     assert {e["actor"] for e in mine} == {"panel:hana"}, mine
-    ok(f"{label}: {len(calls)} panel calls — create, rename, state, host names, quotas, delete with their refusals; "
-       "the events name the hoster administrator")
+    ok(
+        f"{label}: {len(calls)} panel calls — create, rename, state, host names, quotas, delete with their refusals; "
+        "the events name the hoster administrator"
+    )
 
     # --- a hoster session on every route of a tenant
     hoster_cookie = hana.cookies.get(cookie_name)
@@ -211,8 +250,13 @@ def panel_vectors(asgi, tenants, label, make=factory):
                 c = client(asgi, "acme.example.com")
                 if cookie:
                     c.cookies.set(cookie_name, cookie)
-                r = c.request(method, url, headers={"Accept": "application/json"}, follow_redirects=False,
-                              **({"json": {}} if method in ("POST", "PUT", "PATCH") else {}))
+                r = c.request(
+                    method,
+                    url,
+                    headers={"Accept": "application/json"},
+                    follow_redirects=False,
+                    **({"json": {}} if method in ("POST", "PUT", "PATCH") else {}),
+                )
                 answers.append((r.status_code, r.headers.get("location", "")))
             assert answers[0] == answers[1], (label, method, path, answers)
             swept += 1
@@ -221,8 +265,10 @@ def panel_vectors(asgi, tenants, label, make=factory):
     own.cookies.set(cookie_name, acme_own)
     assert own.get("/auth/me").status_code == 200 and me_none.status_code != 200, "self-probe: acme's own session"
     assert swept > 40, swept
-    ok(f"{label}: a session of the tenant hoster on {swept} route/method pairs of a tenant answers exactly as no "
-       "cookie; the tenant's own session is accepted there (self-probe)")
+    ok(
+        f"{label}: a session of the tenant hoster on {swept} route/method pairs of a tenant answers exactly as no "
+        "cookie; the tenant's own session is accepted there (self-probe)"
+    )
 
 
 def _open_auth(tenants):
@@ -233,7 +279,7 @@ def _open_auth(tenants):
 
 # ---------------------------------------------------------------- library
 L = tempfile.mkdtemp()
-lib = Tenants(config(L, admin_require_mfa=False))     # no step-up in front: an administrator's key alone is refused
+lib = Tenants(config(L, admin_require_mfa=False))  # no step-up in front: an administrator's key alone is refused
 panel_vectors(lib.app(factory), lib, "library (Tenants.app)")
 lib.close()
 
@@ -249,7 +295,7 @@ assert off.find_user("alice") is not None
 off.close()
 assert os.path.exists(os.path.join(OFF_DIR, "hoster.db"))
 assert os.path.exists(os.path.join(OFF_DIR, "tenants", "hoster.db"))
-again = Tenants(config(OFF_DIR))            # on again: the tenant hoster is still there, with its file
+again = Tenants(config(OFF_DIR))  # on again: the tenant hoster is still there, with its file
 assert [x["id"] for x in again.list_tenants()] == ["hoster", "main"]
 again.create_tenant("acme", ["acme.example.com"])
 again.close()
@@ -259,8 +305,10 @@ except ConfigError as e:
     assert "acme" in str(e) and "hoster" not in str(e).split("other tenant(s)")[1], e
 else:
     raise AssertionError("switched off with a customer tenant")
-ok("switching off: the reserved tenant hoster does not count — allowed with main and hoster (its database stays and "
-   "comes back on again), refused with a customer tenant, which alone is named")
+ok(
+    "switching off: the reserved tenant hoster does not count — allowed with main and hoster (its database stays and "
+    "comes back on again), refused with a customer tenant, which alone is named"
+)
 
 # ---------------------------------------------------------------- server, and `tinysesam tenants admin`
 from tinysesam import gateway  # noqa: E402
@@ -268,9 +316,11 @@ from tinysesam import gateway  # noqa: E402
 S = tempfile.mkdtemp()
 toml = os.path.join(S, "server.toml")
 with open(toml, "w", encoding="utf-8") as fh:
-    fh.write(f'db_path = "{os.path.join(S, "main.db")}"\nbase_url = "https://auth.example.com"\n'
-             'cookie_secure = false\ncsrf_enabled = true\npasskey_enabled = false\napikey_enabled = true\n'
-             f'[tenants]\nhoster_db = "{os.path.join(S, "hoster.db")}"\nhoster_host = "hoster.example.com"\n')
+    fh.write(
+        f'db_path = "{os.path.join(S, "main.db")}"\nbase_url = "https://auth.example.com"\n'
+        "cookie_secure = false\ncsrf_enabled = true\npasskey_enabled = false\napikey_enabled = true\n"
+        f'[tenants]\nhoster_db = "{os.path.join(S, "hoster.db")}"\nhoster_host = "hoster.example.com"\n'
+    )
 saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("TINYSESAM_")}
 os.environ["TINYSESAM_CONFIG"] = toml
 try:
@@ -279,13 +329,20 @@ finally:
     os.environ.pop("TINYSESAM_CONFIG")
     os.environ.update(saved)
 with TestClient(server, base_url="http://localhost", client=PROXY):
-    panel_vectors(server, server.tenants, "server (TOML with [tenants])",
-                  make=lambda auth: gateway._app_for(auth, tenant=True))
+    panel_vectors(
+        server, server.tenants, "server (TOML with [tenants])", make=lambda auth: gateway._app_for(auth, tenant=True)
+    )
 
     def cli(*args, stdin="", code=0):
         env = {k: v for k, v in os.environ.items() if not k.startswith("TINYSESAM_")}
-        r = subprocess.run([sys.executable, "-m", "tinysesam", *args], input=stdin, capture_output=True, text=True,
-                           timeout=120, env=env)
+        r = subprocess.run(
+            [sys.executable, "-m", "tinysesam", *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+        )
         assert r.returncode == code, (args, r.returncode, r.stdout, r.stderr)
         return r.stdout + r.stderr
 
@@ -297,12 +354,15 @@ with TestClient(server, base_url="http://localhost", client=PROXY):
     with server.tenants.open("main") as m:
         assert m.find_user("olga") is None
     assert "too short" in cli("tenants", "admin", "--config", toml, "pia", "--stdin", stdin="short\n", code=1)
-    assert "service account or locked" in cli("tenants", "admin", "--config", toml, "hoster-api", "--stdin",
-                                              stdin=PW + "\n", code=1)
+    assert "service account or locked" in cli(
+        "tenants", "admin", "--config", toml, "hoster-api", "--stdin", stdin=PW + "\n", code=1
+    )
     olga_c = signed_in(server, "hoster.example.com", "olga")
     assert olga_c.get(PANEL).status_code == 200 and olga_c.get(API).status_code == 200
-ok("tinysesam tenants admin: the first hoster administrator on the server — an owner of the tenant hoster (not of "
-   "main) with a password under the rules of passwd; a weak password and a service account are refused; she signs in "
-   "on the hoster host and opens the panel")
+ok(
+    "tinysesam tenants admin: the first hoster administrator on the server — an owner of the tenant hoster (not of "
+    "main) with a password under the rules of passwd; a weak password and a service account are refused; she signs in "
+    "on the hoster host and opens the panel"
+)
 
 print("test_hoster_panel: all green")

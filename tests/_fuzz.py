@@ -18,6 +18,7 @@ A target is a property, not "does not crash": each one states what must hold for
 errors, an accepted token is one TinySesam signed, a redirect stays on a registered address, …). A target that
 cannot fail proves nothing — the self-probes of each suite feed it a broken stand-in and require the failure.
 """
+
 from __future__ import annotations
 
 import atexit
@@ -46,7 +47,7 @@ LONG_ROUND = 400
 # Hypothesis keeps caches (constants, Unicode tables) in `.hypothesis/` of the working directory even without an
 # example database — inside the tree that is residue (scripts/_residue_check.sh counts ignored files too). A throwaway
 # directory instead (under the suite's own TMPDIR when run_all starts it), removed at exit.
-if not os.environ.get("HYPOTHESIS_STORAGE_DIRECTORY"):      # a directory the caller named stays theirs
+if not os.environ.get("HYPOTHESIS_STORAGE_DIRECTORY"):  # a directory the caller named stays theirs
     os.environ["HYPOTHESIS_STORAGE_DIRECTORY"] = tempfile.mkdtemp(prefix="tinysesam-hypothesis-")
     atexit.register(shutil.rmtree, os.environ["HYPOTHESIS_STORAGE_DIRECTORY"], ignore_errors=True)
 
@@ -54,9 +55,17 @@ from _markers import MARKERS  # noqa: E402
 from hypothesis import HealthCheck, Phase, given, seed, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
-_COMMON = dict(deadline=None, database=None, print_blob=True,
-               suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large, HealthCheck.filter_too_much,
-                                      HealthCheck.large_base_example])
+_COMMON = dict(
+    deadline=None,
+    database=None,
+    print_blob=True,
+    suppress_health_check=[
+        HealthCheck.too_slow,
+        HealthCheck.data_too_large,
+        HealthCheck.filter_too_much,
+        HealthCheck.large_base_example,
+    ],
+)
 #: Shrinking in the short run too: a red short run should name the smallest input, not the first one.
 _PHASES = (Phase.explicit, Phase.generate, Phase.target, Phase.shrink)
 
@@ -113,8 +122,7 @@ def run(name: str, strategy, check, seeds=(), examples: int = SHORT_EXAMPLES) ->
 
     seconds = budget()
     if not seconds:
-        test = settings(max_examples=examples, derandomize=True, phases=_PHASES, **_COMMON)(
-            given(strategy)(counted))
+        test = settings(max_examples=examples, derandomize=True, phases=_PHASES, **_COMMON)(given(strategy)(counted))
         test()
         print(f"  ✓ fuzz {name}: {len(seeds)} seeds, {count[0]} generated inputs (short run)")
         return count[0]
@@ -126,8 +134,11 @@ def run(name: str, strategy, check, seeds=(), examples: int = SHORT_EXAMPLES) ->
         try:
             test()
         except BaseException:
-            print(f"fuzz target {name}: finding in round {rounds + 1}, seed {round_seed} "
-                  f"(repeat: TINYSESAM_FUZZ_TARGETS={name} and @seed({round_seed}))", file=sys.stderr)
+            print(
+                f"fuzz target {name}: finding in round {rounds + 1}, seed {round_seed} "
+                f"(repeat: TINYSESAM_FUZZ_TARGETS={name} and @seed({round_seed}))",
+                file=sys.stderr,
+            )
             raise
         rounds += 1
     print(f"  ✓ fuzz {name}: {len(seeds)} seeds, {count[0]} generated inputs in {rounds} rounds ({seconds:.0f} s)")
@@ -158,6 +169,7 @@ def must_fail(name: str, strategy, check, seeds=(), examples: int = SHORT_EXAMPL
 def planted(obj, name: str, value, check):
     """`check` with `obj.name` replaced by `value` for each input — the planted error of a self-probe, put back after
     every input (never through git: the module stays the one on disk)."""
+
     def probe(drawn):
         saved = getattr(obj, name)
         setattr(obj, name, value)
@@ -165,6 +177,7 @@ def planted(obj, name: str, value, check):
             check(drawn)
         finally:
             setattr(obj, name, saved)
+
     return probe
 
 
@@ -182,10 +195,58 @@ def _quiet():
 # ---------- mutations ----------
 
 #: Characters that break parsers: separators of the formats under test, quotes, escapes, controls, odd Unicode.
-NASTY = ("", ".", "..", "=", "==", "/", "//", "\\", "%", "%00", "%2e", "%2f", "%5c", "@", ":", ";", ",", "?", "#", "&",
-         "+", " ", "\t", "\r\n", "\n", "\x00", "\x7f", "\x85", "\u2028", "\ufeff", "\u202e", "\ud800", "é", "\U0001f600",
-         "\"", "'", "<", ">", "</script>", "{", "}", "[", "]", "null", "-1", "0", "1e999", "9007199254740993",
-         "A" * 64, "=" * 8)
+NASTY = (
+    "",
+    ".",
+    "..",
+    "=",
+    "==",
+    "/",
+    "//",
+    "\\",
+    "%",
+    "%00",
+    "%2e",
+    "%2f",
+    "%5c",
+    "@",
+    ":",
+    ";",
+    ",",
+    "?",
+    "#",
+    "&",
+    "+",
+    " ",
+    "\t",
+    "\r\n",
+    "\n",
+    "\x00",
+    "\x7f",
+    "\x85",
+    "\u2028",
+    "\ufeff",
+    "\u202e",
+    "\ud800",
+    "é",
+    "\U0001f600",
+    '"',
+    "'",
+    "<",
+    ">",
+    "</script>",
+    "{",
+    "}",
+    "[",
+    "]",
+    "null",
+    "-1",
+    "0",
+    "1e999",
+    "9007199254740993",
+    "A" * 64,
+    "=" * 8,
+)
 #: Markers of the escaping targets — in `_markers.py`, which the browser suite imports without Hypothesis (T-216).
 NASTY = NASTY + MARKERS
 _ALPHABET = st.characters(codec="utf-8") | st.sampled_from(["\ud800", "\udfff"])
@@ -194,7 +255,7 @@ _ALPHABET = st.characters(codec="utf-8") | st.sampled_from(["\ud800", "\udfff"])
 def text(max_size: int = 40):
     """Short text that favours the troublesome pieces."""
     piece = st.sampled_from(NASTY) | st.text(_ALPHABET, max_size=8) | st.text("abcxyz019-_.~", min_size=1, max_size=6)
-    return st.lists(piece, max_size=max(1, max_size // 4)).map("".join).map(lambda s: s[:max_size * 4])
+    return st.lists(piece, max_size=max(1, max_size // 4)).map("".join).map(lambda s: s[: max_size * 4])
 
 
 def marked(max_size: int = 8):
@@ -211,17 +272,17 @@ def _mutate(value: str, edits) -> str:
         if kind == "insert":
             s = s[:at] + piece + s[at:]
         elif kind == "delete":
-            s = s[:at] + s[at + 1 + len(piece):]
+            s = s[:at] + s[at + 1 + len(piece) :]
         elif kind == "replace":
-            s = s[:at] + piece + s[at + max(1, len(piece)):]
+            s = s[:at] + piece + s[at + max(1, len(piece)) :]
         elif kind == "dup":
-            s = s[:at] + s[at:at + 1 + len(piece) * 3] + s[at:]
+            s = s[:at] + s[at : at + 1 + len(piece) * 3] + s[at:]
         elif kind == "cut":
             s = s[:at]
         elif kind == "flip":
             if s:
                 i = where % len(s)
-                s = s[:i] + chr(ord(s[i]) ^ (1 << (len(piece) % 7))) + s[i + 1:]
+                s = s[:i] + chr(ord(s[i]) ^ (1 << (len(piece) % 7))) + s[i + 1 :]
         elif kind == "swap":
             parts = s.split(".")
             if len(parts) > 1:
@@ -231,8 +292,11 @@ def _mutate(value: str, edits) -> str:
     return s
 
 
-_EDIT = st.tuples(st.sampled_from(("insert", "delete", "replace", "dup", "cut", "flip", "swap")),
-                  st.integers(0, 1 << 16), st.sampled_from(NASTY) | st.text(_ALPHABET, max_size=3))
+_EDIT = st.tuples(
+    st.sampled_from(("insert", "delete", "replace", "dup", "cut", "flip", "swap")),
+    st.integers(0, 1 << 16),
+    st.sampled_from(NASTY) | st.text(_ALPHABET, max_size=3),
+)
 
 
 def mutated(seeds, max_edits: int = 3):
@@ -243,11 +307,19 @@ def mutated(seeds, max_edits: int = 3):
 
 def json_values(max_leaves: int = 6):
     """Any JSON value, with the numbers and strings a type check gets wrong."""
-    scalar = (st.none() | st.booleans() | st.integers(-(2 ** 64), 2 ** 64)
-              | st.sampled_from([0, 1, -1, 2 ** 53 - 1, 2 ** 53, 2 ** 63, 1767225600, 1767225900])
-              | st.floats(allow_nan=False, allow_infinity=False) | text())
-    return st.recursive(scalar, lambda inner: st.lists(inner, max_size=3)
-                        | st.dictionaries(text(12), inner, max_size=3), max_leaves=max_leaves)
+    scalar = (
+        st.none()
+        | st.booleans()
+        | st.integers(-(2**64), 2**64)
+        | st.sampled_from([0, 1, -1, 2**53 - 1, 2**53, 2**63, 1767225600, 1767225900])
+        | st.floats(allow_nan=False, allow_infinity=False)
+        | text()
+    )
+    return st.recursive(
+        scalar,
+        lambda inner: st.lists(inner, max_size=3) | st.dictionaries(text(12), inner, max_size=3),
+        max_leaves=max_leaves,
+    )
 
 
 def tweak_object(base: dict, keys=(), max_changes: int = 3, min_changes: int = 0):

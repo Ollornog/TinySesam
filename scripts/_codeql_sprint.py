@@ -16,6 +16,7 @@ Dismissed alerts on `main` stay in its SARIF and never turn a sprint red.
 Exit 0: nothing new. Exit 1: new findings (each printed, and as an `::error` annotation). Exit 2: nothing to compare
 with — red, never a silent green.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -81,8 +82,9 @@ def new_findings(head: list[dict], bases: list[list[dict]]) -> list[dict]:
 
 def pick_analyses(analyses: list[dict], category: str, merge_base: str | None) -> list[int]:
     """Ids of `main`'s analyses to compare with: the newest of the category and the one at the merge base."""
-    mine = sorted((a for a in analyses if a.get("category") == category),
-                  key=lambda a: a.get("created_at", ""), reverse=True)
+    mine = sorted(
+        (a for a in analyses if a.get("category") == category), key=lambda a: a.get("created_at", ""), reverse=True
+    )
     picked = [a["id"] for a in mine[:1]]
     at_base = next((a["id"] for a in mine if merge_base and a.get("commit_sha") == merge_base), None)
     if at_base is not None and at_base not in picked:
@@ -97,14 +99,18 @@ def gh(*args: str) -> str:
 def fetch_bases(repo: str, category: str, head_sha: str, base_ref: str) -> list[list[dict]]:
     merge_base = None
     if head_sha:
-        merge_base = json.loads(gh(f"repos/{repo}/compare/{base_ref}...{head_sha}")).get(
-            "merge_base_commit", {}).get("sha")
-    analyses = json.loads(gh(f"repos/{repo}/code-scanning/analyses?ref=refs/heads/{base_ref}"
-                             "&tool_name=CodeQL&per_page=100"))
+        merge_base = (
+            json.loads(gh(f"repos/{repo}/compare/{base_ref}...{head_sha}")).get("merge_base_commit", {}).get("sha")
+        )
+    analyses = json.loads(
+        gh(f"repos/{repo}/code-scanning/analyses?ref=refs/heads/{base_ref}&tool_name=CodeQL&per_page=100")
+    )
     ids = pick_analyses(analyses, category, merge_base)
     print(f"comparing with {base_ref}: analyses {ids} (merge base {(merge_base or '?')[:12]})")
-    return [results(json.loads(gh("-H", "Accept: application/sarif+json",
-                                  f"repos/{repo}/code-scanning/analyses/{i}"))) for i in ids]
+    return [
+        results(json.loads(gh("-H", "Accept: application/sarif+json", f"repos/{repo}/code-scanning/analyses/{i}")))
+        for i in ids
+    ]
 
 
 def load(path: str) -> list[dict]:
@@ -130,12 +136,15 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         bases = fetch_bases(repo, args.category, os.environ.get("HEAD_SHA", ""), args.base_ref)
     if not bases:
-        print(f"no CodeQL analysis of {args.category or 'the base'} on {args.base_ref}: nothing to compare with",
-              file=sys.stderr)
+        print(
+            f"no CodeQL analysis of {args.category or 'the base'} on {args.base_ref}: nothing to compare with",
+            file=sys.stderr,
+        )
         return 2
     fresh = new_findings(head, bases)
-    print(f"{len(head)} finding(s) in the pull request, {max(len(b) for b in bases)} on {args.base_ref}, "
-          f"{len(fresh)} new")
+    print(
+        f"{len(head)} finding(s) in the pull request, {max(len(b) for b in bases)} on {args.base_ref}, {len(fresh)} new"
+    )
     for r in fresh:
         path, line = where(r)
         text = " ".join(r.get("message", {}).get("text", "").split())

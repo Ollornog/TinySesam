@@ -58,7 +58,7 @@ step "$reason"
 # ruff (T-197): the rule set of pyproject.toml, at the version the CI job `lint` installs (.github/lint/requirements.txt,
 # pinned with hashes). The tool gets an environment of its own outside the tree, installed with the same hashes and kept
 # per version; without it (no network for the first install) the step prints a `skip` line — the CI job `lint` is the
-# gate that never skips. `ruff format --check` waits for the format pass (T-231).
+# gate that never skips. It runs `ruff check` and `ruff format --check` (the format pass of T-231 is in).
 RUFF_VERSION="$(sed -n 's/^ruff==\([0-9][0-9.]*\) .*/\1/p' .github/lint/requirements.txt)"
 [[ -n "$RUFF_VERSION" ]] || fail "no ruff version in .github/lint/requirements.txt"
 RUFF_ENV="${XDG_CACHE_HOME:-$HOME/.cache}/tinysesam-ruff/$RUFF_VERSION"
@@ -73,6 +73,9 @@ if [[ -x "$RUFF_ENV/bin/ruff" ]]; then
     step "ruff $RUFF_VERSION check"
     # Its cache beside the tool, not `.ruff_cache/` in the tree (a suite must leave the tree as it found it).
     RUFF_CACHE_DIR="$RUFF_ENV/cache" "$RUFF_ENV/bin/ruff" check . || fail "ruff check"
+    step "ruff $RUFF_VERSION format --check"
+    RUFF_CACHE_DIR="$RUFF_ENV/cache" "$RUFF_ENV/bin/ruff" format --check . \
+        || fail "ruff format --check (run: ruff format .)"
 else
     printf '\n\033[33mskip ruff (ruff %s does not install here: no network for the pinned wheel) — the CI job lint runs it\033[0m\n' \
         "$RUFF_VERSION"

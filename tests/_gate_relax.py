@@ -5,6 +5,7 @@ Every check of the client is a small module-level function or constant. A relaxa
 inside `relaxed(name)`. The vector suite shows with them that every rule is measured by at least one vector, and that
 every attack vector carries one defect. They live here, in the tests, and never in the package.
 """
+
 from __future__ import annotations
 
 import base64
@@ -40,11 +41,13 @@ def _alg_verify(original):
             return
         if alg == "hs256":
             for secret in (public, base64.b64encode(public)):
-                if hmac.compare_digest(hmac.new(secret, parsed.signing_input, hashlib.sha256).digest(),
-                                       parsed.signature):
+                if hmac.compare_digest(
+                    hmac.new(secret, parsed.signing_input, hashlib.sha256).digest(), parsed.signature
+                ):
                     return
             raise gc.SignatureError("HMAC")
         original(parsed, public)
+
     return verify
 
 
@@ -54,6 +57,7 @@ def _embedded_select(original):
         if isinstance(jwk, dict):
             return _lenient_b64(str(jwk.get("x")))
         return original(parsed, lookup)
+
     return select
 
 
@@ -137,8 +141,11 @@ def _tenant_casefold(value, host, tenants):
 
 
 RELAXATIONS = {
-    "alg_from_header": {"_check_alg": _nothing, "_check_signature_length": _alg_length,
-                        "_verify_signature": _alg_verify},
+    "alg_from_header": {
+        "_check_alg": _nothing,
+        "_check_signature_length": _alg_length,
+        "_verify_signature": _alg_verify,
+    },
     "ignore_typ": {"_check_typ": _nothing},
     "embedded_jwk": {"_check_header_members": _embedded_members, "_select_key": _embedded_select},
     "unknown_header_members": {"_check_header_members": _nothing},
@@ -147,7 +154,7 @@ RELAXATIONS = {
     "lenient_utf8": {"_decode_utf8": lambda raw: raw.decode("utf-8", "replace")},
     "allow_bom": {"_check_bom": lambda text: text.removeprefix("\ufeff")},
     "allow_nan": {"_json_constant": float},
-    "no_size_limit": {"_MAX_TOKEN_BYTES": 10 ** 9},
+    "no_size_limit": {"_MAX_TOKEN_BYTES": 10**9},
     "skip_signature": {"_check_signature_length": _nothing, "_verify_signature": _nothing},
     "no_exp": {"_check_expiry": _nothing},
     "no_nbf": {"_check_not_before": _nothing},
@@ -161,7 +168,7 @@ RELAXATIONS = {
     "claim_types_loose": {"_check_claim_types": _loose_types, "_check_iat": _loose_iat},
     "jwks_any_entry": {"_jwk_entry": _any_jwk},
     "jwks_no_interval": {"_JWKS_MIN_INTERVAL": 0},
-    "jwks_no_stale_limit": {"_JWKS_STALE_MAX": 10 ** 12},
+    "jwks_no_stale_limit": {"_JWKS_STALE_MAX": 10**12},
     "header_strip_control": {"_check_header_controls": _strip_controls},
     "header_first_value": {"_collect": _first_value},
     "header_lenient_utf8": {"_decode_header": lambda raw: raw.decode("utf-8", "replace")},
@@ -201,4 +208,3 @@ def relaxed(*names):
 def snapshot():
     """Every patchable attribute, to prove that `relaxed` restores the module."""
     return {a: getattr(gc, a) for spec in RELAXATIONS.values() for a in spec}
-

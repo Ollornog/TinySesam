@@ -20,6 +20,7 @@ checksum database keep a version forever, so a wrong tag can never be taken back
 
 Tested against a throwaway git repository in `tests/test_go_module_tag.py`.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,7 +39,7 @@ MODULE_PATH = "github.com/Ollornog/TinySesam/clients/go"
 TAG_PREFIX = MODULE_DIR + "/"
 TAGGER_NAME = "Ollornog"
 TAGGER_EMAIL = "168935741+Ollornog@users.noreply.github.com"
-RELEASE_TAG = re.compile(r"^v\d+\.\d+\.\d+$")   # no pre-release, no build metadata
+RELEASE_TAG = re.compile(r"^v\d+\.\d+\.\d+$")  # no pre-release, no build metadata
 SHA = re.compile(r"^[0-9a-f]{40}$")
 PROXY = "https://proxy.golang.org"
 
@@ -132,7 +133,7 @@ def proxy_probe(tag: str, base: str = PROXY, attempts: int = 4, pause: float = 3
     url = f"{base}/{proxy_escape(MODULE_PATH)}/@v/{tag}.info"
     for attempt in range(1, attempts + 1):
         try:
-            with urllib.request.urlopen(url, timeout=30) as response:   # noqa: S310 — fixed https URL
+            with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310 — fixed https URL
                 body = response.read(4096).decode("utf-8", "replace")
             if f'"Version":"{tag}"' in body.replace(" ", ""):
                 print(f"  proxy.golang.org serves {MODULE_PATH}@{tag}")
@@ -143,8 +144,10 @@ def proxy_probe(tag: str, base: str = PROXY, attempts: int = 4, pause: float = 3
         print(f"  proxy attempt {attempt}/{attempts}: {reason}")
         if attempt < attempts:
             time.sleep(pause)
-    print(f"::warning::proxy.golang.org does not serve {MODULE_PATH}@{tag} yet — check later: "
-          f"GOPROXY=https://proxy.golang.org go list -m {MODULE_PATH}@{tag}")
+    print(
+        f"::warning::proxy.golang.org does not serve {MODULE_PATH}@{tag} yet — check later: "
+        f"GOPROXY=https://proxy.golang.org go list -m {MODULE_PATH}@{tag}"
+    )
     return False
 
 

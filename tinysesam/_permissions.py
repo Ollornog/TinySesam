@@ -11,6 +11,7 @@ A permission is declared as
 `name` is required; `label` and `description` are a text or a mapping language → text; `danger` marks a permission
 whose assignment in the panel needs a fresh confirmation; `suggested_roles` is a hint in the panel, never a grant.
 """
+
 from __future__ import annotations
 
 import re
@@ -38,8 +39,14 @@ def _text(value, limit: int) -> Optional[dict]:
         return None
     out = {}
     for lang, text in value.items():
-        if not (isinstance(lang, str) and _LANG.match(lang) and isinstance(text, str) and text.strip()
-                and len(text) <= limit and not any(ord(z) < 32 or ord(z) == 127 for z in text)):
+        if not (
+            isinstance(lang, str)
+            and _LANG.match(lang)
+            and isinstance(text, str)
+            and text.strip()
+            and len(text) <= limit
+            and not any(ord(z) < 32 or ord(z) == 127 for z in text)
+        ):
             return None
         out[lang] = text.strip()
     return out
@@ -59,9 +66,18 @@ def spec_error(spec) -> Optional[str]:
     if not isinstance(spec.get("danger", False), bool):
         return f"{name}: danger is true or false"
     roles = spec.get("suggested_roles", [])
-    if not (isinstance(roles, list) and len(roles) <= SUGGESTED_MAX
-            and all(isinstance(r, str) and r.strip() and r == r.strip() and "," not in r
-                    and not any(ord(z) < 32 or ord(z) == 127 for z in r) for r in roles)):
+    if not (
+        isinstance(roles, list)
+        and len(roles) <= SUGGESTED_MAX
+        and all(
+            isinstance(r, str)
+            and r.strip()
+            and r == r.strip()
+            and "," not in r
+            and not any(ord(z) < 32 or ord(z) == 127 for z in r)
+            for r in roles
+        )
+    ):
         return f"{name}: suggested_roles is a list of at most {SUGGESTED_MAX} role names"
     return None
 
@@ -85,6 +101,10 @@ def manifest_error(specs) -> Optional[str]:
 
 def normalized(spec: dict) -> dict:
     """A checked declaration (`spec_error` is None) in the stored shape."""
-    return {"name": spec["name"], "label": _text(spec.get("label"), LABEL_MAX) or {},
-            "description": _text(spec.get("description"), DESCRIPTION_MAX) or {},
-            "danger": bool(spec.get("danger", False)), "suggested_roles": list(spec.get("suggested_roles", []))}
+    return {
+        "name": spec["name"],
+        "label": _text(spec.get("label"), LABEL_MAX) or {},
+        "description": _text(spec.get("description"), DESCRIPTION_MAX) or {},
+        "danger": bool(spec.get("danger", False)),
+        "suggested_roles": list(spec.get("suggested_roles", [])),
+    }

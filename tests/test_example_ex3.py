@@ -19,6 +19,7 @@ with its CSRF token. The browser half (the Node program behind a proxy, the area
     `apps.docs.icon`, the sign-in page "Sign in to Documents" with the icon; the Node program links "Account" there and
     draws its own navigation; the compose file fits together.
 """
+
 from __future__ import annotations
 
 import os
@@ -53,10 +54,14 @@ class _Claims(dict):
 
 
 saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("TINYSESAM_", "EX3_"))}
-os.environ.update(TINYSESAM_CONFIG=str(EX3 / "tinysesam.toml"), TINYSESAM_DB=os.path.join(tempfile.mkdtemp(), "ex3.db"),
-                  EX3_OIDC_CLIENT_SECRET="probe-secret")
+os.environ.update(
+    TINYSESAM_CONFIG=str(EX3 / "tinysesam.toml"),
+    TINYSESAM_DB=os.path.join(tempfile.mkdtemp(), "ex3.db"),
+    EX3_OIDC_CLIENT_SECRET="probe-secret",
+)
 try:
     from tinysesam import gateway  # noqa: E402
+
     app = gateway.build_app()
 finally:
     for k in ("TINYSESAM_CONFIG", "TINYSESAM_DB", "EX3_OIDC_CLIENT_SECRET"):
@@ -66,15 +71,32 @@ auth = app.state.auth
 cfg = auth.cfg
 assert cfg.oidc_enabled and cfg.password_enabled and cfg.oidc_group_import and cfg.forward_auth_enabled, cfg
 assert cfg.apps["docs"]["hosts"] == ["app.example.com"] and cfg.apps["docs"]["icon"].startswith("data:image/svg+xml,")
-ok("deploy/ex3/tinysesam.toml builds the server: local and OIDC accounts, group import team-*, forward auth, the "
-   "docs application with host, icon and manifest")
+ok(
+    "deploy/ex3/tinysesam.toml builds the server: local and OIDC accounts, group import team-*, forward auth, the "
+    "docs application with host, icon and manifest"
+)
 
-auth.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
-                   "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+auth.oidc._meta = {
+    "issuer": IDP,
+    "authorization_endpoint": IDP + "/authorize",
+    "token_endpoint": IDP + "/token",
+    "userinfo_endpoint": IDP + "/userinfo",
+    "jwks_uri": IDP + "/jwks",
+}
 provider = {"groups": ["team-docs", "other"], "refresh": []}
 auth.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-    _Claims({"sub": "kim-1", "preferred_username": "kim", "email": "kim@example.com", "email_verified": True,
-             "groups": list(provider["groups"]), "nonce": nonce}), {"access_token": "at", "refresh_token": "rt-1"})
+    _Claims(
+        {
+            "sub": "kim-1",
+            "preferred_username": "kim",
+            "email": "kim@example.com",
+            "email_verified": True,
+            "groups": list(provider["groups"]),
+            "nonce": nonce,
+        }
+    ),
+    {"access_token": "at", "refresh_token": "rt-1"},
+)
 auth.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo({}, expected_sub)
 auth.oidc_clients[DEFAULT_CLIENT].refresh = lambda rt, sub: provider["refresh"].pop(0)
 auth.create_user("ada", password=PW, is_admin=True)
@@ -145,8 +167,10 @@ recheck(kim_browser, ("ok", {"sub": "kim-1", "groups": ["other"]}, {"refresh_tok
 assert auth.user_roles(auth.get_user(kim["id"])) == [], auth.user_roles(auth.get_user(kim["id"]))
 assert permissions(kim_browser) == "", "the permission outlived the withdrawn group"
 assert not auth.has_permission(auth.get_user(kim["id"]), "docs.read", app="docs")
-assert any("withdrawn=team-docs" in (r["detail"] or "") for r in auth.store._all(
-    "SELECT detail FROM audit WHERE event='idp_roles_synced'"))
+assert any(
+    "withdrawn=team-docs" in (r["detail"] or "")
+    for r in auth.store._all("SELECT detail FROM audit WHERE event='idp_roles_synced'")
+)
 ok("3. the provider withdraws the group: after the re-check the role and the permission are gone, audited")
 
 # 5 ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -169,7 +193,9 @@ anon = TestClient(app, base_url=BASE, follow_redirects=False)
 login = anon.get("/auth/login?next=https://app.example.com/").text
 assert f"<img class=app-icon src='{icon}'" in login and "Sign in to Documents" in login
 main_ts = (ROOT / "clients/js/examples/ex3/main.ts").read_text(encoding="utf-8")
-assert "${AUTH_URL}/auth/area?app=${APP}" in main_ts and "const APP = 'docs';" in main_ts, "Ex3 no longer links the area"
+assert "${AUTH_URL}/auth/area?app=${APP}" in main_ts and "const APP = 'docs';" in main_ts, (
+    "Ex3 no longer links the area"
+)
 assert "hasPermission(`${APP}.read`)" in main_ts, "Ex3 no longer checks docs.read"
 compose = (EX3 / "docker-compose.yml").read_text(encoding="utf-8")
 assert "TINYSESAM_CONFIG: /etc/tinysesam.toml" in compose and "./tinysesam.toml:/etc/tinysesam.toml:ro" in compose
@@ -179,6 +205,8 @@ assert f'TS_TRUSTED_PROXY: "{subnet}"' in compose and subnet in cfg.trusted_prox
 dockerfile = (ROOT / "clients/js/examples/ex3/Dockerfile").read_text(encoding="utf-8")
 assert all("@sha256:" in line for line in dockerfile.splitlines() if line.startswith("FROM ")), "an unpinned base"
 assert not (ROOT / "examples" / "ex3").exists(), "Ex3 has Python again (M-2: each example uses only its client)"
-ok("6. hybrid: the area in the frame of app.example.com with the icon and the way back, \"Sign in to Documents\" with "
-   "the icon; the Node program links Account to the area and checks docs.read; compose, image and trust fit together")
+ok(
+    '6. hybrid: the area in the frame of app.example.com with the icon and the way back, "Sign in to Documents" with '
+    "the icon; the Node program links Account to the area and checks docs.read; compose, image and trust fit together"
+)
 print("OK test_example_ex3")

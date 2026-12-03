@@ -18,6 +18,7 @@ included — is searched:
 A fixed set of inputs (Chrome is slow for many rounds): the nine markers, each in every field.
 Skipped without Chrome, `websockets`, `uvicorn` or the extra [passkey].
 """
+
 import asyncio
 import json
 import os
@@ -36,7 +37,7 @@ from voraussetzung import braucht, braucht_modul, find_chrome  # noqa: E402
 
 braucht_modul("websockets")
 braucht_modul("uvicorn")
-braucht_modul("webauthn", extra="passkey")      # the passkey list is one of the fields
+braucht_modul("webauthn", extra="passkey")  # the passkey list is one of the fields
 CHROME = find_chrome()
 braucht(CHROME, "no Chrome found")
 
@@ -60,12 +61,25 @@ def ok(name):
     print(f"  ✓ {name}", flush=True)
 
 
-auth = TinySesam(TinySesamConfig(
-    db_path=os.path.join(tempfile.mkdtemp(), "esc.db"), cookie_secure=False, lang="en", base_url=BASE,
-    passkey_enabled=True, rp_id="localhost", origin=BASE, apikey_enabled=True, admin_require_mfa=False,
-    forward_auth_enabled=True, trusted_redirect_hosts=[DAV], forward_apps={DAV: {"app_passwords": True}},
-    oauth_enabled=True, oauth_resources=[f"https://{DAV}/mcp"],
-    available_roles=["staff"] + [f"r{m}" for m in MARKERS]))
+auth = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "esc.db"),
+        cookie_secure=False,
+        lang="en",
+        base_url=BASE,
+        passkey_enabled=True,
+        rp_id="localhost",
+        origin=BASE,
+        apikey_enabled=True,
+        admin_require_mfa=False,
+        forward_auth_enabled=True,
+        trusted_redirect_hosts=[DAV],
+        forward_apps={DAV: {"app_passwords": True}},
+        oauth_enabled=True,
+        oauth_resources=[f"https://{DAV}/mcp"],
+        available_roles=["staff"] + [f"r{m}" for m in MARKERS],
+    )
+)
 app = FastAPI()
 app.include_router(auth.router())
 #: The self-probe's planted errors: (text in the page's own script, its replacement) — applied to the pages the server
@@ -84,6 +98,7 @@ async def plant(request, call_next):
     headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
     return Response(body, status_code=response.status_code, headers=headers)
 
+
 # ── the inputs: every marker in every field, stored through TinySesam's own calls ───────────────────────────────────
 ADA = int(auth.create_user("ada", password=PW, is_admin=True))
 MIA = int(auth.create_user("mia", password=PW, display_name="Mia " + " ".join(MARKERS), roles=["staff"]))
@@ -95,12 +110,21 @@ for i, m in enumerate(MARKERS):
     # An account per marker: its user name, display name and role carry it (the list, the roles, the audit log).
     marked = auth.create_user(f"u{i}{m}", password=PW, display_name=f"D{i} {m}", roles=[f"r{m}"])
     LAST = int(marked)
-    auth.start_session(marked, "password")          # the panel's session list names the account
+    auth.start_session(marked, "password")  # the panel's session list names the account
 _now = int(time.time())
 for i, m in enumerate(MARKERS[:3]):
     auth.store.oauth_add_client(f"probe-cli-{i}", f"Program {m}", ["http://127.0.0.1/cb"], _now, "192.0.2.1")
-    auth.store.oauth_create_grant(f"probe-code-{i}", f"probe-cli-{i}", MIA, f"https://{DAV}/mcp", "mcp", _now,
-                                  "192.0.2.1", _now + 3600, [(f"probe-token-{i}", "refresh", "mcp", _now + 3600)])
+    auth.store.oauth_create_grant(
+        f"probe-code-{i}",
+        f"probe-cli-{i}",
+        MIA,
+        f"https://{DAV}/mcp",
+        "mcp",
+        _now,
+        "192.0.2.1",
+        _now + 3600,
+        [(f"probe-token-{i}", "refresh", "mcp", _now + 3600)],
+    )
 MIA_SESSION = auth.store.create_session(MIA, 86400, True, "password", factors=["password"])
 ADA_SESSION = auth.store.create_session(ADA, 86400, True, "password", factors=["password"])
 
@@ -143,9 +167,11 @@ async def check(p: Page, where: str, wanted=MARKERS, fields=()) -> None:
 
 
 async def account_page(p: Page) -> None:
-    await p.go(BASE + "/auth/account",
-               "document.querySelectorAll('#keylist li').length>=9&&document.querySelectorAll('#pklist li').length>=9"
-               "&&document.querySelectorAll('#sesslist li').length>=9")
+    await p.go(
+        BASE + "/auth/account",
+        "document.querySelectorAll('#keylist li').length>=9&&document.querySelectorAll('#pklist li').length>=9"
+        "&&document.querySelectorAll('#sesslist li').length>=9",
+    )
 
 
 async def panel(p: Page, hash_: str, ready: str) -> None:
@@ -169,9 +195,11 @@ async def main() -> None:
             await check(p, "the account page", fields=("key8", "pw8", "pk8", "Probe/8"))
             shown = await p.js(SHOWN)
             assert "Mia <zq>" in shown and "Program <zq>" in shown, "the display name or the programs are not shown"
-            ok("E1 the account page: display name, API keys, app passwords, passkeys, sessions and connected programs "
-               "with every marker — shown as text, no element or attribute out of a value, no console error, no CSP "
-               "violation")
+            ok(
+                "E1 the account page: display name, API keys, app passwords, passkeys, sessions and connected programs "
+                "with every marker — shown as text, no element or attribute out of a value, no console error, no CSP "
+                "violation"
+            )
 
             await p.cmd("Network.setCookie", name=auth.session_cookie_name, value=ADA_SESSION, url=BASE)
             view = "!!document.getElementById('view')&&document.getElementById('view').innerText"
@@ -181,20 +209,30 @@ async def main() -> None:
             await check(p, "the panel's account page of mia", fields=("key8", "pk8"))
             await panel(p, f"#user/{LAST}", f"{view}.includes('D8')")
             await check(p, "the panel's account page of the last marked account", (MARKERS[8],), fields=("D8",))
-            for tab, needle, wanted in (("sessions", "u8", MARKERS), ("devices", "Program", MARKERS[:3]),
-                                        ("apppw", "pw8", MARKERS), ("audit", "u8", MARKERS)):
+            for tab, needle, wanted in (
+                ("sessions", "u8", MARKERS),
+                ("devices", "Program", MARKERS[:3]),
+                ("apppw", "pw8", MARKERS),
+                ("audit", "u8", MARKERS),
+            ):
                 await panel(p, "", f"{view}.includes('u8')")
                 # A sentinel in the view: the tab's own content replaces it (the list shows the same names).
-                await p.js("document.getElementById('view').append(Object.assign(document.createElement('i'),"
-                           f"{{id:'old_view'}}));go({json.dumps(tab)});true")
-                await p.until(f"!document.getElementById('old_view')&&{view}.includes({json.dumps(needle)})",
-                              f"the panel's tab {tab} did not load")
+                await p.js(
+                    "document.getElementById('view').append(Object.assign(document.createElement('i'),"
+                    f"{{id:'old_view'}}));go({json.dumps(tab)});true"
+                )
+                await p.until(
+                    f"!document.getElementById('old_view')&&{view}.includes({json.dumps(needle)})",
+                    f"the panel's tab {tab} did not load",
+                )
                 await check(p, f"the panel's tab {tab}", wanted)
             await panel(p, "#roles", f"{view}.includes('r<zq>')")
             await check(p, "the panel's role catalog")
-            ok("E2 the panel: the account list, mia's account page, the tabs sessions, connected programs, app "
-               "passwords and audit log, the role catalog — every marker shown as text, no element or attribute out of "
-               "a value, no console error, no CSP violation")
+            ok(
+                "E2 the panel: the account list, mia's account page, the tabs sessions, connected programs, app "
+                "passwords and audit log, the role catalog — every marker shown as text, no element or attribute out of "
+                "a value, no console error, no CSP violation"
+            )
 
             # E3 — the self-probe: one escape taken out of each page's own script, the search must find the markup.
             try:
@@ -205,13 +243,16 @@ async def main() -> None:
                 assert await scan(p, "the account page (planted)"), "the planted innerHTML went unnoticed"
                 await p.cmd("Network.setCookie", name=auth.session_cookie_name, value=ADA_SESSION, url=BASE)
                 await panel(p, f"#user/{MIA}", f"{view}.includes('key8')")
-                assert "${esc(u.display_name)||" not in await p.js("document.documentElement.outerHTML"), \
+                assert "${esc(u.display_name)||" not in await p.js("document.documentElement.outerHTML"), (
                     "the probe missed"
+                )
                 assert await scan(p, "the panel (planted)", ()), "the planted innerHTML went unnoticed"
             finally:
                 PLANTED.clear()
-            ok("E3 self-probe: an escape taken out of the account page's key list and of the panel's display name — "
-               "the search finds the injected element")
+            ok(
+                "E3 self-probe: an escape taken out of the account page's key list and of the panel's display name — "
+                "the search finds the injected element"
+            )
     finally:
         chrome.close()
 

@@ -1,4 +1,5 @@
 """Phase 7: built-in account page (self-service) + self-service password change + override."""
+
 import os
 import tempfile
 from fastapi import FastAPI
@@ -12,8 +13,18 @@ def ok(name):
 
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False,
-                                 cookie_secure=False, pin_enabled=True))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        pin_enabled=True,
+    )
+)
 # This suite checks the blocklist, context words and maximum length — not the single-factor length (B2-4,
 # that is checked by test_t13_decisions.py). With a minimum length of 15 characters every short weak
 # example would already fail on length, and the rule behind it would stay unchecked.
@@ -32,7 +43,7 @@ c.post("/auth/login", data={"username": "admin", "password": "dummy123", "next":
 html = c.get("/auth/account").text
 assert "Konto · admin" in html
 assert "Passwort" in html and "PIN" in html and auth.t("acc.totp") in html and "API-Keys" in html
-assert "Admin-Panel" in html   # admin sees the link
+assert "Admin-Panel" in html  # admin sees the link
 ok("Account page shows sections (password/PIN/2FA/API keys) + admin link")
 
 # Change password: wrong current one → 403
@@ -46,8 +57,13 @@ _pw = c.post("/auth/password", json={"current": "dummy123", "new": "newpasswort"
 # that a second door is still open. Hence no equality comparison any more.
 assert _pw["ok"] is True and _pw["api_keys_active"] == 0, _pw
 c.get("/auth/logout")
-assert c.post("/auth/login", data={"username": "admin", "password": "dummy123"}, follow_redirects=False).status_code == 401
-assert c.post("/auth/login", data={"username": "admin", "password": "newpasswort"}, follow_redirects=False).status_code == 303
+assert (
+    c.post("/auth/login", data={"username": "admin", "password": "dummy123"}, follow_redirects=False).status_code == 401
+)
+assert (
+    c.post("/auth/login", data={"username": "admin", "password": "newpasswort"}, follow_redirects=False).status_code
+    == 303
+)
 ok("Self-service password change (current password required, minimum length)")
 
 # Robustness: broken JSON body → 400 (not 500)
@@ -59,8 +75,16 @@ ok("broken JSON body → 400 (not 500)")
 # The same rule as at every place that sets a password: known passwords, trivial sequences and words from
 # the context (username, service name) fail, even dressed up; too long ones as well.
 # (Mutation probe: `return None` at the start of `passwords.password_defect` → red.)
-for _weak in ("password123", "Password2026!", "12345678", "qwertzuiop", "aaaaaaaaaa",
-                 "Admin2026!", "test!Test1", "45678901"):
+for _weak in (
+    "password123",
+    "Password2026!",
+    "12345678",
+    "qwertzuiop",
+    "aaaaaaaaaa",
+    "Admin2026!",
+    "test!Test1",
+    "45678901",
+):
     _r = c.post("/auth/password", json={"current": "newpasswort", "new": _weak})
     assert _r.status_code == 400 and "leicht zu erraten" in _r.json()["detail"], (_weak, _r.text)
 # `test!Test1` → core `testtest` (blocklist); `Test` is the rp_name of this instance.
@@ -68,7 +92,7 @@ _r = c.post("/auth/password", json={"current": "newpasswort", "new": "Test-2026"
 assert _r.status_code == 400, "the service name (rp_name) is a context word"
 _r = c.post("/auth/password", json={"current": "newpasswort", "new": "x" * 257})
 assert _r.status_code == 400 and "zu lang" in _r.json()["detail"], _r.text
-_r = c.post("/auth/password", json={"current": "newpasswort", "new": "k" + "e1" * 127 + "!"})   # 256 characters
+_r = c.post("/auth/password", json={"current": "newpasswort", "new": "k" + "e1" * 127 + "!"})  # 256 characters
 assert _r.status_code == 200, "exactly the maximum length is allowed"
 _r = c.post("/auth/password", json={"current": "k" + "e1" * 127 + "!", "new": "newpasswort"})
 assert _r.status_code == 200, _r.text
@@ -78,9 +102,12 @@ ok("Account page: blocklist, context words and maximum length (256) take effect"
 _items = os.path.join(tempfile.mkdtemp(), "block.txt")
 with open(_items, "w", encoding="utf-8") as _f:
     _f.write("# Comment\nCompanyname2026\n")
-_start = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "b.db"), passkey_enabled=False,
-                                password_blocklist_file=_items))
-_start.set_security("password_min_length_single_factor", 8)       # the list is checked, not the length
+_start = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "b.db"), passkey_enabled=False, password_blocklist_file=_items
+    )
+)
+_start.set_security("password_min_length_single_factor", 8)  # the list is checked, not the length
 assert _start.password_policy_error("companyname2026") and _start.password_policy_error("Companyname!!")
 assert _start.password_policy_error("a-whole-own-wordxxxxx") is None
 # Counter-check against over-eagerness: no composition rules (NIST), a digit sequence without a pattern
@@ -88,8 +115,13 @@ assert _start.password_policy_error("a-whole-own-wordxxxxx") is None
 for _good in ("24681357", "correct horse battery", "9384756102"):
     assert _start.password_policy_error(_good) is None, _good
 try:
-    TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "b.db"), passkey_enabled=False,
-                              password_blocklist_file=_items + ".missing"))
+    TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "b.db"),
+            passkey_enabled=False,
+            password_blocklist_file=_items + ".missing",
+        )
+    )
     raise AssertionError("missing blocklist was silently ignored")
 except ConfigError as _e:
     assert "password_blocklist_file" in str(_e)
@@ -100,13 +132,21 @@ ok("password_blocklist_file supplements the list; if the file is missing, startu
 # (Mutation probe: delete the Latin-1 fallback line in `passwords.read_blocklist` → red.)
 _mix = os.path.join(tempfile.mkdtemp(), "leak.txt")
 with open(_mix, "wb") as _f:
-    _f.write(b"password\nsch\xf6n123\n" + "möhrenkuchen\n".encode("utf-8"))   # Latin-1, then UTF-8
-_am = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "b.db"), passkey_enabled=False,
-                                password_blocklist_file=_mix))
+    _f.write(b"password\nsch\xf6n123\n" + "möhrenkuchen\n".encode("utf-8"))  # Latin-1, then UTF-8
+_am = TinySesam(
+    TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(), "b.db"), passkey_enabled=False, password_blocklist_file=_mix
+    )
+)
 assert _am.password_policy_error("Schön123!") and _am.password_policy_error("Möhrenkuchen99")
 try:
-    TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "b.db"), passkey_enabled=False,
-                              password_blocklist_file=os.path.dirname(_mix)))
+    TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "b.db"),
+            passkey_enabled=False,
+            password_blocklist_file=os.path.dirname(_mix),
+        )
+    )
     raise AssertionError("a directory as blocklist was silently ignored")
 except ConfigError as _e:
     assert "password_blocklist_file" in str(_e)
@@ -115,10 +155,12 @@ ok("A-3: blocklist with Latin-1 and UTF-8 lines loads; unreadable path stays Con
 # A-5: context words also in their parts — the surname alone is the most obvious word of an
 # account `max.mustermann`, and comparing the whole name let it through.
 # (Mutation probe: return only `{_core(raw)}` in `passwords._context_parts` → red.)
-for _pw, _name, _mail in (("Mustermann1990!", "maxm", "max.mustermann@example.com"),
-                          ("Schmidt1985!", "anna.schmidt", None),
-                          ("Mueller2026!", "km", "k.mueller@example.com"),
-                          ("Mustermann1990!", "MaxMustermann", None)):
+for _pw, _name, _mail in (
+    ("Mustermann1990!", "maxm", "max.mustermann@example.com"),
+    ("Schmidt1985!", "anna.schmidt", None),
+    ("Mueller2026!", "km", "k.mueller@example.com"),
+    ("Mustermann1990!", "MaxMustermann", None),
+):
     assert _start.password_policy_error(_pw, username=_name, email=_mail), (_pw, _name, _mail)
 # Counter-check: parts under four letters (`max`, `k`) count for nothing.
 assert _start.password_policy_error("Maximal-Quiet-7", username="max.mustermann") is None
@@ -127,8 +169,19 @@ ok("A-5: name parts from username and e-mail (separators, inner capitals) are co
 # A-6: The remaining trivial patterns from the leak lists — descending with wrap-around, repeated
 # blocks, doubled sequences, keyboard walks.
 # (Mutation probe: replace everything after the ±1 check in `passwords._trivial` with `return False` → red.)
-for _pattern in ("0987654321", "12341234", "asdfasdf", "abcabcabc", "12121212", "11112222",
-                "qwerasdf", "Asdf1234", "7890123456", "aabbccdd", "yxcvbnm123"):
+for _pattern in (
+    "0987654321",
+    "12341234",
+    "asdfasdf",
+    "abcabcabc",
+    "12121212",
+    "11112222",
+    "qwerasdf",
+    "Asdf1234",
+    "7890123456",
+    "aabbccdd",
+    "yxcvbnm123",
+):
     assert _start.password_policy_error(_pattern), _pattern
 for _good in ("24681357", "correct horse battery", "9384756102", "Zauberwald-17", "Desk_lamp42"):
     assert _start.password_policy_error(_good) is None, _good
@@ -155,12 +208,17 @@ ok("on_security_event: password, PIN set/remove and a new API key report in")
 # (passkey needs the extra). Via AST, not text search: a docstring does not count.
 import ast as _ast
 import pathlib as _pl
+
 _called = set()
 for _file in (_pl.Path(__file__).resolve().parent.parent / "tinysesam").glob("*.py"):
     for _k in _ast.walk(_ast.parse(_file.read_text(encoding="utf-8"))):
-        if (isinstance(_k, _ast.Call) and isinstance(_k.func, _ast.Attribute)
-                and _k.func.attr == "_security_event" and _k.args
-                and isinstance(_k.args[0], _ast.Constant)):
+        if (
+            isinstance(_k, _ast.Call)
+            and isinstance(_k.func, _ast.Attribute)
+            and _k.func.attr == "_security_event"
+            and _k.args
+            and isinstance(_k.args[0], _ast.Constant)
+        ):
             _called.add(_k.args[0].value)
 assert _called == set(auth.SECURITY_EVENTS), (sorted(_called), auth.SECURITY_EVENTS)
 ok("every event from SECURITY_EVENTS is triggered somewhere (and no other)")
@@ -177,6 +235,7 @@ ok("A-2: SECURITY.md (en/de) describes on_security_event with all events")
 # A broken hook aborts nothing, but is not silent.
 import logging as _logging
 from tinysesam import security as _sec
+
 _lines = []
 _h = _logging.Handler()
 _h.emit = lambda rec: _lines.append(rec.getMessage())
@@ -216,13 +275,12 @@ auth.totp_begin(_uid)
 auth.store.confirm_totp(_uid)
 _js = c.get("/auth/account").text
 auth.cfg.pin_login = False
-_SUCCESS = "TXT.removed"   # the success text now comes from the language table (`TXT`), not literal in the JS
+_SUCCESS = "TXT.removed"  # the success text now comes from the language table (`TXT`), not literal in the JS
 
 
 def _function(source, name):
     """The body of `async function <name>(){…}` up to the next function."""
-    _m = _re.search(r"async function " + name + r"\(\)\{(.*?)(?=\nasync function |\n</script>)",
-                    source, _re.S)
+    _m = _re.search(r"async function " + name + r"\(\)\{(.*?)(?=\nasync function |\n</script>)", source, _re.S)
     assert _m, f"{name}() is no longer in the account JS — otherwise this guard checks nothing"
     return _m.group(1)
 
@@ -232,12 +290,12 @@ for _button in ("delpin", "deltotp"):
     assert "r.ok" in _body, f"{_button}() does not look at the response at all"
     for _line in _body.splitlines():
         if _SUCCESS in _line:
-            assert "r.ok?" in _line, \
-                f"{_button}() reports success unconditionally: {_line.strip()!r}"
+            assert "r.ok?" in _line, f"{_button}() reports success unconditionally: {_line.strip()!r}"
         if "location.reload()" in _line:
-            assert "if(r.ok)" in _line, \
-                (f"{_button}() reloads unconditionally: {_line.strip()!r} — a 403 would then look "
-                 "to the user exactly like a success")
+            assert "if(r.ok)" in _line, (
+                f"{_button}() reloads unconditionally: {_line.strip()!r} — a 403 would then look "
+                "to the user exactly like a success"
+            )
 # Counter-check: both buttons are on the page — otherwise the guard measures text nobody
 # receives, and the success path would be proven nowhere.
 assert "data-act=delpin" in _js and "data-act=deltotp" in _js, "no delete button on the page"
@@ -255,7 +313,9 @@ try:
 finally:
     auth.cfg.lang = _lang_old
     auth.cfg.pin_login = False
-assert '"removed": "\\u2713 removed"' in _js_en and "\\u2713 entfernt" not in _js_en, "lang=en: English JS texts expected"
+assert '"removed": "\\u2713 removed"' in _js_en and "\\u2713 entfernt" not in _js_en, (
+    "lang=en: English JS texts expected"
+)
 assert '"locale": "de-DE"' in _js and '"locale": "en-GB"' in _js_en, "locale follows the language"
 ok("Account page JS texts: English with lang=en, German with lang=de")
 
@@ -285,24 +345,29 @@ from voraussetzung import pflicht_werkzeug  # noqa: E402
 # (Mutation probe: run with a PATH without node → red; with `TINYSESAM_OHNE_NODE`=1 → ⚠ line.)
 _node = pflicht_werkzeug("node", "account page: list functions against prepared names")
 if _node:
-    _evil = '<img src=x onerror=alert(1)>"\'&'
-    _data = {"/auth/apikeys": [{"id": 7, "prefix": "ts_ab", "name": _evil, "revoked": 0}],
-              "/auth/passkey/list": [{"id": 3, "name": _evil}],
-              "/auth/sessions": [{"created_at": 0, "method": _evil, "ip": _evil,
-                                  "user_agent": _evil, "current": 0}]}
+    _evil = "<img src=x onerror=alert(1)>\"'&"
+    _data = {
+        "/auth/apikeys": [{"id": 7, "prefix": "ts_ab", "name": _evil, "revoked": 0}],
+        "/auth/passkey/list": [{"id": 3, "name": _evil}],
+        "/auth/sessions": [{"created_at": 0, "method": _evil, "ip": _evil, "user_agent": _evil, "current": 0}],
+    }
     # Like `render_page` for an app at the root: the mount prefix (T-15) is then empty.
     from tinysesam.templates import PREFIX_PLACEHOLDER as _PP  # noqa: E402
+
     _script = _ACCOUNT_JS.split("<script>", 1)[1].rsplit("</script>", 1)[0].replace(_PP, "")
     # `__TXT__` is the language table, which `render_page` fills in (T-29): do the same, in the page's language.
     from tinysesam.templates import _account_texts  # noqa: E402
+
     _script = _script.replace("__TXT__", _account_texts(auth))
-    _probe = ("const E={};const document={cookie:'',addEventListener(){},"
-              "getElementById:i=>E[i]||(E[i]={innerHTML:''})};"
-              f"const D={_json.dumps(_data)};"
-              "const fetch=async u=>({json:async()=>D[u]});const location={};\n"
-              + _script +
-              "\nsetTimeout(()=>process.stdout.write(JSON.stringify("
-              "[E.keylist.innerHTML,E.pklist.innerHTML,E.sesslist.innerHTML])),50);")
+    _probe = (
+        "const E={};const document={cookie:'',addEventListener(){},"
+        "getElementById:i=>E[i]||(E[i]={innerHTML:''})};"
+        f"const D={_json.dumps(_data)};"
+        "const fetch=async u=>({json:async()=>D[u]});const location={};\n"
+        + _script
+        + "\nsetTimeout(()=>process.stdout.write(JSON.stringify("
+        "[E.keylist.innerHTML,E.pklist.innerHTML,E.sesslist.innerHTML])),50);"
+    )
     _out = _sp.run([_node, "-e", _probe], capture_output=True, text=True, timeout=30)
     assert _out.returncode == 0, _out.stderr[-400:]
     _listen = _json.loads(_out.stdout)

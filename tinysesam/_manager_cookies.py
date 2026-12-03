@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import secrets
@@ -63,7 +64,7 @@ def ensure_csrf(self, request: Request, response: Response) -> str:
         return ""
     in_response = self._csrf_in_response(response)
     if in_response is not None and _CSRF_FORM.fullmatch(in_response):
-        return in_response                       # just rotated or already set
+        return in_response  # just rotated or already set
     if in_response is not None:
         # Deleted in this response (sign-out) or set to something unusable — the token
         # from the request is then no longer valid, so a fresh one.
@@ -96,17 +97,25 @@ def _set_csrf_cookie(self, response, token: str) -> None:
     already carries for it instead of appending a second one. NOT httponly: the built-in
     JS calls read the cookie and send `X-CSRF-Token`."""
     self._remove_set_cookie(response, self.csrf_cookie_name)
-    response.set_cookie(self.csrf_cookie_name, token, secure=self.cfg.cookie_secure,
-                        samesite=_samesite(self.cfg.cookie_samesite), path=self.cfg.cookie_path)
+    response.set_cookie(
+        self.csrf_cookie_name,
+        token,
+        secure=self.cfg.cookie_secure,
+        samesite=_samesite(self.cfg.cookie_samesite),
+        path=self.cfg.cookie_path,
+    )
 
 
 def _delete_csrf_cookie(self, response) -> None:
     """Delete the CSRF cookie in the browser — with Secure and path as when setting it, otherwise
     the browser silently discards the deletion of a `__Host-` cookie."""
     self._remove_set_cookie(response, self.csrf_cookie_name)
-    response.delete_cookie(self.csrf_cookie_name, path=self.cfg.cookie_path,
-                           secure=self.cfg.cookie_secure,
-                           samesite=_samesite(self.cfg.cookie_samesite))
+    response.delete_cookie(
+        self.csrf_cookie_name,
+        path=self.cfg.cookie_path,
+        secure=self.cfg.cookie_secure,
+        samesite=_samesite(self.cfg.cookie_samesite),
+    )
 
 
 def _csrf_in_response(self, response) -> Optional[str]:
@@ -116,7 +125,7 @@ def _csrf_in_response(self, response) -> Optional[str]:
     value = None
     for key_name, line in getattr(response, "raw_headers", None) or []:
         if key_name.lower() == b"set-cookie" and line.startswith(prefix):
-            value = line[len(prefix):].split(b";", 1)[0].strip().decode("latin-1")
+            value = line[len(prefix) :].split(b";", 1)[0].strip().decode("latin-1")
     if value is None:
         return None
     return "" if value in ("", '""') else value
@@ -127,6 +136,7 @@ def _verify_csrf(self, request: Request, submitted) -> bool:
     if not self.cfg.csrf_enabled:
         return True
     import hmac
+
     cookie = request.cookies.get(self.csrf_cookie_name)
     return bool(cookie) and bool(submitted) and hmac.compare_digest(str(cookie), str(submitted))
 
@@ -152,7 +162,7 @@ def _csrf_dispensable(self, request: Request) -> bool:
     if not key:
         return False
     if self.store.get_session(request.cookies.get(self.session_cookie_name) or ""):
-        return False        # cookie in play → CSRF applies, whatever the header says
+        return False  # cookie in play → CSRF applies, whatever the header says
     # Record the IP before the key check: this check runs BEFORE `current_user`, and
     # `verify_api_key` logs use and rejection (B5-05). Without the call, a
     # revoked key at a POST route stood in the log without an address, and a valid one twice —
@@ -166,8 +176,11 @@ def require_csrf(self, request: Request, submitted):
 
     Exempt are only requests that are really signed in via API key — see
     `_csrf_dispensable`."""
-    if self.cfg.csrf_enabled and not self._csrf_dispensable(request) \
-            and not (self._origin_ok(request) and self._verify_csrf(request, submitted)):
+    if (
+        self.cfg.csrf_enabled
+        and not self._csrf_dispensable(request)
+        and not (self._origin_ok(request) and self._verify_csrf(request, submitted))
+    ):
         raise HTTPException(403, self.t("api.csrf"))
 
 
@@ -189,9 +202,9 @@ def _own_hosts(self, request: Request) -> set:
             return (urlsplit("//" + netloc.strip()).hostname or "") if netloc else ""
         except ValueError:
             return ""
+
     h = request.headers
-    hosts = {name(h.get("host", "")), name((h.get("x-forwarded-host") or "").split(",")[0]),
-             name(request.url.netloc)}
+    hosts = {name(h.get("host", "")), name((h.get("x-forwarded-host") or "").split(",")[0]), name(request.url.netloc)}
     if self.cfg.base_url:
         hosts.add(urlsplit(self.cfg.base_url).hostname or "")
     hosts.discard("")
@@ -236,6 +249,7 @@ def _origin_ok(self, request: Request) -> bool:
     if not self.cfg.csrf_origin_check:
         return True
     from urllib.parse import urlsplit
+
     if (request.headers.get("sec-fetch-site") or "").strip().lower() == "same-origin":
         return True
     origin = (request.headers.get("origin") or "").strip()
@@ -249,13 +263,18 @@ def _origin_ok(self, request: Request) -> bool:
         security.seclog.warning(
             "csrf origin rejected origin=%s ip=%s — foreign origin. If the app sits behind "
             "a proxy that rewrites the host: set base_url.",
-            security.for_log(origin[:200]), security.for_log(self.client_ip(request)))
+            security.for_log(origin[:200]),
+            security.for_log(self.client_ip(request)),
+        )
         return False
     page_html = (request.headers.get("sec-fetch-site") or "").strip().lower()
     if page_html in ("same-site", "cross-site"):
-        security.seclog.warning("csrf origin rejected sec-fetch-site=%s origin=%s ip=%s",
-                                page_html, "null" if origin else "-",
-                                security.for_log(self.client_ip(request)))
+        security.seclog.warning(
+            "csrf origin rejected sec-fetch-site=%s origin=%s ip=%s",
+            page_html,
+            "null" if origin else "-",
+            security.for_log(self.client_ip(request)),
+        )
         return False
     return True
 
@@ -283,10 +302,14 @@ def _cookie_name(self, base: str, host_only: bool = False) -> str:
     c = self.cfg
     prefix = getattr(c, "cookie_prefix", "tinysesam_") or "tinysesam_"
     if prefix != "tinysesam_" and base.startswith("tinysesam_"):
-        base = prefix + base[len("tinysesam_"):]
-    if (getattr(c, "cookie_host_prefix", True) and c.cookie_secure
-            and (host_only or not c.cookie_domain)
-            and c.cookie_path == "/" and not base.startswith("__")):
+        base = prefix + base[len("tinysesam_") :]
+    if (
+        getattr(c, "cookie_host_prefix", True)
+        and c.cookie_secure
+        and (host_only or not c.cookie_domain)
+        and c.cookie_path == "/"
+        and not base.startswith("__")
+    ):
         return "__Host-" + base
     return base
 
@@ -301,22 +324,29 @@ def flow_cookie_name(self, base: str) -> str:
     return self._cookie_name(base, host_only=True)
 
 
-def _set_flow_cookie(self, response, base: str, value: str, max_age: int,
-                       samesite: Optional[str] = None) -> None:
+def _set_flow_cookie(self, response, base: str, value: str, max_age: int, samesite: Optional[str] = None) -> None:
     """Set a flow cookie: httponly, host-only, short-lived."""
-    response.set_cookie(self.flow_cookie_name(base), value, max_age=max_age, httponly=True,
-                        secure=self.cfg.cookie_secure,
-                        samesite=_samesite(samesite or self.cfg.cookie_samesite),
-                        path=self.cfg.cookie_path)
+    response.set_cookie(
+        self.flow_cookie_name(base),
+        value,
+        max_age=max_age,
+        httponly=True,
+        secure=self.cfg.cookie_secure,
+        samesite=_samesite(samesite or self.cfg.cookie_samesite),
+        path=self.cfg.cookie_path,
+    )
 
 
-def _delete_flow_cookie(self, response, base: str,
-                         samesite: Optional[str] = None) -> None:
+def _delete_flow_cookie(self, response, base: str, samesite: Optional[str] = None) -> None:
     # With Secure: the browser does not accept a `__Host-` Set-Cookie without Secure, not
     # even the deleting one.
-    response.delete_cookie(self.flow_cookie_name(base), path=self.cfg.cookie_path,
-                           secure=self.cfg.cookie_secure, httponly=True,
-                           samesite=_samesite(samesite or self.cfg.cookie_samesite))
+    response.delete_cookie(
+        self.flow_cookie_name(base),
+        path=self.cfg.cookie_path,
+        secure=self.cfg.cookie_secure,
+        httponly=True,
+        samesite=_samesite(samesite or self.cfg.cookie_samesite),
+    )
 
 
 def set_cookie(self, response, token, remember: Optional[bool] = None):
@@ -338,12 +368,16 @@ def set_cookie(self, response, token, remember: Optional[bool] = None):
     if remember is None:
         s = self.store.get_session(token)
         remember = bool(s["remember"]) if s else True
-    kw = dict(httponly=True, secure=self.cfg.cookie_secure,
-              samesite=_samesite(self.cfg.cookie_samesite), path=self.cfg.cookie_path)
+    kw = dict(
+        httponly=True,
+        secure=self.cfg.cookie_secure,
+        samesite=_samesite(self.cfg.cookie_samesite),
+        path=self.cfg.cookie_path,
+    )
     if self.cfg.cookie_domain:
         kw["domain"] = self.cfg.cookie_domain
     if remember:
-        kw["max_age"] = self._ttl(True)   # type: ignore[assignment]  # kw carries mixed types
+        kw["max_age"] = self._ttl(True)  # type: ignore[assignment]  # kw carries mixed types
     response.set_cookie(self.session_cookie_name, token, **kw)
     # A sign-in rotates the CSRF token (OWASP: "changes with each login"). Centrally here,
     # not per route: every sign-in sets this cookie, and every full session is noted
@@ -398,8 +432,12 @@ def count_other_sessions(self, request, user, token: Optional[str] = None) -> in
 def _delete_cookie(self, response, name):
     # Secure must come along: a browser does not accept a `__Host-` Set-Cookie without Secure —
     # not even the one meant to delete it.
-    kw = dict(path=self.cfg.cookie_path, secure=self.cfg.cookie_secure, httponly=True,
-              samesite=_samesite(self.cfg.cookie_samesite))
+    kw = dict(
+        path=self.cfg.cookie_path,
+        secure=self.cfg.cookie_secure,
+        httponly=True,
+        samesite=_samesite(self.cfg.cookie_samesite),
+    )
     if self.cfg.cookie_domain:
         kw["domain"] = self.cfg.cookie_domain
     response.delete_cookie(name, **kw)
@@ -410,9 +448,11 @@ def _old_names(self) -> list:
     `__Host-` prefix (H-1) — only those for which the prefix now actually applies. Where it
     does not apply, the old name IS the current one. The flow cookies are deliberately missing: they
     live only minutes."""
-    pairs = ((self.session_cookie_name, self.cfg.session_cookie),
-             (self.csrf_cookie_name, self.cfg.csrf_cookie),
-             (self.resource_cookie_name, self.cfg.resource_cookie))
+    pairs = (
+        (self.session_cookie_name, self.cfg.session_cookie),
+        (self.csrf_cookie_name, self.cfg.csrf_cookie),
+        (self.resource_cookie_name, self.cfg.resource_cookie),
+    )
     return [base for name, base in pairs if name != base]
 
 
@@ -442,9 +482,11 @@ def _delete_old_names(self, request, response) -> None:
     old = [n for n in self._old_names() if n in request.cookies]
     if not old:
         return
-    assigned = {value.split(b"=", 1)[0].strip().decode("latin-1")
-               for key_name, value in getattr(response, "raw_headers", [])
-               if key_name.lower() == b"set-cookie"}
+    assigned = {
+        value.split(b"=", 1)[0].strip().decode("latin-1")
+        for key_name, value in getattr(response, "raw_headers", [])
+        if key_name.lower() == b"set-cookie"
+    }
     if self.session_cookie_name not in assigned:
         return
     for name in old:
@@ -455,9 +497,13 @@ def _delete_old_names(self, request, response) -> None:
             self.store.delete_session(value)
         elif value and name == self.cfg.resource_cookie:
             self.store.delete_resource_unlocks(value)
-        response.delete_cookie(name, path=self.cfg.cookie_path,
-                               secure=self.cfg.cookie_secure, httponly=True,
-                               samesite=_samesite(self.cfg.cookie_samesite))
+        response.delete_cookie(
+            name,
+            path=self.cfg.cookie_path,
+            secure=self.cfg.cookie_secure,
+            httponly=True,
+            samesite=_samesite(self.cfg.cookie_samesite),
+        )
 
 
 def logout(self, request, response):

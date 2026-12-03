@@ -6,6 +6,7 @@ started it, after an active sign-in (an `AuthnInstant` from after the request), 
 an identity of nobody else. A link flow never signs anyone in and never creates an account. Really signed assertions
 from the suites' test identity provider (`tests/_saml_idp.py`) against real python3-saml.
 """
+
 from __future__ import annotations
 
 import os
@@ -16,6 +17,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from voraussetzung import braucht_modul  # noqa: E402
+
 braucht_modul("onelogin", extra="saml")
 braucht_modul("cryptography")
 braucht_modul("lxml")
@@ -37,8 +39,15 @@ def ok(name):
 
 def build(**over):
     idp = _saml_idp.IdP(BASE)
-    cfg = dict(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False, base_url=BASE,
-               passkey_enabled=False, stepup_max_age_sec=900, **idp.config())
+    cfg = dict(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        cookie_secure=False,
+        base_url=BASE,
+        passkey_enabled=False,
+        stepup_max_age_sec=900,
+        **idp.config(),
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     auth.set_security("rate_limit_max", 1000)
@@ -64,8 +73,10 @@ def browser(name):
 
 def make_stale(c):
     then = int(time.time()) - STALE
-    auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                     (then, then, auth.store.session_hash(c.cookies.get(auth.session_cookie_name))))
+    auth.store._exec(
+        "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
+        (then, then, auth.store.session_hash(c.cookies.get(auth.session_cookie_name))),
+    )
 
 
 def start_link(c):
@@ -73,6 +84,7 @@ def start_link(c):
     import base64
     import zlib
     from urllib.parse import parse_qs, urlsplit
+
     r = c.post("/auth/saml/link", data={"_csrf": tok(c)})
     assert r.status_code == 303, (r.status_code, r.text[:200])
     req = parse_qs(urlsplit(r.headers["location"]).query)["SAMLRequest"][0]
@@ -111,7 +123,7 @@ rid, _ = start_link(c)
 other = TestClient(app, base_url=BASE, follow_redirects=False)
 r = other.post("/auth/saml/acs", data={"SAMLResponse": idp.response(rid, "attacker-idp"), "RelayState": "/"})
 assert r.status_code == 400 and bound("attacker-idp") is None, r.status_code
-r = _saml_idp.acs(other, idp, rid, "attacker-idp")      # the attacker sets the anchor cookie by hand
+r = _saml_idp.acs(other, idp, rid, "attacker-idp")  # the attacker sets the anchor cookie by hand
 assert bound("attacker-idp") is None and r.status_code in (400, 403), r.status_code
 ok("the ACS in another browser binds nothing (no anchor; with a forged anchor no session of the account)")
 
@@ -132,7 +144,7 @@ r = _saml_idp.acs(c, idp, rid, "kim")
 assert r.status_code == 409 and bound("kim") != lena, r.status_code
 ok("attack: an identity of another account is not moved (409 identity_taken)")
 
-rid, _ = start_link(c)                                  # meanwhile the account got another SAML identity (a race)
+rid, _ = start_link(c)  # meanwhile the account got another SAML identity (a race)
 auth.store.link_federated("saml", "other-idp", lena, int(time.time()))
 r = _saml_idp.acs(c, idp, rid, "lena-idp")
 assert r.status_code == 409 and bound("lena-idp") is None and bound("other-idp") == lena, r.status_code
@@ -151,8 +163,10 @@ assert _saml_idp.round_trip(fresh, idp, "lena-idp").status_code == 303
 assert auth.store.get_session(fresh.cookies.get(auth.session_cookie_name))["user_id"] == lena
 r = c.post("/auth/saml/link", data={"_csrf": tok(c)})
 assert r.status_code == 409, "a second SAML identity"
-ok("the link binds in the starting session after an active sign-in; the SAML sign-in lands in the account; "
-   "a second link 409")
+ok(
+    "the link binds in the starting session after an active sign-in; the SAML sign-in lands in the account; "
+    "a second link 409"
+)
 
 # Unlink, and the provider's group gate also guards the link.
 assert c.post("/auth/identities/unlink", data={"source": "saml", "_csrf": tok(c)}).status_code == 303

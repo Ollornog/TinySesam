@@ -6,6 +6,7 @@ over its checked base and request builder). Every route is a POST with the CSRF 
 fresh confirmation (`_require_fresh`) — never a GET, never an API key; the decisions are in
 `_manager_federated_link.py`.
 """
+
 from __future__ import annotations
 
 from fastapi import Form, HTTPException, Request
@@ -45,9 +46,14 @@ def register_routes(r, auth) -> None:
         return _done(auth, request, auth._unlink_identity(u, source, auth.client_ip(request)))
 
     if cfg.ldap_enabled:
+
         @r.post("/auth/ldap/link")
-        def ldap_link(request: Request, username: str = Form(""), password: str = Form(""),
-                      csrf_tok: str = Form("", alias="_csrf")):
+        def ldap_link(
+            request: Request,
+            username: str = Form(""),
+            password: str = Form(""),
+            csrf_tok: str = Form("", alias="_csrf"),
+        ):
             """Link the account with a directory entry: its name and password, checked by a bind."""
             u = _person(auth, request, csrf_tok, throttle=False)
             existing = auth.store.get_federated_identifier("ldap", u["id"])
@@ -68,8 +74,12 @@ def register_saml_link(r, auth, saml_req, saml_base_url, flow_cookie: str, sames
         if existing and not str(existing).startswith(auth._WITHOUT_IDENTIFIER):
             raise HTTPException(409, auth.t("api.oidc_link_exists"))
         s = auth._session_from_request(request)
-        url, rid = auth.saml.login_url(saml_req(request), saml_base_url(request),
-                                       return_to=auth.browser_path(request, "/auth/account"), force_authn=True)
+        url, rid = auth.saml.login_url(
+            saml_req(request),
+            saml_base_url(request),
+            return_to=auth.browser_path(request, "/auth/account"),
+            force_authn=True,
+        )
         if not rid or not s:
             raise HTTPException(500, auth.t("err.saml"))
         auth.store.put_flow(SAML_LINK_FLOW + rid, {"user": int(u["id"]), "session": s["token_hash"]}, ttl=600)

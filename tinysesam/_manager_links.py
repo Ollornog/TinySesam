@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import secrets
@@ -39,6 +40,7 @@ def magic_url(self, raw, base_url, purpose="login") -> str:
     from `trusted_redirect_hosts` and loopback.
     """
     from urllib.parse import quote
+
     if purpose == "reset_password":
         # The reset page may be the application's own (`reset_path`, T-183): a path under the checked base, or an
         # absolute address `config_check` has held to base_url and trusted_redirect_hosts.
@@ -61,8 +63,12 @@ def redeem_magic(self, raw, purpose=None) -> Optional[dict]:
         return None
     if not self.store.use_magic_token(h):
         return None
-    return {"purpose": row["purpose"], "user_id": row["user_id"], "email": row["email"],
-            "payload": read_payload(row["payload"])}
+    return {
+        "purpose": row["purpose"],
+        "user_id": row["user_id"],
+        "email": row["email"],
+        "payload": read_payload(row["payload"]),
+    }
 
 
 def _app_link_refused(self, data: Optional[dict]) -> bool:
@@ -89,7 +95,8 @@ def _app_link_refused(self, data: Optional[dict]) -> bool:
     roles = self.user_roles(u)
     delegates = self._provisioning()._delegate_roles()
     if not config_check.app_visible(app["id"], u, roles, delegates) or not config_check.may_manage(
-            frozenset(app["roles"]), None, u, roles, delegate_roles=delegates, without_roles=True):
+        frozenset(app["roles"]), None, u, roles, delegate_roles=delegates, without_roles=True
+    ):
         return True
     issued, last = payload.get("issued_at"), u["last_login_at"]
     return bool(last) and (not isinstance(issued, int) or int(last) > issued)
@@ -105,8 +112,12 @@ def peek_magic(self, raw, purpose=None) -> Optional[dict]:
         return None
     if purpose and row["purpose"] != purpose:
         return None
-    return {"purpose": row["purpose"], "user_id": row["user_id"], "email": row["email"],
-            "payload": read_payload(row["payload"])}
+    return {
+        "purpose": row["purpose"],
+        "user_id": row["user_id"],
+        "email": row["email"],
+        "payload": read_payload(row["payload"]),
+    }
 
 
 def create_invite(self, email, base_url, roles=None, is_admin=False, ttl_min=None, app=None) -> dict:
@@ -125,7 +136,7 @@ def create_invite(self, email, base_url, roles=None, is_admin=False, ttl_min=Non
     registration page the link opens stands in that frame; anything unknown is dropped.
     """
     base_url = self._checked_base(base_url)
-    self._refuse_role_names(roles)      # the invitee would carry them into the account (T-85)
+    self._refuse_role_names(roles)  # the invitee would carry them into the account (T-85)
     if ttl_min is None:
         ttl = int(self.cfg.invite_ttl_min)
     elif isinstance(ttl_min, bool) or not isinstance(ttl_min, int):
@@ -134,17 +145,28 @@ def create_invite(self, email, base_url, roles=None, is_admin=False, ttl_min=Non
         ttl = ttl_min
     if not 1 <= ttl <= int(self.cfg.signin_link_max_ttl_min):
         raise ValueError(self.t("api.signin_link_ttl", max=int(self.cfg.signin_link_max_ttl_min)))
-    raw = self.create_magic_token("invite", email=email, ttl_min=ttl,
-                                  payload={"roles": list(roles or []), "is_admin": bool(is_admin),
-                                           **({"frame": self._frame_host(app)} if self._frame_host(app) else {})})
+    raw = self.create_magic_token(
+        "invite",
+        email=email,
+        ttl_min=ttl,
+        payload={
+            "roles": list(roles or []),
+            "is_admin": bool(is_admin),
+            **({"frame": self._frame_host(app)} if self._frame_host(app) else {}),
+        },
+    )
     url = self.magic_url(raw, base_url, "invite")
     if email and self.mail_configured():
         # The mail names the lifetime: an invitation waits in a mailbox, and without it the person cannot tell
         # whether a link from yesterday still works (the reset mail names its minutes too).
         valid = self._duration(ttl)
-        self._token_mail(raw, email, self.t("mail.invite.subject"),
-                         self.t("mail.invite.text", url=url, valid=valid),
-                         html=self.t("mail.invite.html", url=url, valid=valid))
+        self._token_mail(
+            raw,
+            email,
+            self.t("mail.invite.subject"),
+            self.t("mail.invite.text", url=url, valid=valid),
+            html=self.t("mail.invite.html", url=url, valid=valid),
+        )
     self.audit("invite_create", detail=email)
     return {"url": url, "token": raw}
 
@@ -189,14 +211,20 @@ def _verify_mail(self, user_id, email, base_url, app=None):
     if not (email and self.mail_configured()):
         return None
     frame = self._frame_host(app)
-    raw = self.create_magic_token("verify_email", user_id=user_id, email=email,
-                                  payload={"frame": frame} if frame else None)
+    raw = self.create_magic_token(
+        "verify_email", user_id=user_id, email=email, payload={"frame": frame} if frame else None
+    )
     url = self.magic_url(raw, base_url, "verify_email")
 
     def send():
-        self._token_mail(raw, email, self.t("mail.verify.subject"),
-                         self.t("mail.verify.text", url=url),
-                         html=self.t("mail.verify.html", url=url))
+        self._token_mail(
+            raw,
+            email,
+            self.t("mail.verify.subject"),
+            self.t("mail.verify.text", url=url),
+            html=self.t("mail.verify.html", url=url),
+        )
+
     return send
 
 
@@ -238,8 +266,7 @@ def _signin_link(self, user_id, ttl_min=None, next="/", app_id: Optional[str] = 
     if not self.cfg.magiclink_enabled:
         raise ConfigError("magiclink_enabled=False — a sign-in link would have no route that redeems it")
     if not str(self.cfg.base_url or "").strip():
-        raise ConfigError("base_url is empty — a sign-in link is built only from base_url, "
-                          "never from the Host header")
+        raise ConfigError("base_url is empty — a sign-in link is built only from base_url, never from the Host header")
     base = self._checked_base(self.cfg.base_url)
     if ttl_min is None:
         ttl = int(self.cfg.magiclink_ttl_min)
@@ -276,9 +303,12 @@ def _signin_link(self, user_id, ttl_min=None, next="/", app_id: Optional[str] = 
     url = self.magic_url(raw, base)
     # The audit names the target's host, not the address (a path or query may carry what is no log's business).
     where = security.host_name(target) if "://" in target else ""
-    self.audit("signin_link_issue", str(u["username"]),
-               detail=f"ttl_min={ttl}" + (f" next_host={security.for_log(where)}" if where else
-                                          (" next=path" if target != "/" else "")))
+    self.audit(
+        "signin_link_issue",
+        str(u["username"]),
+        detail=f"ttl_min={ttl}"
+        + (f" next_host={security.for_log(where)}" if where else (" next=path" if target != "/" else "")),
+    )
     # T-47: a link is a way into the account for whoever holds it — the holder learns of it
     # (hook, mail with `notify_new_access`, "Recent activity"). `by_operator`: someone else issued it.
     a = _REQUEST.get() or {}

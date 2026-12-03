@@ -1,4 +1,5 @@
 """Phase 4.5: factor chain engine — ordered combinations, global + per route, strict flag."""
+
 import os
 import tempfile
 from fastapi import FastAPI, Depends
@@ -14,9 +15,19 @@ def ok(name):
 
 def fresh(chain=None, strict=True, **kw):
     db = os.path.join(tempfile.mkdtemp(), "t.db")
-    cfg = TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False,
-                          cookie_secure=False, login_chain=chain or [], login_chain_strict=strict,
-                          pin_enabled=True, **kw)
+    cfg = TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        login_chain=chain or [],
+        login_chain_strict=strict,
+        pin_enabled=True,
+        **kw,
+    )
     auth = TinySesam(cfg)
     auth.ensure_admin("admin", "dummy123")
     uid = auth.store.get_user_by_name("admin")["id"]
@@ -70,7 +81,7 @@ os.remove(db)
 db, auth, uid, app = fresh(chain=["pin", "password"], strict=False)
 c = TestClient(app)
 c.post("/auth/login", data={"username": "admin", "password": "dummy123", "next": "/secret"}, follow_redirects=False)
-assert c.get("/secret", headers=JSON).status_code == 401   # only one factor
+assert c.get("/secret", headers=JSON).status_code == 401  # only one factor
 r = c.post("/auth/pin", data={"username": "admin", "pin": "2468", "next": "/secret"}, follow_redirects=False)
 assert r.status_code == 303 and r.headers["location"] == "/secret"
 assert c.get("/secret", headers=JSON).json() == {"u": "admin"}
@@ -92,7 +103,7 @@ ok("chain password->totp satisfied")
 os.remove(db)
 
 # ---------- Per-route override: route additionally demands a specific factor ----------
-db, auth, uid, app = fresh(chain=[])   # global classic
+db, auth, uid, app = fresh(chain=[])  # global classic
 
 
 @app.get("/pin-area")
@@ -103,14 +114,14 @@ def pin_area(u=Depends(auth.require(factors=["password", "pin"]))):
 c = TestClient(app)
 # classic password login (complete globally, no TOTP)
 c.post("/auth/login", data={"username": "admin", "password": "dummy123", "next": "/"}, follow_redirects=False)
-assert c.get("/secret", headers=JSON).json() == {"u": "admin"}       # normal route open
+assert c.get("/secret", headers=JSON).json() == {"u": "admin"}  # normal route open
 r = c.get("/pin-area", headers={"Accept": "text/html"}, follow_redirects=False)
 assert r.status_code == 307 and r.headers["location"].startswith("/auth/pin"), r.headers.get("location")
 # attach PIN as an additional factor to the running session
 r = c.post("/auth/pin", data={"username": "admin", "pin": "2468", "next": "/pin-area"}, follow_redirects=False)
 assert r.status_code == 303 and r.headers["location"] == "/pin-area"
 assert c.get("/pin-area", headers=JSON).json() == {"u": "admin"}
-assert c.get("/secret", headers=JSON).json() == {"u": "admin"}       # normal route still open
+assert c.get("/secret", headers=JSON).json() == {"u": "admin"}  # normal route still open
 ok("per-route factors=[password,pin]: PIN as additional factor, session stays valid")
 os.remove(db)
 
@@ -119,16 +130,26 @@ os.remove(db)
 # Up to 0.18.x that was not true: an account without TOTP was allowed to set it up itself at
 # exactly this point — so whoever had only the password bound their own authenticator and was
 # fully in. The chain protected everyone except those it was meant for.
-import time as _when                                                      # noqa: E402
-from tinysesam.errors import ConfigError as _ConfigError                  # noqa: E402
+import time as _when  # noqa: E402
+from tinysesam.errors import ConfigError as _ConfigError  # noqa: E402
 
 
 def _chain_without_totp(**kw):
     """An app with a password+totp chain and an account that has NO TOTP."""
     db = os.path.join(tempfile.mkdtemp(), "t.db")
-    auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test",
-                                     passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-                                     login_chain=["password", "totp"], **kw))
+    auth = TinySesam(
+        TinySesamConfig(
+            csrf_enabled=False,
+            lang="de",
+            db_path=db,
+            rp_name="Test",
+            passkey_enabled=False,
+            oidc_enabled=False,
+            cookie_secure=False,
+            login_chain=["password", "totp"],
+            **kw,
+        )
+    )
     uid = auth.create_user("new", password="dummy123")
     app = FastAPI()
     app.include_router(auth.router())
@@ -137,8 +158,7 @@ def _chain_without_totp(**kw):
 
 def _until_the_second_factor(app):
     c = TestClient(app)
-    c.post("/auth/login", data={"username": "new", "password": "dummy123", "next": "/"},
-           follow_redirects=False)
+    c.post("/auth/login", data={"username": "new", "password": "dummy123", "next": "/"}, follow_redirects=False)
     return c
 
 
@@ -147,8 +167,11 @@ def _until_the_second_factor(app):
 db_a, auth_a, uid_a, app_a = _chain_without_totp()
 assert auth_a.mfa_enrollment_allowed(uid_a) is True
 c_a = _until_the_second_factor(app_a)
-assert c_a.get("/auth/totp", headers={"Accept": "text/html"}, follow_redirects=False
-               ).headers.get("location", "").startswith("/auth/totp/setup")
+assert (
+    c_a.get("/auth/totp", headers={"Accept": "text/html"}, follow_redirects=False)
+    .headers.get("location", "")
+    .startswith("/auth/totp/setup")
+)
 ok("R3-1: a never-used account sets up the second factor itself (default)")
 
 # A-1: Confirming the mandatory setup also completes the TOTP step. Since the setup code is
@@ -158,8 +181,8 @@ ok("R3-1: a never-used account sets up the second factor itself (default)")
 # (Mutation probe: remove the enrollment branch in router.totp_setup_confirm -> red.)
 import io as _io_e
 import logging as _logging_e
-import re as _re                     # noqa: E402
-from tinysesam import security as _sec_e                                  # noqa: E402
+import re as _re  # noqa: E402
+from tinysesam import security as _sec_e  # noqa: E402
 
 db_e, auth_e, uid_e, app_e = _chain_without_totp()
 c_e = _until_the_second_factor(app_e)
@@ -178,9 +201,12 @@ try:
     _ant = c_e.post("/auth/totp/setup", data={"code": _code, "next": "/target"})
     # B-9a: the answer also carries the recovery codes created with the factor — shown once.
     _answer = {k: v for k, v in _ant.json().items() if k != "recovery_codes"} if _ant.status_code == 200 else {}
-    assert _ant.status_code == 200 and _answer == {"ok": True, "next": "/target",
-                                                   "other_sessions": 0,
-                                                   "other_sessions_after": 0}, _ant.text
+    assert _ant.status_code == 200 and _answer == {
+        "ok": True,
+        "next": "/target",
+        "other_sessions": 0,
+        "other_sessions_after": 0,
+    }, _ant.text
     assert len(_ant.json()["recovery_codes"]) == auth_e.cfg.recovery_code_count, _ant.text
     _s = auth_e.store.get_session(c_e.cookies.get(auth_e.cfg.session_cookie))
     assert _s and _s["mfa_ok"], "after the mandatory setup the session is still stuck in the MFA step"
@@ -225,8 +251,12 @@ _page_html_b = c_b.post("/auth/totp/setup/start", data={"next": "/target"}).text
 _secret_text_b = _re.search(r"class=mono>([A-Z2-7]+)<", _page_html_b).group(1)
 _ant_b = c_b.post("/auth/totp/setup", data={"code": pyotp.TOTP(_secret_text_b).now(), "next": "/target"})
 assert _ant_b.status_code == 200, _ant_b.text
-assert {k: v for k, v in _ant_b.json().items() if k != "recovery_codes"} == \
-    {"ok": True, "next": "/target", "other_sessions": 1, "other_sessions_after": 0}, _ant_b.json()
+assert {k: v for k, v in _ant_b.json().items() if k != "recovery_codes"} == {
+    "ok": True,
+    "next": "/target",
+    "other_sessions": 1,
+    "other_sessions_after": 0,
+}, _ant_b.json()
 assert c_e.get("/auth/account", follow_redirects=False).status_code == 200, "device A is still in"
 assert c_b.post("/auth/sessions/revoke", json={"scope": "others"}).status_code == 200
 assert c_e.get("/auth/account", follow_redirects=False).status_code != 200, "device A stayed signed in"
@@ -240,10 +270,20 @@ os.remove(db_e)
 # No offer is more honest than an offer that does not hold.
 # (Mutation probe: remove `if renewed else 0` in the enrollment branch -> red.)
 db_k = os.path.join(tempfile.mkdtemp(), "t.db")
-auth_k = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db_k, rp_name="Test",
-                                   passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-                                   pin_enabled=True, login_chain=["password", "totp", "pin"],
-                                   mfa_enrollment="strict"))
+auth_k = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db_k,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        pin_enabled=True,
+        login_chain=["password", "totp", "pin"],
+        mfa_enrollment="strict",
+    )
+)
 uid_k = auth_k.create_user("new", password="dummy123")
 auth_k.set_pin(uid_k, "2468")
 _secret_text_k = auth_k.totp_begin(uid_k)["secret"]
@@ -251,14 +291,17 @@ assert auth_k.totp_confirm(uid_k, pyotp.TOTP(_secret_text_k).now())
 _codes_k = auth_k.generate_recovery_codes(uid_k)
 app_k = FastAPI()
 app_k.include_router(auth_k.router())
-c_ka = _until_the_second_factor(app_k)                       # device A: the whole chain
-assert c_ka.post("/auth/totp", data={"code": _codes_k[0], "next": "/"},
-                 follow_redirects=False).headers["location"].startswith("/auth/pin")
+c_ka = _until_the_second_factor(app_k)  # device A: the whole chain
+assert (
+    c_ka.post("/auth/totp", data={"code": _codes_k[0], "next": "/"}, follow_redirects=False)
+    .headers["location"]
+    .startswith("/auth/pin")
+)
 c_ka.post("/auth/pin", data={"username": "new", "pin": "2468", "next": "/"}, follow_redirects=False)
 assert c_ka.get("/auth/account", follow_redirects=False).status_code == 200
-auth_k.totp_disable(uid_k)                                  # device lost
+auth_k.totp_disable(uid_k)  # device lost
 auth_k.grant_mfa_enrollment(uid_k, minutes=30)
-c_kb = _until_the_second_factor(app_k)                       # device B sets up anew
+c_kb = _until_the_second_factor(app_k)  # device B sets up anew
 _page_html_k = c_kb.post("/auth/totp/setup/start", data={"next": "/target"}).text
 _secret_text_kb = _re.search(r"class=mono>([A-Z2-7]+)<", _page_html_k).group(1)
 _ant_k = c_kb.post("/auth/totp/setup", data={"code": pyotp.TOTP(_secret_text_kb).now(), "next": "/target"})
@@ -267,10 +310,12 @@ _s_k = auth_k.store.get_session(c_kb.cookies.get(auth_k.cfg.session_cookie))
 assert _s_k and not _s_k["mfa_ok"], "the session is already full after the TOTP step"
 # No offer to redeem IMMEDIATELY (`other_sessions` 0, the half session cannot end anything) —
 # but since limit d (2026-09-24) one for the completion: `other_sessions_after` counts device A.
-assert {k: v for k, v in _ant_k.json().items() if k != "recovery_codes"} == \
-    {"ok": True, "next": "/auth/pin?next=/target", "other_sessions": 0,
-                         "other_sessions_after": 1}, \
-    f"offer the half session cannot redeem: {_ant_k.json()}"
+assert {k: v for k, v in _ant_k.json().items() if k != "recovery_codes"} == {
+    "ok": True,
+    "next": "/auth/pin?next=/target",
+    "other_sessions": 0,
+    "other_sessions_after": 1,
+}, f"offer the half session cannot redeem: {_ant_k.json()}"
 assert c_kb.post("/auth/sessions/revoke", json={"scope": "others"}).status_code == 401
 ok("B1-7 + limit d: in a longer chain no immediate offer, but one for the completion")
 os.remove(db_k)
@@ -280,8 +325,9 @@ os.remove(db_k)
 auth_a.store.mark_first_login(uid_a, int(_when.time()))
 assert auth_a.mfa_enrollment_allowed(uid_a) is False
 c_a2 = _until_the_second_factor(app_a)
-_destination = c_a2.get("/auth/totp", headers={"Accept": "text/html"}, follow_redirects=False
-                 ).headers.get("location", "")
+_destination = c_a2.get("/auth/totp", headers={"Accept": "text/html"}, follow_redirects=False).headers.get(
+    "location", ""
+)
 assert not _destination.startswith("/auth/totp/setup"), f"setup stayed open: {_destination!r}"
 assert auth_a.store.get_user(uid_a)["first_login_at"] is not None
 ok("R3-1: after the first complete login the self-setup is closed")
@@ -291,21 +337,19 @@ ok("R3-1: after the first complete login the self-setup is closed")
 # the person who has just signed in correctly. (Found because CodeQL flagged the line as
 # password logging — the false alarm pointed to a real bug next to it.)
 import io as _io
-import logging as _logging                                     # noqa: E402
-from tinysesam import security as _security                               # noqa: E402
+import logging as _logging  # noqa: E402
+from tinysesam import security as _security  # noqa: E402
 
 _buffer = _io.StringIO()
 _check = _logging.StreamHandler(_buffer)
 _security.seclog.addHandler(_check)
 try:
-    _until_the_second_factor(app_a).get("/auth/totp", headers={"Accept": "text/html"},
-                                       follow_redirects=False)
+    _until_the_second_factor(app_a).get("/auth/totp", headers={"Accept": "text/html"}, follow_redirects=False)
 finally:
     _security.seclog.removeHandler(_check)
 _text = _buffer.getvalue()
 assert "mfa enrollment denied" in _text, f"no message: {_text[:200]!r}"
-assert _security.log_event("totp") not in _text, \
-    f"the blocked setup carries the login jail word: {_text[:200]!r}"
+assert _security.log_event("totp") not in _text, f"the blocked setup carries the login jail word: {_text[:200]!r}"
 ok("R3-1: ...the message about it does not hit the fail2ban jail (it is not a failed attempt)")
 
 # The operator can open a window — the way for "device lost" and for strict.
@@ -320,8 +364,11 @@ ok("R3-1: an operator enrollment window wins — time-limited and revocable")
 # "strict": never on its own, not even the first time.
 db_s, auth_s, uid_s, app_s = _chain_without_totp(mfa_enrollment="strict")
 assert auth_s.mfa_enrollment_allowed(uid_s) is False
-_destination_s = _until_the_second_factor(app_s).get("/auth/totp", headers={"Accept": "text/html"},
-                                             follow_redirects=False).headers.get("location", "")
+_destination_s = (
+    _until_the_second_factor(app_s)
+    .get("/auth/totp", headers={"Accept": "text/html"}, follow_redirects=False)
+    .headers.get("location", "")
+)
 assert not _destination_s.startswith("/auth/totp/setup"), _destination_s
 assert auth_s.grant_mfa_enrollment(uid_s, minutes=5) and auth_s.mfa_enrollment_allowed(uid_s) is True
 ok("R3-1: mfa_enrollment='strict' refuses even the fresh account — until the operator opens")
@@ -335,23 +382,35 @@ ok("R3-1: mfa_enrollment='grace' expires after the configured number of days")
 # Without enforcement everything stays as it was: if the chain demands no second factor, every
 # signed-in user sets it up themselves at any time.
 db_o = os.path.join(tempfile.mkdtemp(), "t.db")
-auth_o = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db_o, rp_name="Test",
-                                   passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-                                   mfa_enrollment="strict"))
+auth_o = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db_o,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        mfa_enrollment="strict",
+    )
+)
 uid_o = auth_o.create_user("free", password="dummy123")
 app_o = FastAPI()
 app_o.include_router(auth_o.router())
 c_o = TestClient(app_o)
-c_o.post("/auth/login", data={"username": "free", "password": "dummy123", "next": "/"},
-         follow_redirects=False)
-assert c_o.get("/auth/totp/setup", headers={"Accept": "text/html"}).status_code == 200, \
+c_o.post("/auth/login", data={"username": "free", "password": "dummy123", "next": "/"}, follow_redirects=False)
+assert c_o.get("/auth/totp/setup", headers={"Accept": "text/html"}).status_code == 200, (
     "without chain enforcement a voluntary TOTP must remain possible to set up"
+)
 ok("R3-1: if MFA is optional the bolt does not apply — voluntary stays voluntary")
 
 # An unknown mode aborts at construction instead of silently allowing.
 try:
-    TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                              passkey_enabled=False, mfa_enrollment="something"))
+    TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False, mfa_enrollment="something"
+        )
+    )
     raise AssertionError("unknown mode got through")
 except _ConfigError:
     pass

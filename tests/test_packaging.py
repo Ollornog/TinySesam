@@ -26,8 +26,10 @@ import pathlib  # noqa: E402
 braucht(shutil.which("git"), "git missing")
 # git on the PATH is not enough: measuring is done against `git ls-files`, and that needs a
 # repo. The unpacked sdist has none — decline there instead of turning red.
-braucht((pathlib.Path(__file__).resolve().parent.parent / ".git").exists(),
-        "no Git repo (e.g. unpacked sdist) — the package test compares against `git ls-files`")
+braucht(
+    (pathlib.Path(__file__).resolve().parent.parent / ".git").exists(),
+    "no Git repo (e.g. unpacked sdist) — the package test compares against `git ls-files`",
+)
 import email.parser
 import re
 import shutil
@@ -70,7 +72,7 @@ def ok(name):
 # Fixed build time for the reproducibility comparison below. The value is arbitrary — what counts
 # is that both builds see the same one, like the commit timestamp in the release workflow.
 BUILD_TIME = 1700000000
-GRAFTED = ("tests", "examples", "deploy")   # the `graft` trees from MANIFEST.in
+GRAFTED = ("tests", "examples", "deploy")  # the `graft` trees from MANIFEST.in
 
 
 def stubs_from_gitignore() -> list[str]:
@@ -86,8 +88,7 @@ def stubs_from_gitignore() -> list[str]:
     return paths
 
 
-def make(shift: float = 0.0, stubs: tuple[str, ...] = (),
-         group_writes: bool = False) -> tuple[str, str, str]:
+def make(shift: float = 0.0, stubs: tuple[str, ...] = (), group_writes: bool = False) -> tuple[str, str, str]:
     """(directory, wheel, sdist) — from a copy of the versioned files.
 
     `shift` shifts the file timestamps of the copy by that many seconds — this is what
@@ -148,7 +149,7 @@ try:
     with tarfile.open(SDIST) as t:
         sdist_raw = t.getnames()
         prefix = os.path.basename(SDIST)[: -len(".tar.gz")] + "/"
-        sdist_files = {n[len(prefix):] for n in sdist_raw if n.startswith(prefix)}
+        sdist_files = {n[len(prefix) :] for n in sdist_raw if n.startswith(prefix)}
         pkg_info = next(n for n in sdist_raw if n.endswith(prefix + "PKG-INFO"))
         PKG = head(t.extractfile(pkg_info).read())
 
@@ -163,27 +164,33 @@ try:
     package_files = [f for f in hygiene.getrackte_dateien(ROOT) if f.startswith("tinysesam/")]
     assert package_files, "no versioned files found under tinysesam/"
     absent = [f for f in package_files if f not in wheel_files]
-    assert not absent, ("these versioned files are missing from the wheel — without an entry under "
-                         f"[tool.setuptools.package-data] they are not packed: {absent}")
+    assert not absent, (
+        "these versioned files are missing from the wheel — without an entry under "
+        f"[tool.setuptools.package-data] they are not packed: {absent}"
+    )
     not_py = [f for f in package_files if not f.endswith(".py")]
-    ok(f"Wheel complete: {len(package_files)} files, of which {len(not_py)} without .py "
-       f"({', '.join(os.path.basename(f) for f in not_py)})")
+    ok(
+        f"Wheel complete: {len(package_files)} files, of which {len(not_py)} without .py "
+        f"({', '.join(os.path.basename(f) for f in not_py)})"
+    )
 
-    assert f"tinysesam-{VERSION}.dist-info/entry_points.txt" in wheel_files, \
+    assert f"tinysesam-{VERSION}.dist-info/entry_points.txt" in wheel_files, (
         "the console command `tinysesam` is missing from the wheel"
+    )
     # Since T-7 (setuptools >= 77, PEP 639) the license lies under `dist-info/licenses/`, and the
     # metadata names it as `License-File`. Until then it lay directly in `dist-info`, depending on the build tool
     # — the test knew both places because an older setuptools was building locally.
     licenses = [n for n in wheel_files if ".dist-info/licenses/" in n and "LICENSE" in n.upper()]
     assert licenses, "the license is not in the wheel — expected under <name>.dist-info/licenses/LICENSE"
-    assert "LICENSE" in (META.get_all("License-File") or []), \
+    assert "LICENSE" in (META.get_all("License-File") or []), (
         f"the metadata does not name the license file (License-File: {META.get_all('License-File')})"
+    )
     ok(f"Wheel contains console command and license ({licenses[0].split('.dist-info/')[1]})")
 
     # ---------- Version: one number, the same everywhere ----------
-    module = re.search(r'^__version__ = "([^"]+)"',
-                      pathlib.Path(ROOT, "tinysesam/__init__.py").read_text(encoding="utf-8"),
-                      re.M).group(1)
+    module = re.search(
+        r'^__version__ = "([^"]+)"', pathlib.Path(ROOT, "tinysesam/__init__.py").read_text(encoding="utf-8"), re.M
+    ).group(1)
     assert VERSION == module == PKG["Version"], (VERSION, module, PKG["Version"])
     ok(f"Version {VERSION}: wheel = sdist = tinysesam.__version__")
 
@@ -195,8 +202,7 @@ try:
 
     # Maturity is not a feeling: from 1.0 the package says "stable", before that "Beta".
     main = int(VERSION.split(".")[0])
-    expected = ("Development Status :: 5 - Production/Stable" if main >= 1
-                else "Development Status :: 4 - Beta")
+    expected = "Development Status :: 5 - Production/Stable" if main >= 1 else "Development Status :: 4 - Beta"
     assert expected in CLASSES, f"for version {VERSION} '{expected}' belongs in the classifiers"
     ok(f"no upload lock; maturity matches the version ({expected.split(' :: ')[1]})")
 
@@ -206,8 +212,7 @@ try:
     matrix = re.search(r"python-version:\s*\[([^\]]+)\]", ci)
     assert matrix, "ci.yml has no python-version matrix any more — then nobody checks here any more"
     driven = re.findall(r'"(\d+\.\d+)"', matrix.group(1))
-    named = [k.rsplit(" :: ", 1)[1] for k in CLASSES
-               if re.fullmatch(r"Programming Language :: Python :: \d+\.\d+", k)]
+    named = [k.rsplit(" :: ", 1)[1] for k in CLASSES if re.fullmatch(r"Programming Language :: Python :: \d+\.\d+", k)]
     uncovered = [v for v in driven if v not in named]
     assert not uncovered, f"CI runs {uncovered}, the package does not name them as a classifier"
 
@@ -216,9 +221,9 @@ try:
     smallest = min(tuple(int(x) for x in v.split(".")) for v in named)
     assert smallest == (int(lower_limit.group(1)), int(lower_limit.group(2))), (
         f"Requires-Python says {META['Requires-Python']}, the smallest classifier names "
-        f"{'.'.join(str(x) for x in smallest)}")
-    ok(f"Python {META['Requires-Python']}: classifiers {named[0]}–{named[-1]}, "
-       f"CI runs {', '.join(driven)}")
+        f"{'.'.join(str(x) for x in smallest)}"
+    )
+    ok(f"Python {META['Requires-Python']}: classifiers {named[0]}–{named[-1]}, CI runs {', '.join(driven)}")
 
     # ---------- Lower bounds: the floor is measured, not guessed ----------
     # A `>=` without a cap is a promise to everyone who pins a version (lockfile,
@@ -233,8 +238,8 @@ try:
     # dependency round (`uv pip compile --resolution=lowest-direct` + OSV batch) and is frozen
     # here. So this test does NOT keep the world up to date — it makes sure that the
     # once-measured floor does not slip again.
-    MEASURED_FLOOR = {          # as of 2026-09-22, joserfc 2026-11-20; source OSV.dev
-        "fastapi": (0, 133, 0),        # only from here on is starlette >= 1.3.1 allowed
+    MEASURED_FLOOR = {  # as of 2026-09-22, joserfc 2026-11-20; source OSV.dev
+        "fastapi": (0, 133, 0),  # only from here on is starlette >= 1.3.1 allowed
         # Host-header check, UNC paths in StaticFiles, method dispatch, form() limits; declared directly since 2026-11-27.
         "starlette": (1, 3, 1),
         "python-multipart": (0, 0, 31),
@@ -248,7 +253,7 @@ try:
         return tuple(int(x) for x in _re_pkg.findall(r"\d+", text))
 
     measured = []
-    for line in (META.get_all("Requires-Dist") or []):
+    for line in META.get_all("Requires-Dist") or []:
         # "joserfc>=1.7.6; extra == \"oidc\"" → name, lower bound
         request = line.split(";", 1)[0].strip()
         hit = _re_pkg.match(r"^([A-Za-z0-9._-]+)\s*(?:\[[^\]]*\])?\s*>=\s*([0-9.]+)", request)
@@ -261,11 +266,14 @@ try:
         assert is_ >= should, (
             f"{name}>={hit.group(2)} is below the measured gap-free floor "
             f"{'.'.join(str(x) for x in should)} — an installation that pins the lower bound "
-            "gets a version with a known gap")
+            "gets a version with a known gap"
+        )
         measured.append(name)
     absent = sorted(set(MEASURED_FLOOR) - set(measured))
-    assert not absent, (f"for {absent} there is no `>=` lower bound in the package — without a floor "
-                         "the user installs whatever they happen to pin")
+    assert not absent, (
+        f"for {absent} there is no `>=` lower bound in the package — without a floor "
+        "the user installs whatever they happen to pin"
+    )
     # An upper bound does NOT belong here: a cap in a library blocks exactly
     # the update that brings the next security fix, and is inherited by every app.
     lid = [z for z in (META.get_all("Requires-Dist") or []) if "<" in z.split(";", 1)[0]]
@@ -286,17 +294,24 @@ try:
 
     # ---------- The long description is rendered, not dumped as text ----------
     # Without `Description-Content-Type` PyPI shows the README as raw text — with all the markup.
-    assert (META["Description-Content-Type"] or "").startswith("text/markdown"), \
+    assert (META["Description-Content-Type"] or "").startswith("text/markdown"), (
         f"Description-Content-Type is {META['Description-Content-Type']!r}"
+    )
     description = META.get_payload() or ""
     assert len(description) > 2000, f"the README did not make it into the package ({len(description)} characters)"
     assert float((META["Metadata-Version"] or "0")) >= 2.1, META["Metadata-Version"]
-    ok(f"README as Markdown in the package ({len(description) // 1000} kB), "
-       f"Metadata {META['Metadata-Version']}")
+    ok(f"README as Markdown in the package ({len(description) // 1000} kB), Metadata {META['Metadata-Version']}")
 
     # ---------- sdist: the library source, complete or not at all ----------
-    for required in ("pyproject.toml", "README.md", "LICENSE", "CHANGELOG.md", "SECURITY.md",
-                    "i18n/README.de.md", "i18n/SECURITY.de.md"):
+    for required in (
+        "pyproject.toml",
+        "README.md",
+        "LICENSE",
+        "CHANGELOG.md",
+        "SECURITY.md",
+        "i18n/README.de.md",
+        "i18n/SECURITY.de.md",
+    ):
         assert required in sdist_files, f"{required} is missing from the sdist"
     absent = [f for f in package_files if f not in sdist_files]
     assert not absent, f"these package files are missing from the sdist: {absent}"
@@ -309,27 +324,39 @@ try:
     # source package; the repo-bound suites decline there on their own (exit 77).
     tests_inside = {f for f in sdist_files if f.startswith("tests/")}
     assert tests_inside, "the sdist contains no test suite — check `graft tests` in MANIFEST.in"
-    for required in ("tests/run_all.py", "tests/_starter.py", "tests/voraussetzung.py",
-                    "tests/api_surface.json", "tests/_kit/report.py", "tests/_kit/hygiene.py"):
-        assert required in tests_inside, (f"{required} is missing from the sdist — without this file the "
-                                       "suite does not start there, and half a suite is worse than none")
+    for required in (
+        "tests/run_all.py",
+        "tests/_starter.py",
+        "tests/voraussetzung.py",
+        "tests/api_surface.json",
+        "tests/_kit/report.py",
+        "tests/_kit/hygiene.py",
+    ):
+        assert required in tests_inside, (
+            f"{required} is missing from the sdist — without this file the "
+            "suite does not start there, and half a suite is worse than none"
+        )
     # Every suite the collective run knows in the repo must also be in the source package.
-    in_repo = {f"tests/{n}" for n in os.listdir(os.path.join(str(ROOT), "tests"))
-              if n.startswith("test_") and n.endswith(".py")}
+    in_repo = {
+        f"tests/{n}"
+        for n in os.listdir(os.path.join(str(ROOT), "tests"))
+        if n.startswith("test_") and n.endswith(".py")
+    }
     missing_suites = sorted(in_repo - tests_inside)
     assert not missing_suites, f"these suites are missing from the sdist: {missing_suites}"
     ok(f"sdist carries the complete suite ({len(tests_inside)} files, {len(in_repo)} suites)")
 
     # What the README links to should also be in the source package — a dead link is more annoying in a
     # tarball than on the web, where there is no GitHub next to it.
-    for required in ("examples/showcase.py", "deploy/forward-auth/docker-compose.yml",
-                    "deploy/fail2ban/tinysesam-jail.conf"):
+    for required in (
+        "examples/showcase.py",
+        "deploy/forward-auth/docker-compose.yml",
+        "deploy/fail2ban/tinysesam-jail.conf",
+    ):
         assert required in sdist_files, f"{required} is missing from the sdist (linked in the README)"
-    trash = sorted(f for f in sdist_files | wheel_files
-                   if "__pycache__" in f or f.endswith((".pyc", ".pyo")))
+    trash = sorted(f for f in sdist_files | wheel_files if "__pycache__" in f or f.endswith((".pyc", ".pyo")))
     assert not trash, f"build artifacts in the package: {trash[:3]}"
-    ok(f"sdist: {len(sdist_files)} files, license/CHANGELOG/SECURITY included, "
-       "no half test suite, no bytecode")
+    ok(f"sdist: {len(sdist_files)} files, license/CHANGELOG/SECURITY included, no half test suite, no bytecode")
 
     # ---------- What .gitignore excludes stays out (B4-13) ----------
     # Above, the build was done WITH a dummy per .gitignore pattern in every grafted tree — this is how
@@ -337,8 +364,9 @@ try:
     # release builds from a fresh checkout; whoever packages themselves does not.
     assert len(STUBS) >= 3 * len(GRAFTED), f"too few dummies from .gitignore: {STUBS}"
     slipped_through = sorted(a for a in STUBS if a in sdist_files or a in wheel_files)
-    assert not slipped_through, ("gitignored files in the package — adjust the pattern in MANIFEST.in: "
-                                f"{slipped_through[:6]}")
+    assert not slipped_through, (
+        f"gitignored files in the package — adjust the pattern in MANIFEST.in: {slipped_through[:6]}"
+    )
     ok(f"none of the {len(STUBS)} gitignored dummies in the sdist or wheel")
 
     # ---------- Bit-reproducible: second checkout, same checksums (B4-8) ----------
@@ -348,32 +376,38 @@ try:
     # published checksum. Until the re-check (A-3) the second build copied the
     # permissions along — the 0644/0664 difference in the wheel thus never showed up.
     import hashlib  # noqa: E402
+
     SECOND, WHEEL2, SDIST2 = make(shift=86400.0, stubs=STUBS, group_writes=True)
 
     def _sha(path: str) -> str:
         return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
 
-    assert _sha(WHEEL) == _sha(WHEEL2), ("wheel not reproducible (SOURCE_DATE_EPOCH or "
-                                         "the permission normalization has no effect)")
-    assert _sha(SDIST) == _sha(SDIST2), ("sdist not reproducible — "
-                                         "scripts/_normalize_artifacts.py has no effect")
+    assert _sha(WHEEL) == _sha(WHEEL2), (
+        "wheel not reproducible (SOURCE_DATE_EPOCH or the permission normalization has no effect)"
+    )
+    assert _sha(SDIST) == _sha(SDIST2), "sdist not reproducible — scripts/_normalize_artifacts.py has no effect"
     # The release workflow does the same, in this order and in the same step: export time,
     # build without isolation, normalize both artifacts. A mere "appears somewhere"
     # (until the re-check, A-6) pinned down neither the order nor `--no-isolation`.
-    rel_lines = [hygiene.ohne_yaml_kommentar(z).strip() for z in
-                  pathlib.Path(ROOT, ".github/workflows/release.yml").read_text(encoding="utf-8").splitlines()]
+    rel_lines = [
+        hygiene.ohne_yaml_kommentar(z).strip()
+        for z in pathlib.Path(ROOT, ".github/workflows/release.yml").read_text(encoding="utf-8").splitlines()
+    ]
     build = next((i for i, z in enumerate(rel_lines) if re.search(r"-m\s+build\b", z)), None)
     assert build is not None, "release.yml does not build with `-m build`"
     assert "--no-isolation" in rel_lines[build], f"release.yml builds with isolation: {rel_lines[build]}"
     start = max(i for i in range(build) if re.match(r"^(- )?(name|run|uses):", rel_lines[i]))
-    end = next((i for i in range(build + 1, len(rel_lines))
-                 if re.match(r"^- (name|uses|run):", rel_lines[i])), len(rel_lines))
-    before, afterwards = rel_lines[start:build], rel_lines[build + 1:end]
+    end = next(
+        (i for i in range(build + 1, len(rel_lines)) if re.match(r"^- (name|uses|run):", rel_lines[i])), len(rel_lines)
+    )
+    before, afterwards = rel_lines[start:build], rel_lines[build + 1 : end]
     assert "export SOURCE_DATE_EPOCH" in before, "release.yml: SOURCE_DATE_EPOCH not exported before the build"
-    assert any(re.match(r"^SOURCE_DATE_EPOCH=\"\$\(git log -1 --format=%ct\)\"$", z) for z in before), \
+    assert any(re.match(r"^SOURCE_DATE_EPOCH=\"\$\(git log -1 --format=%ct\)\"$", z) for z in before), (
         "release.yml: SOURCE_DATE_EPOCH not from the commit timestamp"
-    assert any("scripts/_normalize_artifacts.py" in z and "dist/*.whl" in z and "dist/*.tar.gz" in z
-               for z in afterwards), "release.yml: wheel and sdist are not normalized after the build"
+    )
+    assert any(
+        "scripts/_normalize_artifacts.py" in z and "dist/*.whl" in z and "dist/*.tar.gz" in z for z in afterwards
+    ), "release.yml: wheel and sdist are not normalized after the build"
     ok(f"Wheel and sdist bit-reproducible (sha256 {_sha(SDIST)[:12]}…), release builds the same way")
 
     # ---------- Publishing happens without a secret ----------
@@ -383,9 +417,11 @@ try:
     rel = "\n".join(lines)
     assert 'tags: ["v*"]' in rel, "it would publish without a tag — a human presses the button"
     assert "id-token: write" in rel, "without the id-token permission there is no OIDC identity"
-    assert "name: pypi" in rel, ("the upload lacks the environment `pypi` — it is the name "
-                                "the publisher names on pypi.org, and the place for a "
-                                "second pair of hands before publishing")
+    assert "name: pypi" in rel, (
+        "the upload lacks the environment `pypi` — it is the name "
+        "the publisher names on pypi.org, and the place for a "
+        "second pair of hands before publishing"
+    )
 
     # Look at the step itself, not the whole file: a `password:` is legitimate here
     # — when logging in to the container registry. Only the PyPI step may not have one.
@@ -404,19 +440,21 @@ try:
     # A token belongs nowhere in this file, so the delimitation is not needed at all.
     for forbidden in ("PYPI_API_TOKEN", "TWINE_", "TWINE_PASSWORD", "twine upload"):
         hit = [f"Line {n + 1}: {z.strip()}" for n, z in enumerate(lines) if forbidden in z]
-        assert not hit, (f"'{forbidden}' in the release workflow: {hit} — Trusted Publishing "
-                             "needs no secret")
+        assert not hit, f"'{forbidden}' in the release workflow: {hit} — Trusted Publishing needs no secret"
     # `password:` appears in comments (the file explains why there is none) — hence
     # only real YAML assignments. Excepted is `secrets.GITHUB_TOKEN`: it is generated by GitHub
     # per run, is not a maintained secret and logs the image in to GHCR here.
     # Also excepted is the throwaway value of the dress rehearsal (`password: rehearsal`, since 2026-10-11):
     # it only logs in at the local registry and the local package server on the runner — exactly
     # this word, no expression, no secret. The real upload (job `pypi`) stays without a password.
-    pw_lines = [f"Line {n + 1}: {z.strip()}" for n, z in enumerate(lines)
-                 if _re_pkg.match(r"^\s*password\s*:", z) and "secrets.GITHUB_TOKEN" not in z
-                 and z.strip() != "password: rehearsal"]
-    assert not pw_lines, (f"`password:` in the release workflow: {pw_lines} — Trusted Publishing "
-                           "needs no secret")
+    pw_lines = [
+        f"Line {n + 1}: {z.strip()}"
+        for n, z in enumerate(lines)
+        if _re_pkg.match(r"^\s*password\s*:", z)
+        and "secrets.GITHUB_TOKEN" not in z
+        and z.strip() != "password: rehearsal"
+    ]
+    assert not pw_lines, f"`password:` in the release workflow: {pw_lines} — Trusted Publishing needs no secret"
     ok("Release publishes via Trusted Publishing, only on a tag, without a secret")
 
 finally:

@@ -12,6 +12,7 @@ What is measured here:
 The forward-auth block of the Caddyfile is measured with the other templates in test_legacy_data.py (headers, cookie
 rule, Go-canonical placeholders).
 """
+
 import ipaddress
 import os
 import re
@@ -40,15 +41,28 @@ def ip_warnings(base_url: str, **values) -> list[str]:
 
 
 # ---------- config_check: IP as base_url ----------
-for base in ("https://192.0.2.10", "https://192.0.2.10:8443", "http://192.0.2.10", "https://[2001:db8::1]",
-             "http://[2001:db8::1]:8443", "https://203.0.113.7/sso"):
+for base in (
+    "https://192.0.2.10",
+    "https://192.0.2.10:8443",
+    "http://192.0.2.10",
+    "https://[2001:db8::1]",
+    "http://[2001:db8::1]:8443",
+    "https://203.0.113.7/sso",
+):
     found = ip_warnings(base)
     assert len(found) == 1, (base, found)
     assert "docs/HOME-NETWORK.md" in found[0] and "domain" in found[0], found[0]
 ok("IP base_url (IPv4/IPv6, port, http, subpath) → exactly one warning with the guide and the domain advice")
 
-for base in ("http://127.0.0.1:8000", "http://127.0.0.2", "http://[::1]:8000", "http://localhost:8000",
-             "https://auth.example.com", "https://192-0-2-10.example.com", ""):
+for base in (
+    "http://127.0.0.1:8000",
+    "http://127.0.0.2",
+    "http://[::1]:8000",
+    "http://localhost:8000",
+    "https://auth.example.com",
+    "https://192-0-2-10.example.com",
+    "",
+):
     assert not ip_warnings(base), base
 ok("loopback, localhost, a domain and an empty base_url stay silent (local development needs no CA)")
 
@@ -70,9 +84,15 @@ for key in ("TINYSESAM_BASE_URL", "TINYSESAM_COOKIE_DOMAIN", "TINYSESAM_PROTECTE
     assert key in _env, f"override does not set {key}"
 _saved = dict(os.environ)
 try:
-    os.environ.update({"TINYSESAM_OIDC_CLIENT_ID": "gateway", "TINYSESAM_OIDC_CLIENT_SECRET": "x",
-                       "TINYSESAM_DB": os.path.join(tempfile.mkdtemp(), "home.db"),
-                       "TINYSESAM_ALLOWED_GROUPS": "family", **_env})
+    os.environ.update(
+        {
+            "TINYSESAM_OIDC_CLIENT_ID": "gateway",
+            "TINYSESAM_OIDC_CLIENT_SECRET": "x",
+            "TINYSESAM_DB": os.path.join(tempfile.mkdtemp(), "home.db"),
+            "TINYSESAM_ALLOWED_GROUPS": "family",
+            **_env,
+        }
+    )
     cfg = gateway.config_from_env()
 finally:
     os.environ.clear()
@@ -84,8 +104,10 @@ ok("the override's settings pass the configuration check (only the IP warning, o
 
 cfg.csrf_enabled = False
 client = TestClient(gateway.build_app(cfg), raise_server_exceptions=False)
-r = client.get("/auth/forward", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "192.0.2.10:8443",
-                                         "X-Forwarded-Uri": "/photos"})
+r = client.get(
+    "/auth/forward",
+    headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "192.0.2.10:8443", "X-Forwarded-Uri": "/photos"},
+)
 assert r.status_code == 401, r.status_code
 loc = r.headers.get("X-TinySesam-Location", "")
 assert loc.startswith("https://192.0.2.10/auth/login?next="), loc
@@ -95,8 +117,10 @@ ok("forward auth: the app on :8443 of the same IP is sent to the login at :443 a
 
 
 # ---------- only documentation addresses ----------
-DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32",
-                                              "127.0.0.0/8", "::1/128")]
+DOC_NETS = [
+    ipaddress.ip_network(n)
+    for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32", "127.0.0.0/8", "::1/128")
+]
 
 
 def foreign_addresses(text: str) -> list[str]:
@@ -121,17 +145,24 @@ def foreign_addresses(text: str) -> list[str]:
 
 _files = sorted(HOME.iterdir()) + [GUIDE]
 for f in _files:
-    assert not foreign_addresses(f.read_text(encoding="utf-8")), (f.name, foreign_addresses(f.read_text(encoding="utf-8")))
+    assert not foreign_addresses(f.read_text(encoding="utf-8")), (
+        f.name,
+        foreign_addresses(f.read_text(encoding="utf-8")),
+    )
 # The probe address is assembled, so that the repo's own hygiene check does not take it for a real one.
 _private = "10." + "1.2.3"
 assert foreign_addresses(f"server at {_private} and [fd00::1]") == [_private, "fd00::1"]
 assert foreign_addresses("192.0.2.10, 2001:db8::1, 127.0.0.1, version 2.11.9") == []
-ok(f"template and guide name only documentation addresses ({len(_files)} files; the probe itself finds 10.x and fd00::)")
+ok(
+    f"template and guide name only documentation addresses ({len(_files)} files; the probe itself finds 10.x and fd00::)"
+)
 
 
 # ---------- the Caddyfile ----------
 _caddy = (HOME / "Caddyfile").read_text(encoding="utf-8")
-_code = "\n".join(z.split("#", 1)[0] if not z.lstrip().startswith("header_up Cookie") else z for z in _caddy.splitlines())
+_code = "\n".join(
+    z.split("#", 1)[0] if not z.lstrip().startswith("header_up Cookie") else z for z in _caddy.splitlines()
+)
 _sites = re.findall(r"^(https://\S+) \{\n(.*?)^\}", _code, re.M | re.S)
 assert len(_sites) == 2, [s[0] for s in _sites]
 for address, body in _sites:

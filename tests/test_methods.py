@@ -5,6 +5,7 @@
 # to check. That is a missing precondition of this suite, not a fault of the library:
 # exactly this distinction the runner did not make earlier.
 from voraussetzung import braucht_modul  # noqa: E402
+
 braucht_modul("webauthn", extra="passkey")
 braucht_modul("joserfc", extra="oidc")
 import os
@@ -14,14 +15,27 @@ from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de",
-    db_path=db, rp_name="Test", rp_id="localhost", origin="http://localhost:8000",
-    password_enabled=True, passkey_enabled=True, oidc_enabled=True,
-    oidc_name="PocketID", oidc_issuer="https://id.example.invalid",
-    oidc_client_id="cid", oidc_client_secret="sec", cookie_secure=False,
-    # Required with oidc_enabled: the redirect URI goes to the IdP and must not come from the
-    # Host header (R4-01).
-    base_url="https://auth.example.com"))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        rp_id="localhost",
+        origin="http://localhost:8000",
+        password_enabled=True,
+        passkey_enabled=True,
+        oidc_enabled=True,
+        oidc_name="PocketID",
+        oidc_issuer="https://id.example.invalid",
+        oidc_client_id="cid",
+        oidc_client_secret="sec",
+        cookie_secure=False,
+        # Required with oidc_enabled: the redirect URI goes to the IdP and must not come from the
+        # Host header (R4-01).
+        base_url="https://auth.example.com",
+    )
+)
 assert auth.oidc is not None and auth.webauthn is not None, "OIDC/passkey modules not loaded"
 
 app = FastAPI()
@@ -31,7 +45,7 @@ c = TestClient(app, raise_server_exceptions=False)
 # routes exist (not 404) + basic behaviour
 assert c.get("/auth/login").status_code == 200
 assert c.get("/auth/me").status_code == 401
-assert c.post("/auth/passkey/register/begin").status_code == 401   # exists, just not logged in
+assert c.post("/auth/passkey/register/begin").status_code == 401  # exists, just not logged in
 assert c.get("/auth/passkey/list").status_code == 401
 print("  ✓ Routes present + guards apply (password/TOTP/OIDC/passkey)")
 
@@ -48,12 +62,21 @@ assert "Passwort" in html and "PocketID" in html and "Passkey" in html
 print("  ✓ Login page: password form + OIDC button + passkey button")
 # The error dialogs of the passkey script come from the message catalog (until 0.25.0 they were German in every language).
 assert "Passkey-Login fehlgeschlagen" in html and "Passkey-Login abgebrochen" in html and "__PK_" not in html
-_en = TinySesam(TinySesamConfig(csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "e.db"),
-                                passkey_enabled=True, oidc_enabled=False))
+_en = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "e.db"),
+        passkey_enabled=True,
+        oidc_enabled=False,
+    )
+)
 _app_en = FastAPI()
 _app_en.include_router(_en.router())
 _html_en = TestClient(_app_en).get("/auth/login").text
-assert "Passkey sign-in failed" in _html_en and "Passkey sign-in aborted" in _html_en and "Passkey-Login" not in _html_en
+assert (
+    "Passkey sign-in failed" in _html_en and "Passkey sign-in aborted" in _html_en and "Passkey-Login" not in _html_en
+)
 print("  ✓ Passkey script: error dialogs in the language of the page (de/en)")
 
 # ---------- register/finish binds the passkey to the SIGNED-IN account (N5) ----------
@@ -90,7 +113,8 @@ c_b.cookies.set(FLOW, flow_a)
 r_foreign = c_b.post("/auth/passkey/register/finish", json={})
 assert r_foreign.status_code == 400, (
     f"foreign flow → HTTP {r_foreign.status_code}: {r_foreign.text[:150]!r} — without the bolt "
-    "the registration continues and the passkey lands on the wrong account")
+    "the registration continues and the passkey lands on the wrong account"
+)
 assert r_foreign.json().get("detail") == auth.t("api.passkey_reg_expired"), r_foreign.text[:150]
 assert auth.store.list_webauthn(a_id) == [], "a passkey was added to A"
 assert auth.store.list_webauthn(b_id) == [], "a passkey was added to B"
@@ -100,10 +124,10 @@ assert auth.store.list_webauthn(b_id) == [], "a passkey was added to B"
 c_a2 = _session(a_id)
 assert c_a2.post("/auth/passkey/register/begin").status_code == 200
 r_own = c_a2.post("/auth/passkey/register/finish", json={})
-assert not (r_own.status_code == 400
-            and r_own.json().get("detail") == auth.t("api.passkey_reg_expired")), (
+assert not (r_own.status_code == 400 and r_own.json().get("detail") == auth.t("api.passkey_reg_expired")), (
     "the own flow is rejected just like the foreign one — then the check above only measures "
-    f"that finish() fails with an empty body (HTTP {r_own.status_code})")
+    f"that finish() fails with an empty body (HTTP {r_own.status_code})"
+)
 print("  ✓ register/finish: foreign flow → 400, no passkey on either account")
 
 # ---------- B2-10: a passkey without user verification is not a full login ----------
@@ -111,8 +135,8 @@ print("  ✓ register/finish: foreign flow → 400, no passkey on either account
 # key: the unlocked machine, the plugged-in stick, the phone put down briefly.
 # Until 0.18.x the request said “preferred” AND the response was not checked —
 # an authenticator could thus say no and still count.
-import json as _json_b210                                                  # noqa: E402
-from tinysesam.errors import ConfigError as _ConfigError                    # noqa: E402
+import json as _json_b210  # noqa: E402
+from tinysesam.errors import ConfigError as _ConfigError  # noqa: E402
 
 _opt_reg = _json_b210.loads(_session(a_id).post("/auth/passkey/register/begin").text)
 assert _opt_reg["authenticatorSelection"]["userVerification"] == "required", _opt_reg["authenticatorSelection"]
@@ -122,25 +146,38 @@ ok_("B2-10: registration and login require user verification (default)")
 
 # Can be switched off, but not silently: the build says so, and the configuration check warns.
 _db_p = os.path.join(tempfile.mkdtemp(), "t.db")
-_auth_p = TinySesam(TinySesamConfig(db_path=_db_p, csrf_enabled=False, cookie_secure=False,
-                                    passkey_enabled=True, rp_id="localhost",
-                                    origin="http://localhost:8000",
-                                    passkey_user_verification="preferred"))
+_auth_p = TinySesam(
+    TinySesamConfig(
+        db_path=_db_p,
+        csrf_enabled=False,
+        cookie_secure=False,
+        passkey_enabled=True,
+        rp_id="localhost",
+        origin="http://localhost:8000",
+        passkey_user_verification="preferred",
+    )
+)
 _app_p = FastAPI()
 _app_p.include_router(_auth_p.router())
 _opt_p = _json_b210.loads(TestClient(_app_p).post("/auth/passkey/login/begin").text)
 assert _opt_p["userVerification"] == "preferred", _opt_p
-from tinysesam.config_check import check_config as _check_config                      # noqa: E402
+from tinysesam.config_check import check_config as _check_config  # noqa: E402
+
 _f, _w = _check_config(_auth_p.cfg)
 assert any("passkey_user_verification" in x for x in _w), _w
 ok_("B2-10: 'preferred' is possible but reports itself at startup and in the config check")
 
 # A typo aborts instead of silently switching the check off.
 try:
-    TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                              passkey_enabled=True, rp_id="localhost",
-                              origin="http://localhost:8000",
-                              passkey_user_verification="whatever"))
+    TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            passkey_enabled=True,
+            rp_id="localhost",
+            origin="http://localhost:8000",
+            passkey_user_verification="whatever",
+        )
+    )
     raise AssertionError("unknown value got through")
 except _ConfigError:
     pass
@@ -149,9 +186,16 @@ ok_("B2-10: an unknown value for passkey_user_verification aborts startup")
 # Throttling: the passkey login was the only sign-in path without a brake — and every call
 # created a flow row that expired only after five minutes.
 _db_r = os.path.join(tempfile.mkdtemp(), "t.db")
-_auth_r = TinySesam(TinySesamConfig(db_path=_db_r, csrf_enabled=False, cookie_secure=False,
-                                    passkey_enabled=True, rp_id="localhost",
-                                    origin="http://localhost:8000"))
+_auth_r = TinySesam(
+    TinySesamConfig(
+        db_path=_db_r,
+        csrf_enabled=False,
+        cookie_secure=False,
+        passkey_enabled=True,
+        rp_id="localhost",
+        origin="http://localhost:8000",
+    )
+)
 _auth_r.store.set_setting("rate_limit_max", "3")
 _app_r = FastAPI()
 _app_r.include_router(_auth_r.router())
@@ -162,14 +206,21 @@ ok_("B2-10: the passkey login is throttled like every other entry")
 
 # Protocol: an unknown key is a failed attempt and hits the fail2ban jail.
 import io as _io_b210
-import logging as _logging_b210                             # noqa: E402
-from tinysesam import security as _sec_b210                                 # noqa: E402
+import logging as _logging_b210  # noqa: E402
+from tinysesam import security as _sec_b210  # noqa: E402
 
 # Own instance: the throttling above deliberately sealed off the previous one.
 _db_l = os.path.join(tempfile.mkdtemp(), "t.db")
-_auth_l = TinySesam(TinySesamConfig(db_path=_db_l, csrf_enabled=False, cookie_secure=False,
-                                    passkey_enabled=True, rp_id="localhost",
-                                    origin="http://localhost:8000"))
+_auth_l = TinySesam(
+    TinySesamConfig(
+        db_path=_db_l,
+        csrf_enabled=False,
+        cookie_secure=False,
+        passkey_enabled=True,
+        rp_id="localhost",
+        origin="http://localhost:8000",
+    )
+)
 _app_l = FastAPI()
 _app_l.include_router(_auth_l.router())
 _buffer_b = _io_b210.StringIO()

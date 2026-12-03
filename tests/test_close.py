@@ -9,6 +9,7 @@ make even a raw `db.close()` wait): a crash there must not take this suite with 
 is in an embedding app. The raw variant (`auth.store.db.close()` under the running job) is the self-probe — the
 scenario must be able to fail.
 """
+
 import asyncio
 import logging
 import os
@@ -33,8 +34,11 @@ def ok(name):
 
 
 def make(**kw):
-    return TinySesam(TinySesamConfig(csrf_enabled=False, passkey_enabled=False,
-                                     db_path=os.path.join(tempfile.mkdtemp(), "t.db"), **kw))
+    return TinySesam(
+        TinySesamConfig(
+            csrf_enabled=False, passkey_enabled=False, db_path=os.path.join(tempfile.mkdtemp(), "t.db"), **kw
+        )
+    )
 
 
 # ---------- the race: close under a running background job ----------
@@ -84,7 +88,8 @@ def race(mode):
 
 code, out, err = race("raw")
 assert not (code == 0 and out == "closed=True job_done=True"), (
-    "self-probe: the raw db.close() under a running job went through cleanly — the scenario cannot fail")
+    "self-probe: the raw db.close() under a running job went through cleanly — the scenario cannot fail"
+)
 ok(f"self-probe: raw store.db.close() under a running job breaks it (exit {code}, {out or 'no output'})")
 
 for _ in range(3):
@@ -122,7 +127,7 @@ release, inside = threading.Event(), threading.Event()
 def hanging():
     inside.set()
     release.wait(10)
-    a.audit("late_write", "probe")      # still needs the connection after the deadline
+    a.audit("late_write", "probe")  # still needs the connection after the deadline
 
 
 taken = a._notice_outcome.enqueue(hanging)
@@ -154,7 +159,7 @@ def holder():
     with store._lock:
         holding.set()
         let_go.wait(5)
-        store.db.execute("SELECT 1").fetchone()    # the statement runs to its end
+        store.db.execute("SELECT 1").fetchone()  # the statement runs to its end
 
 
 th = threading.Thread(target=holder)
@@ -188,14 +193,19 @@ assert b._closed
 ok("with TinySesam(cfg) as auth: close() at the end of the block")
 
 cfg = TinySesamConfig.oidc_gateway(
-    csrf_enabled=False, issuer="https://id.example.invalid", client_id="cid", client_secret="sec",
-    base_url="https://auth.example.com", trusted_redirect_hosts=["app.example.com"],
-    db_path=os.path.join(tempfile.mkdtemp(), "g.db"))
+    csrf_enabled=False,
+    issuer="https://id.example.invalid",
+    client_id="cid",
+    client_secret="sec",
+    base_url="https://auth.example.com",
+    trusted_redirect_hosts=["app.example.com"],
+    db_path=os.path.join(tempfile.mkdtemp(), "g.db"),
+)
 gapp = gateway.build_app(cfg)
 with TestClient(gapp) as c:
     assert c.get("/healthz").status_code == 200
 logging.disable(logging.ERROR)
-after = TestClient(gapp).get("/healthz")       # without lifespan: the database is closed now
+after = TestClient(gapp).get("/healthz")  # without lifespan: the database is closed now
 logging.disable(logging.NOTSET)
 assert after.status_code == 503, after.status_code
 ok("gateway: the lifespan closes the database at shutdown (/healthz 503 afterwards)")

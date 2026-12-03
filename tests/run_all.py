@@ -30,6 +30,7 @@ another (port, file, database) — each has its own throwaway directory (see abo
 Each suite is started via `tests/_starter.py`: it lowers the hash parameters in the test process
 (it explains why and for which suites not). The package itself has no switch for this.
 """
+
 import sys
 import os
 import glob
@@ -66,8 +67,14 @@ CORES_VARIABLE = "CI_KERNE"
 JOBS_DEFAULT = 2
 
 #: The suites that drive Chrome — left out by `--no-browser` (the CI job `browser` runs each on its own).
-BROWSER_SUITES = ("test_browser.py", "test_shell_browser.py", "test_hybrid_browser.py", "test_hoster_panel_browser.py",
-                  "test_trusted_pages_browser.py", "test_escaping_browser.py")
+BROWSER_SUITES = (
+    "test_browser.py",
+    "test_shell_browser.py",
+    "test_hybrid_browser.py",
+    "test_hoster_panel_browser.py",
+    "test_trusted_pages_browser.py",
+    "test_escaping_browser.py",
+)
 
 #: These suites start FIRST in a parallel run — the slowest, measured 2026-09-27 (0.22.0).
 #: The list only determines WHEN a suite starts; result and order of the output stay
@@ -76,10 +83,19 @@ BROWSER_SUITES = ("test_browser.py", "test_shell_browser.py", "test_hybrid_brows
 #: whole run. With one job it does not apply — that is the serial run of old. A
 #: stale entry costs time, never a result; that every entry is still a suite is checked by
 #: `tests/test_runner.py`.
-LONG_FIRST = ("test_browser.py", "test_shell_browser.py", "test_hybrid_browser.py", "test_ldap.py",
-                "test_prebooking_pending.py", "test_audit_round2.py", "test_t13_decisions.py", "test_repo.py",
-                "test_admin_account.py", "test_security_findings.py", "test_hardening2.py")
-
+LONG_FIRST = (
+    "test_browser.py",
+    "test_shell_browser.py",
+    "test_hybrid_browser.py",
+    "test_ldap.py",
+    "test_prebooking_pending.py",
+    "test_audit_round2.py",
+    "test_t13_decisions.py",
+    "test_repo.py",
+    "test_admin_account.py",
+    "test_security_findings.py",
+    "test_hardening2.py",
+)
 
 
 #: This much of the end of a red suite's output goes into the log — the context.
@@ -98,11 +114,15 @@ def _fail_output(from_: str) -> str:
     """
     end = from_[-FAIL_END:]
     if len(from_) > FAIL_END and "\n" in end:
-        end = end.split("\n", 1)[1]          # do not start in the middle of a word
+        end = end.split("\n", 1)[1]  # do not start in the middle of a word
     before = [z for z in from_[: len(from_) - len(end)].splitlines() if z.lstrip().startswith("FEHL ")]
-    head = ("  ── failed checks above the excerpt ──\n" + "\n".join(before) + "\n"
-            "  ── end of output ──\n") if before else ""
+    head = (
+        ("  ── failed checks above the excerpt ──\n" + "\n".join(before) + "\n  ── end of output ──\n")
+        if before
+        else ""
+    )
     return head + end
+
 
 #: A Python crash report or traceback in stderr starts with one of these lines.
 CRASH_MARKERS = ("Fatal Python error:", "Traceback (most recent call last):")
@@ -142,7 +162,9 @@ def environment(sandbox: str) -> dict:
     return {
         **os.environ,
         "PYTHONPATH": ROOT,
-        "TMPDIR": sandbox, "TMP": sandbox, "TEMP": sandbox,
+        "TMPDIR": sandbox,
+        "TMP": sandbox,
+        "TEMP": sandbox,
         "HOME": sandbox,
         "XDG_CACHE_HOME": os.path.join(sandbox, ".cache"),
         "XDG_CONFIG_HOME": os.path.join(sandbox, ".config"),
@@ -191,8 +213,7 @@ def start_order(files, jobs) -> list:
     if jobs <= 1:
         return list(range(len(files)))
     rank = {name: i for i, name in enumerate(LONG_FIRST)}
-    return sorted(range(len(files)),
-                  key=lambda i: (rank.get(os.path.basename(files[i]), len(rank)), i))
+    return sorted(range(len(files)), key=lambda i: (rank.get(os.path.basename(files[i]), len(rank)), i))
 
 
 def run_suite(path):
@@ -205,8 +226,7 @@ def run_suite(path):
     sandbox = tempfile.mkdtemp(prefix=f"tinysesam-{name[:-3]}-")
     env = environment(sandbox)
     try:
-        return subprocess.run([sys.executable, STARTER, path], cwd=ROOT, env=env,
-                              capture_output=True, text=True)
+        return subprocess.run([sys.executable, STARTER, path], cwd=ROOT, env=env, capture_output=True, text=True)
     finally:
         shutil.rmtree(sandbox, ignore_errors=True)
 
@@ -256,8 +276,7 @@ def main(argv):
                 skipped.append(name)
             else:
                 print(f"  FAIL {name} ({_exit_text(r.returncode)})", flush=True)
-                sys.stdout.write(_fail_output(r.stdout or "")
-                                 or "  ── no output on stdout ──\n")
+                sys.stdout.write(_fail_output(r.stdout or "") or "  ── no output on stdout ──\n")
                 sys.stdout.flush()
                 sys.stderr.write(_error_output(r.stderr or ""))
                 sys.stderr.flush()
@@ -278,14 +297,16 @@ def main(argv):
     # "✓ all green" above it. The same class of bug that exit 77 was introduced against, just
     # one level higher.
     if not ok:
-        print("\nERROR: not a single suite ran — that is not a green run.",
-              file=sys.stderr)
+        print("\nERROR: not a single suite ran — that is not a green run.", file=sys.stderr)
         return 1
     share = len(skipped) / total if total else 0
     if share > 0.5:
-        print(f"\nERROR: {len(skipped)} of {total} suites skipped ({share:.0%}). "
-              "A run that waves off more than it measures says nothing — missing prerequisites "
-              "must be installed, or narrow the selection.", file=sys.stderr)
+        print(
+            f"\nERROR: {len(skipped)} of {total} suites skipped ({share:.0%}). "
+            "A run that waves off more than it measures says nothing — missing prerequisites "
+            "must be installed, or narrow the selection.",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

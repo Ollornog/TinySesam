@@ -1,4 +1,5 @@
 """Phase 3: personal PIN per user — login, minimum length, own lockout, combinable with TOTP."""
+
 import os
 import tempfile
 from fastapi import FastAPI, Depends
@@ -14,8 +15,20 @@ def ok(name):
 
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False,
-                                 password_enabled=True, pin_enabled=True, pin_min_length=4, cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        password_enabled=True,
+        pin_enabled=True,
+        pin_min_length=4,
+        cookie_secure=False,
+    )
+)
 auth.ensure_admin("admin", "dummy123")
 app = FastAPI()
 app.include_router(auth.router())
@@ -55,7 +68,7 @@ ok("correct PIN → logged in (PIN is a full factor)")
 
 # self-service: change & remove PIN
 assert c.post("/auth/pin/set", json={"pin": "13579"}).json() == {"ok": True, "other_sessions": 0}
-assert c.post("/auth/pin/set", json={"pin": "1"}).status_code == 400   # too short
+assert c.post("/auth/pin/set", json={"pin": "1"}).status_code == 400  # too short
 c.get("/auth/logout")
 r = c.post("/auth/pin", data={"username": "admin", "pin": "13579", "next": "/"}, follow_redirects=False)
 assert r.status_code == 303
@@ -76,7 +89,7 @@ auth.totp_confirm(uid, previous_code(secret))
 c2 = TestClient(app)
 r = c2.post("/auth/pin", data={"username": "admin", "pin": "13579", "next": "/secret"}, follow_redirects=False)
 assert r.status_code == 303 and "/auth/totp" in r.headers["location"]
-assert c2.get("/secret").status_code == 401   # not full yet
+assert c2.get("/secret").status_code == 401  # not full yet
 r = c2.post("/auth/totp", data={"code": pyotp.TOTP(secret).now(), "next": "/secret"}, follow_redirects=False)
 assert r.status_code == 303 and c2.get("/secret").json()["u"] == "admin"
 ok("PIN + TOTP combinable (PIN → 2nd factor)")
@@ -88,8 +101,7 @@ c3.post("/auth/pin", data={"username": "admin", "pin": "13579"}, follow_redirect
 # so here the next time step (lies within the permitted window).
 # T-57: the default window no longer takes the NEXT step; this test signs in with it a second time in one step.
 auth.cfg.totp_window = "previous_and_next"
-c3.post("/auth/totp", data={"code": next_code(secret)},
-        follow_redirects=False)
+c3.post("/auth/totp", data={"code": next_code(secret)}, follow_redirects=False)
 assert c3.post("/auth/pin/disable").json()["ok"] is True
 assert not auth.has_pin(uid)
 ok("PIN removed")

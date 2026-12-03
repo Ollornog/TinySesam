@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import contextvars
@@ -37,6 +38,7 @@ def _check_saml(self, nameid, attrs, ip: Optional[str] = None) -> Optional[dict]
     group gate, missing account and locked account ended silently in a 403 — "I can't get
     in" could not be answered on the server side. `ip` is passed through by the ACS route."""
     from .saml_ import first, as_list
+
     cfg = self.cfg
     username = first(attrs, cfg.saml_attr_username) if cfg.saml_attr_username else None
     raw_name = str(username or nameid or "")
@@ -70,19 +72,23 @@ def _check_saml(self, nameid, attrs, ip: Optional[str] = None) -> Optional[dict]
     # The name is unverified if it is an address — or if it comes from the address attribute
     # itself (`saml_attr_username` = `saml_attr_email`): then it carries what the user
     # entered there, also `manager` without `@` (counter-check).
-    unproven = (not blanket) and (
-        "@" in norm_identifier(username)
-        or (bool(cfg.saml_attr_username) and cfg.saml_attr_username == cfg.saml_attr_email)
-    ) and not (proof and norm_identifier(username) == norm_identifier(mail or ""))
+    unproven = (
+        (not blanket)
+        and (
+            "@" in norm_identifier(username)
+            or (bool(cfg.saml_attr_username) and cfg.saml_attr_username == cfg.saml_attr_email)
+        )
+        and not (proof and norm_identifier(username) == norm_identifier(mail or ""))
+    )
     if name_invalid(raw_name) or unproven:
         new_name = "saml-" + hashlib.sha256((identifier or username).encode()).hexdigest()[:8]
         name_assign = False
     if cfg.saml_allowed_groups:
         groups = as_list(attrs, cfg.saml_attr_groups)
         if not (set(cfg.saml_allowed_groups) & set(str(g) for g in groups)):
-            self.audit("saml_denied", username, ip,
-                       f"reason=group required={sorted(cfg.saml_allowed_groups)}")
+            self.audit("saml_denied", username, ip, f"reason=group required={sorted(cfg.saml_allowed_groups)}")
             return None
+
     def _create():
         if not cfg.saml_auto_create:
             self.audit("saml_denied", username, ip, "reason=no_account saml_auto_create=False")
@@ -98,29 +104,31 @@ def _check_saml(self, nameid, attrs, ip: Optional[str] = None) -> Optional[dict]
                 i += 1
                 name = f"{new_name}{i}"
             display = first(attrs, cfg.saml_attr_name) or name
-            return self._create_account(name, display_name=display,
-                                       email=mail if trusted else None,
-                                       email_verified=trusted and bool(mail),
-                                       name_source="saml")
+            return self._create_account(
+                name,
+                display_name=display,
+                email=mail if trusted else None,
+                email_verified=trusted and bool(mail),
+                name_source="saml",
+            )
         except ConfigError:
             # As with LDAP (finding R4-12): an already taken identifier creates no account.
             self.audit("saml_ident_taken", username)
             return None
 
-    u = self._resolve_foreign_identity("saml", identifier, username, _create,
-                                          name_assign=name_assign)
+    u = self._resolve_foreign_identity("saml", identifier, username, _create, name_assign=name_assign)
     if u and u["disabled"]:
         self.audit("saml_denied", str(u["username"]), ip, "reason=account_locked")
         return None
     if not u:
-        return None     # the reason is already in the audit log (creation/identifier)
+        return None  # the reason is already in the audit log (creation/identifier)
     self._address_proven_by_source(u, mail, trusted, "saml")
     self.apply_idp_groups(u["id"], as_list(attrs, cfg.saml_attr_groups), cfg.saml_group_role_map)
     if cfg.saml_group_import:
         # An assertion carries no empty attribute: an absent one is the IdP's "no groups" and withdraws the imported
         # roles at this sign-in, as it withdraws the mapped ones (T-99, T-102).
         self._import_idp_groups(u["id"], "saml", as_list(attrs, cfg.saml_attr_groups))
-    return self._as_dict(self.store.get_user(u["id"]))   # fresh (mapped roles)
+    return self._as_dict(self.store.get_user(u["id"]))  # fresh (mapped roles)
 
 
 def _address_proven_by_source(self, u, mail, trusted, source: str = "") -> None:
@@ -161,8 +169,7 @@ def _address_proven_by_source(self, u, mail, trusted, source: str = "") -> None:
             except sqlite3.IntegrityError:
                 # Race: meanwhile identifier of another account — the account stays without an
                 # address, as with the pre-check (fail-closed).
-                self.audit(f"{source or 'source'}_email_taken", str(u["username"]), None,
-                           "backfilled=0 race=1")
+                self.audit(f"{source or 'source'}_email_taken", str(u["username"]), None, "backfilled=0 race=1")
         return
     # An account with a verified address keeps it — also a different one from the source's: the
     # owner confirmed it themselves (self-service), and a link at every sign-in that wants to
@@ -206,8 +213,10 @@ def _address_proven_by_source(self, u, mail, trusted, source: str = "") -> None:
 
     def _dispatch():
         if send():
-            request.run(self.audit, "federation_email_confirm", name,
-                        detail=f"account={uid} source={source} to={address}")
+            request.run(
+                self.audit, "federation_email_confirm", name, detail=f"account={uid} source={source} to={address}"
+            )
+
     if not self._notice_outcome.enqueue(_dispatch):
         # Queue full: the link never goes out. Its token expires at once — otherwise
         # it would hold up every new one as an open link (`open_token`) until its expiry,
@@ -220,4 +229,5 @@ def _saml_identifier(self, nameid, attrs) -> str:
     """The stable identifier of a SAML identity: the `NameID` — or the attribute `saml_attr_id` when the identity
     provider sends transient NameIDs (F-11). The sign-in (`_check_saml`) and the link by the person (T-99) read it here."""
     from .saml_ import first
+
     return str((first(attrs, self.cfg.saml_attr_id) if self.cfg.saml_attr_id else nameid) or "")

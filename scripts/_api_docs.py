@@ -15,6 +15,7 @@ by it — A "public, stable from 1.0", B "for advanced users". Internal names ca
 are not listed (the tier-C aliases of 0.22.0 went with the schema baseline, T-111). A name without a tier shows up
 visibly in a section of its own; the guard turns it red, not this page.
 """
+
 from __future__ import annotations
 
 import ast
@@ -40,18 +41,21 @@ TinySesam, TinySesamConfig, error_module = package.TinySesam, package.TinySesamC
 
 #: Heading and promise per tier — the same wording as in the READMEs.
 TIERS = {
-    "A": ("public, stable from 1.0",
-          "documented and/or used by embedders",
-          "No break across two minor versions — the condition for 1.0 "
-          "([M-5](backlog/M-5-api-stable-1-0.md)). The counter starts with 0.22.0, the release "
-          "that introduces the grading."),
-    "B": ("for advanced users",
-          "Building blocks for your own account and admin pages, your own mail and token flows, "
-          "extension points",
-          "Stays. Removal or rework only after a `DeprecationWarning` has pointed to it for two "
-          "minor versions. Weaker than A: A rework with advance notice "
-          "is allowed. A route cannot warn: a path in tier B is announced in the CHANGELOG under "
-          "“Deprecated” at least two minor versions before it is removed or renamed."),
+    "A": (
+        "public, stable from 1.0",
+        "documented and/or used by embedders",
+        "No break across two minor versions — the condition for 1.0 "
+        "([M-5](backlog/M-5-api-stable-1-0.md)). The counter starts with 0.22.0, the release "
+        "that introduces the grading.",
+    ),
+    "B": (
+        "for advanced users",
+        "Building blocks for your own account and admin pages, your own mail and token flows, extension points",
+        "Stays. Removal or rework only after a `DeprecationWarning` has pointed to it for two "
+        "minor versions. Weaker than A: A rework with advance notice "
+        "is allowed. A route cannot warn: a path in tier B is announced in the CHANGELOG under "
+        "“Deprecated” at least two minor versions before it is removed or renamed.",
+    ),
 }
 
 #: The safe way for your own login pages (0.22.0): the building blocks that throttle, count and lock like the
@@ -110,17 +114,17 @@ def signature(fn) -> str:
         if p.kind is p.KEYWORD_ONLY and not star and first_kw:
             parts.append("*")
         parts.append(str(p))
-        if p.kind is p.POSITIONAL_ONLY and (i + 1 == len(parameter)
-                                            or parameter[i + 1].kind is not p.POSITIONAL_ONLY):
+        if p.kind is p.POSITIONAL_ONLY and (i + 1 == len(parameter) or parameter[i + 1].kind is not p.POSITIONAL_ONLY):
             parts.append("/")
-    back = "" if s.return_annotation is inspect.Signature.empty else \
-        f" -> {inspect.formatannotation(s.return_annotation)}"
+    back = (
+        "" if s.return_annotation is inspect.Signature.empty else f" -> {inspect.formatannotation(s.return_annotation)}"
+    )
     return "(" + ", ".join(parts) + ")" + back
 
 
 def gate_client_entry(name: str) -> str:
     """One name of `tinysesam.gate_client` (a module-level name or `Class.member`) with signature and first sentence."""
-    module = importlib.import_module("tinysesam.gate_client")   # not `from tinysesam import …` (see above)
+    module = importlib.import_module("tinysesam.gate_client")  # not `from tinysesam import …` (see above)
     owner, _, member = name.partition(".")
     obj = getattr(module, owner)
     if member:
@@ -148,9 +152,11 @@ def tiers() -> dict:
     if not STORAGE.exists():
         return {}
     file = json.loads(STORAGE.read_text(encoding="utf-8"))
-    return {area: {name: (e.get("tier") if isinstance(e, dict) else None)
-                      for name, e in entries.items()}
-            for area, entries in file.items() if isinstance(entries, dict)}
+    return {
+        area: {name: (e.get("tier") if isinstance(e, dict) else None) for name, e in entries.items()}
+        for area, entries in file.items()
+        if isinstance(entries, dict)
+    }
 
 
 def comments(klass) -> dict:
@@ -162,8 +168,7 @@ def comments(klass) -> dict:
     """
     source = Path(inspect.getsourcefile(klass)).read_text(encoding="utf-8")
     lines = source.splitlines()
-    node = next(k for k in ast.walk(ast.parse(source))
-                  if isinstance(k, ast.ClassDef) and k.name == klass.__name__)
+    node = next(k for k in ast.walk(ast.parse(source)) if isinstance(k, ast.ClassDef) and k.name == klass.__name__)
     result = {}
     for app in node.body:
         if not isinstance(app, (ast.Assign, ast.AnnAssign)):
@@ -176,9 +181,9 @@ def comments(klass) -> dict:
         text = ""
         for part in block:
             if text.endswith("-") and part[:1].islower():
-                text = text[:-1] + part               # "Anmelde-" + "faktor" → "Anmeldefaktor" (word break)
+                text = text[:-1] + part  # "Anmelde-" + "faktor" → "Anmeldefaktor" (word break)
             elif text.endswith("-") or not text:
-                text += part                          # "E-" + "Mail" → "E-Mail"
+                text += part  # "E-" + "Mail" → "E-Mail"
             else:
                 text += " " + part
         for destination in destinations:
@@ -209,9 +214,13 @@ def value(w) -> str:
 def deliver(type_name) -> list:
     """The public methods of `TinySesam` that return `type_name` (recognised by the return type)."""
     # getmembers, not vars: the methods sit in building blocks until first use (T-112)
-    return sorted(n for n, f in inspect.getmembers(TinySesam)
-                  if inspect.isfunction(f) and not n.startswith("_")
-                  and inspect.signature(f).return_annotation in (type_name, type_name.__name__))
+    return sorted(
+        n
+        for n, f in inspect.getmembers(TinySesam)
+        if inspect.isfunction(f)
+        and not n.startswith("_")
+        and inspect.signature(f).return_annotation in (type_name, type_name.__name__)
+    )
 
 
 def result_type_section(type_name, title, tier_from) -> str:
@@ -222,32 +231,48 @@ def result_type_section(type_name, title, tier_from) -> str:
     note = comments(type_name)
     # `dataclasses.fields`, not `__dataclass_fields__`: `REASONS` (ClassVar) would be in there.
     fields = [f for f in dataclasses.fields(type_name) if tier_from(f.name) == "A"]
-    methods = [(n, f) for n, f in inspect.getmembers(type_name, inspect.isfunction)
-                if not n.startswith("_") and tier_from(n) == "A"]
+    methods = [
+        (n, f)
+        for n, f in inspect.getmembers(type_name, inspect.isfunction)
+        if not n.startswith("_") and tier_from(n) == "A"
+    ]
     for f in fields:
         assert note.get(f.name), f"{name}.{f.name} without a `#:` explanation — a promise made blind"
     from_ = deliver(type_name)
     assert from_, f"no method of TinySesam returns {name} — section without a building block"
-    token = (" The session token is deliberately not a field — `set_cookie()` and `redirect()` set it."
-             if hasattr(type_name, "set_cookie") else "")
-    parts = [f"## A · {title}: `tinysesam.{name}`\n\n{first_sentence(type_name)} "
-             "Returned by " + ", ".join(f"`{n}`" for n in from_) + ". A frozen "
-             f"dataclass; `bool(result)` is `result.ok`.{token}\n\n"
-             "| Field | Type | Meaning |\n|---|---|---|\n"]
+    token = (
+        " The session token is deliberately not a field — `set_cookie()` and `redirect()` set it."
+        if hasattr(type_name, "set_cookie")
+        else ""
+    )
+    parts = [
+        f"## A · {title}: `tinysesam.{name}`\n\n{first_sentence(type_name)} "
+        "Returned by " + ", ".join(f"`{n}`" for n in from_) + ". A frozen "
+        f"dataclass; `bool(result)` is `result.ok`.{token}\n\n"
+        "| Field | Type | Meaning |\n|---|---|---|\n"
+    ]
     for f in fields:
         parts.append(f"| `{f.name}` | `{f.type}` | {note[f.name].replace('|', chr(92) + '|')} |\n")
     parts.append("\n")
     if tier_from("REASONS") == "A":
-        parts.append(f"### `{name}.REASONS` — Constant\n\n{sentence(note.get('REASONS', ''))}\n\n"
-                     f"{value(type_name.REASONS)}\n\n")
+        parts.append(
+            f"### `{name}.REASONS` — Constant\n\n{sentence(note.get('REASONS', ''))}\n\n{value(type_name.REASONS)}\n\n"
+        )
     for n, fn in methods:
         parts.append(f"### `{name}.{n}{signature(fn)}`\n\n{first_sentence(fn)}\n\n")
     return "".join(parts)
 
 
 #: The areas of the contract measurement (`tests/_contract.py`), in the order the page shows them.
-CONTRACT_AREAS = ("TinySesam.attributes", "TinySesam.event_payload", "http.routes", "http.forward",
-                    "http.contract", "log.loggers", "log.lines")
+CONTRACT_AREAS = (
+    "TinySesam.attributes",
+    "TinySesam.event_payload",
+    "http.routes",
+    "http.forward",
+    "http.contract",
+    "log.loggers",
+    "log.lines",
+)
 
 HOOK_TEXT = (
     "`auth.on_security_event` is a plain attribute you set to a callable (default `None`). TinySesam calls "
@@ -255,7 +280,8 @@ HOOK_TEXT = (
     "`account` a dict with `id`, `username`, `email`, `display_name`, `details` a dict whose keys are listed "
     "below per event. The call is synchronous, inside the request, **after** the change has been written. An "
     "exception in the hook does not abort the operation; it lands in the security log. TinySesam sends nothing "
-    "itself — which mail, which channel, which language is up to the app.")
+    "itself — which mail, which channel, which language is up to the app."
+)
 
 CFG_TEXT = (
     "`auth.cfg` is the `TinySesamConfig` instance that was passed to the constructor (the same object, not a "
@@ -264,7 +290,8 @@ CFG_TEXT = (
     "dataclass; which fields are read once at construction and which on every request is not part of the "
     "promise, and a field changed afterwards can bypass the checks the constructor made — "
     "`TinySesamConfig.validate()` (tier A) re-checks, and `router()` and `admin_router()` check again before "
-    "they build their routes.")
+    "they build their routes."
+)
 
 
 def _start(file: dict, area: str, tier: str) -> list:
@@ -296,14 +323,20 @@ def contract_sections(file: dict) -> str:
         return ""
     t = []
     # --- attributes and the hook ---
-    t.append("## A · Attributes of `TinySesam`\n\nInstance attributes — measured on a probe instance, "
-             "recorded in `tests/api_surface.json`.\n\n")
+    t.append(
+        "## A · Attributes of `TinySesam`\n\nInstance attributes — measured on a probe instance, "
+        "recorded in `tests/api_surface.json`.\n\n"
+    )
     t.append(f"### `auth.cfg`\n\n{CFG_TEXT}\n\nMeasured: {file['TinySesam.attributes']['cfg']['value']}.\n\n")
-    t.append(f"### `auth.on_security_event`\n\n{HOOK_TEXT}\n\nMeasured: "
-             f"`{_cell(file['TinySesam.attributes']['on_security_event']['value'])}`.\n\n")
-    t.append("### Payload of `on_security_event`\n\nThe keys of the `details` dict per event, read from the call "
-             "sites. A key that goes away breaks whoever reads it; a key that is added breaks nobody. "
-             "(The English wording of the keys is guarded separately.)\n\n| Event | Keys in `details` |\n|---|---|\n")
+    t.append(
+        f"### `auth.on_security_event`\n\n{HOOK_TEXT}\n\nMeasured: "
+        f"`{_cell(file['TinySesam.attributes']['on_security_event']['value'])}`.\n\n"
+    )
+    t.append(
+        "### Payload of `on_security_event`\n\nThe keys of the `details` dict per event, read from the call "
+        "sites. A key that goes away breaks whoever reads it; a key that is added breaks nobody. "
+        "(The English wording of the keys is guarded separately.)\n\n| Event | Keys in `details` |\n|---|---|\n"
+    )
     for e in _start(file, "TinySesam.event_payload", "A"):
         key_name = ", ".join(f"`{k}`" for k in file["TinySesam.event_payload"][e]["keys"]) or "—"
         t.append(f"| `{e}` | {key_name} |\n")
@@ -316,69 +349,95 @@ def contract_sections(file: dict) -> str:
         "in [README.md](README.md). **Path and method are the promise.** Query and form parameter names are "
         "listed and guarded; the JSON bodies some routes read are not measured. `<admin>` is where the admin "
         "router is mounted (`admin_path`, default `/auth/admin`), `<oidc_callback_path>` is the field of that "
-        "name.\n\n")
-    t.append("### A · Forward, gate and provider paths — for reverse proxies, identity providers and the "
-             "health check\n\n"
-             "What a proxy (Caddy `forward_auth`, nginx `auth_request`, Traefik) and the application host's "
-             "`/.tinysesam/*` paths depend on, plus the paths other systems have registered by hand or poll: the "
-             "OIDC callback (`<oidc_callback_path>`), the SAML ACS and metadata paths and `/healthz` (the image's "
-             "health check). A break here resets the 1.0 clock, like any tier-A name. The "
-             "pages behind these routes (the sign-out page, the \"Signed out\" page) are HTML: their path, "
-             "method, status and redirect target are promised, their appearance is not.\n\n"
-             "#### Routes\n\n" + _route_table(file, "A"))
-    t.append("#### Responses\n\nObserved on probe instances; values are recorded where they are the contract "
-             "(`X-TinySesam-Reason`, `WWW-Authenticate`), of redirects only the path, of identity headers and "
-             "cookies only the names (tokens differ on every run).\n\n| Case | Response |\n|---|---|\n")
+        "name.\n\n"
+    )
+    t.append(
+        "### A · Forward, gate and provider paths — for reverse proxies, identity providers and the "
+        "health check\n\n"
+        "What a proxy (Caddy `forward_auth`, nginx `auth_request`, Traefik) and the application host's "
+        "`/.tinysesam/*` paths depend on, plus the paths other systems have registered by hand or poll: the "
+        "OIDC callback (`<oidc_callback_path>`), the SAML ACS and metadata paths and `/healthz` (the image's "
+        "health check). A break here resets the 1.0 clock, like any tier-A name. The "
+        'pages behind these routes (the sign-out page, the "Signed out" page) are HTML: their path, '
+        "method, status and redirect target are promised, their appearance is not.\n\n"
+        "#### Routes\n\n" + _route_table(file, "A")
+    )
+    t.append(
+        "#### Responses\n\nObserved on probe instances; values are recorded where they are the contract "
+        "(`X-TinySesam-Reason`, `WWW-Authenticate`), of redirects only the path, of identity headers and "
+        "cookies only the names (tokens differ on every run).\n\n| Case | Response |\n|---|---|\n"
+    )
     for n in _start(file, "http.forward", "A"):
         t.append(f"| {_cell(n)} | {_cell(file['http.forward'][n]['response'])} |\n")
     t.append("\n#### Headers, reasons, inputs, cookies\n\n")
     head_a = _atoms(file, "header", "A")
-    t.append("- **`X-TinySesam-*` headers** (request or response, see the table above): "
-             + ", ".join(f"`{h}`" for h in head_a) + ".\n")
-    t.append("- **Values of `X-TinySesam-Reason`:** " + ", ".join(f"`{r}`" for r in _atoms(file, "reason", "A"))
-             + " (`app-…` only with several OIDC clients).\n")
-    t.append("- **Request headers the forward and gate paths read** — what a proxy sets or passes on: "
-             + ", ".join(f"`{h}`" for h in _atoms(file, "request-header", "A"))
-             + ". The `Cookie` header is passed on as the browser sent it. Headers a browser sends on its own "
-             "(" + ", ".join(f"`{h}`" for h in _atoms(file, "request-header", "B"))
-             + ") are read as well but are tier B: no proxy has to set them.\n")
+    t.append(
+        "- **`X-TinySesam-*` headers** (request or response, see the table above): "
+        + ", ".join(f"`{h}`" for h in head_a)
+        + ".\n"
+    )
+    t.append(
+        "- **Values of `X-TinySesam-Reason`:** "
+        + ", ".join(f"`{r}`" for r in _atoms(file, "reason", "A"))
+        + " (`app-…` only with several OIDC clients).\n"
+    )
+    t.append(
+        "- **Request headers the forward and gate paths read** — what a proxy sets or passes on: "
+        + ", ".join(f"`{h}`" for h in _atoms(file, "request-header", "A"))
+        + ". The `Cookie` header is passed on as the browser sent it. Headers a browser sends on its own "
+        "("
+        + ", ".join(f"`{h}`" for h in _atoms(file, "request-header", "B"))
+        + ") are read as well but are tier B: no proxy has to set them.\n"
+    )
     t.append("- **Request parameters:** " + ", ".join(f"`{p}`" for p in _atoms(file, "request-param", "A")) + ".\n")
-    t.append("- **Cookies the gate sets itself** (host-only, fixed names): "
-             + ", ".join(f"`{c}`" for c in _atoms(file, "cookie", "A"))
-             + ". The gate token cookie is named by the configuration field `gate_cookie_name`.\n\n")
-    t.append(f"### B · Pages and API routes\n\nThe HTML pages (sign-in, registration, account, admin panel, the "
-             f"pages behind e-mailed links), the JSON routes of the account and admin APIs, the passkey, OIDC "
-             f"and SAML routes (except the provider paths above) and the gateway's own `/`. Path and method are promised with the "
-             f"weaker B promise: removed or renamed only after the CHANGELOG has announced it under “Deprecated” "
-             f"for two minor versions (a route cannot raise a Python warning). The HTML of a page is **not** "
-             f"promised, nor its look.\n\n"
-             f"{_route_table(file, 'B')}")
+    t.append(
+        "- **Cookies the gate sets itself** (host-only, fixed names): "
+        + ", ".join(f"`{c}`" for c in _atoms(file, "cookie", "A"))
+        + ". The gate token cookie is named by the configuration field `gate_cookie_name`.\n\n"
+    )
+    t.append(
+        f"### B · Pages and API routes\n\nThe HTML pages (sign-in, registration, account, admin panel, the "
+        f"pages behind e-mailed links), the JSON routes of the account and admin APIs, the passkey, OIDC "
+        f"and SAML routes (except the provider paths above) and the gateway's own `/`. Path and method are promised with the "
+        f"weaker B promise: removed or renamed only after the CHANGELOG has announced it under “Deprecated” "
+        f"for two minor versions (a route cannot raise a Python warning). The HTML of a page is **not** "
+        f"promised, nor its look.\n\n"
+        f"{_route_table(file, 'B')}"
+    )
     b_head = _atoms(file, "header", "B")
     if b_head:
         t.append("Hints to the account page's script, tier B: " + ", ".join(f"`{h}`" for h in b_head) + ".\n\n")
     # --- security log ---
     logger = _start(file, "log.loggers", "A")
     lines = _start(file, "log.lines", "A")
-    t.append("## A · Security log — for fail2ban and log shipping\n\n"
-             "What a filter matches. **Promised:** the logger names, the format of the log file, the event word "
-             "at the start of a line, the key names in their order, and the literal values below. **Not "
-             "promised:** anything after the keys (free text), the values of `user=`, `ip=` and of a `reason=` "
-             "that is not listed, and every line that does not start with one of these event words.\n\n"
-             "- **Loggers:** " + ", ".join(f"`{n}`" for n in logger) + " (`tinysesam.security` is the one the "
-             "filters read; `security_log` in the configuration writes it to a file).\n")
+    t.append(
+        "## A · Security log — for fail2ban and log shipping\n\n"
+        "What a filter matches. **Promised:** the logger names, the format of the log file, the event word "
+        "at the start of a line, the key names in their order, and the literal values below. **Not "
+        "promised:** anything after the keys (free text), the values of `user=`, `ip=` and of a `reason=` "
+        "that is not listed, and every line that does not start with one of these event words.\n\n"
+        "- **Loggers:** " + ", ".join(f"`{n}`" for n in logger) + " (`tinysesam.security` is the one the "
+        "filters read; `security_log` in the configuration writes it to a file).\n"
+    )
     for z in lines:
         if z.startswith("format:"):
             t.append(f"- **Format of the log file:** `{z.split(':', 1)[1]}`\n")
-    t.append("- **Lines** (level, event word, `|`, keys in order; `event` words: "
-             + ", ".join(f"`{z.split(':', 1)[1]}`" for z in lines if z.startswith("event:")) + "):\n")
+    t.append(
+        "- **Lines** (level, event word, `|`, keys in order; `event` words: "
+        + ", ".join(f"`{z.split(':', 1)[1]}`" for z in lines if z.startswith("event:"))
+        + "):\n"
+    )
     for z in lines:
         if z.startswith("line:"):
             t.append(f"  - `{z.split(':', 1)[1]}`\n")
-    t.append("- **Literal values** of `method=`, `reason=`, `unban=`: "
-             + ", ".join(f"`{z.split(':', 1)[1]}`" for z in lines if z.startswith("value:")) + ".\n\n"
-             "The shipped fail2ban filters in `deploy/fail2ban/` are held against exactly these lines by "
-             "`tests/test_fail2ban_reason.py`. Audit event names (`login_fail`, `forward_denied`, …) are in the "
-             "audit log, not here, and are not part of this promise.\n\n")
+    t.append(
+        "- **Literal values** of `method=`, `reason=`, `unban=`: "
+        + ", ".join(f"`{z.split(':', 1)[1]}`" for z in lines if z.startswith("value:"))
+        + ".\n\n"
+        "The shipped fail2ban filters in `deploy/fail2ban/` are held against exactly these lines by "
+        "`tests/test_fail2ban_reason.py`. Audit event names (`login_fail`, `forward_denied`, …) are in the "
+        "audit log, not here, and are not part of this promise.\n\n"
+    )
     return "".join(t)
 
 
@@ -395,34 +454,50 @@ def build() -> str:
         return st.get(area, {}).get(name)
 
     methods = [(n, f) for n, f in inspect.getmembers(TinySesam, callable) if not n.startswith("_")]
-    properties = [(n, p) for n, p in inspect.getmembers_static(
-                         TinySesam, lambda w: isinstance(w, property)) if not n.startswith("_")]
-    constants = sorted(n for n, w in vars(TinySesam).items()
-                        if not n.startswith("_") and not callable(w)
-                        and not isinstance(w, (property, staticmethod, classmethod)))
-    presets = [(n, f) for n, f in inspect.getmembers(TinySesamConfig, callable)
-               if not n.startswith("_")]
+    properties = [
+        (n, p)
+        for n, p in inspect.getmembers_static(TinySesam, lambda w: isinstance(w, property))
+        if not n.startswith("_")
+    ]
+    constants = sorted(
+        n
+        for n, w in vars(TinySesam).items()
+        if not n.startswith("_") and not callable(w) and not isinstance(w, (property, staticmethod, classmethod))
+    )
+    presets = [(n, f) for n, f in inspect.getmembers(TinySesamConfig, callable) if not n.startswith("_")]
     fields = list(TinySesamConfig.__dataclass_fields__)
     exports = sorted(getattr(package, "__all__", None) or [n for n in dir(package) if not n.startswith("_")])
     # Error types including their hierarchy. Why generated and not merely told in the READMEs:
     # `api_surface.json` freezes names and SIGNATURES — which type a method RAISES, it does not
     # see. A change like "totp_begin now raises StateError" thus stayed invisible,
     # although it hits every caller that catches the old type (follow-up to B2-1).
-    types = [(n, k) for n, k in vars(error_module).items()
-             if isinstance(k, type) and issubclass(k, error_module.TinySesamError)]
+    types = [
+        (n, k)
+        for n, k in vars(error_module).items()
+        if isinstance(k, type) and issubclass(k, error_module.TinySesamError)
+    ]
     types.sort(key=lambda kv: (len(kv[1].__mro__), kv[0]))
     note = comments(TinySesam)
 
     # Whatever has no tier stands visibly at the end — instead of silently landing in A.
-    result_type = [(area, n) for area, (type_name, _) in RESULT_TYPES.items()
-                   for n in ([f.name for f in dataclasses.fields(type_name)] + ["REASONS"]
-                             + [m for m, _ in inspect.getmembers(type_name, inspect.isfunction)
-                                if not m.startswith("_")])]
-    all_items = ([("TinySesam", n) for n, _ in methods] + [("TinySesam.properties", n) for n, _ in properties]
-            + [("TinySesam.constants", n) for n in constants]
-            + [("TinySesamConfig.methods", n) for n, _ in presets]
-            + [("TinySesamConfig.fields", n) for n in fields] + [("exports", n) for n in exports]
-            + result_type)
+    result_type = [
+        (area, n)
+        for area, (type_name, _) in RESULT_TYPES.items()
+        for n in (
+            [f.name for f in dataclasses.fields(type_name)]
+            + ["REASONS"]
+            + [m for m, _ in inspect.getmembers(type_name, inspect.isfunction) if not m.startswith("_")]
+        )
+    ]
+    all_items = (
+        [("TinySesam", n) for n, _ in methods]
+        + [("TinySesam.properties", n) for n, _ in properties]
+        + [("TinySesam.constants", n) for n in constants]
+        + [("TinySesamConfig.methods", n) for n, _ in presets]
+        + [("TinySesamConfig.fields", n) for n in fields]
+        + [("exports", n) for n in exports]
+        + result_type
+    )
     file = base()
     all_items += [(b, n) for b in CONTRACT_AREAS for n in (file.get(b) or {})]
     all_items += [("gate_client", n) for n in (file.get("gate_client") or {})]
@@ -431,7 +506,8 @@ def build() -> str:
 
     for name in BLOCKS + FURTHER_BLOCKS:
         assert from_("TinySesam", name) == "A", (
-            f"{name} is not tier A — the sentence on your own pages names it as the safe way")
+            f"{name} is not tier A — the sentence on your own pages names it as the safe way"
+        )
 
     parts = [HEAD]
     for s, (title, was, promise) in TIERS.items():
@@ -451,7 +527,7 @@ def build() -> str:
         "**English, names as well as values** (since 0.22.0, without alias): The names of tiers A and B, "
         "their parameters and the keys and values they return or accept — "
         "result dicts, the `details` passed to `on_security_event`, the context of your own pages "
-        "(`ctx[\"prefix\"]`, `ctx[\"purpose\"]`), the JSON responses of the routes, the kinds of "
+        '(`ctx["prefix"]`, `ctx["purpose"]`), the JSON responses of the routes, the kinds of '
         "API keys (`automation`, `human`). Since the last breaking pass before the freeze (PO decision "
         "2026-10-29) the same holds for what operators and proxies read — query and form parameters, header and "
         "cookie names, logger names, the event words and keys of the security log, message ids — and audit "
@@ -465,90 +541,142 @@ def build() -> str:
         "below. For these entries the tier-A clock starts with the release that introduces them, not with "
         "0.22.0; the names above keep theirs.\n\n"
         "**Your own login, step-up and password pages** use the building blocks "
-        + ", ".join(f"`{n}`" for n in BLOCKS) + ", " + ", ".join(f"`{n}`" for n in FURTHER_BLOCKS)
+        + ", ".join(f"`{n}`" for n in BLOCKS)
+        + ", "
+        + ", ".join(f"`{n}`" for n in FURTHER_BLOCKS)
         + " (tier A): the same methods the built-in routes call, so they throttle, count and lock alike.\n\n"
         "**`auth.store` is internals**: the storage layer of the built-in routes, "
         "without tier, without promise and without transition period — its methods can change with every "
         "release. What an app needs is listed below as a method of `TinySesam` (e.g. "
         "`set_disabled` instead of `auth.store.set_disabled`).\n\n"
         f"**Status:** {' · '.join(f'{s} {n}' for s, n in number.items())} names"
-        + (f", {len(without)} without tier" if without else "") + ".\n\n")
+        + (f", {len(without)} without tier" if without else "")
+        + ".\n\n"
+    )
 
     for s in ("A", "B"):
         title = f"{s} · "
-        parts.append(_section(
-            f"{title}Methods of `TinySesam`",
-            [f"### `{n}{signature(f)}`\n\n{first_sentence(f)}\n\n"
-             for n, f in methods if from_("TinySesam", n) == s]))
+        parts.append(
+            _section(
+                f"{title}Methods of `TinySesam`",
+                [
+                    f"### `{n}{signature(f)}`\n\n{first_sentence(f)}\n\n"
+                    for n, f in methods
+                    if from_("TinySesam", n) == s
+                ],
+            )
+        )
         # Properties (frozen since 0.20.1 like the methods): The cookie names are the
         # documented replacement API for fixed names — a page that withholds them sends
         # integrators back into the source code.
-        parts.append(_section(
-            f"{title}Properties of `TinySesam`",
-            [f"### `{n}` — Property `{signature(p.fget)[2:].strip()}`\n\n{first_sentence(p)}\n\n"
-             for n, p in properties if from_("TinySesam.properties", n) == s],
-            "Read without parentheses (`auth.csrf_cookie_name`). Computed at runtime: They follow "
-            "the configuration, even if `cfg` is changed after setup.\n\n"))
-        parts.append(_section(
-            f"{title}Constants of `TinySesam`",
-            [f"### `{n}` — Constant\n\n{sentence(note.get(n, ''))}\n\n{value(getattr(TinySesam, n))}\n\n"
-             for n in constants if from_("TinySesam.constants", n) == s],
-            "Class attributes, read as `TinySesam.NAME` or `auth.NAME`. The value is part "
-            "of the promise — the guard pins it down.\n\n"))
+        parts.append(
+            _section(
+                f"{title}Properties of `TinySesam`",
+                [
+                    f"### `{n}` — Property `{signature(p.fget)[2:].strip()}`\n\n{first_sentence(p)}\n\n"
+                    for n, p in properties
+                    if from_("TinySesam.properties", n) == s
+                ],
+                "Read without parentheses (`auth.csrf_cookie_name`). Computed at runtime: They follow "
+                "the configuration, even if `cfg` is changed after setup.\n\n",
+            )
+        )
+        parts.append(
+            _section(
+                f"{title}Constants of `TinySesam`",
+                [
+                    f"### `{n}` — Constant\n\n{sentence(note.get(n, ''))}\n\n{value(getattr(TinySesam, n))}\n\n"
+                    for n in constants
+                    if from_("TinySesam.constants", n) == s
+                ],
+                "Class attributes, read as `TinySesam.NAME` or `auth.NAME`. The value is part "
+                "of the promise — the guard pins it down.\n\n",
+            )
+        )
         # The fields of tier A are listed in full in CONFIGURATION.md; here only the exceptions.
         own_fields = [f for f in fields if from_("TinySesamConfig.fields", f) == s]
-        parts.append(_section(
-            f"{title}`TinySesamConfig`",
-            (["Fields of this tier (meaning in [CONFIGURATION.md](CONFIGURATION.md)): "
-              + ", ".join(f"`{f}`" for f in own_fields) + ".\n\n"]
-             if own_fields and s != "A" else [])
-            + [f"### `TinySesamConfig.{n}{signature(f)}`\n\n{first_sentence(f)}\n\n"
-               for n, f in presets if from_("TinySesamConfig.methods", n) == s],
-            "`TinySesamConfig` is a dataclass and stays one: `dataclasses.fields("
-            "TinySesamConfig)` lists every field. Presets set bundles of these fields, "
-            "individual ones can be overridden via `**overrides`.\n\n" if s == "A" else ""))
+        parts.append(
+            _section(
+                f"{title}`TinySesamConfig`",
+                (
+                    [
+                        "Fields of this tier (meaning in [CONFIGURATION.md](CONFIGURATION.md)): "
+                        + ", ".join(f"`{f}`" for f in own_fields)
+                        + ".\n\n"
+                    ]
+                    if own_fields and s != "A"
+                    else []
+                )
+                + [
+                    f"### `TinySesamConfig.{n}{signature(f)}`\n\n{first_sentence(f)}\n\n"
+                    for n, f in presets
+                    if from_("TinySesamConfig.methods", n) == s
+                ],
+                "`TinySesamConfig` is a dataclass and stays one: `dataclasses.fields("
+                "TinySesamConfig)` lists every field. Presets set bundles of these fields, "
+                "individual ones can be overridden via `**overrides`.\n\n"
+                if s == "A"
+                else "",
+            )
+        )
         own_types = [(n, k) for n, k in types if from_("exports", n) == s]
-        parts.append(_section(
-            f"{title}Error types",
-            [f"### `{n}` (inherits from {', '.join(f'`{b.__name__}`' for b in k.__bases__)})\n\n"
-             f"{first_sentence(k)}\n\n" for n, k in own_types],
-            "Exported from `tinysesam`. Each additionally inherits from the built-in type it "
-            "replaces — existing `except ValueError` / `except RuntimeError` keeps "
-            "catching, it only becomes distinguishable. **Nobody checks the message text:** it "
-            "is translated and may change; the types here and the attributes on them "
-            "are the promise.\n\n"))
+        parts.append(
+            _section(
+                f"{title}Error types",
+                [
+                    f"### `{n}` (inherits from {', '.join(f'`{b.__name__}`' for b in k.__bases__)})\n\n"
+                    f"{first_sentence(k)}\n\n"
+                    for n, k in own_types
+                ],
+                "Exported from `tinysesam`. Each additionally inherits from the built-in type it "
+                "replaces — existing `except ValueError` / `except RuntimeError` keeps "
+                "catching, it only becomes distinguishable. **Nobody checks the message text:** it "
+                "is translated and may change; the types here and the attributes on them "
+                "are the promise.\n\n",
+            )
+        )
         for area, (type_name, heading) in RESULT_TYPES.items():
             if s == "A" and from_("exports", area) == "A":
-                parts.append(result_type_section(type_name, heading,
-                                                   lambda n, b=area: from_(b, n)))
-        remaining = [n for n in exports if from_("exports", n) == s and n not in dict(types)
-                   and n not in RESULT_TYPES]
+                parts.append(result_type_section(type_name, heading, lambda n, b=area: from_(b, n)))
+        remaining = [n for n in exports if from_("exports", n) == s and n not in dict(types) and n not in RESULT_TYPES]
         classes = [n for n in remaining if not inspect.isfunction(getattr(package, n))]
-        parts.append(_section(
-            f"{title}Further exports of `tinysesam`",
-            (["".join(f"- `{n}`\n" for n in classes) + "\n"] if classes else [])
-            + [f"### `tinysesam.{n}{signature(getattr(package, n))}`\n\n"
-               f"{first_sentence(getattr(package, n))}\n\n"
-               for n in remaining if inspect.isfunction(getattr(package, n))]))
+        parts.append(
+            _section(
+                f"{title}Further exports of `tinysesam`",
+                (["".join(f"- `{n}`\n" for n in classes) + "\n"] if classes else [])
+                + [
+                    f"### `tinysesam.{n}{signature(getattr(package, n))}`\n\n{first_sentence(getattr(package, n))}\n\n"
+                    for n in remaining
+                    if inspect.isfunction(getattr(package, n))
+                ],
+            )
+        )
 
-        parts.append(_section(
-            f"{title}The gate client `tinysesam.gate_client`",
-            [gate_client_entry(n) for n in (file.get("gate_client") or {}) if from_("gate_client", n) == s],
-            "For Flask, Django and other WSGI/ASGI applications behind the gate (T-86); importable without FastAPI. "
-            "Members of a class are listed as `Class.member`.\n\n"))
+        parts.append(
+            _section(
+                f"{title}The gate client `tinysesam.gate_client`",
+                [gate_client_entry(n) for n in (file.get("gate_client") or {}) if from_("gate_client", n) == s],
+                "For Flask, Django and other WSGI/ASGI applications behind the gate (T-86); importable without FastAPI. "
+                "Members of a class are listed as `Class.member`.\n\n",
+            )
+        )
 
     parts.append(contract_sections(file))
 
     if without:
-        parts.append("## No tier\n\nThe guard `tests/test_api_surface.py` is red until these "
-                     "names carry a tier:\n\n"
-                     + "".join(f"- `{b}.{n}`\n" for b, n in without) + "\n")
+        parts.append(
+            "## No tier\n\nThe guard `tests/test_api_surface.py` is red until these "
+            "names carry a tier:\n\n" + "".join(f"- `{b}.{n}`\n" for b, n in without) + "\n"
+        )
 
-    parts.append(f"---\n\n{len(methods)} methods, {len(properties)} properties, "
-                 f"{len(constants)} constants, {len(presets)} methods of `TinySesamConfig`, "
-                 f"{len(exports)} exports, of which {len(types)} error types, {len(result_type)} names "
-                 "on the result types " + ", ".join(f"`{n}`" for n in RESULT_TYPES)
-                 + " — generated from the docstrings and `tests/api_surface.json`.\n")
+    parts.append(
+        f"---\n\n{len(methods)} methods, {len(properties)} properties, "
+        f"{len(constants)} constants, {len(presets)} methods of `TinySesamConfig`, "
+        f"{len(exports)} exports, of which {len(types)} error types, {len(result_type)} names "
+        "on the result types "
+        + ", ".join(f"`{n}`" for n in RESULT_TYPES)
+        + " — generated from the docstrings and `tests/api_surface.json`.\n"
+    )
     return "".join(parts)
 
 

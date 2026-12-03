@@ -13,8 +13,9 @@ from typing import Optional
 
 # ---------- OIDC link ----------
 def link_oidc(self, issuer, subject, user_id):
-    self._exec("INSERT OR REPLACE INTO oidc_identity(issuer, subject, user_id) VALUES (?,?,?)",
-               (issuer, subject, user_id))
+    self._exec(
+        "INSERT OR REPLACE INTO oidc_identity(issuer, subject, user_id) VALUES (?,?,?)", (issuer, subject, user_id)
+    )
 
 
 # ---------- First login and enrollment window (R3-1) ----------
@@ -24,8 +25,10 @@ def mark_first_login(self, user_id: int, now: int) -> bool:
     Return value: True if this call set it. The condition is in the SQL, not
     before it: two simultaneous sign-ins of the same account (two devices, two workers)
     would otherwise both read, both write, and the time would be the later one."""
-    return self._exec("UPDATE users SET first_login_at=? WHERE id=? AND first_login_at IS NULL",
-                      (now, user_id)).rowcount > 0
+    return (
+        self._exec("UPDATE users SET first_login_at=? WHERE id=? AND first_login_at IS NULL", (now, user_id)).rowcount
+        > 0
+    )
 
 
 def mark_login(self, user_id: int, now: int) -> bool:
@@ -34,8 +37,12 @@ def mark_login(self, user_id: int, now: int) -> bool:
     One transaction, the condition for the first time in the SQL (see `mark_first_login`). Returns True if this
     call set `first_login_at`."""
     with self._writing():
-        first = self.db.execute("UPDATE users SET first_login_at=? WHERE id=? AND first_login_at IS NULL",
-                                (now, user_id)).rowcount > 0
+        first = (
+            self.db.execute(
+                "UPDATE users SET first_login_at=? WHERE id=? AND first_login_at IS NULL", (now, user_id)
+            ).rowcount
+            > 0
+        )
         self.db.execute("UPDATE users SET last_login_at=? WHERE id=?", (now, user_id))
         self.db.commit()
     return first
@@ -48,11 +55,13 @@ def clear_sign_in_factors(self, user_id: int) -> dict:
     uid = int(user_id)
     # Literal statements, no table name from a variable: the deletion-path guard (N-8, test_audit_round2) reads
     # them and admits this method as a building block that deletes passkeys.
-    statements = (("password", "DELETE FROM password_cred WHERE user_id=?"),
-                  ("pin", "DELETE FROM pin_cred WHERE user_id=?"),
-                  ("totp", "DELETE FROM totp_cred WHERE user_id=?"),
-                  ("recovery_codes", "DELETE FROM recovery_code WHERE user_id=?"),
-                  ("passkeys", "DELETE FROM webauthn_cred WHERE user_id=?"))
+    statements = (
+        ("password", "DELETE FROM password_cred WHERE user_id=?"),
+        ("pin", "DELETE FROM pin_cred WHERE user_id=?"),
+        ("totp", "DELETE FROM totp_cred WHERE user_id=?"),
+        ("recovery_codes", "DELETE FROM recovery_code WHERE user_id=?"),
+        ("passkeys", "DELETE FROM webauthn_cred WHERE user_id=?"),
+    )
     with self._writing():
         counts = {kind: self.db.execute(sql, (uid,)).rowcount for kind, sql in statements}
         self.db.execute("UPDATE users SET password_must_change=0 WHERE id=?", (uid,))
@@ -91,9 +100,14 @@ def confirm_idp(self, user_id, asked_at: Optional[int] = None) -> bool:
     Return value: whether anything was written."""
     now = _store._now()
     asked = int(asked_at if asked_at is not None else now)
-    return self._exec(
-        "UPDATE users SET idp_confirmed_at=? WHERE id=? AND (idp_confirmed_at IS NULL "
-        "OR idp_confirmed_at > 0 OR -idp_confirmed_at < ?)", (now, user_id, asked)).rowcount > 0
+    return (
+        self._exec(
+            "UPDATE users SET idp_confirmed_at=? WHERE id=? AND (idp_confirmed_at IS NULL "
+            "OR idp_confirmed_at > 0 OR -idp_confirmed_at < ?)",
+            (now, user_id, asked),
+        ).rowcount
+        > 0
+    )
 
 
 def idp_refused(self, user_id) -> None:
@@ -106,8 +120,7 @@ def idp_refused(self, user_id) -> None:
 
 def oidc_session_handle(self, client, old_encrypted) -> Optional[str]:
     """TODAY's handle of the session whose row carries this (encrypted) token."""
-    r = self._one("SELECT token_hash FROM oidc_session WHERE client=? AND refresh=?",
-                  (client, old_encrypted))
+    r = self._one("SELECT token_hash FROM oidc_session WHERE client=? AND refresh=?", (client, old_encrypted))
     return r["token_hash"] if r else None
 
 
@@ -124,13 +137,14 @@ def get_oidc_user(self, issuer, subject) -> Optional[int]:
 # ---------- Federated identities via a stable identifier (F-11) ----------
 def link_federated(self, source: str, identifier: str, user_id: int, now: int) -> None:
     """Bind a foreign identity to a local account (or renew the binding)."""
-    self._exec("INSERT OR REPLACE INTO federated_identity(source, identifier, user_id, bound_at)"
-               " VALUES (?,?,?,?)", (source, identifier, user_id, now))
+    self._exec(
+        "INSERT OR REPLACE INTO federated_identity(source, identifier, user_id, bound_at) VALUES (?,?,?,?)",
+        (source, identifier, user_id, now),
+    )
 
 
 def get_federated_user(self, source: str, identifier: str) -> Optional[int]:
-    r = self._one("SELECT user_id FROM federated_identity WHERE source=? AND identifier=?",
-                  (source, identifier))
+    r = self._one("SELECT user_id FROM federated_identity WHERE source=? AND identifier=?", (source, identifier))
     return r["user_id"] if r else None
 
 
@@ -140,16 +154,19 @@ def get_federated_identifier(self, source: str, user_id: int) -> Optional[str]:
     The way back is the actual bolt: if an account already carries an identifier, it must
     **not** be bound to a second one. That is exactly what would happen if a deleted account
     were recreated under the same name in the directory."""
-    r = self._one("SELECT identifier FROM federated_identity WHERE source=? AND user_id=?",
-                  (source, user_id))
+    r = self._one("SELECT identifier FROM federated_identity WHERE source=? AND user_id=?", (source, user_id))
     return r["identifier"] if r else None
 
 
 def has_foreign_identity(self, user_id: int) -> bool:
     """Is this account bound to any foreign identity (OIDC, LDAP, SAML)?"""
-    return bool(self._one("SELECT 1 FROM oidc_identity WHERE user_id=? "
-                          "UNION ALL SELECT 1 FROM federated_identity WHERE user_id=? LIMIT 1",
-                          (user_id, user_id)))
+    return bool(
+        self._one(
+            "SELECT 1 FROM oidc_identity WHERE user_id=? "
+            "UNION ALL SELECT 1 FROM federated_identity WHERE user_id=? LIMIT 1",
+            (user_id, user_id),
+        )
+    )
 
 
 #: The origins an account can have, in the order they are shown (T-99, ADR-18).
@@ -178,7 +195,9 @@ def account_sources(self, user_ids=None) -> dict:
         "(EXISTS (SELECT 1 FROM password_cred p WHERE p.user_id = u.id) "
         " OR EXISTS (SELECT 1 FROM webauthn_cred w WHERE w.user_id = u.id) "
         " OR EXISTS (SELECT 1 FROM pin_cred n WHERE n.user_id = u.id)) AS own "
-        "FROM users u" + where, args)
+        "FROM users u" + where,
+        args,
+    )
     out = {}
     for r in rows:
         found = {s for s in ("oidc", "saml", "ldap") if r[s]}
@@ -198,8 +217,9 @@ def unlink_oidc(self, user_id: int) -> tuple:
     uid = int(user_id)
     with self._writing():
         released = self.db.execute("DELETE FROM oidc_identity WHERE user_id=?", (uid,)).rowcount
-        dropped = self.db.execute("DELETE FROM oidc_session WHERE token_hash IN "
-                                  "(SELECT token_hash FROM session WHERE user_id=?)", (uid,)).rowcount
+        dropped = self.db.execute(
+            "DELETE FROM oidc_session WHERE token_hash IN (SELECT token_hash FROM session WHERE user_id=?)", (uid,)
+        ).rowcount
         self.db.commit()
         self._written = time.monotonic()
     return released, dropped
@@ -215,14 +235,15 @@ def close_name_binding(self, source: str, user_id: int) -> None:
 
 def name_binding_closed(self, source: str, user_id: int) -> bool:
     """Has the person released this source's identity themselves (`close_name_binding`)?"""
-    return self._one("SELECT 1 AS x FROM name_binding WHERE source=? AND user_id=? AND until = 0",
-                     (source, int(user_id))) is not None
+    return (
+        self._one("SELECT 1 AS x FROM name_binding WHERE source=? AND user_id=? AND until = 0", (source, int(user_id)))
+        is not None
+    )
 
 
 def unlink_federated(self, source: str, user_id: int) -> int:
     """Release the binding of an account for a source (operator path after a move)."""
-    return self._exec("DELETE FROM federated_identity WHERE source=? AND user_id=?",
-                      (source, user_id)).rowcount
+    return self._exec("DELETE FROM federated_identity WHERE source=? AND user_id=?", (source, user_id)).rowcount
 
 
 def rebind(self, source: str, identifier: str, user_id: int, now: int) -> bool:
@@ -239,12 +260,15 @@ def rebind(self, source: str, identifier: str, user_id: int, now: int) -> bool:
         occupied = self.db.execute(
             "SELECT 1 FROM federated_identity WHERE source=? AND (identifier=? OR "
             "(user_id=? AND substr(identifier, 1, ?) <> ?)) LIMIT 1",
-            (source, identifier, user_id, len(self.WITHOUT_IDENTIFIER), self.WITHOUT_IDENTIFIER)).fetchone()
+            (source, identifier, user_id, len(self.WITHOUT_IDENTIFIER), self.WITHOUT_IDENTIFIER),
+        ).fetchone()
         if occupied is not None:
             return False
         self.db.execute("DELETE FROM federated_identity WHERE source=? AND user_id=?", (source, user_id))
-        self.db.execute("INSERT INTO federated_identity(source, identifier, user_id, bound_at) "
-                        "VALUES (?,?,?,?)", (source, identifier, user_id, now))
+        self.db.execute(
+            "INSERT INTO federated_identity(source, identifier, user_id, bound_at) VALUES (?,?,?,?)",
+            (source, identifier, user_id, now),
+        )
         self.db.execute("DELETE FROM name_binding WHERE source=? AND user_id=?", (source, user_id))
         self.db.commit()
         self._written = time.monotonic()
@@ -259,19 +283,25 @@ def without_binding(self, source: str) -> list:
         "SELECT u.*, EXISTS (SELECT 1 FROM password_cred p WHERE p.user_id = u.id) AS has_password "
         "FROM users u WHERE u.is_service = 0 AND NOT EXISTS (SELECT 1 FROM federated_identity f "
         "WHERE f.source = ? AND f.user_id = u.id AND substr(f.identifier, 1, ?) <> ?) ORDER BY u.id",
-        (source, len(self.WITHOUT_IDENTIFIER), self.WITHOUT_IDENTIFIER))
+        (source, len(self.WITHOUT_IDENTIFIER), self.WITHOUT_IDENTIFIER),
+    )
 
 
 def open_name_binding(self, source: str, user_id: int, until: int) -> None:
     """Open the binding via the name for this account until `bis` (G1, `federation_unbind`)."""
-    self._exec("INSERT OR REPLACE INTO name_binding(source, user_id, until) VALUES (?,?,?)",
-               (source, user_id, int(until)))
+    self._exec(
+        "INSERT OR REPLACE INTO name_binding(source, user_id, until) VALUES (?,?,?)", (source, user_id, int(until))
+    )
 
 
 def name_binding_unclosed(self, source: str, user_id: int, now: int) -> bool:
     """Has the operator opened the binding via the name for this account (and is it still running)?"""
-    return self._one("SELECT 1 AS x FROM name_binding WHERE source=? AND user_id=? AND until > ?",
-                     (source, user_id, int(now))) is not None
+    return (
+        self._one(
+            "SELECT 1 AS x FROM name_binding WHERE source=? AND user_id=? AND until > ?", (source, user_id, int(now))
+        )
+        is not None
+    )
 
 
 def name_binding_close(self, source: str, user_id: int) -> None:

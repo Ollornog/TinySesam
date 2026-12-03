@@ -11,6 +11,7 @@ in the panel ("Take over for …"). Taking over is a deliberate act: only accoun
 through (no application yet, no administrator, owner, service account or delegate, at least one role, all in the
 application's allowlist) — never because an account happens to hold one of its roles. Like `passwd` and `delete`, the
 command works on the database file and starts no TinySesam (no first-admin token, no demo seeding)."""
+
 from __future__ import annotations
 
 import argparse
@@ -39,6 +40,7 @@ def _state(row) -> str:
 
 def _when(t) -> str:
     import datetime
+
     return datetime.datetime.fromtimestamp(int(t), datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
@@ -51,29 +53,43 @@ def _find(store, ref: str):
 
 def run(argv: list, *, prog: str, config_loader: Optional[Callable[[], Any]] = None) -> int:
     """The command for both entry points: the library loads `--config`, the gateway reads its environment."""
-    ap = argparse.ArgumentParser(prog=prog, description="Accounts of applications (account API): list them, take "
-                                                        "accounts over for an application, release them, cancel a "
-                                                        "deletion by the application.")
+    ap = argparse.ArgumentParser(
+        prog=prog,
+        description="Accounts of applications (account API): list them, take "
+        "accounts over for an application, release them, cancel a "
+        "deletion by the application.",
+    )
     sub = ap.add_subparsers(dest="action", required=True)
-    texts = {"list": "the accounts applications manage, with state and the end of a pending deletion",
-             "adopt": "hand accounts to an application — only those its allowlist covers completely",
-             "release": "take accounts away from an application (also from one that is no longer configured)",
-             "restore": "cancel a deletion by the application (also after its deadline, before the cleanup)"}
+    texts = {
+        "list": "the accounts applications manage, with state and the end of a pending deletion",
+        "adopt": "hand accounts to an application — only those its allowlist covers completely",
+        "release": "take accounts away from an application (also from one that is no longer configured)",
+        "restore": "cancel a deletion by the application (also after its deadline, before the cleanup)",
+    }
     for name, text in texts.items():
         p = sub.add_parser(name, help=text, description=text)
         p.add_argument("--db", default="", help="the database (default: db_path of the configuration)")
         if config_loader is None:
-            p.add_argument("--config", default="", required=name == "adopt",
-                           help="your configuration as module:attr or file.py:attr — a TinySesamConfig or a TinySesam "
-                                "(its configuration is taken); needed for adopt: the allowlist")
+            p.add_argument(
+                "--config",
+                default="",
+                required=name == "adopt",
+                help="your configuration as module:attr or file.py:attr — a TinySesamConfig or a TinySesam "
+                "(its configuration is taken); needed for adopt: the allowlist",
+            )
         if name in ("list", "adopt", "release"):
             p.add_argument("--app", default="", required=name != "list", help="the application id (apps[…])")
         if name in ("adopt", "release"):
             p.add_argument("--user", action="append", default=[], help="only this account: name or #<id> (repeat)")
             p.add_argument("--dry-run", action="store_true", help="say what would change, change nothing")
         if name == "adopt":
-            p.add_argument("--with-role", action="append", default=[], metavar="ROLE",
-                           help="only accounts holding this role (repeat: any of them)")
+            p.add_argument(
+                "--with-role",
+                action="append",
+                default=[],
+                metavar="ROLE",
+                help="only accounts holding this role (repeat: any of them)",
+            )
         if name == "restore":
             p.add_argument("user", nargs="+", help="the account: name or #<id>")
     a = ap.parse_args(argv)
@@ -83,6 +99,7 @@ def run(argv: list, *, prog: str, config_loader: Optional[Callable[[], Any]] = N
         cfg = config_loader()
     elif getattr(a, "config", ""):
         from ._diagnose import _load_config
+
         try:
             cfg = _load_config(a.config)
         except Exception as e:
@@ -96,6 +113,7 @@ def run(argv: list, *, prog: str, config_loader: Optional[Callable[[], Any]] = N
         print(f"No database at {db}.", file=sys.stderr)
         return 1
     from .store import Store
+
     store = Store(db)
     apps = _prov.normalize_apps(cfg) if cfg is not None else {}
 
@@ -119,8 +137,9 @@ def run(argv: list, *, prog: str, config_loader: Optional[Callable[[], Any]] = N
                 print(f"'{_z(ref)}': no account being deleted.", file=sys.stderr)
                 failed += 1
                 continue
-            store.audit_log("provision_restore", str(row["username"]), None,
-                            f"uid={int(row['id'])} by=operator source=cli")
+            store.audit_log(
+                "provision_restore", str(row["username"]), None, f"uid={int(row['id'])} by=operator source=cli"
+            )
             print(f"Deletion of '{_z(row['username'])}' (id {int(row['id'])}) cancelled.")
         return 1 if failed else 0
 
@@ -141,12 +160,16 @@ def run(argv: list, *, prog: str, config_loader: Optional[Callable[[], Any]] = N
                 print(f"would release #{int(row['id'])} {_z(row['username'])}")
                 continue
             if store.release_account(int(row["id"]), a.app):
-                store.audit_log("account_released", str(row["username"]), None,
-                                f"uid={int(row['id'])} app={a.app} source=cli")
+                store.audit_log(
+                    "account_released", str(row["username"]), None, f"uid={int(row['id'])} app={a.app} source=cli"
+                )
                 print(f"released #{int(row['id'])} {_z(row['username'])}")
                 done += 1
-        print(f"{len(rows)} account(s) {'would be ' if a.dry_run else ''}released from '{_z(a.app)}'"
-              + ("" if a.dry_run else f" ({done} changed)") + ".")
+        print(
+            f"{len(rows)} account(s) {'would be ' if a.dry_run else ''}released from '{_z(a.app)}'"
+            + ("" if a.dry_run else f" ({done} changed)")
+            + "."
+        )
         return 0
 
     # adopt
@@ -155,8 +178,10 @@ def run(argv: list, *, prog: str, config_loader: Optional[Callable[[], Any]] = N
         print(f"'{_z(a.app)}' is no application with provisioning in this configuration.", file=sys.stderr)
         return 1
     if not a.user and not a.with_role:
-        print("Name the accounts: --with-role ROLE and/or --user NAME — adopt never takes every account at once.",
-              file=sys.stderr)
+        print(
+            "Name the accounts: --with-role ROLE and/or --user NAME — adopt never takes every account at once.",
+            file=sys.stderr,
+        )
         return 2
     raw = getattr(cfg, "admin_delegates", None) or {}
     delegates = frozenset(r for r in raw if isinstance(r, str)) if isinstance(raw, dict) else frozenset()
@@ -186,8 +211,9 @@ def run(argv: list, *, prog: str, config_loader: Optional[Callable[[], Any]] = N
             taken += 1
             continue
         if store.adopt_account(int(row["id"]), app["id"]):
-            store.audit_log("account_adopted", str(row["username"]), None,
-                            f"uid={int(row['id'])} app={app['id']} source=cli")
+            store.audit_log(
+                "account_adopted", str(row["username"]), None, f"uid={int(row['id'])} app={app['id']} source=cli"
+            )
             print(f"adopted {label}")
             taken += 1
     print(f"{taken} account(s) {'would be ' if a.dry_run else ''}adopted for '{app['id']}', {skipped} skipped.")

@@ -17,6 +17,7 @@ Nothing of the request becomes a link target unchecked: the frame comes from the
 `safe_next` (a path or a host of `trusted_redirect_hosts`). An unknown application changes nothing — the page shows
 the tiles without a frame, so no answer tells configured from invented ids.
 """
+
 from __future__ import annotations
 
 import html
@@ -47,8 +48,13 @@ def context(auth, request, app: str, next_: str = "") -> dict:
     if back is None and next_:
         checked = auth.safe_next(next_, request)
         back = checked if checked and checked == next_ else None
-    return {"frame": frame, "area_app": app_id, "app_title": title,
-            "app_icon": icon if isinstance(icon, str) else None, "back": back}
+    return {
+        "frame": frame,
+        "area_app": app_id,
+        "app_title": title,
+        "app_icon": icon if isinstance(icon, str) else None,
+        "back": back,
+    }
 
 
 def heading(auth, ctx: dict, title: str) -> str:
@@ -56,8 +62,10 @@ def heading(auth, ctx: dict, title: str) -> str:
     name = ctx.get("app_title") or ""
     if not name:
         return f"<h1>{_e(title)}</h1>"
-    return (f"<div class=area-app>{_topbar.app_icon(ctx.get('app_icon'), 40, 'app-icon')}"
-            f"<span>{_e(name)}</span></div><h1>{_e(title)}</h1>")
+    return (
+        f"<div class=area-app>{_topbar.app_icon(ctx.get('app_icon'), 40, 'app-icon')}"
+        f"<span>{_e(name)}</span></div><h1>{_e(title)}</h1>"
+    )
 
 
 def back_link(auth, ctx: dict) -> str:
@@ -109,8 +117,14 @@ def tiles(auth, ctx: dict) -> list:
     if security:
         out.append(("security", t("bar.security"), " · ".join(states), security))
     if links.get("sessions"):
-        out.append(("sessions", t("acc.sessions"), t("area.sessions", n=(view.get("sessions") or {}).get("count", 0)),
-                    links["sessions"]))
+        out.append(
+            (
+                "sessions",
+                t("acc.sessions"),
+                t("area.sessions", n=(view.get("sessions") or {}).get("count", 0)),
+                links["sessions"],
+            )
+        )
     programs = view.get("programs") or {}
     target = links.get("devices") or links.get("services") or links.get("app_passwords")
     if target:
@@ -119,8 +133,14 @@ def tiles(auth, ctx: dict) -> list:
     approvals = view.get("approvals")
     if approvals is not None and links.get("approvals"):
         n = approvals.get("pending") or 0
-        out.append(("approvals", t("bar.approvals"), t("bar.approvals_n", n=n) if n else t("area.none_pending"),
-                    links["approvals"]))
+        out.append(
+            (
+                "approvals",
+                t("bar.approvals"),
+                t("bar.approvals_n", n=n) if n else t("area.none_pending"),
+                links["approvals"],
+            )
+        )
     if ctx.get("administers") and getattr(auth.cfg, "admin_ui_enabled", True):
         out.append(("admin", t("acc.admin"), t("area.admin_hint"), "__TS_P__" + auth.cfg.admin_path))
     return out
@@ -129,11 +149,11 @@ def tiles(auth, ctx: dict) -> list:
 def page(auth, ctx: dict) -> str:
     """The area page (template `area`, replaceable with `auth.set_template("area", fn)`)."""
     from . import templates as _templates
+
     t = auth.t
     body = [heading(auth, ctx, t("area.title")), "<nav class=tiles aria-label='" + _e(t("area.title")) + "'>"]
     for key, title, state, href in tiles(auth, ctx):
-        body.append(f"<a class=tile data-tile={key} href='{_e(href)}'><b>{_e(title)}</b>"
-                    f"<span>{_e(state)}</span></a>")
+        body.append(f"<a class=tile data-tile={key} href='{_e(href)}'><b>{_e(title)}</b><span>{_e(state)}</span></a>")
     body.append("</nav>")
     body.append(back_link(auth, ctx))
     content = f"<div class='card area'>{''.join(body)}</div>"

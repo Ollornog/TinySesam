@@ -5,6 +5,7 @@ host use (`_routes_forward`: `/.tinysesam/account.json`, `/.tinysesam/admin/acco
 of refusals (`_data_refused`): Fetch Metadata, a full browser session, the rate per account — each naming itself in
 `error`.
 """
+
 from __future__ import annotations
 
 from fastapi import Request
@@ -27,12 +28,16 @@ def add_routes(r, auth, cfg):
         if site in ("cross-site", "same-site"):
             return JSONResponse({"error": "cross_site"}, 403, headers=_DATA_HEADERS)
         if not viewer:
-            return JSONResponse({"authenticated": False, "signed_in": False, "error": "signed_out"}, 401,
-                                headers=_DATA_HEADERS)
+            return JSONResponse(
+                {"authenticated": False, "signed_in": False, "error": "signed_out"}, 401, headers=_DATA_HEADERS
+            )
         if not auth.rl.allow(f"{limit_key}:{int(viewer['id'])}", auth._ACCOUNT_JSON_PER_MINUTE, 60):
             auth._rejected(viewer["username"], auth.client_ip(request), reason, login=False)
-            return JSONResponse({"detail": auth.t("api.too_many"), "error": "rate_limited"}, 429,
-                                headers={**_DATA_HEADERS, "Retry-After": "60"})
+            return JSONResponse(
+                {"detail": auth.t("api.too_many"), "error": "rate_limited"},
+                429,
+                headers={**_DATA_HEADERS, "Retry-After": "60"},
+            )
         return None
 
     def _account_json(viewer, request: Request, app_host: str = "", app: str = ""):
@@ -47,11 +52,13 @@ def add_routes(r, auth, cfg):
         if refused is not None:
             return refused
         base = (security.normalize_base(str(cfg.base_url or "").strip()) or "").rstrip("/") or auth._prefix(request)
-        view = auth.account_overview(viewer, base=base, app_host=app_host or None, request=request,
-                                     app=app[:32] or None)
+        view = auth.account_overview(
+            viewer, base=base, app_host=app_host or None, request=request, app=app[:32] or None
+        )
         if view is None:
-            return JSONResponse({"authenticated": False, "signed_in": False, "error": "signed_out"}, 401,
-                                headers=_DATA_HEADERS)
+            return JSONResponse(
+                {"authenticated": False, "signed_in": False, "error": "signed_out"}, 401, headers=_DATA_HEADERS
+            )
         return JSONResponse({"signed_in": True, **view}, headers=_DATA_HEADERS)
 
     def _admin_json(viewer, request: Request, app_host: str):
@@ -63,7 +70,9 @@ def add_routes(r, auth, cfg):
             return refused
         base = (security.normalize_base(str(cfg.base_url or "").strip()) or "").rstrip("/") or auth._prefix(request)
         q = request.query_params
-        data = auth.admin_overview(viewer, app_host, base=base, limit=q.get("limit"), after=(q.get("after") or "")[:200])
+        data = auth.admin_overview(
+            viewer, app_host, base=base, limit=q.get("limit"), after=(q.get("after") or "")[:200]
+        )
         if data is None:
             return JSONResponse({"error": "forbidden"}, 403, headers=_DATA_HEADERS)
         return JSONResponse(data, headers=_DATA_HEADERS)

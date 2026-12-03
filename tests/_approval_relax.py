@@ -5,6 +5,7 @@ version inside `relaxed(name)` — two functions only where they are one rule (`
 comparison). The vector suite shows with them that every rule is measured by at least one vector, and that every
 attack vector carries one defect. They live here, in the tests, and never in the package.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -28,6 +29,7 @@ def _attacker_x() -> tuple[str, bytes]:
     import hashlib
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from tinysesam import gate
+
     seed = hashlib.sha256(b"tinysesam approval test vector key X").digest()
     public = gate.public_raw(Ed25519PrivateKey.from_private_bytes(seed))
     return gate.key_name_id(public), public
@@ -37,6 +39,7 @@ def _also_knows(extra):
     def select(parsed, keys):
         kid, public = extra()
         return public if parsed.kid == kid else _ORIGINAL["_select_key"](parsed, keys)
+
     return select
 
 

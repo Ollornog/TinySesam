@@ -13,6 +13,7 @@ choice from the system setting; the account menu of the top bar changes it). The
 layer `tinysesam`, so every `brand_css` rule wins over them whatever its selector: a plain `:root{…}` there
 holds in both modes, `html.dark{…}` / `html:not(.dark){…}` give a brand its own light and dark values.
 """
+
 import html
 from importlib import resources
 
@@ -79,10 +80,12 @@ TOKENS = """
 
 #: The built-in favicon (T-64): a rounded tile with a keyhole, the shape of the top bar's logo. A favicon cannot read the
 #: page's tokens, so its two colours live here: the light accent on a light tab, a lighter blue on a dark one.
-FAVICON_SVG = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><style>rect{fill:#2563eb}"
-               "@media(prefers-color-scheme:dark){rect{fill:#60a5fa}g{fill:#0f1115}}</style>"
-               "<rect width='32' height='32' rx='8'/><g fill='#fff'><circle cx='16' cy='13' r='4.5'/>"
-               "<path d='M14 15.5h4l1.4 8.5h-6.8z'/></g></svg>")
+FAVICON_SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><style>rect{fill:#2563eb}"
+    "@media(prefers-color-scheme:dark){rect{fill:#60a5fa}g{fill:#0f1115}}</style>"
+    "<rect width='32' height='32' rx='8'/><g fill='#fff'><circle cx='16' cy='13' r='4.5'/>"
+    "<path d='M14 15.5h4l1.4 8.5h-6.8z'/></g></svg>"
+)
 
 #: Optional adapter: derives every --ts-* token from the C22 design system's tokens, falling back to
 #: the defaults above (tinysesam/c22.css). Inlined when `c22_stylesheet` is set; paste it into
@@ -93,9 +96,11 @@ C22_ADAPTER = (resources.files(__package__) / "c22.css").read_text("utf-8")
 # localStorage `themeMode` ("light" | "dark"; no entry = the system setting). C22 leaves restoring it on page load
 # to the app's head script — TinySesam's pages do the same, with or without C22 (T-64). No C22 code runs on them.
 #: The light/dark restore for `<head>`: runs before the first paint, so nothing flashes.
-THEME_JS = ("(function(){var m=null;try{m=localStorage.getItem('themeMode')}catch(e){}"
-            "document.documentElement.classList.toggle('dark',m?m==='dark':"
-            "matchMedia('(prefers-color-scheme: dark)').matches)})()")
+THEME_JS = (
+    "(function(){var m=null;try{m=localStorage.getItem('themeMode')}catch(e){}"
+    "document.documentElement.classList.toggle('dark',m?m==='dark':"
+    "matchMedia('(prefers-color-scheme: dark)').matches)})()"
+)
 
 
 def theme_head() -> str:
@@ -110,7 +115,10 @@ def c22_css(cfg) -> str:
     # The C22 stylesheet is a whole component library: two of its global class rules share a name with
     # TinySesam's (`.card`, `.tabs` set flex columns), and its reset takes the underline off links — which
     # would leave a link recognisable by colour alone. Put back what TinySesam's pages rely on.
-    return (C22_ADAPTER + ".tsmain .card{display:block}.tsadmin .tabs{flex-direction:row}.tsmain a{text-decoration:underline}")
+    return (
+        C22_ADAPTER
+        + ".tsmain .card{display:block}.tsadmin .tabs{flex-direction:row}.tsmain a{text-decoration:underline}"
+    )
 
 
 def c22_head(cfg) -> str:

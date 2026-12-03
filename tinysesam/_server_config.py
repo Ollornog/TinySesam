@@ -16,6 +16,7 @@ The gateway's environment variables overlay the file (container habit): a variab
 stands for (`ENVIRONMENT_FIELDS`, the same names as `python -m tinysesam.gateway --help`); one that is not set changes
 nothing. Without `TINYSESAM_CONFIG` the gateway is configured by its environment variables exactly as before.
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -61,23 +62,25 @@ def _secret(where: str, value, sibling_file, env) -> str:
     if value in (None, ""):
         return ""
     if not isinstance(value, str):
-        raise FileError(f"{where}: a secret is text — \"env:NAME\" or {where}_file")
+        raise FileError(f'{where}: a secret is text — "env:NAME" or {where}_file')
     if not value.startswith(ENV_PREFIX):
-        raise FileError(f"{where}: a secret never stands in the file as a literal — write \"env:NAME\" (the value of "
-                        f"the environment variable NAME) or {where}_file = \"/run/secrets/…\"")
-    name = value[len(ENV_PREFIX):].strip()
+        raise FileError(
+            f'{where}: a secret never stands in the file as a literal — write "env:NAME" (the value of '
+            f'the environment variable NAME) or {where}_file = "/run/secrets/…"'
+        )
+    name = value[len(ENV_PREFIX) :].strip()
     if not name:
-        raise FileError(f"{where}: \"env:\" needs the name of an environment variable")
+        raise FileError(f'{where}: "env:" needs the name of an environment variable')
     resolved = env.get(name)
     if resolved is None:
-        raise FileError(f"{where}: the environment variable {name} (named by \"env:{name}\") is not set")
+        raise FileError(f'{where}: the environment variable {name} (named by "env:{name}") is not set')
     return resolved
 
 
 def _clients(raw, env) -> dict:
     """`oidc_clients`: host → entry, each `client_secret` through the secret rule."""
     if not isinstance(raw, dict):
-        raise FileError("oidc_clients: a table of hosts, e.g. [oidc_clients.\"app.example.com\"]")
+        raise FileError('oidc_clients: a table of hosts, e.g. [oidc_clients."app.example.com"]')
     out = {}
     for host, entry in raw.items():
         if not isinstance(entry, dict):
@@ -95,6 +98,7 @@ def _clients(raw, env) -> dict:
 def values_from_file(path: str, env=None) -> dict:
     """The field values a file sets — secrets resolved, nothing defaulted. Raises `FileError`."""
     import tomllib
+
     env = os.environ if env is None else env
     try:
         with open(path, "rb") as fh:
@@ -111,8 +115,10 @@ def values_from_file(path: str, env=None) -> dict:
         for key in unknown:
             near = difflib.get_close_matches(key, sorted(known | secret_files), n=1)
             hints.append(f"{key!r}" + (f" (did you mean {near[0]!r}?)" if near else ""))
-        raise FileError(f"{path}: not a field of TinySesamConfig: {', '.join(hints)} — the keys are the field names "
-                        "in CONFIGURATION.md")
+        raise FileError(
+            f"{path}: not a field of TinySesamConfig: {', '.join(hints)} — the keys are the field names "
+            "in CONFIGURATION.md"
+        )
     values = {k: v for k, v in raw.items() if k in known and k not in SECRET_FIELDS}
     for name in SECRET_FIELDS:
         if name in raw or f"{name}_file" in raw:

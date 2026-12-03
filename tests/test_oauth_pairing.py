@@ -6,6 +6,7 @@ by the person's browser itself (`Sec-Fetch-Site: none`), the same account signed
 Every block pins one rule; most of them are about what does NOT skip the page and does NOT spend the consent. The
 mutation that turns each red is listed in the PR.
 """
+
 import base64
 import concurrent.futures
 import hashlib
@@ -42,11 +43,20 @@ def ok(msg):
 
 def make(**over):
     d = tempfile.mkdtemp()
-    cfg = dict(db_path=os.path.join(d, "t.db"), base_url=BASE, cookie_secure=False, passkey_enabled=False,
-               forward_auth_enabled=True, oauth_enabled=True, oauth_resources=[RESOURCE, RESOURCE2],
-               oauth_pairing_consent_enabled=True, apikey_enabled=True,
-               forward_apps={"app.example.com": {"name": "Doc Hub"}},
-               trusted_redirect_hosts=["app.example.com"], lang="en")
+    cfg = dict(
+        db_path=os.path.join(d, "t.db"),
+        base_url=BASE,
+        cookie_secure=False,
+        passkey_enabled=False,
+        forward_auth_enabled=True,
+        oauth_enabled=True,
+        oauth_resources=[RESOURCE, RESOURCE2],
+        oauth_pairing_consent_enabled=True,
+        apikey_enabled=True,
+        forward_apps={"app.example.com": {"name": "Doc Hub"}},
+        trusted_redirect_hosts=["app.example.com"],
+        lang="en",
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -76,8 +86,9 @@ def browser(uid, age=0):
     tok = auth.store.create_session(uid, 86400, True, "password", factors=["password"])
     if age:
         then = int(time.time()) - age
-        auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                         (then, then, auth.store.session_hash(tok)))
+        auth.store._exec(
+            "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok))
+        )
     c.cookies.set(auth.session_cookie_name, tok)
     c.get("/auth/account")
     return c
@@ -92,7 +103,9 @@ def fresh_budget():
 
 def create(c, **body):
     fresh_budget()
-    return c.post("/auth/oauth/pairing", json=body, headers={"X-CSRF-Token": c.cookies.get(auth.csrf_cookie_name) or ""})
+    return c.post(
+        "/auth/oauth/pairing", json=body, headers={"X-CSRF-Token": c.cookies.get(auth.csrf_cookie_name) or ""}
+    )
 
 
 def redeem(code, c=None):
@@ -101,8 +114,10 @@ def redeem(code, c=None):
 
 
 def register(c, uris=None, name="Claude Code"):
-    r = c.post("/auth/oauth/register", json={"client_name": name, "redirect_uris": uris or [CB],
-                                             "token_endpoint_auth_method": "none"})
+    r = c.post(
+        "/auth/oauth/register",
+        json={"client_name": name, "redirect_uris": uris or [CB], "token_endpoint_auth_method": "none"},
+    )
     assert r.status_code == 201, r.text
     return r.json()["client_id"]
 
@@ -114,12 +129,19 @@ def pkce():
 
 def authorize(c, cid, challenge, headers=NONE, redirect_uri=CB, resource=RESOURCE, **extra):
     """/authorize as Claude Code sends it (prompt=consent, mcp offline_access, resource) → the consent URL."""
-    params = {"response_type": "code", "client_id": cid, "redirect_uri": redirect_uri, "code_challenge": challenge,
-              "code_challenge_method": "S256", "state": "st-1", "scope": "mcp offline_access", "resource": resource,
-              "prompt": "consent"}
+    params = {
+        "response_type": "code",
+        "client_id": cid,
+        "redirect_uri": redirect_uri,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "state": "st-1",
+        "scope": "mcp offline_access",
+        "resource": resource,
+        "prompt": "consent",
+    }
     params.update(extra)
-    r = c.get("/auth/oauth/authorize", params={k: v for k, v in params.items() if v is not None},
-              headers=headers or {})
+    r = c.get("/auth/oauth/authorize", params={k: v for k, v in params.items() if v is not None}, headers=headers or {})
     assert r.status_code == 303 and "/auth/oauth/consent?txn=" in r.headers["location"], (r.status_code, r.text[:200])
     return r.headers["location"]
 
@@ -127,8 +149,9 @@ def authorize(c, cid, challenge, headers=NONE, redirect_uri=CB, resource=RESOURC
 def consent_get(c, loc):
     """The consent step: ("code", query) when it went straight back to the program, ("page", response) otherwise."""
     r = c.get(loc)
-    assert r.status_code != 303 or not r.headers["location"].startswith("http://localhost:"), \
+    assert r.status_code != 303 or not r.headers["location"].startswith("http://localhost:"), (
         "a 303 to the loopback is stopped by Chrome after a sign-in form (form-action): the return page hands over"
+    )
     m = re.search(r"<meta http-equiv=refresh content='0;url=([^']*)'>", r.text) if r.status_code == 200 else None
     if m:
         url = html_lib.unescape(m.group(1))
@@ -149,8 +172,13 @@ def audit(event=None):
 
 
 def exchange(code, verifier, cid, **over):
-    form = {"grant_type": "authorization_code", "code": code, "redirect_uri": CB, "code_verifier": verifier,
-            "client_id": cid}
+    form = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": CB,
+        "code_verifier": verifier,
+        "client_id": cid,
+    }
     form.update(over)
     return client().post("/auth/oauth/token", data={k: v for k, v in form.items() if v is not None})
 
@@ -167,9 +195,14 @@ r = create(stale)
 assert r.status_code == 403 and r.headers.get("x-tinysesam-reauth"), (r.status_code, r.headers)
 a_c = browser(alice)
 assert a_c.post("/auth/oauth/pairing", json={}).status_code == 403, "without the CSRF token"
-assert a_c.post("/auth/oauth/pairing", json={},
-                headers={"X-CSRF-Token": a_c.cookies.get(auth.csrf_cookie_name),
-                         "Origin": "https://evil.example.net"}).status_code == 403, "a foreign origin"
+assert (
+    a_c.post(
+        "/auth/oauth/pairing",
+        json={},
+        headers={"X-CSRF-Token": a_c.cookies.get(auth.csrf_cookie_name), "Origin": "https://evil.example.net"},
+    ).status_code
+    == 403
+), "a foreign origin"
 r = create(a_c)
 assert r.status_code == 201, r.text
 out = r.json()
@@ -183,15 +216,24 @@ assert len(raw) == 1 and raw[0]["token_hash"] == auth.store.token_digest(O.code_
 dump = json.dumps([dict(x) for x in auth.store._all("SELECT * FROM magic_token")])
 assert code not in dump and O.normalize_code(code) not in dump, "the code itself must never be stored"
 assert audit("oauth_consent_pairing_issued")[0]["username"] == "alice"
-ok("issuing: only the own fresh browser session with CSRF (no session 401, API key refused, stale → reauth, "
-   "foreign origin 403); 80-bit code, only its digest stored, no-store")
+ok(
+    "issuing: only the own fresh browser session with CSRF (no session 401, API key refused, stale → reauth, "
+    "foreign origin 403); 80-bit code, only its digest stored, no-store"
+)
 
 r = create(a_c, resource="https://APP.example.com:443/mcp/")
 assert r.status_code == 201 and r.json()["resource"] == RESOURCE, r.text
 r = create(a_c, resource="https://unknown.example.com/mcp")
 assert r.status_code == 400 and "unknown resource" in r.json()["detail"], r.text
-assert len(auth.store._all("SELECT * FROM magic_token WHERE user_id=? AND used_at IS NULL AND purpose IN (?, ?)",
-                           (alice, Store.CONSENT_PAIRING, Store.CONSENT_ARMED))) == 1
+assert (
+    len(
+        auth.store._all(
+            "SELECT * FROM magic_token WHERE user_id=? AND used_at IS NULL AND purpose IN (?, ?)",
+            (alice, Store.CONSENT_PAIRING, Store.CONSENT_ARMED),
+        )
+    )
+    == 1
+)
 assert redeem(code).status_code == 400, "a newer code replaces the older one"
 ok("binding to one resource (normalized), an unknown one refused; a new code replaces the older open one")
 
@@ -199,34 +241,47 @@ ok("binding to one resource (normalized), an unknown one refused; a new code rep
 rl_auth, rl_app = make()
 rl_uid = rl_auth.create_user("rita", password="rita-pw-123456")
 rl_c = TestClient(rl_app, base_url="http://testserver", follow_redirects=False)
-rl_c.cookies.set(rl_auth.session_cookie_name, rl_auth.store.create_session(rl_uid, 86400, True, "password",
-                                                                         factors=["password"]))
+rl_c.cookies.set(
+    rl_auth.session_cookie_name, rl_auth.store.create_session(rl_uid, 86400, True, "password", factors=["password"])
+)
 rl_c.get("/auth/account")
-codes_rl = [rl_c.post("/auth/oauth/pairing", json={},
-                      headers={"X-CSRF-Token": rl_c.cookies.get(rl_auth.csrf_cookie_name)}).status_code
-            for _ in range(O.CONSENT_PAIRING_ISSUE_PER_HOUR + 1)]
+codes_rl = [
+    rl_c.post(
+        "/auth/oauth/pairing", json={}, headers={"X-CSRF-Token": rl_c.cookies.get(rl_auth.csrf_cookie_name)}
+    ).status_code
+    for _ in range(O.CONSENT_PAIRING_ISSUE_PER_HOUR + 1)
+]
 assert codes_rl[:-1] == [201] * O.CONSENT_PAIRING_ISSUE_PER_HOUR and codes_rl[-1] == 429, codes_rl
 ok(f"issuing is limited to {O.CONSENT_PAIRING_ISSUE_PER_HOUR} codes per account and hour")
 
 # ================================================================ redeeming: no session, once, generic answer
 code = create(a_c, resource=RESOURCE).json()["code"]
 r = redeem(code.lower().replace("-", " "))
-assert r.status_code == 200 and r.json() == {"armed": True, "expires_at": r.json()["expires_at"],
-                                              "resource": RESOURCE}, r.text
+assert r.status_code == 200 and r.json() == {
+    "armed": True,
+    "expires_at": r.json()["expires_at"],
+    "resource": RESOURCE,
+}, r.text
 assert r.headers["cache-control"] == "no-store"
 assert armed_row(alice) is not None
 again = redeem(code)
 assert again.status_code == 400 and again.json()["error"] == "invalid_grant"
-assert again.json() == redeem("ABCD-EFGH-JKLM-NPQR").json() == redeem("nonsense").json(), \
+assert again.json() == redeem("ABCD-EFGH-JKLM-NPQR").json() == redeem("nonsense").json(), (
     "used, unknown and malformed must answer alike"
+)
 assert client().post("/auth/oauth/pairing/redeem", data={"code": code}).status_code == 400, "JSON only"
-assert [a["detail"] for a in audit("oauth_consent_pairing_denied")][:3] == ["reason=malformed", "reason=unknown",
-                                                                            "reason=used"]
+assert [a["detail"] for a in audit("oauth_consent_pairing_denied")][:3] == [
+    "reason=malformed",
+    "reason=unknown",
+    "reason=used",
+]
 assert audit("oauth_consent_pairing_redeemed")[0]["username"] == "alice"
 everything = json.dumps([dict(x) for x in auth.store.recent_audit(1000)]) + seclog.getvalue()
 assert O.normalize_code(code) not in everything.upper().replace("-", ""), "the code must never be logged"
-ok("redeem: without a session, case/blank tolerant, once; used/unknown/malformed answer the same; reasons only "
-   "in the audit log; the code never in a log")
+ok(
+    "redeem: without a session, case/blank tolerant, once; used/unknown/malformed answer the same; reasons only "
+    "in the audit log; the code never in a log"
+)
 
 # A redeemed or unknown kind of code: a service pairing code (T-60) is never taken here and stays usable.
 svc_hash = auth.store.token_digest(O.code_digest("ABCDEFGHJKLMNPQR"), "magic")
@@ -239,8 +294,10 @@ ok("a service pairing code is refused and left untouched (purpose is part of the
 
 # Expired.
 code_x = create(browser(bob)).json()["code"]
-auth.store._exec("UPDATE magic_token SET expires_at=? WHERE token_hash=?",
-                 (int(time.time()) - 1, auth.store.token_digest(O.code_digest(O.normalize_code(code_x)), "magic")))
+auth.store._exec(
+    "UPDATE magic_token SET expires_at=? WHERE token_hash=?",
+    (int(time.time()) - 1, auth.store.token_digest(O.code_digest(O.normalize_code(code_x)), "magic")),
+)
 assert redeem(code_x).status_code == 400 and audit("oauth_consent_pairing_denied")[0]["detail"] == "reason=expired"
 assert armed_row(bob) is None
 ok("an expired code is refused")
@@ -266,12 +323,14 @@ assert len(devs) == 1 and devs[0]["via"] == "pairing" and devs[0]["client_id"] =
 assert auth.store.oauth_grant(devs[0]["id"])["consent_via"] == "pairing"
 acc_page = a_c.get("/auth/account").text
 assert "via pairing code" in acc_page and cid in acc_page
-ok("redeemed → the next authorization (prompt=consent, mcp offline_access) goes straight to the program; audit "
-   "via=pairing fetch_site=none, security event and device list say „via pairing code“")
+ok(
+    "redeemed → the next authorization (prompt=consent, mcp offline_access) goes straight to the program; audit "
+    "via=pairing fetch_site=none, security event and device list say „via pairing code“"
+)
 
 v2, ch2 = pkce()
 kind, page = consent_get(a_c, authorize(a_c, cid, ch2))
-assert kind == "page" and page.status_code == 200 and 'id=oaallow' in page.text
+assert kind == "page" and page.status_code == 200 and "id=oaallow" in page.text
 ok("the second authorization shows the consent page again (logout/expiry/new login)")
 
 # Freshly registered program after the first: the page, too (one consent = one program).
@@ -281,14 +340,28 @@ assert kind == "page"
 ok("one pairing code allows exactly one authorization — another client afterwards sees the page")
 
 # Revoke under „Connected programs“ ends it at once.
-fwd = client().get("/auth/forward", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "app.example.com",
-                                            "X-Forwarded-Uri": "/mcp", "Authorization": f"Bearer {tok1}"})
+fwd = client().get(
+    "/auth/forward",
+    headers={
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": "app.example.com",
+        "X-Forwarded-Uri": "/mcp",
+        "Authorization": f"Bearer {tok1}",
+    },
+)
 assert fwd.status_code == 200
 csrf = re.search(r"name=_csrf value='([^']*)'", acc_page).group(1)
 r = a_c.post(f"/auth/oauth/devices/{devs[0]['id']}/revoke", data={"_csrf": csrf})
 assert r.status_code == 303
-fwd = client().get("/auth/forward", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "app.example.com",
-                                            "X-Forwarded-Uri": "/mcp", "Authorization": f"Bearer {tok1}"})
+fwd = client().get(
+    "/auth/forward",
+    headers={
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": "app.example.com",
+        "X-Forwarded-Uri": "/mcp",
+        "Authorization": f"Bearer {tok1}",
+    },
+)
 assert fwd.status_code == 401 and auth._oauth.devices(alice) == []
 ok("„Disconnect“ on the account page revokes a program connected by pairing code at once")
 
@@ -308,9 +381,12 @@ a_c = browser(alice)
 arm(a_c, resource=RESOURCE)
 cid2 = register(a_c)
 
-for label, hdr in (("cross-site", {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}),
-                   ("same-site", {"Sec-Fetch-Site": "same-site"}), ("same-origin", {"Sec-Fetch-Site": "same-origin"}),
-                   ("missing", None)):
+for label, hdr in (
+    ("cross-site", {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}),
+    ("same-site", {"Sec-Fetch-Site": "same-site"}),
+    ("same-origin", {"Sec-Fetch-Site": "same-origin"}),
+    ("missing", None),
+):
     kind, page = consent_get(a_c, authorize(a_c, cid2, pkce()[1], headers=hdr))
     assert kind == "page" and page.status_code == 200, label
     stays_armed(alice, f"Sec-Fetch-Site {label}")
@@ -332,10 +408,14 @@ assert "reason=redirect" in audit("oauth_consent_pairing_unused")[0]["detail"]
 ok("a non-loopback redirect URI → the page, nothing spent (loopback only)")
 
 # A service's client never starts an authorization (`check_authorize`); the pairing rule refuses it on its own as well.
-auth.store._exec("INSERT INTO oauth_service_client(client_id, user_id, resources) VALUES (?, ?, ?)",
-                 ("tsc_webclient", alice, json.dumps([RESOURCE])))
-_req = {"params": {"fetch_site": "none", "redirect_uri": CB, "resource": RESOURCE},
-        "client": {"client_id": "tsc_webclient"}}
+auth.store._exec(
+    "INSERT INTO oauth_service_client(client_id, user_id, resources) VALUES (?, ?, ?)",
+    ("tsc_webclient", alice, json.dumps([RESOURCE])),
+)
+_req = {
+    "params": {"fetch_site": "none", "redirect_uri": CB, "resource": RESOURCE},
+    "client": {"client_id": "tsc_webclient"},
+}
 assert auth._oauth.pairing_mismatch(_req, armed_row(alice)) == "client"
 _req["client"] = {"client_id": cid2}
 assert auth._oauth.pairing_mismatch(_req, armed_row(alice)) == ""
@@ -367,15 +447,16 @@ ok("no session → sign-in, stale → reauth, neither spends it; after the confi
 kind, page = consent_get(a_c, authorize(a_c, cid2, pkce()[1], prompt="none"))
 assert kind == "page"
 arm(a_c)
-kind, page = consent_get(a_c, authorize(a_c, cid2, pkce()[1], prompt="none",
-                                        headers={"Sec-Fetch-Site": "cross-site"}))
+kind, page = consent_get(a_c, authorize(a_c, cid2, pkce()[1], prompt="none", headers={"Sec-Fetch-Site": "cross-site"}))
 assert kind == "page"
 stays_armed(alice, "prompt=none from a website")
 ok("prompt=none: no silent code without a pairing; from a website the pairing is not spent either")
 
 # Expired while armed.
-auth.store._exec("UPDATE magic_token SET expires_at=? WHERE user_id=? AND purpose=?",
-                 (int(time.time()) - 1, alice, Store.CONSENT_ARMED))
+auth.store._exec(
+    "UPDATE magic_token SET expires_at=? WHERE user_id=? AND purpose=?",
+    (int(time.time()) - 1, alice, Store.CONSENT_ARMED),
+)
 kind, page = consent_get(a_c, authorize(a_c, cid2, pkce()[1]))
 assert kind == "page"
 ok("an armed consent past its window → the page")
@@ -390,27 +471,39 @@ ok("ending the account's open links (lock, reset, password change) ends an armed
 # A-1 guessing: the address is throttled long before 80 bits fall.
 g_auth, g_app = make()
 gc_ = TestClient(g_app, base_url="http://testserver", follow_redirects=False)
-answers = [gc_.post("/auth/oauth/pairing/redeem", json={"code": f"ABCD-EFGH-JKLM-{i:04d}".replace("0", "2")
-                                                                .replace("1", "3")}).status_code
-           for i in range(O.CONSENT_PAIRING_REDEEM_PER_IP_HOUR + 2)]
-assert answers[:O.CONSENT_PAIRING_REDEEM_PER_IP_HOUR] == [400] * O.CONSENT_PAIRING_REDEEM_PER_IP_HOUR, answers
+answers = [
+    gc_.post(
+        "/auth/oauth/pairing/redeem", json={"code": f"ABCD-EFGH-JKLM-{i:04d}".replace("0", "2").replace("1", "3")}
+    ).status_code
+    for i in range(O.CONSENT_PAIRING_REDEEM_PER_IP_HOUR + 2)
+]
+assert answers[: O.CONSENT_PAIRING_REDEEM_PER_IP_HOUR] == [400] * O.CONSENT_PAIRING_REDEEM_PER_IP_HOUR, answers
 assert answers[-1] == 429
 u_g = g_auth.create_user("gina", password="gina-pw-123456")
-g_auth.store.oauth_replace_consent_pairing(g_auth.store.token_digest(O.code_digest("WXYZWXYZWXYZWXYZ"), "magic"), u_g, int(time.time()),
-                                           int(time.time()) + 600, {"resource": None})
+g_auth.store.oauth_replace_consent_pairing(
+    g_auth.store.token_digest(O.code_digest("WXYZWXYZWXYZWXYZ"), "magic"),
+    u_g,
+    int(time.time()),
+    int(time.time()) + 600,
+    {"resource": None},
+)
 assert gc_.post("/auth/oauth/pairing/redeem", json={"code": "WXYZ-WXYZ-WXYZ-WXYZ"}).status_code == 429
 assert "oauth_consent_redeem_ratelimit" in seclog.getvalue() and "oauth_consent_redeem_unknown" in seclog.getvalue()
-ok(f"A-1 guessing: {O.CONSENT_PAIRING_REDEEM_PER_IP_HOUR} tries per address and hour, then 429 even for the right "
-   "code; every failure is a security-log line for fail2ban")
+ok(
+    f"A-1 guessing: {O.CONSENT_PAIRING_REDEEM_PER_IP_HOUR} tries per address and hour, then 429 even for the right "
+    "code; every failure is a security-log line for fail2ban"
+)
 
 # A-2 the same code redeemed at once from many places: exactly one arms it.
 code_r = create(a_c).json()["code"]
 
 
 def _race(_):
-    return TestClient(app, base_url="http://testserver").post("/auth/oauth/pairing/redeem",
-                                                               json={"code": code_r},
-                                                               headers={"X-Forwarded-For": "203.0.113.9"}).status_code
+    return (
+        TestClient(app, base_url="http://testserver")
+        .post("/auth/oauth/pairing/redeem", json={"code": code_r}, headers={"X-Forwarded-For": "203.0.113.9"})
+        .status_code
+    )
 
 
 with concurrent.futures.ThreadPoolExecutor(8) as ex:
@@ -431,8 +524,12 @@ ok("A-3 two authorizations racing for one consent: one code, one page")
 # A-4 a website in the window: it starts an authorization through the victim's browser (cross-site) — the consent
 # is neither used nor spent, and the real program right after still goes through.
 arm(a_c)
-evil = authorize(a_c, register(client(), name="Totally Claude"), pkce()[1],
-                 headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Referer": "https://evil.example.net/"})
+evil = authorize(
+    a_c,
+    register(client(), name="Totally Claude"),
+    pkce()[1],
+    headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Referer": "https://evil.example.net/"},
+)
 assert consent_get(a_c, evil)[0] == "page"
 stays_armed(alice, "a website")
 v_ok, ch_ok = pkce()
@@ -462,46 +559,85 @@ v7, ch7 = pkce()
 kind, q7 = consent_get(a_c, authorize(a_c, cid2, ch7))
 assert exchange(q7["code"][0], pkce()[0], cid2).status_code == 400
 arm(a_c)
-r = a_c.get("/auth/oauth/authorize", params={"response_type": "code", "client_id": cid2, "redirect_uri": CB,
-                                              "code_challenge": ch7, "code_challenge_method": "plain",
-                                              "resource": RESOURCE}, headers=NONE)
+r = a_c.get(
+    "/auth/oauth/authorize",
+    params={
+        "response_type": "code",
+        "client_id": cid2,
+        "redirect_uri": CB,
+        "code_challenge": ch7,
+        "code_challenge_method": "plain",
+        "resource": RESOURCE,
+    },
+    headers=NONE,
+)
 assert r.status_code == 303 and "error=invalid_request" in r.headers["location"]
 stays_armed(alice, "a request without S256")
-ok("A-6 token exchange unchanged: no verifier, a wrong one or plain PKCE fail; the consent is not spent by an "
-   "invalid request")
+ok(
+    "A-6 token exchange unchanged: no verifier, a wrong one or plain PKCE fail; the consent is not spent by an "
+    "invalid request"
+)
 
 # ================================================================ switch off: everything 404, nothing skipped
 off_auth, off_app = make(oauth_pairing_consent_enabled=False)
 oc = TestClient(off_app, base_url="http://testserver", follow_redirects=False)
 u_off = off_auth.create_user("otto", password="otto-pw-123456")
-oc.cookies.set(off_auth.session_cookie_name, off_auth.store.create_session(u_off, 86400, True, "password",
-                                                                         factors=["password"]))
+oc.cookies.set(
+    off_auth.session_cookie_name, off_auth.store.create_session(u_off, 86400, True, "password", factors=["password"])
+)
 oc.get("/auth/account")
-assert oc.post("/auth/oauth/pairing", json={},
-               headers={"X-CSRF-Token": oc.cookies.get(off_auth.csrf_cookie_name)}).status_code == 404
+assert (
+    oc.post(
+        "/auth/oauth/pairing", json={}, headers={"X-CSRF-Token": oc.cookies.get(off_auth.csrf_cookie_name)}
+    ).status_code
+    == 404
+)
 assert oc.post("/auth/oauth/pairing/redeem", json={"code": "ABCD-EFGH-JKLM-NPQR"}).status_code == 404
-off_auth.store.oauth_replace_consent_pairing(off_auth.store.token_digest(O.code_digest("ABCDEFGHJKLMNPQR"), "magic"), u_off, int(time.time()),
-                                             int(time.time()) + 600, {"resource": None})
-assert off_auth.store.oauth_arm_consent_pairing(off_auth.store.token_digest(O.code_digest("ABCDEFGHJKLMNPQR"), "magic"), int(time.time()))
-r = oc.post("/auth/oauth/register", json={"client_name": "x", "redirect_uris": [CB], "token_endpoint_auth_method": "none"})
-r = oc.get("/auth/oauth/authorize", params={"response_type": "code", "client_id": r.json()["client_id"],
-                                           "redirect_uri": CB, "code_challenge": pkce()[1],
-                                           "code_challenge_method": "S256", "resource": RESOURCE}, headers=NONE)
+off_auth.store.oauth_replace_consent_pairing(
+    off_auth.store.token_digest(O.code_digest("ABCDEFGHJKLMNPQR"), "magic"),
+    u_off,
+    int(time.time()),
+    int(time.time()) + 600,
+    {"resource": None},
+)
+assert off_auth.store.oauth_arm_consent_pairing(
+    off_auth.store.token_digest(O.code_digest("ABCDEFGHJKLMNPQR"), "magic"), int(time.time())
+)
+r = oc.post(
+    "/auth/oauth/register", json={"client_name": "x", "redirect_uris": [CB], "token_endpoint_auth_method": "none"}
+)
+r = oc.get(
+    "/auth/oauth/authorize",
+    params={
+        "response_type": "code",
+        "client_id": r.json()["client_id"],
+        "redirect_uri": CB,
+        "code_challenge": pkce()[1],
+        "code_challenge_method": "S256",
+        "resource": RESOURCE,
+    },
+    headers=NONE,
+)
 page = oc.get(r.headers["location"])
 assert page.status_code == 200 and "id=oaallow" in page.text
 assert "Connect a program" not in oc.get("/auth/account").text
 ok("switch off: both routes 404, the account page offers nothing, an armed row (older data) skips nothing")
 
 # ================================================================ configuration
-for bad in (dict(oauth_pairing_consent_enabled=True, oauth_enabled=False), dict(oauth_pairing_consent_minutes=0),
-            dict(oauth_pairing_consent_minutes=61)):
+for bad in (
+    dict(oauth_pairing_consent_enabled=True, oauth_enabled=False),
+    dict(oauth_pairing_consent_minutes=0),
+    dict(oauth_pairing_consent_minutes=61),
+):
     try:
         make(**bad)
     except ConfigError as e:
         assert "oauth_pairing_consent" in str(e), e
     else:
         raise AssertionError(f"accepted: {bad}")
-assert TinySesamConfig().oauth_pairing_consent_enabled is False and TinySesamConfig().oauth_pairing_consent_minutes == 15
+assert (
+    TinySesamConfig().oauth_pairing_consent_enabled is False and TinySesamConfig().oauth_pairing_consent_minutes == 15
+)
 ok("config_check: switch without oauth_enabled, window outside 1–60 minutes refused; default off, 15 minutes")
 
 # ================================================================ consent page for laypeople
@@ -510,8 +646,11 @@ loc = authorize(p_c, register(p_c), pkce()[1], headers=None)
 page = p_c.get(loc)
 html = page.text
 assert page.status_code == 200 and "Allow access?" in html
-assert re.search(r"<p class=oalead id=oalead><bdi>Claude Code</bdi> wants to work in <bdi>Doc Hub</bdi> as "
-                 r"<bdi>bob</bdi>\.</p>", html), html[html.find("oalead") - 20:html.find("oalead") + 200]
+assert re.search(
+    r"<p class=oalead id=oalead><bdi>Claude Code</bdi> wants to work in <bdi>Doc Hub</bdi> as "
+    r"<bdi>bob</bdi>\.</p>",
+    html,
+), html[html.find("oalead") - 20 : html.find("oalead") + 200]
 assert html.index("id=oaallow") < html.index("<details id=oadetails>") < html.index("id=oaclient")
 assert "not verified" in html and "localhost:43123" in html and "mcp offline_access" in html
 assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
@@ -519,15 +658,21 @@ assert " style=" not in html and "onclick" not in html
 de_auth, de_app = make(lang="de")
 de_c = TestClient(de_app, base_url="http://testserver", follow_redirects=False)
 u_de = de_auth.create_user("dora", password="dora-pw-123456")
-de_c.cookies.set(de_auth.session_cookie_name, de_auth.store.create_session(u_de, 86400, True, "password",
-                                                                         factors=["password"]))
-r = de_c.post("/auth/oauth/register", json={"client_name": "Claude Code", "redirect_uris": [CB],
-                                            "token_endpoint_auth_method": "none"})
+de_c.cookies.set(
+    de_auth.session_cookie_name, de_auth.store.create_session(u_de, 86400, True, "password", factors=["password"])
+)
+r = de_c.post(
+    "/auth/oauth/register",
+    json={"client_name": "Claude Code", "redirect_uris": [CB], "token_endpoint_auth_method": "none"},
+)
 loc = authorize(de_c, r.json()["client_id"], pkce()[1], headers=None)
 html_de = de_c.get(loc).text
 assert "Zugriff erlauben?" in html_de and "möchte als <bdi>dora</bdi> in <bdi>Doc Hub</bdi> arbeiten" in html_de
-assert ">Erlauben<" in html_de and "<summary>Details</summary>" in html_de and "Programm verbinden" in de_c.get(
-    "/auth/account").text
+assert (
+    ">Erlauben<" in html_de
+    and "<summary>Details</summary>" in html_de
+    and "Programm verbinden" in de_c.get("/auth/account").text
+)
 ok("consent page: one sentence with the app's name, a large „Allow“ before the folded details; en/de; strict CSP")
 
 logging.getLogger("tinysesam.security").removeHandler(_handler)

@@ -25,6 +25,7 @@ Only the standard library, `cryptography` and the strict decoding of `tinysesam.
 FastAPI). Every check is a small module-level function, so `tests/_approval_relax.py` can switch off exactly one of
 them and show that a vector catches it.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -36,9 +37,20 @@ from . import gate_client as _gc
 from .errors import ConfigError
 
 __all__ = [
-    "TOKEN_TYPE", "MAX_LIFETIME", "MAX_LEEWAY", "issue", "verify", "key_set", "payload_digest", "canonical",
+    "TOKEN_TYPE",
+    "MAX_LIFETIME",
+    "MAX_LEEWAY",
+    "issue",
+    "verify",
+    "key_set",
+    "payload_digest",
+    "canonical",
     "JWKSKeys",
-    "ApprovalTypeError", "ApprovalFieldsError", "SubjectError", "NonceError", "ReplayError",
+    "ApprovalTypeError",
+    "ApprovalFieldsError",
+    "SubjectError",
+    "NonceError",
+    "ReplayError",
 ]
 
 #: The explicit type of a confirmation (RFC 8725 §3.11) — never `tinysesam-gate+jwt`.
@@ -52,38 +64,57 @@ _MAX_TEXT = 128
 _ALGORITHM = "EdDSA"
 _HEADER_MEMBERS = frozenset({"alg", "typ", "kid"})
 #: The claims every confirmation carries (step 9); `nonce` is optional.
-_REQUIRED = ("iss", "aud", "sub", "iat", "nbf", "exp", "jti", "auth_time", "amr", "act", "authorization_details",
-             "ts_payload_sha256")
+_REQUIRED = (
+    "iss",
+    "aud",
+    "sub",
+    "iat",
+    "nbf",
+    "exp",
+    "jti",
+    "auth_time",
+    "amr",
+    "act",
+    "authorization_details",
+    "ts_payload_sha256",
+)
 
 
 # ---------- errors (beyond the classes of the gate client) ----------
 
+
 class ApprovalTypeError(_gc.TokenError):
     """`authorization_details[0].type` is not the action the application is about to carry out."""
+
     kind = "approval_type"
 
 
 class ApprovalFieldsError(_gc.TokenError):
     """The fields of the entry differ from the action the application stored (a name, a type or a value)."""
+
     kind = "approval_fields"
 
 
 class SubjectError(_gc.TokenError):
     """`sub` is not the account the application acts for."""
+
     kind = "subject"
 
 
 class NonceError(_gc.TokenError):
     """`nonce` is not the `state` the application keeps in the person's session (browser entry)."""
+
     kind = "nonce"
 
 
 class ReplayError(_gc.TokenError):
     """The `jti` was seen before: this confirmation was used already."""
+
     kind = "replay"
 
 
 # ---------- the canonical form (RFC 8785 for the values of a confirmation) ----------
+
 
 def canonical(entry: Any) -> str:
     """RFC 8785 (JCS) for what an `authorization_details` entry holds — an object with ASCII member names whose values
@@ -100,28 +131,58 @@ def payload_digest(entry: Any) -> str:
 
 # ---------- issuing (TinySesam) ----------
 
-def issue(private, *, iss: str, aud: str, sub: str, jti: str, entry: dict, auth_time: int, amr: list, act: str,
-          now: int, ttl: int, nonce: Optional[str] = None) -> str:
+
+def issue(
+    private,
+    *,
+    iss: str,
+    aud: str,
+    sub: str,
+    jti: str,
+    entry: dict,
+    auth_time: int,
+    amr: list,
+    act: str,
+    now: int,
+    ttl: int,
+    nonce: Optional[str] = None,
+) -> str:
     """A confirmation (JWS Compact, `EdDSA`) for ONE action: `entry` is the stored `{"type": …, <fields>}`, `act` the
     requesting application's id, `ttl` at most `MAX_LIFETIME`. Called by TinySesam when the application picks it up —
     nowhere else, so the token exists only in that one answer."""
     from . import gate as _gate
+
     if not 0 < int(ttl) <= MAX_LIFETIME:
         raise ValueError(f"ttl {ttl}: 1 to {MAX_LIFETIME} seconds")
     head = {"alg": _ALGORITHM, "typ": TOKEN_TYPE, "kid": _gate.key_name_id(_gate.public_raw(private))}
-    body: dict = {"iss": iss, "aud": aud, "sub": str(sub), "iat": int(now), "nbf": int(now), "exp": int(now) + int(ttl),
-                  "jti": jti, "auth_time": int(auth_time), "amr": list(amr), "act": {"sub": f"app:{act}"},
-                  "authorization_details": [dict(entry)], "ts_payload_sha256": payload_digest(entry)}
+    body: dict = {
+        "iss": iss,
+        "aud": aud,
+        "sub": str(sub),
+        "iat": int(now),
+        "nbf": int(now),
+        "exp": int(now) + int(ttl),
+        "jti": jti,
+        "auth_time": int(auth_time),
+        "amr": list(amr),
+        "act": {"sub": f"app:{act}"},
+        "authorization_details": [dict(entry)],
+        "ts_payload_sha256": payload_digest(entry),
+    }
     if nonce:
         body["nonce"] = nonce
-    signing = (_gc._b64u_encode(json.dumps(head, separators=(",", ":")).encode("ascii")) + "."
-               + _gc._b64u_encode(json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8")))
+    signing = (
+        _gc._b64u_encode(json.dumps(head, separators=(",", ":")).encode("ascii"))
+        + "."
+        + _gc._b64u_encode(json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    )
     return signing + "." + _gc._b64u_encode(private.sign(signing.encode("ascii")))
 
 
 # ---------- the reference check (an application) ----------
 #
 # Steps 1–8 are those of the gate client (spec/gate-client.md §4.4) with this module's `typ` and the APPROVAL key set.
+
 
 def _check_typ(head: dict) -> None:
     typ = head.get("typ")
@@ -152,8 +213,9 @@ def _parse(jws: Any) -> "_gc._Parsed":
     _check_typ(head)
     kid = _gc._check_kid(head)
     _gc._check_signature_length(head, signature, kid)
-    return _gc._Parsed(head=head, kid=kid, signing_input=f"{h_seg}.{p_seg}".encode("ascii"), payload=payload,
-                       signature=signature)
+    return _gc._Parsed(
+        head=head, kid=kid, signing_input=f"{h_seg}.{p_seg}".encode("ascii"), payload=payload, signature=signature
+    )
 
 
 def _select_key(parsed, keys: Any) -> bytes:
@@ -317,13 +379,17 @@ class JWKSKeys:
 
     def __init__(self, url: str):
         import urllib.parse
+
         target = _gc._check_fetch_url(url, "JWKSKeys")
         if urllib.parse.urlsplit(target).path.rstrip("/").endswith("/gate/jwks.json"):
-            raise ConfigError("JWKSKeys: that is the GATE key set — confirmations have their own, "
-                              "https://<auth host>/auth/approvals/jwks.json")
+            raise ConfigError(
+                "JWKSKeys: that is the GATE key set — confirmations have their own, "
+                "https://<auth host>/auth/approvals/jwks.json"
+            )
         self.url = target
-        self._cache = _gc._JWKSCache(lambda: _gc._read_limited(target, {"Accept": "application/json"},
-                                                               _gc._FETCH_TIMEOUT, _gc._MAX_JWKS_BYTES))
+        self._cache = _gc._JWKSCache(
+            lambda: _gc._read_limited(target, {"Accept": "application/json"}, _gc._FETCH_TIMEOUT, _gc._MAX_JWKS_BYTES)
+        )
 
     def at(self, now: int) -> "_FetchedLookup":
         return _FetchedLookup(self._cache, now)
@@ -357,9 +423,20 @@ def key_set(keys: Any) -> Any:
         raise ConfigError("keys: not a usable JWKS document") from e
 
 
-def verify(token: Any, *, keys: Any, issuer: str, app_id: str, expect_type: str, expect_fields: Mapping[str, Any],
-           expect_sub: str, jti_store: Callable[[str, int], bool], expect_nonce: Optional[str] = None,
-           now: Optional[int] = None, leeway: int = 0) -> dict:
+def verify(
+    token: Any,
+    *,
+    keys: Any,
+    issuer: str,
+    app_id: str,
+    expect_type: str,
+    expect_fields: Mapping[str, Any],
+    expect_sub: str,
+    jti_store: Callable[[str, int], bool],
+    expect_nonce: Optional[str] = None,
+    now: Optional[int] = None,
+    leeway: int = 0,
+) -> dict:
     """Check a confirmation before carrying the action out — the claims, or a `gate_client.GateError` whose `kind` is
     the class of spec/approval-token.md §5: a `TokenError`, or a `HeaderError` for a header that is not EdDSA with this
     `typ` (catch `GateError`, as the gate client's callers do). Every class means: do not carry the action out.
@@ -372,6 +449,7 @@ def verify(token: Any, *, keys: Any, issuer: str, app_id: str, expect_type: str,
     until)` stores the id atomically and answers True only the first time. Run the application's own rules again
     (still the owner? does the thing still exist?) after this, then carry the action out."""
     import time
+
     lookup = key_set(keys)
     leeway = _check_leeway(leeway)
     when = int(time.time()) if now is None else int(now)
@@ -379,25 +457,24 @@ def verify(token: Any, *, keys: Any, issuer: str, app_id: str, expect_type: str,
     public = _select_key(parsed, lookup.at(when) if isinstance(lookup, JWKSKeys) else lookup)
     _verify_signature(parsed, public)
     try:
-        claims = _gc._json_object(parsed.payload)           # step 8 — only after the signature
-        _check_present(claims)                              # step 9
+        claims = _gc._json_object(parsed.payload)  # step 8 — only after the signature
+        _check_present(claims)  # step 9
         _check_claim_types(claims)
         _check_audience_type(claims)
         entry = _check_details(claims)
         _check_digest(claims, entry)
         _check_order(claims)
-        _check_issuer(claims, issuer)                       # step 10
+        _check_issuer(claims, issuer)  # step 10
         _check_audience(claims, app_id)
         _check_lifetime(claims)
         _check_not_before(claims, when, leeway)
         _check_expiry(claims, when, leeway)
-        _check_type(entry, expect_type)                     # step 11
+        _check_type(entry, expect_type)  # step 11
         _check_fields(entry, expect_fields)
         _check_subject(claims, expect_sub)
         _check_nonce(claims, expect_nonce)
-        _remember(jti_store, claims["jti"], claims["exp"] + leeway)   # step 12
+        _remember(jti_store, claims["jti"], claims["exp"] + leeway)  # step 12
     except _gc.GateError as e:
         e.kid = parsed.kid
         raise
     return claims
-

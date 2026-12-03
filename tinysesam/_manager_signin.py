@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import json
@@ -18,7 +19,7 @@ from typing import Union
 from . import manager as _manager
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:     # `self` typed where the checker must narrow after the raising helpers
+if TYPE_CHECKING:  # `self` typed where the checker must narrow after the raising helpers
     from .manager import TinySesam
 from .manager import (
     _FRESH_MAX,
@@ -36,17 +37,15 @@ def start_session(self, user_id, method, ip=None, ua=None, remember: bool = True
     """New session with the first factor. Returns (token, session_ok). session_ok=False → further steps needed."""
     done = [method]
     mfa_ok = self._session_ok(user_id, done)
-    token = self._create_session(user_id, self._ttl(remember), mfa_ok, method, ip, ua, remember,
-                                  factors=done)
-    if mfa_ok:   # full login completed → audit
+    token = self._create_session(user_id, self._ttl(remember), mfa_ok, method, ip, ua, remember, factors=done)
+    if mfa_ok:  # full login completed → audit
         self._sign_in_complete(user_id, ip, method)
         self._note_login(user_id)
         self._lift_after_sign_in(user_id, ip)
     return token, mfa_ok
 
 
-def _create_session(self, user_id, ttl, mfa_ok, method, ip=None, ua=None, remember=True,
-                     factors=None) -> str:
+def _create_session(self, user_id, ttl, mfa_ok, method, ip=None, ua=None, remember=True, factors=None) -> str:
     """THE place where a session row comes into being — and the full one is noted.
 
     A session that comes into being here already fully valid is a sign-in: first factor without
@@ -56,8 +55,7 @@ def _create_session(self, user_id, ttl, mfa_ok, method, ip=None, ua=None, rememb
     own one of the app (`start_session` + `set_cookie`). A step-up creates no row
     (`store.rotate_session`) and therefore rotates nothing. A guard in `tests/test_csrf.py`
     (E3) ensures that `store.create_session` is called only here."""
-    token = self.store.create_session(user_id, ttl, mfa_ok, method, ip, ua, remember,
-                                      factors=factors)
+    token = self.store.create_session(user_id, ttl, mfa_ok, method, ip, ua, remember, factors=factors)
     if mfa_ok:
         self._reserve_sign_in(token)
     return token
@@ -103,8 +101,9 @@ def _note_login(self, user_id: int) -> None:
         self.store.set_mfa_enroll_until(user_id, None)
 
 
-def apply_factor(self, request, user_id, factor, ip=None, ua=None, remember=True,
-                 email_verified: Optional[bool] = None) -> tuple[str, bool, bool]:
+def apply_factor(
+    self, request, user_id, factor, ip=None, ua=None, remember=True, email_verified: Optional[bool] = None
+) -> tuple[str, bool, bool]:
     """Apply a confirmed factor: attach to the running session of the same user
     (chain step) OR start a new session (first factor/identity switch).
     Returns (token, session_ok, is_new). With is_new the caller must call set_cookie(resp, token).
@@ -143,8 +142,7 @@ def apply_factor(self, request, user_id, factor, ip=None, ua=None, remember=True
             done.append(factor)
         ok = self._session_ok(user_id, done, setup=in_setup)
         self.store.set_session_factors(s["token_hash"], done, mfa_ok=ok)
-        self._maybe_promote_admin(self.store.get_user(user_id), email_verified,
-                                  factor=factor)
+        self._maybe_promote_admin(self.store.get_user(user_id), email_verified, factor=factor)
         if ok and not was_ok:
             self._sign_in_complete(user_id, s["ip"], factor)
             self._note_login(user_id)
@@ -156,14 +154,21 @@ def apply_factor(self, request, user_id, factor, ip=None, ua=None, remember=True
             # (subdomain, plaintext HTTP) held a fully authenticated session
             # after the victim's second factor.
             new_token = self._create_session(
-                user_id, self._ttl(bool(s["remember"])), True, s["method"],
-                s["ip"], s["user_agent"], bool(s["remember"]), factors=done)
+                user_id,
+                self._ttl(bool(s["remember"])),
+                True,
+                s["method"],
+                s["ip"],
+                s["user_agent"],
+                bool(s["remember"]),
+                factors=done,
+            )
             self._successor(s, new_token)
             if in_setup:
                 self._setup_finished(s, done)
             self.store.delete_session_by_handle(s["token_hash"])
             self._other_after_completion(s, new_token)
-            return new_token, ok, True      # is_new → the caller sets the cookie anew
+            return new_token, ok, True  # is_new → the caller sets the cookie anew
         if ok and was_ok:
             # The session was already fully valid, the factor only refreshes it — that is a
             # step-up (mfa_at has just been set anew). That one also gets a new token
@@ -221,8 +226,9 @@ def _other_after_completion(self, old_line, new_token) -> None:
         return
     self.store.delete_user_sessions_except(old_line["user_id"], self.store.session_hash(new_token))
     u = self.store.get_user(old_line["user_id"])
-    self.store.audit_log("sessions_revoke", u["username"] if u else None, old_line["ip"],
-                         "scope=others after_enrollment=1")
+    self.store.audit_log(
+        "sessions_revoke", u["username"] if u else None, old_line["ip"], "scope=others after_enrollment=1"
+    )
 
 
 def _login_redirect_after(self, request, token, user_id, nxt):
@@ -240,6 +246,7 @@ def _after_the_factor(self, request, token, user_id, nxt) -> tuple:
         # an earlier sign-out "here only" (T-22) no longer applies to that.
         if "://" in str(nxt or ""):
             from urllib.parse import urlsplit
+
             destination = (urlsplit(str(nxt)).hostname or "").lower()
             if destination:
                 self.store.gate_resume(s["token_hash"], destination)
@@ -302,8 +309,15 @@ def _complete_step(self, token, factor: str) -> Optional[str]:
         # Privilege change → new token (OWASP Session Management). Returns it so that the
         # caller can set the cookie — the old token belongs to a deleted row.
         new_token = self._create_session(
-            s["user_id"], self._ttl(bool(s["remember"])), True, s["method"],
-            s["ip"], s["user_agent"], bool(s["remember"]), factors=done)
+            s["user_id"],
+            self._ttl(bool(s["remember"])),
+            True,
+            s["method"],
+            s["ip"],
+            s["user_agent"],
+            bool(s["remember"]),
+            factors=done,
+        )
         self._successor(s, new_token)
         if in_setup:
             self._setup_finished(s, done)
@@ -325,15 +339,26 @@ def _stay_chosen(self, remember: Optional[bool]) -> bool:
     return True if not self.cfg.remember_me_enabled else remember is True
 
 
-def _sign_in_no(self, reason: str, status: int, text: str, further: str,
-                    next_one: Optional[str] = None) -> LoginResult:
+def _sign_in_no(self, reason: str, status: int, text: str, further: str, next_one: Optional[str] = None) -> LoginResult:
     """A failure: no session, no cookie — only reason, status and text."""
-    return LoginResult(ok=False, reason=reason, status=status, message=self.t(text) if text else "",
-                       next_url=further, next_factor=next_one)
+    return LoginResult(
+        ok=False,
+        reason=reason,
+        status=status,
+        message=self.t(text) if text else "",
+        next_url=further,
+        next_factor=next_one,
+    )
 
 
-def _sign_in_locked(self, identifier: str, further: str, next_one: Optional[str] = None,
-                        text: str = "err.locked", reason: str = "locked") -> LoginResult:
+def _sign_in_locked(
+    self,
+    identifier: str,
+    further: str,
+    next_one: Optional[str] = None,
+    text: str = "err.locked",
+    reason: str = "locked",
+) -> LoginResult:
     """The pre-booking was rejected. A streak lock (B2-6) does not expire —
     "temporary" would be a lie, and the user needs the way out. The message reveals
     nothing about the existence of the account: counting is per identifier, whether it exists or not.
@@ -347,13 +372,29 @@ def _sign_in_locked(self, identifier: str, further: str, next_one: Optional[str]
 def _signed_in(self, request, token, new: bool, user_id: int, nxt: str) -> LoginResult:
     """A success: target and open factor from the same source as every redirect."""
     further, next_one, done = self._after_the_factor(request, token, user_id, nxt)
-    return LoginResult._with_session(self, token if new else None, ok=True, reason="ok",
-                                     status=303, next_url=further, next_factor=next_one,
-                                     done=done, user=self.get_user(user_id))
+    return LoginResult._with_session(
+        self,
+        token if new else None,
+        ok=True,
+        reason="ok",
+        status=303,
+        next_url=further,
+        next_factor=next_one,
+        done=done,
+        user=self.get_user(user_id),
+    )
 
 
-def login_password(self, request: Request, username: str, password: str, *, next: str = "",
-                   remember: Optional[bool] = None, csrf: Optional[str] = None) -> LoginResult:
+def login_password(
+    self,
+    request: Request,
+    username: str,
+    password: str,
+    *,
+    next: str = "",
+    remember: Optional[bool] = None,
+    csrf: Optional[str] = None,
+) -> LoginResult:
     """Sign in with identifier and password — throttled, counted and locked like `POST /auth/login`, which calls exactly this method.
 
     The building block for an own login route (SPA, JSON, other fields). It checks the
@@ -402,8 +443,9 @@ def login_password(self, request: Request, username: str, password: str, *, next
         from_directory = False
         if not u and cfg.ldap_enabled:
             from .ldap_ import DirectoryNotReachable
+
             try:
-                u = self._check_ldap(username, password)   # LDAP/lldap backend (factor 'password')
+                u = self._check_ldap(username, password)  # LDAP/lldap backend (factor 'password')
             except DirectoryNotReachable as e:
                 # An outage is not a failed attempt (F-23): book nothing against account or IP
                 # and no `failed login` in the security log — otherwise a few minutes of
@@ -411,9 +453,12 @@ def login_password(self, request: Request, username: str, password: str, *, next
                 # response is the same 503 for every account, so it reveals nothing about its
                 # existence (local wrong password and unknown name both end up here).
                 self.audit("ldap_unavailable", username, ip, security.for_log(str(e))[:300])
-                security.seclog.error("LDAP unreachable user=%s ip=%s reason=%s",
-                                      security.for_log(username), security.for_log(ip),
-                                      security.for_log(str(e)))
+                security.seclog.error(
+                    "LDAP unreachable user=%s ip=%s reason=%s",
+                    security.for_log(username),
+                    security.for_log(ip),
+                    security.for_log(str(e)),
+                )
                 # …but only the DIRECTORY's share is excused (A-1). If the account has
                 # a local password and it was wrong, that is a failed attempt as always —
                 # otherwise every outage would be a rate pause without account lock against precisely the
@@ -445,8 +490,9 @@ def login_password(self, request: Request, username: str, password: str, *, next
         # In the audit a `login_fail` like any other (account page and panel show it the same, no oracle), only the
         # reason says "repeated".
         self.store.audit_log("login_fail", username, ip, "password reason=repeated")
-        security.seclog.info("%s user=%s ip=%s method=password", security.LOG_REPEATED,
-                             security.for_log(username), security.for_log(ip))
+        security.seclog.info(
+            "%s user=%s ip=%s method=password", security.LOG_REPEATED, security.for_log(username), security.for_log(ip)
+        )
         return self._sign_in_no("invalid", 401, "err.credentials", nxt)
     # Which route decided is recorded in the audit log (F-29): before, a
     # directory sign-in could not be told apart from a local one — both wrote
@@ -456,10 +502,15 @@ def login_password(self, request: Request, username: str, password: str, *, next
     # a filter via `mail` also matches an identifier that locally belongs to ANOTHER account.
     # `_check_ldap` has rejected this case since 2026-09-27 (one identifier, one account); the
     # guard in `_cleanup_limit` remains the second safeguard.
-    self._record_login(username, ip, bool(u), "password", attempt=attempt,
-                       source=("" if not cfg.ldap_enabled else "ldap" if from_directory
-                               else "local" if u else "local+ldap"),
-                       account=u["id"] if from_directory and u else None)
+    self._record_login(
+        username,
+        ip,
+        bool(u),
+        "password",
+        attempt=attempt,
+        source=("" if not cfg.ldap_enabled else "ldap" if from_directory else "local" if u else "local+ldap"),
+        account=u["id"] if from_directory and u else None,
+    )
     if not u:
         return self._sign_in_no("invalid", 401, "err.credentials", nxt)
     # If the account came from the directory, the email is an LDAP attribute — in many
@@ -469,14 +520,19 @@ def login_password(self, request: Request, username: str, password: str, *, next
     # sets it only if the source is trusted; otherwise "no
     # evidence" explicitly travels along here: an allowlist ADDRESS must not lead to first admin via LDAP (F-14).
     # The route cannot be recognised from the factor name — LDAP deliberately counts as `password`.
-    token, _ok, new = self.apply_factor(request, u["id"], "password", ip,
-                                        request.headers.get("user-agent"), stay,
-                                        email_verified=(None if (cfg.ldap_email_trusted
-                                                                   or security.proof_attribute(cfg, "ldap"))
-                                                          else False)
-                                        if from_directory else None)
+    token, _ok, new = self.apply_factor(
+        request,
+        u["id"],
+        "password",
+        ip,
+        request.headers.get("user-agent"),
+        stay,
+        email_verified=(None if (cfg.ldap_email_trusted or security.proof_attribute(cfg, "ldap")) else False)
+        if from_directory
+        else None,
+    )
     if cfg.remember_me_enabled and stay:
-        self.store.set_session_stay(self.store.session_hash(token))     # F-05: explicitly chosen
+        self.store.set_session_stay(self.store.session_hash(token))  # F-05: explicitly chosen
     if cfg.mfa_remember_days > 0 and not _ok:
         # T-209: the first factor went through this building block as always; a trusted browser may now skip the TOTP
         # step that is open after it (`_trust_skip` decides: the account, the cookie, the row).
@@ -486,8 +542,16 @@ def login_password(self, request: Request, username: str, password: str, *, next
     return self._signed_in(request, token, new, u["id"], nxt)
 
 
-def login_pin(self, request: Request, pin: str, username: str = "", *, next: str = "",
-              remember: Optional[bool] = None, csrf: Optional[str] = None) -> LoginResult:
+def login_pin(
+    self,
+    request: Request,
+    pin: str,
+    username: str = "",
+    *,
+    next: str = "",
+    remember: Optional[bool] = None,
+    csrf: Optional[str] = None,
+) -> LoginResult:
     """Sign in with the personal PIN or provide the PIN step — throttled and locked like `POST /auth/pin`, which calls exactly this method.
 
     Three situations, like the route: on a full session (PIN as the factor of a route) and in the
@@ -526,7 +590,7 @@ def login_pin(self, request: Request, pin: str, username: str = "", *, next: str
         meant = self.find_user(username)
         if not meant or meant["id"] != half["id"]:
             half = None
-    sequence = me or half      # the PIN comes AFTER an already provided factor
+    sequence = me or half  # the PIN comes AFTER an already provided factor
     unclosed = "pin" if sequence else None
     if not cfg.pin_enabled or (not sequence and not cfg.pin_as_first_factor()):
         # PIN is not a first factor — switched off or, in a strict chain behind
@@ -543,8 +607,7 @@ def login_pin(self, request: Request, pin: str, username: str = "", *, next: str
     # is the most grateful target of a parallel burst. Behind a provided factor
     # the streak books under its own kind: these wrong guesses arise only for whoever has the first
     # factor, and a self-service reset does not clear them (like TOTP, G7).
-    attempt = self._begin_attempt(ident, ip, "pin",
-                                     series_kind=self._PIN_CHAIN_SERIES if sequence else None)
+    attempt = self._begin_attempt(ident, ip, "pin", series_kind=self._PIN_CHAIN_SERIES if sequence else None)
     if attempt is None:
         return self._sign_in_locked(ident, nxt, unclosed)
     try:
@@ -553,13 +616,12 @@ def login_pin(self, request: Request, pin: str, username: str = "", *, next: str
         else:
             u = self._check_pin(ident, pin)
     except BaseException:
-        self._attempt_failed(attempt)       # the unexpected counts immediately (as with the password)
+        self._attempt_failed(attempt)  # the unexpected counts immediately (as with the password)
         raise
     self._record_login(ident, ip, bool(u), "pin", attempt=attempt)
     if not u:
         return self._sign_in_no("invalid", 401, "err.credentials", nxt, unclosed)
-    token, _ok, new = self.apply_factor(request, u["id"], "pin", ip,
-                                        request.headers.get("user-agent"), stay)
+    token, _ok, new = self.apply_factor(request, u["id"], "pin", ip, request.headers.get("user-agent"), stay)
     if cfg.remember_me_enabled and stay:
         self.store.set_session_stay(self.store.session_hash(token))  # F-05: explicitly chosen
     if cfg.mfa_remember_days > 0 and not _ok:
@@ -571,8 +633,9 @@ def login_pin(self, request: Request, pin: str, username: str = "", *, next: str
     return self._signed_in(request, token, new, u["id"], nxt)
 
 
-def login_totp(self, request: Request, code: str, *, next: str = "",
-               csrf: Optional[str] = None, trust: Union[bool, str] = False) -> LoginResult:
+def login_totp(
+    self, request: Request, code: str, *, next: str = "", csrf: Optional[str] = None, trust: Union[bool, str] = False
+) -> LoginResult:
     """Provide the TOTP step — with a TOTP code or a one-time code, throttled and locked like `POST /auth/totp`, which calls exactly this method.
 
     For the half session after the first factor (`result.next_factor == "totp"`
@@ -602,15 +665,15 @@ def login_totp(self, request: Request, code: str, *, next: str = "",
     if not code:
         return self._sign_in_no("missing", 400, "err.required", nxt, unclosed)
     if not s or not pu:
-        return self._sign_in_no("no_session", 401, "api.not_signed_in",
-                                    self.browser_path(request, cfg.login_path))
+        return self._sign_in_no("no_session", 401, "api.not_signed_in", self.browser_path(request, cfg.login_path))
     ip = self.client_ip(request)
     # Atomic as at login (R3-2): otherwise the check lies between lock and counting.
     throttle_ok = self._rate_ok(ip)
     attempt = self._begin_attempt(pu["username"], ip, "totp") if throttle_ok else None
     if attempt is None:
-        return self._sign_in_locked(pu["username"], nxt, unclosed, text="err.retry",
-                                        reason="locked" if throttle_ok else "ratelimit")
+        return self._sign_in_locked(
+            pu["username"], nxt, unclosed, text="err.retry", reason="locked" if throttle_ok else "ratelimit"
+        )
     # A one-time recovery code is the emergency way IN — for the half session whose authenticator is gone. On a
     # session that is already full it would be a step-up, and the confirmation page (`confirm_totp`) never took
     # one: a code from the drawer next to a stolen session cookie made that session fresh for new access. So on a
@@ -620,16 +683,15 @@ def login_totp(self, request: Request, code: str, *, next: str = "",
     recovery_ok = not full or "recovery" in self.stepup_options(pu)
     try:
         # accept a TOTP code OR (see above) a one-time recovery code
-        correct = (self._verify_totp(pu["id"], code)
-                   or (recovery_ok and self._verify_recovery_code(pu["id"], code)))
+        correct = self._verify_totp(pu["id"], code) or (recovery_ok and self._verify_recovery_code(pu["id"], code))
     except BaseException:
-        self._attempt_failed(attempt)       # the unexpected counts immediately (as with the password)
+        self._attempt_failed(attempt)  # the unexpected counts immediately (as with the password)
         raise
     if not correct:
         self._record_login(pu["username"], ip, False, "totp", attempt=attempt)
         return self._sign_in_no("invalid", 401, "err.code", nxt, unclosed)
     self._record_login(pu["username"], ip, True, "totp", attempt=attempt)
-    session_token = request.cookies.get(self.session_cookie_name)   # plaintext only here, in the cookie
+    session_token = request.cookies.get(self.session_cookie_name)  # plaintext only here, in the cookie
     # If the session becomes fully valid through this factor, it gets a new token — the
     # privilege change. Likewise in a step-up on an already full session (F-06). In both
     # cases the cookie has to come along; if the session becomes full here (login), `set_cookie` also
@@ -694,28 +756,33 @@ def _stepup_secret(self, request: Request, u: dict, procedure: str, secret, nxt:
     # its bucket applies too (C-3): a PIN locked at login cannot be guessed
     # on here.
     throttle_ok = self._rate_ok(ip, login=False)
-    attempt = (self._begin_attempt(u["username"], ip, "reauth", include_pin="pin" in methods)
-               if throttle_ok else None)
+    attempt = self._begin_attempt(u["username"], ip, "reauth", include_pin="pin" in methods) if throttle_ok else None
     if attempt is None:
         return self._sign_in_no("locked" if throttle_ok else "ratelimit", 429, "err.retry", nxt)
     if procedure == "password" and self._directory_password(u):
         # LDAP step-up (T-99): a fresh bind instead of a local hash. An outage is not a failed attempt (F-23, as at
         # sign-in): taken back, 503, the same lines as the sign-in's outage.
         from .ldap_ import DirectoryNotReachable
+
         try:
             correct = self._verify_directory_password(u, secret)
         except DirectoryNotReachable as e:
             self.audit("ldap_unavailable", u["username"], ip, security.for_log(str(e))[:300])
-            security.seclog.error("LDAP unreachable user=%s ip=%s reason=%s", security.for_log(u["username"]),
-                                  security.for_log(ip), security.for_log(str(e)))
+            security.seclog.error(
+                "LDAP unreachable user=%s ip=%s reason=%s",
+                security.for_log(u["username"]),
+                security.for_log(ip),
+                security.for_log(str(e)),
+            )
             self._revert_attempt(attempt)
             return self._sign_in_no("directory_down", 503, "err.directory_down", nxt)
         except BaseException:
             self._attempt_failed(attempt)
             raise
     else:
-        checker = {"totp": self._verify_totp, "pin": self._verify_user_pin,
-                   "password": self._verify_user_password}[procedure]
+        checker = {"totp": self._verify_totp, "pin": self._verify_user_pin, "password": self._verify_user_password}[
+            procedure
+        ]
         correct = checker(u["id"], secret)
     self._record_login(u["username"], ip, correct, "reauth", attempt=attempt)
     if not correct:
@@ -723,8 +790,7 @@ def _stepup_secret(self, request: Request, u: dict, procedure: str, secret, nxt:
     return None
 
 
-def _confirm(self, request: Request, procedure: str, secret, next: str,
-                 csrf: Optional[str]) -> LoginResult:
+def _confirm(self, request: Request, procedure: str, secret, next: str, csrf: Optional[str]) -> LoginResult:
     """The one source of `confirm_password`, `confirm_pin` and `confirm_totp` — and thus of
     `POST /auth/reauth`, which calls one of them depending on the field filled in."""
     cfg = self.cfg
@@ -732,26 +798,27 @@ def _confirm(self, request: Request, procedure: str, secret, next: str,
     nxt = self.safe_next(next, request)
     u, without = self._only_with_session(request, "reauth")
     if u is None:
-        return self._sign_in_no("no_session", without[0], without[1],
-                                    self.browser_path(request, cfg.login_path))
+        return self._sign_in_no("no_session", without[0], without[1], self.browser_path(request, cfg.login_path))
     refused = self._stepup_secret(request, u, procedure, secret, nxt)
     if refused is not None:
         return refused
     s = self._session_from_request(request)
     new = None
     if s:
-        self.store.set_session_mfa(s["token_hash"], True)   # sets mfa_at=now → fresh again
+        self.store.set_session_mfa(s["token_hash"], True)  # sets mfa_at=now → fresh again
         # Freshly confirmed means a new token (F-06): an old cookie that was read along would otherwise
         # hold exactly the session that has just received sudo rights. The old one still applies for
         # `session_rotation_grace_sec`, without freshness (A-6). The CSRF token stays.
         new = self.store.rotate_session(s["token_hash"], self._mercy())
     self.audit("stepup", u["username"], self.client_ip(request))
-    return LoginResult._with_session(self, new, ok=True, reason="ok", status=303, next_url=nxt,
-                                     done=True, user=self.get_user(u["id"]))
+    return LoginResult._with_session(
+        self, new, ok=True, reason="ok", status=303, next_url=nxt, done=True, user=self.get_user(u["id"])
+    )
 
 
-def confirm_password(self, request: Request, password: str, *, next: str = "",
-                     csrf: Optional[str] = None) -> LoginResult:
+def confirm_password(
+    self, request: Request, password: str, *, next: str = "", csrf: Optional[str] = None
+) -> LoginResult:
     """Freshly confirm the session with the password of the own account (step-up) — throttled and locked like `POST /auth/reauth`, which calls exactly this method.
 
     The building block for an own step-up page (dialog of a single-page app, own
@@ -776,8 +843,7 @@ def confirm_password(self, request: Request, password: str, *, next: str = "",
     return self._confirm(request, "password", password, next, csrf)
 
 
-def confirm_pin(self, request: Request, pin: str, *, next: str = "",
-                csrf: Optional[str] = None) -> LoginResult:
+def confirm_pin(self, request: Request, pin: str, *, next: str = "", csrf: Optional[str] = None) -> LoginResult:
     """Freshly confirm the session with the PIN of the own account (step-up) — like `confirm_password`, throttled and locked like `POST /auth/reauth`.
 
     Like `confirm_password`, only with the PIN (`pin_enabled`, the account has one). If the
@@ -786,8 +852,7 @@ def confirm_pin(self, request: Request, pin: str, *, next: str = "",
     return self._confirm(request, "pin", pin, next, csrf)
 
 
-def confirm_totp(self, request: Request, code: str, *, next: str = "",
-                 csrf: Optional[str] = None) -> LoginResult:
+def confirm_totp(self, request: Request, code: str, *, next: str = "", csrf: Optional[str] = None) -> LoginResult:
     """Freshly confirm the session with a TOTP code of the own account (step-up) — like `confirm_password`, throttled and locked like `POST /auth/reauth`.
 
     Like `confirm_password`, only with a TOTP code (each is valid once); a one-time code
@@ -796,8 +861,9 @@ def confirm_totp(self, request: Request, code: str, *, next: str = "",
     return self._confirm(request, "totp", code, next, csrf)
 
 
-def change_password(self, request: Request, current: str, new: str, *,
-                    csrf: Optional[str] = None) -> PasswordChangeResult:
+def change_password(
+    self, request: Request, current: str, new: str, *, csrf: Optional[str] = None
+) -> PasswordChangeResult:
     """Change the password of the own account — the old one checked throttled and locked like `POST /auth/password`, which calls exactly this method.
 
     The building block for an own password-change page. It checks the CSRF token (`csrf`, otherwise
@@ -820,8 +886,9 @@ def change_password(self, request: Request, current: str, new: str, *,
     self.require_csrf(request, self._csrf_sent_along(request, csrf))
 
     def no(reason, status, text, **values) -> PasswordChangeResult:
-        return PasswordChangeResult(ok=False, reason=reason, status=status,
-                                    message=self.t(text, **values) if text else "")
+        return PasswordChangeResult(
+            ok=False, reason=reason, status=status, message=self.t(text, **values) if text else ""
+        )
 
     u, without = self._only_with_session(request, "password_change")
     if u is None:
@@ -879,15 +946,16 @@ def change_password(self, request: Request, current: str, new: str, *,
     # The app passwords (T-66) likewise: a phone calendar should not break with a routine change — counted, named.
     active = self.store.count_active_api_keys(u["id"])
     app_pw = self.store.app_passwords_active(u["id"])
-    parts = [p for p in (f"api_keys_active={active}" if active else "",
-                         f"app_passwords_active={app_pw}" if app_pw else "") if p]
+    parts = [
+        p
+        for p in (f"api_keys_active={active}" if active else "", f"app_passwords_active={app_pw}" if app_pw else "")
+        if p
+    ]
     self.audit("password_change", u["username"], ip, " ".join(parts) or None)
-    return PasswordChangeResult(ok=True, reason="ok", status=200, api_keys_active=active,
-                                app_passwords_active=app_pw)
+    return PasswordChangeResult(ok=True, reason="ok", status=200, api_keys_active=active, app_passwords_active=app_pw)
 
 
-def set_initial_password(self, request: Request, new: str, *,
-                         csrf: Optional[str] = None) -> PasswordChangeResult:
+def set_initial_password(self, request: Request, new: str, *, csrf: Optional[str] = None) -> PasswordChangeResult:
     """Give the own account its FIRST password — for an account that has none yet; `POST /auth/password/set` calls exactly this method.
 
     For accounts created by sign-in link, OIDC or passkey (B-10): `change_password` asks for
@@ -912,8 +980,9 @@ def set_initial_password(self, request: Request, new: str, *,
     self.require_csrf(request, self._csrf_sent_along(request, csrf))
 
     def no(reason, status, text, **values) -> PasswordChangeResult:
-        return PasswordChangeResult(ok=False, reason=reason, status=status,
-                                    message=self.t(text, **values) if text else "")
+        return PasswordChangeResult(
+            ok=False, reason=reason, status=status, message=self.t(text, **values) if text else ""
+        )
 
     if not self.cfg.password_enabled:
         return no("method_disabled", 404, "api.password_off")
@@ -945,15 +1014,22 @@ def _first_password(self, request: Request, u: dict, new: str, *, detail: str = 
     self.set_password(u["id"], new)
     active = self.store.count_active_api_keys(u["id"])
     app_pw = self.store.app_passwords_active(u["id"])
-    parts = [p for p in (f"api_keys_active={active}" if active else "",
-                         f"app_passwords_active={app_pw}" if app_pw else "", detail) if p]
+    parts = [
+        p
+        for p in (
+            f"api_keys_active={active}" if active else "",
+            f"app_passwords_active={app_pw}" if app_pw else "",
+            detail,
+        )
+        if p
+    ]
     self.audit("password_set", u["username"], ip, " ".join(parts) or None)
-    return PasswordChangeResult(ok=True, reason="ok", status=200, api_keys_active=active,
-                                app_passwords_active=app_pw)
+    return PasswordChangeResult(ok=True, reason="ok", status=200, api_keys_active=active, app_passwords_active=app_pw)
 
 
-def _setup_password(self, request: Request, new: str, *,
-                    csrf: Optional[str] = None) -> tuple[PasswordChangeResult, Optional[str]]:
+def _setup_password(
+    self, request: Request, new: str, *, csrf: Optional[str] = None
+) -> tuple[PasswordChangeResult, Optional[str]]:
     """The first password inside the setup pass after a sign-in link (T-34) — `POST
     /auth/password/set` with a half session. Returns the result and, if the sign-in is complete
     with it, the new session token for the cookie.
@@ -965,12 +1041,14 @@ def _setup_password(self, request: Request, new: str, *,
     `set_initial_password`."""
     self.require_csrf(request, self._csrf_sent_along(request, csrf))
     if not self.cfg.password_enabled:
-        return PasswordChangeResult(ok=False, reason="method_disabled", status=404,
-                                    message=self.t("api.password_off")), None
+        return PasswordChangeResult(
+            ok=False, reason="method_disabled", status=404, message=self.t("api.password_off")
+        ), None
     u = self._setup_user(request, "password")
     if u is None:
-        return PasswordChangeResult(ok=False, reason="no_session", status=401,
-                                    message=self.t("api.not_signed_in")), None
+        return PasswordChangeResult(
+            ok=False, reason="no_session", status=401, message=self.t("api.not_signed_in")
+        ), None
     result = self._first_password(request, u, new, detail="setup_pass=1")
     if not result:
         return result, None
@@ -982,7 +1060,7 @@ def stepup_fresh(self, request: Request, user: Optional[dict] = None) -> bool:
     """True if the current session has freshly confirmed a factor (sudo freshness)."""
     user = user or self.current_user(request)
     if not user or user.get("_via") == "apikey":
-        return False   # machine access cannot freshly confirm an interactive factor
+        return False  # machine access cannot freshly confirm an interactive factor
     s = self._session_from_request(request)
     if not s or not s["mfa_ok"]:
         return False
@@ -1028,7 +1106,9 @@ def _redirect_factor(self, request: Request, step) -> NoReturn:
     if step is None:
         self._deny(request)
     if "text/html" in request.headers.get("accept", ""):
-        raise HTTPException(307, headers={"Location": self.browser_path(request, self._factor_entry(step, request.url.path))})
+        raise HTTPException(
+            307, headers={"Location": self.browser_path(request, self._factor_entry(step, request.url.path))}
+        )
     raise HTTPException(401, self.t("api.factor"), headers={"X-TinySesam-Factor": step})
 
 
@@ -1054,8 +1134,7 @@ def _enforce_route_chain(self, request: Request, factors, strict) -> dict:
     if not s["mfa_ok"]:
         # The global sign-in is still open: first its next step. `None` (nothing
         # open any more, but not full either — e.g. a factor removed in the meantime) → login.
-        _redirect_factor(self, request, self._next_login_step(usr["id"], done,
-                                                             setup=self._setup_session(s)))
+        _redirect_factor(self, request, self._next_login_step(usr["id"], done, setup=self._setup_session(s)))
     if not self._chain_satisfied(factors, strict, done):
         _redirect_factor(self, request, self._next_factor(factors, strict, done, usr["id"]))
     # The same rule as for the global policy (G10): if the sign-in went through the link and
@@ -1070,8 +1149,16 @@ def _enforce_route_chain(self, request: Request, factors, strict) -> dict:
     return d
 
 
-def _enforce(self: TinySesam, request: Request, mfa=False, admin=False, role=None, factors=None,
-             strict: Optional[bool] = None, admin_implies: Optional[bool] = None) -> dict:
+def _enforce(
+    self: TinySesam,
+    request: Request,
+    mfa=False,
+    admin=False,
+    role=None,
+    factors=None,
+    strict: Optional[bool] = None,
+    admin_implies: Optional[bool] = None,
+) -> dict:
     gchain, _ = self._global_chain()
     # The first branch always yields a dict, the other two can yield None and then
     # abort via `_deny`/`_redirect_factor`. Without this declaration a type checker
@@ -1092,10 +1179,9 @@ def _enforce(self: TinySesam, request: Request, mfa=False, admin=False, role=Non
             s = self._session_from_request(request)
             usr = self._as_dict(self.store.get_user(s["user_id"])) if s else None
             if not usr or usr["disabled"]:
-                self._deny(request)   # no identity → login (first factor)
+                self._deny(request)  # no identity → login (first factor)
             done = json.loads(s["factors_done"] or "[]")
-            self._redirect_factor(request, self._next_login_step(usr["id"], done,
-                                                                 setup=self._setup_session(s)))
+            self._redirect_factor(request, self._next_login_step(usr["id"], done, setup=self._setup_session(s)))
     if admin and not self.is_admin(u):
         raise HTTPException(403, self.t("api.admin"))
     if role:
@@ -1147,19 +1233,27 @@ def require_role(self, *roles, mfa: bool = False, admin_implies: Optional[bool] 
             # Catches the one call that changes through the variadic signature:
             # require_role("editor", True) used to mean mfa=True. mfa and admin_implies
             # are now keyword-only — loud instead of silently wrong.
-            raise TypeError(f"require_role(): {r!r} is not a role. "
-                            "Pass mfa/admin_implies as keyword arguments only.") from None
+            raise TypeError(
+                f"require_role(): {r!r} is not a role. Pass mfa/admin_implies as keyword arguments only."
+            ) from None
     if not flat:
         raise ConfigError("require_role() needs at least one role")
 
     def dep(request: Request) -> dict:
         return self._enforce(request, role=flat, mfa=mfa, admin_implies=admin_implies)
+
     return dep
 
 
-def require(self, mfa: bool = False, admin: bool = False, role=None,
-            factors: Optional[list] = None, strict: Optional[bool] = None,
-            admin_implies: Optional[bool] = None):
+def require(
+    self,
+    mfa: bool = False,
+    admin: bool = False,
+    role=None,
+    factors: Optional[list] = None,
+    strict: Optional[bool] = None,
+    admin_implies: Optional[bool] = None,
+):
     """General guard factory for arbitrary combinations — the "flag on the guard" route:
     `Depends(auth.require(mfa=True))`, `Depends(auth.require(admin=True, mfa=True))`.
     `role=` takes one role or several (`role=["editorial", "proofreading"]` → one suffices).
@@ -1171,9 +1265,12 @@ def require(self, mfa: bool = False, admin: bool = False, role=None,
     the route chain overrode the global one). If the sign-in went through the sign-in link and the
     account has TOTP or a passkey, a route chain demands it too
     (`magiclink_require_second_factor`, as in the global policy)."""
+
     def dep(request: Request) -> dict:
-        return self._enforce(request, mfa=mfa, admin=admin, role=role, factors=factors,
-                             strict=strict, admin_implies=admin_implies)
+        return self._enforce(
+            request, mfa=mfa, admin=admin, role=role, factors=factors, strict=strict, admin_implies=admin_implies
+        )
+
     return dep
 
 
@@ -1232,15 +1329,21 @@ def _confirms_at_provider(self, user) -> bool:
 
 def _confirms_at_oidc(self, user) -> bool:
     """Through the OIDC provider (T-49): the page's button `/auth/oidc/start?reauth=1`."""
-    return bool(self.cfg.oidc_enabled and self.cfg.oidc_reauth_check and user
-                and self.store.is_oidc_account(user["id"]))
+    return bool(
+        self.cfg.oidc_enabled and self.cfg.oidc_reauth_check and user and self.store.is_oidc_account(user["id"])
+    )
 
 
 def _confirms_at_saml(self, user) -> bool:
     """Through the SAML provider (T-70): the page's button `/auth/saml/login?reauth=1` (`ForceAuthn`). An account bound
     to a SAML identity, on an installation with SAML and `saml_reauth_check`."""
-    return bool(self.cfg.saml_enabled and self.cfg.saml_reauth_check and user and self.saml is not None
-                and self.store.get_federated_identifier("saml", user["id"]))
+    return bool(
+        self.cfg.saml_enabled
+        and self.cfg.saml_reauth_check
+        and user
+        and self.saml is not None
+        and self.store.get_federated_identifier("saml", user["id"])
+    )
 
 
 def _confirm_options(self, user) -> list:
@@ -1296,6 +1399,7 @@ def _reauth_target(self, request: Request, nxt: str) -> Optional[str]:
     if u is None or self._fresh_enough(request, u) != "stepup":
         return None
     from urllib.parse import quote
+
     return f"{self.browser_path(request, '/auth/reauth')}?next={quote(nxt, safe='')}"
 
 

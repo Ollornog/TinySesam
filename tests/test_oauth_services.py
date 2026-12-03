@@ -3,7 +3,9 @@
 One negative test per rule — each names the rule it pins; the mutation that turns it red is listed in the PR. The
 reference client (`tinysesam.client`) runs against the real routes through a transport into the test client.
 """
+
 from voraussetzung import braucht_modul  # noqa: E402
+
 braucht_modul("joserfc", extra="services")
 
 import base64
@@ -40,10 +42,20 @@ def ok(msg):
 
 def make(**over):
     d = tempfile.mkdtemp()
-    cfg = dict(db_path=os.path.join(d, "t.db"), base_url=BASE, cookie_secure=False, passkey_enabled=False,
-               forward_auth_enabled=True, oauth_enabled=True, oauth_service_clients=True,
-               oauth_resources=[RESOURCE, RESOURCE2], trusted_redirect_hosts=["app.example.com", "other.example.com"],
-               available_roles=["backup", "reader", "editor"], stepup_max_age_sec=900, lang="en")
+    cfg = dict(
+        db_path=os.path.join(d, "t.db"),
+        base_url=BASE,
+        cookie_secure=False,
+        passkey_enabled=False,
+        forward_auth_enabled=True,
+        oauth_enabled=True,
+        oauth_service_clients=True,
+        oauth_resources=[RESOURCE, RESOURCE2],
+        trusted_redirect_hosts=["app.example.com", "other.example.com"],
+        available_roles=["backup", "reader", "editor"],
+        stepup_max_age_sec=900,
+        lang="en",
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -66,6 +78,7 @@ def transport_for(client):
         path = u.path + (("?" + u.query) if u.query else "")
         r = client.request(method, path, headers=headers, content=body or None)
         return SC.Response(r.status_code, {k.lower(): v for k, v in r.headers.items()}, r.content)
+
     return transport
 
 
@@ -101,8 +114,7 @@ def audit_details(event):
 
 
 def token_form(assertion, **extra):
-    f = {"grant_type": "client_credentials", "client_assertion_type": OS.ASSERTION_TYPE,
-         "client_assertion": assertion}
+    f = {"grant_type": "client_credentials", "client_assertion_type": OS.ASSERTION_TYPE, "client_assertion": assertion}
     f.update(extra)
     return c.post("/auth/oauth/token", data=f)
 
@@ -139,7 +151,9 @@ assert len(code) == 19 and code.count("-") == 3, code
 pair_issued = audit_details("oauth_pairing_issued")
 assert pair_issued and code not in pair_issued[0] and code.replace("-", "") not in pair_issued[0]
 row = auth.store._one("SELECT * FROM magic_token WHERE purpose='oauth_pairing'")
-assert row["token_hash"] == auth.store.token_digest(OS.code_digest(OS.normalize_code(code)), "magic") and code not in json.dumps(dict(row))
+assert row["token_hash"] == auth.store.token_digest(
+    OS.code_digest(OS.normalize_code(code)), "magic"
+) and code not in json.dumps(dict(row))
 ok("pairing code: 80 bits in groups, only its digest stored, not in the audit line")
 
 sc = SC.ServiceClient.pair(BASE, code, keyfile("a"), transport=T)
@@ -153,8 +167,11 @@ assert "d" in state["key"]["jwk"], "the private key lives in the key file"
 stored = auth.store.oauth_client_keys(cid)
 assert len(stored) == 1 and "d" not in stored[0]["jwk"] and stored[0]["kid"] == sc.kid
 assert not any(k in json.dumps(auth.store._all("SELECT * FROM oauth_client_key")[0]["jwk"]) for k in ('"d"',))
-assert ("oauth_service_paired", "backup", {"client_id": cid, "client_name": "backup-job",
-                                           "resources": [RESOURCE]}) in events
+assert (
+    "oauth_service_paired",
+    "backup",
+    {"client_id": cid, "client_name": "backup-job", "resources": [RESOURCE]},
+) in events
 ok("pair: the client makes the key, TinySesam stores only the public JWK; key file 0600 in a 0700 directory")
 
 # The code is single use.
@@ -168,8 +185,10 @@ ok("pairing code: single use")
 
 # Expired.
 code2 = code_for()
-auth.store._exec("UPDATE magic_token SET expires_at=? WHERE token_hash=?",
-                 (int(time.time()) - 1, auth.store.token_digest(OS.code_digest(OS.normalize_code(code2)), "magic")))
+auth.store._exec(
+    "UPDATE magic_token SET expires_at=? WHERE token_hash=?",
+    (int(time.time()) - 1, auth.store.token_digest(OS.code_digest(OS.normalize_code(code2)), "magic")),
+)
 try:
     SC.ServiceClient.pair(BASE, code2, keyfile("exp"), transport=T)
     raise AssertionError("an expired pairing code paired")
@@ -199,7 +218,7 @@ r = pair_raw(code3, k_real, typ="JWT")
 assert r.status_code == 400, r.text
 r = c.post("/auth/oauth/pair", json={"code": code3, "jwk": SC.public_jwk(k_real)})
 assert r.status_code == 400, r.text
-r = pair_raw(code3, k_real, jwk=dict(k_real["jwk"]))     # with the private part
+r = pair_raw(code3, k_real, jwk=dict(k_real["jwk"]))  # with the private part
 assert r.status_code == 400 and "private" in r.json()["error_description"], r.text
 assert any("reason=proof" in d for d in audit_details("oauth_pair_denied"))
 # None of these burned the code: the rightful client still pairs with it.
@@ -229,8 +248,14 @@ assert r.status_code == 200, (r.status_code, r.headers)
 assert r.headers["remote-user"] == "backup"
 assert set(r.headers["remote-groups"].split(",")) == {"backup", "reader"}, r.headers["remote-groups"]
 assert forward(tok, host="other.example.com").status_code == 401, "token for RESOURCE used at RESOURCE2"
-raw = c.post("/auth/oauth/token", data={"grant_type": "client_credentials", "client_assertion_type": OS.ASSERTION_TYPE,
-                                         "client_assertion": sc._assertion(sc._state["key"])}).json()
+raw = c.post(
+    "/auth/oauth/token",
+    data={
+        "grant_type": "client_credentials",
+        "client_assertion_type": OS.ASSERTION_TYPE,
+        "client_assertion": sc._assertion(sc._state["key"]),
+    },
+).json()
 assert raw["token_type"] == "Bearer" and "refresh_token" not in raw and raw["expires_in"] == 900, raw
 assert raw["key_expires_at"] > time.time() + 80 * 86400
 ok("client_credentials: opaque token, 15 min, no refresh token; forward auth sets Remote-* for the service account")
@@ -262,26 +287,44 @@ refused(raw_jws({"alg": "none", "typ": "JWT"}, claims_for(cid)), "malformed")
 refused(raw_jws({"alg": "none", "kid": key["kid"]}, claims_for(cid), sign_with=lambda m: b"x"), "algorithm_not_allowed")
 pub = SC.public_jwk(key)
 for secret in (json.dumps(pub).encode(), base64.urlsafe_b64decode(pub["x"] + "=="), pub["x"].encode()):
-    refused(raw_jws({"alg": "HS256", "kid": key["kid"]}, claims_for(cid),
-                    sign_with=lambda m: hmac.new(secret, m, hashlib.sha256).digest()), "algorithm_not_allowed")
+    refused(
+        raw_jws(
+            {"alg": "HS256", "kid": key["kid"]},
+            claims_for(cid),
+            sign_with=lambda m: hmac.new(secret, m, hashlib.sha256).digest(),
+        ),
+        "algorithm_not_allowed",
+    )
 attacker = OKPKey.generate_key("Ed25519")
-emb = jws.serialize_compact({"alg": "Ed25519", "jwk": attacker.as_dict(private=False)},
-                            json.dumps(claims_for(cid)).encode(), attacker, algorithms=["Ed25519"])
+emb = jws.serialize_compact(
+    {"alg": "Ed25519", "jwk": attacker.as_dict(private=False)},
+    json.dumps(claims_for(cid)).encode(),
+    attacker,
+    algorithms=["Ed25519"],
+)
 refused(emb, "signature_invalid")
-emb_kid = jws.serialize_compact({"alg": "Ed25519", "kid": key["kid"], "jwk": attacker.as_dict(private=False),
-                                 "jku": "https://evil.example/jwks"},
-                                json.dumps(claims_for(cid)).encode(), attacker, algorithms=["Ed25519"])
+emb_kid = jws.serialize_compact(
+    {"alg": "Ed25519", "kid": key["kid"], "jwk": attacker.as_dict(private=False), "jku": "https://evil.example/jwks"},
+    json.dumps(claims_for(cid)).encode(),
+    attacker,
+    algorithms=["Ed25519"],
+)
 refused(emb_kid, "signature_invalid")
 refused(SC.sign(key, OS.ASSERTION_TYP, claims_for(cid, sub="tss_other")), "iss_and_sub")
 refused(SC.sign(key, OS.ASSERTION_TYP, claims_for(cid)), "client_id_does_not_match", client_id="tss_other")
 refused(SC.sign(key, "tinysesam-gate+jwt", claims_for(cid)), "wrong_JWT_type")
 refused(SC.sign(key, OS.ASSERTION_TYP, claims_for(cid)), "client_secret", client_secret="x")
 refused(SC.sign(key, OS.ASSERTION_TYP, claims_for(cid)), "jwt-bearer", client_assertion_type="x")
-r = c.post("/auth/oauth/token", data={"grant_type": "client_credentials"},
-           headers={"Authorization": "Basic " + base64.b64encode(f"{cid}:x".encode()).decode()})
+r = c.post(
+    "/auth/oauth/token",
+    data={"grant_type": "client_credentials"},
+    headers={"Authorization": "Basic " + base64.b64encode(f"{cid}:x".encode()).decode()},
+)
 assert r.status_code == 401
-ok("assertion: foreign key, token-endpoint aud, aud list, expired, far exp, no exp/jti, replayed jti, alg none, "
-   "HS256 with the public key, embedded jwk/jku, iss≠sub, other client_id, other typ, secret → refused")
+ok(
+    "assertion: foreign key, token-endpoint aud, aud list, expired, far exp, no exp/jti, replayed jti, alg none, "
+    "HS256 with the public key, embedded jwk/jku, iss≠sub, other client_id, other typ, secret → refused"
+)
 
 # A `typ` of plain JWT or none at all is accepted (RFC 10070: servers should not refuse untyped).
 for hdr_typ in ("JWT", None):
@@ -303,9 +346,17 @@ assert r.status_code == 400 and r.json()["error"] == "invalid_scope", r.text
 ok("resource not allowed for the client or unknown → invalid_target; offline_access → invalid_scope")
 
 # A service's client ID never starts an authorization or uses the person's grants.
-r = c.get("/auth/oauth/authorize", params={"response_type": "code", "client_id": cid,
-                                           "redirect_uri": "http://localhost:1/cb", "code_challenge": "x" * 43,
-                                           "code_challenge_method": "S256", "resource": RESOURCE})
+r = c.get(
+    "/auth/oauth/authorize",
+    params={
+        "response_type": "code",
+        "client_id": cid,
+        "redirect_uri": "http://localhost:1/cb",
+        "code_challenge": "x" * 43,
+        "code_challenge_method": "S256",
+        "resource": RESOURCE,
+    },
+)
 assert r.status_code == 400 and "location" not in r.headers
 r = c.post("/auth/oauth/token", data={"grant_type": "refresh_token", "client_id": cid, "refresh_token": "tsrt_x"})
 assert r.status_code == 401 and r.json()["error"] == "invalid_client"
@@ -317,8 +368,9 @@ tok_s = auth.store.create_session(alice, 86400, True, "password", factors=["pass
 alice_c.cookies.set(auth.session_cookie_name, tok_s)
 alice_c.get("/auth/account")
 csrf = alice_c.cookies.get(auth.csrf_cookie_name)
-r = alice_c.post("/auth/oauth/services/pairing", json={"name": "my-script", "resources": [RESOURCE2]},
-                 headers={"X-CSRF-Token": csrf})
+r = alice_c.post(
+    "/auth/oauth/services/pairing", json={"name": "my-script", "resources": [RESOURCE2]}, headers={"X-CSRF-Token": csrf}
+)
 assert r.status_code == 200, r.text
 own = SC.ServiceClient.pair(BASE, r.json()["code"], keyfile("alice"), transport=T)
 t_alice = own.token()
@@ -347,15 +399,21 @@ assert [s["client_id"] for s in r.json()] == [own.client_id]
 stale = TestClient(app, base_url="http://testserver")
 tok_old = auth.store.create_session(alice, 86400, True, "password", factors=["password"])
 then = int(time.time()) - 3600
-auth.store._exec("UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?",
-                 (then, then, auth.store.session_hash(tok_old)))
+auth.store._exec(
+    "UPDATE session SET mfa_at=?, created_at=? WHERE token_hash=?", (then, then, auth.store.session_hash(tok_old))
+)
 stale.cookies.set(auth.session_cookie_name, tok_old)
 stale.get("/auth/account")
-r = stale.post("/auth/oauth/services/pairing", json={"resources": [RESOURCE]},
-               headers={"X-CSRF-Token": stale.cookies.get(auth.csrf_cookie_name)})
+r = stale.post(
+    "/auth/oauth/services/pairing",
+    json={"resources": [RESOURCE]},
+    headers={"X-CSRF-Token": stale.cookies.get(auth.csrf_cookie_name)},
+)
 assert r.status_code == 403, r.status_code
 key_alice = auth.create_api_key(alice, name="ci")["key"]
-r = c.post("/auth/oauth/services/pairing", json={"resources": [RESOURCE]}, headers={"Authorization": "Bearer " + key_alice})
+r = c.post(
+    "/auth/oauth/services/pairing", json={"resources": [RESOURCE]}, headers={"Authorization": "Bearer " + key_alice}
+)
 assert r.status_code in (401, 403), r.status_code
 r = c.post(f"/auth/oauth/services/{cid}/revoke", headers={"Authorization": "Bearer " + key_alice})
 assert r.status_code in (401, 403)
@@ -367,8 +425,11 @@ page = alice_c.get("/auth/account").text
 assert "id=svsec" in page and "sv_res" in page
 admin_list = alice_c.get(auth.cfg.admin_path + "/api/oauth/services").json()
 assert {s["client_id"] for s in admin_list} >= {cid, own.client_id}
-r = alice_c.post(auth.cfg.admin_path + f"/api/users/{svc_uid}/service-pairing",
-                 json={"name": "panel", "resources": [RESOURCE]}, headers={"X-CSRF-Token": csrf})
+r = alice_c.post(
+    auth.cfg.admin_path + f"/api/users/{svc_uid}/service-pairing",
+    json={"name": "panel", "resources": [RESOURCE]},
+    headers={"X-CSRF-Token": csrf},
+)
 assert r.status_code == 200 and r.json()["code"], r.text
 ok("account page section and admin panel: list, pairing code")
 
@@ -386,34 +447,46 @@ keys = auth.store.oauth_client_keys(cid)
 assert keys[0]["kid"] == new_kid and keys[0]["retire_at"] is None
 assert keys[1]["retire_at"] and keys[1]["retire_at"] <= int(time.time()) + OS.KEY_OVERLAP_SEC
 # The same new key again (an answer got lost): success, nothing changes.
-form = {"client_assertion_type": OS.ASSERTION_TYPE, "client_assertion": sc._assertion(sc._state["key"]),
-        "jwk": json.dumps(SC.public_jwk(sc._state["key"])),
-        "proof": SC.sign(sc._state["key"], OS.KEY_TYP, claims_for(cid, iss=None))}
+form = {
+    "client_assertion_type": OS.ASSERTION_TYPE,
+    "client_assertion": sc._assertion(sc._state["key"]),
+    "jwk": json.dumps(SC.public_jwk(sc._state["key"])),
+    "proof": SC.sign(sc._state["key"], OS.KEY_TYP, claims_for(cid, iss=None)),
+}
 r = c.post("/auth/oauth/service/keys", data=form)
 assert r.status_code == 200 and r.json()["kid"] == new_kid, r.text
 # A new key without proof of possession (proof signed by the old key) → refused.
 k3 = SC.new_key()
-form = {"client_assertion_type": OS.ASSERTION_TYPE, "client_assertion": sc._assertion(sc._state["key"]),
-        "jwk": json.dumps(SC.public_jwk(k3)), "proof": SC.sign(sc._state["key"], OS.KEY_TYP, claims_for(cid, iss=None))}
+form = {
+    "client_assertion_type": OS.ASSERTION_TYPE,
+    "client_assertion": sc._assertion(sc._state["key"]),
+    "jwk": json.dumps(SC.public_jwk(k3)),
+    "proof": SC.sign(sc._state["key"], OS.KEY_TYP, claims_for(cid, iss=None)),
+}
 r = c.post("/auth/oauth/service/keys", data=form)
 assert r.status_code == 400, r.text
 # Rotation without client authentication → refused.
 form = {"jwk": json.dumps(SC.public_jwk(k3)), "proof": SC.sign(k3, OS.KEY_TYP, claims_for(cid, iss=None))}
 assert c.post("/auth/oauth/service/keys", data=form).status_code == 401
 # After the overlap the old key is dead.
-auth.store._exec("UPDATE oauth_client_key SET retire_at=? WHERE client_id=? AND kid=?",
-                 (int(time.time()) - 1, cid, old_key["kid"]))
+auth.store._exec(
+    "UPDATE oauth_client_key SET retire_at=? WHERE client_id=? AND kid=?", (int(time.time()) - 1, cid, old_key["kid"])
+)
 refused(SC.sign(old_key, OS.ASSERTION_TYP, claims_for(cid)), "unknown_kid")
 assert token_form(sc._assertion(sc._state["key"])).status_code == 200
-ok("key rotation: new key proven and signed with the old; old tokens and the old key keep working for the overlap, "
-   "then the old key is refused; repeating is a success")
+ok(
+    "key rotation: new key proven and signed with the old; old tokens and the old key keep working for the overlap, "
+    "then the old key is refused; repeating is a success"
+)
 
 # Key lifetime: an expired key is refused; the client rotates at half of it by itself.
-auth.store._exec("UPDATE oauth_client_key SET expires_at=? WHERE client_id=? AND kid=?",
-                 (int(time.time()) - 1, cid, sc.kid))
+auth.store._exec(
+    "UPDATE oauth_client_key SET expires_at=? WHERE client_id=? AND kid=?", (int(time.time()) - 1, cid, sc.kid)
+)
 refused(sc._assertion(sc._state["key"]), "no_valid_key")
-auth.store._exec("UPDATE oauth_client_key SET expires_at=? WHERE client_id=? AND kid=?",
-                 (int(time.time()) + 86400, cid, sc.kid))
+auth.store._exec(
+    "UPDATE oauth_client_key SET expires_at=? WHERE client_id=? AND kid=?", (int(time.time()) + 86400, cid, sc.kid)
+)
 st = read_json(keyfile("a"))
 st["key"]["created_at"] = int(time.time()) - 50 * 86400
 st["key"]["expires_at"] = int(time.time()) + 40 * 86400
@@ -423,6 +496,7 @@ kid_before = st["key"]["kid"]
 sc.token()
 assert sc.kid != kid_before, "the client did not rotate past half the key lifetime"
 ok("key lifetime: an expired key is refused; the reference client rotates at half of it on its own")
+
 
 # The new key is on disk BEFORE the server learns it: a rotation whose request fails leaves it as pending.
 def failing_keys(method, url, headers, body):
@@ -457,16 +531,19 @@ ok("rotation survives a crash: the pending key is completed with the next reques
 # The other crash: the server took the new key, the client died before it saved that. On disk the old key is still
 # "current" (on the server it is in its overlap) — the retry with its assertion must still succeed, although a key in
 # its overlap may not rotate (A-2): the proof shows possession of the key that is current on the server.
-auth.store._exec("UPDATE oauth_client_key SET retire_at=? WHERE client_id=? AND retire_at IS NOT NULL",
-                 (int(time.time()) - 1, cid))           # the earlier rotations' overlaps are over (at most 3 keys)
+auth.store._exec(
+    "UPDATE oauth_client_key SET retire_at=? WHERE client_id=? AND retire_at IS NOT NULL", (int(time.time()) - 1, cid)
+)  # the earlier rotations' overlaps are over (at most 3 keys)
 st = read_json(keyfile("a"))
 st["pending"] = SC.new_key()
-form = {"client_assertion_type": OS.ASSERTION_TYPE, "client_assertion": SC.sign(st["key"], OS.ASSERTION_TYP,
-                                                                               claims_for(cid)),
-        "jwk": json.dumps(SC.public_jwk(st["pending"])),
-        "proof": SC.sign(st["pending"], OS.KEY_TYP, claims_for(cid, iss=None))}
+form = {
+    "client_assertion_type": OS.ASSERTION_TYPE,
+    "client_assertion": SC.sign(st["key"], OS.ASSERTION_TYP, claims_for(cid)),
+    "jwk": json.dumps(SC.public_jwk(st["pending"])),
+    "proof": SC.sign(st["pending"], OS.KEY_TYP, claims_for(cid, iss=None)),
+}
 r = c.post("/auth/oauth/service/keys", data=form)
-assert r.status_code == 200, r.text      # the server knows it, the disk not
+assert r.status_code == 200, r.text  # the server knows it, the disk not
 SC._write_private(keyfile("a"), st)
 sc3 = SC.ServiceClient(keyfile("a"), transport=T)
 sc3.token()
@@ -477,15 +554,19 @@ ok("rotation survives a crash after the server took the key: the retry with the 
 # A-2 (attack round 2026-11-21): only the CURRENT key may rotate. With a copy of the key file (backup, image layer, CI
 # cache) taken before the operator rotated, a stranger signed the rotation with the old key — still within its hour
 # of overlap — rotated in a key of their own, and the rightful new key was put on the overlap clock instead.
-auth.store._exec("UPDATE oauth_client_key SET retire_at=? WHERE client_id=? AND retire_at IS NOT NULL",
-                 (int(time.time()) - 1, cid))
-stolen = dict(read_json(keyfile("a"))["key"])           # the copy the attacker took
-sc3.rotate_key()                                        # the operator rotates — the copy should now run out
+auth.store._exec(
+    "UPDATE oauth_client_key SET retire_at=? WHERE client_id=? AND retire_at IS NOT NULL", (int(time.time()) - 1, cid)
+)
+stolen = dict(read_json(keyfile("a"))["key"])  # the copy the attacker took
+sc3.rotate_key()  # the operator rotates — the copy should now run out
 current = sc3.kid
 mine = SC.new_key()
-form = {"client_assertion_type": OS.ASSERTION_TYPE,
-        "client_assertion": SC.sign(stolen, OS.ASSERTION_TYP, claims_for(cid)),
-        "jwk": json.dumps(SC.public_jwk(mine)), "proof": SC.sign(mine, OS.KEY_TYP, claims_for(cid, iss=None))}
+form = {
+    "client_assertion_type": OS.ASSERTION_TYPE,
+    "client_assertion": SC.sign(stolen, OS.ASSERTION_TYP, claims_for(cid)),
+    "jwk": json.dumps(SC.public_jwk(mine)),
+    "proof": SC.sign(mine, OS.KEY_TYP, claims_for(cid, iss=None)),
+}
 r = c.post("/auth/oauth/service/keys", data=form)
 keys = {k["kid"]: k for k in auth.store.oauth_client_keys(cid)}
 assert keys[current]["retire_at"] is None, "the rightful current key was put on the overlap clock by the old key"
@@ -523,10 +604,13 @@ ok("service account locked → its tokens stop at once, the service is revoked, 
 code_end = code_for(alice, resources=[RESOURCE2], name="ends-with-sessions")
 ends = SC.ServiceClient.pair(BASE, code_end, keyfile("ends"), transport=T)
 end_c = TestClient(app, base_url="http://testserver")
-end_c.cookies.set(auth.session_cookie_name, auth.store.create_session(alice, 86400, True, "password",
-                                                                      factors=["password"]))
+end_c.cookies.set(
+    auth.session_cookie_name, auth.store.create_session(alice, 86400, True, "password", factors=["password"])
+)
 end_c.get("/auth/account")
-r = end_c.post("/auth/sessions/revoke", json={"scope": "all"}, headers={"X-CSRF-Token": end_c.cookies.get(auth.csrf_cookie_name)})
+r = end_c.post(
+    "/auth/sessions/revoke", json={"scope": "all"}, headers={"X-CSRF-Token": end_c.cookies.get(auth.csrf_cookie_name)}
+)
 assert r.status_code == 200, r.text
 assert auth.store.oauth_service(ends.client_id)["revoked_at"] is not None, "end all sessions kept the service"
 assert auth.store.oauth_service(own.client_id)["revoked_at"] is not None
@@ -543,15 +627,17 @@ t_own = own.token()
 r = alice_c.post(f"/auth/oauth/services/{own.client_id}/revoke", headers={"X-CSRF-Token": csrf})
 assert r.status_code == 200
 assert forward(t_own, host="other.example.com").status_code == 401
-assert ("oauth_service_revoked", "alice", {"client_id": own.client_id, "client_name": "my-script",
-                                           "reason": "user"}) in events
+assert (
+    "oauth_service_revoked",
+    "alice",
+    {"client_id": own.client_id, "client_name": "my-script", "reason": "user"},
+) in events
 ok("revoked from the account page → the next request is refused")
 
 # ---------------------------------------------------------------- housekeeping and the switch
 code5 = code_for(alice, resources=[RESOURCE2], name="gc-test")
 g = SC.ServiceClient.pair(BASE, code5, keyfile("gc"), transport=T)
-auth.store._exec("UPDATE oauth_client SET created_at=?, last_used=? WHERE client_id=?",
-                 (1, 1, g.client_id))
+auth.store._exec("UPDATE oauth_client SET created_at=?, last_used=? WHERE client_id=?", (1, 1, g.client_id))
 auth.gc()
 assert auth.store.oauth_service(g.client_id) is not None, "gc removed a live service"
 assert auth.store._one("SELECT COUNT(*) AS n FROM oauth_assertion WHERE expires_at <= ?", (int(time.time()),))["n"] == 0
@@ -561,8 +647,12 @@ t_g = g.token()
 auth_off = TinySesam(TinySesamConfig(**dict(auth.cfg.__dict__, oauth_service_clients=False)))
 app_off = FastAPI()
 app_off.include_router(auth_off.router())
-h = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "other.example.com", "X-Forwarded-Uri": "/api/x",
-     "Authorization": "Bearer " + t_g}
+h = {
+    "X-Forwarded-Proto": "https",
+    "X-Forwarded-Host": "other.example.com",
+    "X-Forwarded-Uri": "/api/x",
+    "Authorization": "Bearer " + t_g,
+}
 assert TestClient(app_off).get("/auth/forward", headers=h).status_code == 401
 r = TestClient(app_off).post("/auth/oauth/token", data={"grant_type": "client_credentials"})
 assert r.json()["error"] == "unsupported_grant_type"
@@ -578,6 +668,7 @@ except ConfigError as e:
 # Without the extra: a warning at the start (like every extra), and pairing and tokens fail closed.
 import importlib.util as _ilu
 import logging as _logging
+
 _real = _ilu.find_spec
 _seen = []
 
@@ -598,10 +689,12 @@ finally:
 assert any("[services]" in m and "joserfc" in m for m in _seen), _seen
 _saved = {k: sys.modules.get(k) for k in list(sys.modules) if k == "joserfc" or k.startswith("joserfc.")}
 for k in _saved:
-    sys.modules[k] = None          # the import fails as without the extra
+    sys.modules[k] = None  # the import fails as without the extra
 try:
-    r = c_nx.post("/auth/oauth/pair", json={"code": "AAAA-AAAA-AAAA-AAAA", "jwk": {"kty": "OKP", "crv": "Ed25519",
-                                                                                     "x": "A" * 43}, "proof": "x"})
+    r = c_nx.post(
+        "/auth/oauth/pair",
+        json={"code": "AAAA-AAAA-AAAA-AAAA", "jwk": {"kty": "OKP", "crv": "Ed25519", "x": "A" * 43}, "proof": "x"},
+    )
     assert r.status_code == 500 and r.json()["error"] == "server_error", r.text
 finally:
     for k, v in _saved.items():

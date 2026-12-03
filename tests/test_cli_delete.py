@@ -16,6 +16,7 @@ What is pinned here:
 from `_delete` -> the owner / last-admin checks turn red; the terminal check removed -> the
 "no terminal" check turns red.)
 """
+
 import io
 import os
 import re
@@ -72,14 +73,13 @@ def oidc_account(name, sub, mail):
 
 
 def count(uid):
-    return {t: st._one(f"SELECT COUNT(*) AS n FROM {t} WHERE user_id=?", (uid,))["n"]
-            for t in ("oidc_identity", "session")} | {
-        "users": st._one("SELECT COUNT(*) AS n FROM users WHERE id=?", (uid,))["n"]}
+    return {
+        t: st._one(f"SELECT COUNT(*) AS n FROM {t} WHERE user_id=?", (uid,))["n"] for t in ("oidc_identity", "session")
+    } | {"users": st._one("SELECT COUNT(*) AS n FROM users WHERE id=?", (uid,))["n"]}
 
 
 def audit_lines(name):
-    return [dict(z) for z in st._all(
-        "SELECT * FROM audit WHERE username=? OR detail LIKE ?", (name, f"%{name}%"))]
+    return [dict(z) for z in st._all("SELECT * FROM audit WHERE username=? OR detail LIKE ?", (name, f"%{name}%"))]
 
 
 boss = auth.create_user("boss", "Secret-Boss-12345", is_admin=True)
@@ -90,11 +90,13 @@ second = auth.create_user("second", "Secret-Second-12345", is_admin=True)
 ref = oidc_account("reference", "sub-ref", "reference@example.com")
 assert count(ref) == {"oidc_identity": 1, "session": 2, "users": 1}
 assert auth.delete_user(ref)
-ref_audit = [(z["event"], z["username"]) for z in st._all("SELECT * FROM audit ORDER BY id")
-             if z["username"] and z["username"].startswith("deleted#")]
+ref_audit = [
+    (z["event"], z["username"])
+    for z in st._all("SELECT * FROM audit ORDER BY id")
+    if z["username"] and z["username"].startswith("deleted#")
+]
 assert ref_audit, "reference: the panel route left no anonymised rows"
-assert not audit_lines("reference") or all(
-    z["username"] != "reference" for z in audit_lines("reference"))
+assert not audit_lines("reference") or all(z["username"] != "reference" for z in audit_lines("reference"))
 ok("reference: deleting through TinySesam.delete_user removes the rows and anonymises the audit")
 
 # ---------- the command ----------
@@ -116,17 +118,21 @@ ok("the output names the account, the counts and the replacement name — no add
 
 rest = audit_lines("tester")
 assert not rest, f"audit rows still carry the name: {rest}"
-assert any(z["username"] == replacement and z["event"] == "login" for z in
-           (dict(x) for x in st._all("SELECT * FROM audit"))), "the login row is gone, not anonymised"
-assert any(z["username"] == replacement and z["event"] == "login_fail" for z in
-           (dict(x) for x in st._all("SELECT * FROM audit")))
+assert any(
+    z["username"] == replacement and z["event"] == "login" for z in (dict(x) for x in st._all("SELECT * FROM audit"))
+), "the login row is gone, not anonymised"
+assert any(
+    z["username"] == replacement and z["event"] == "login_fail"
+    for z in (dict(x) for x in st._all("SELECT * FROM audit"))
+)
 line = [dict(z) for z in st._all("SELECT * FROM audit WHERE event='user_delete' AND username=?", (replacement,))]
 assert len(line) == 1 and f"uid={uid}" in line[0]["detail"] and "source=cli" in line[0]["detail"], line
 ok("audit: rows stay but carry deleted#<id>; one user_delete row (source=cli), as the panel writes it")
 
 # the same shape as the panel's own row
-panel_line = [dict(z) for z in st._all(
-    "SELECT * FROM audit WHERE event='user_delete' AND username=?", (f"deleted#{ref}",))]
+panel_line = [
+    dict(z) for z in st._all("SELECT * FROM audit WHERE event='user_delete' AND username=?", (f"deleted#{ref}",))
+]
 assert len(panel_line) == 1
 assert re.fullmatch(r"uid=\d+ audit_anonymized=\d+", panel_line[0]["detail"]), panel_line
 assert re.fullmatch(r"uid=\d+ audit_anonymized=\d+ source=cli", line[0]["detail"]), line
@@ -154,7 +160,7 @@ assert code == 1 and "last admin" in from_ and st.get_user(second) is not None, 
 try:
     auth.delete_user(second)
     panel_locks_admin = False
-except Exception:   # noqa: BLE001 — StateError is the expected refusal
+except Exception:  # noqa: BLE001 — StateError is the expected refusal
     panel_locks_admin = True
 assert panel_locks_admin
 ok("the last admin is not deleted (panel route refuses the same account)")
@@ -165,7 +171,7 @@ for uid_k, name_k in ((boss, "boss"),):
     try:
         auth.delete_user(uid_k)
         panel_locks = False
-    except Exception:   # noqa: BLE001 — StateError is the expected refusal
+    except Exception:  # noqa: BLE001 — StateError is the expected refusal
         panel_locks = True
     assert panel_locks and cli("delete", "--db", db, "--yes", name_k)[0] == 1
 ok("panel route and CLI refuse the same account")
@@ -178,16 +184,16 @@ ok("no --yes and no terminal -> nothing deleted, exit 1")
 
 code, from_ = cli("delete", "--db", db, "question", stdin="n\n", tty=True)
 assert code == 1 and "Aborted" in from_ and st.get_user(u2) is not None, (code, from_)
-assert "2 session(s)" in from_      # the question names what would go
-ok("on a terminal the command asks; \"n\" aborts and names what would have been removed")
+assert "2 session(s)" in from_  # the question names what would go
+ok('on a terminal the command asks; "n" aborts and names what would have been removed')
 
 code, from_ = cli("delete", "--db", db, "question", stdin="", tty=True)
 assert code == 1 and st.get_user(u2) is not None, (code, from_)
-ok("a closed input counts as \"no\"")
+ok('a closed input counts as "no"')
 
 code, from_ = cli("delete", "--db", db, "question", stdin="y\n", tty=True)
 assert code == 0 and st.get_user(u2) is None, (code, from_)
-ok("\"y\" on a terminal deletes")
+ok('"y" on a terminal deletes')
 
 # ---------- by ID, for a name that cannot be typed in ----------
 u3 = oidc_account("per-id", "sub-id", "id@example.com")

@@ -9,6 +9,7 @@ enumeration here.
 The method routes depend not on the switch but on the finished, **built** method
 (`auth.oidc`, `auth.webauthn`, `auth.saml`): a switch that is set but whose extra or mandatory field
 is missing makes construction fail in the constructor already — it never gets here."""
+
 from __future__ import annotations
 from urllib.parse import urlsplit
 from fastapi import APIRouter, Request, Form, HTTPException
@@ -32,6 +33,7 @@ async def _response_of_handlers(request: Request, exc: Exception):
     """
     from starlette.concurrency import run_in_threadpool
     import inspect
+
     tables = request.scope.get("starlette.exception_handlers")
     if not tables:
         return None
@@ -51,6 +53,7 @@ def hardened_route(auth) -> type[APIRoute]:
     files. `include_router` adopts the class per route, so it applies
     to the admin panel under a freely chosen prefix as well.
     """
+
     class _HardenedRoute(APIRoute):
         def get_route_handler(self):
             inside = super().get_route_handler()
@@ -58,7 +61,7 @@ def hardened_route(auth) -> type[APIRoute]:
             async def handler(request: Request):
                 try:
                     response = await inside(request)
-                except _StarletteHTTPException as exc:   # FastAPI's HTTPException inherits from it
+                except _StarletteHTTPException as exc:  # FastAPI's HTTPException inherits from it
                     auth._header_lines_error(exc)
                     raise
                 except RequestValidationError as exc:
@@ -74,7 +77,9 @@ def hardened_route(auth) -> type[APIRoute]:
                 # so that no sign-in path can forget it.
                 auth._delete_old_names(request, response)
                 return auth._header_lines(response)
+
             return handler
+
     return _HardenedRoute
 
 
@@ -84,8 +89,9 @@ def build_router(auth) -> APIRouter:
 
     # ---------- Login (password) ----------
     @r.get("/auth/login", response_class=HTMLResponse)
-    def login_page(request: Request, next: str = "", error: str = "", app: str = "", gate_host: str = "",
-                   signed_out: str = ""):
+    def login_page(
+        request: Request, next: str = "", error: str = "", app: str = "", gate_host: str = "", signed_out: str = ""
+    ):
         nxt = auth.safe_next(next, request)
         # Code exchange (T-26): `next` is then a path of the gateway; which app is meant is told by
         # `gate_host`. A name is shown only for a host from `forward_apps` — an invented one stays nameless.
@@ -99,41 +105,66 @@ def build_router(auth) -> APIRouter:
             destination_host = (urlsplit(nxt).hostname or "").lower() if "://" in nxt else ""
             # T-22: signed out of this application only — show the page, with "Continue as …",
             # instead of sending back (that would be a loop with forward auth).
-            if session and destination_host and auth.store.gate_is_signed_out(auth.store.session_hash(session), destination_host):
+            if (
+                session
+                and destination_host
+                and auth.store.gate_is_signed_out(auth.store.session_hash(session), destination_host)
+            ):
                 u = auth.session_user(request)
                 gate_app = auth._forward_app(nxt)
-                return auth.render_page("login", request=request, next=nxt, error=error, app=app,
-                                        app_name=gate_app["name"], app_icon=gate_app["icon"],
-                                        resume_user=(u["display_name"] or u["username"]) if u else "")
+                return auth.render_page(
+                    "login",
+                    request=request,
+                    next=nxt,
+                    error=error,
+                    app=app,
+                    app_name=gate_app["name"],
+                    app_icon=gate_app["icon"],
+                    resume_user=(u["display_name"] or u["username"]) if u else "",
+                )
             # B-2: signed in, but without a (valid) approval for THIS application, the page sent
             # back to `next` — forward auth sent here again, a loop without end.
             # Only the provider grants the approval, so go there.
             session = request.cookies.get(auth.session_cookie_name) or ""
             if app and session and not auth._oidc_approval_valid(auth.store.session_hash(session), app)[0]:
-                return RedirectResponse(f"{auth.browser_path(request, '/auth/oidc/start')}"
-                                        f"?next={_q(nxt)}&app={_q(app)}", 303)
+                return RedirectResponse(
+                    f"{auth.browser_path(request, '/auth/oidc/start')}?next={_q(nxt)}&app={_q(app)}", 303
+                )
             return RedirectResponse(nxt, 303)
         gate_app = auth._forward_app(nxt if "://" in nxt else gh) if ("://" in nxt or gh) else {}
-        return auth.render_page("login", request=request, next=nxt, error=error, app=app,
-                                app_name=gate_app.get("name", ""), app_icon=gate_app.get("icon"),
-                                info=auth.t("login.logged_out") if signed_out == "1" else "")
+        return auth.render_page(
+            "login",
+            request=request,
+            next=nxt,
+            error=error,
+            app=app,
+            app_name=gate_app.get("name", ""),
+            app_icon=gate_app.get("icon"),
+            info=auth.t("login.logged_out") if signed_out == "1" else "",
+        )
 
     @r.post("/auth/login")
-    def login_submit(request: Request, username: str = Form(""), password: str = Form(""),
-                     next: str = Form(""), remember: str = Form(""), csrf_tok: str = Form("", alias="_csrf")):
+    def login_submit(
+        request: Request,
+        username: str = Form(""),
+        password: str = Form(""),
+        next: str = Form(""),
+        remember: str = Form(""),
+        csrf_tok: str = Form("", alias="_csrf"),
+    ):
         # One source (0.22.0): the whole flow — CSRF, IP throttle, pre-booking, LDAP fallback,
         # audit and security log, session — lives in `login_password`, the public
         # building block for custom login pages. Here only the result becomes the page. This route calls
         # no inner checker itself (guard in `tests/test_sign_in.py`).
-        erg = auth.login_password(request, username, password, next=next,
-                                  remember=_remember(cfg, remember), csrf=csrf_tok)
+        erg = auth.login_password(
+            request, username, password, next=next, remember=_remember(cfg, remember), csrf=csrf_tok
+        )
         if erg.reason == "method_disabled":
             raise HTTPException(404, erg.message)
         if not erg:
             # No 422 JSON in the face: the page once more, with a notice.
-            return auth.render_page("login", request=request, status=erg.status, next=erg.next_url,
-                                    error=erg.message)
-        return erg.redirect()   # kind of cookie follows the session (A-2)
+            return auth.render_page("login", request=request, status=erg.status, next=erg.next_url, error=erg.message)
+        return erg.redirect()  # kind of cookie follows the session (A-2)
 
     # ---------- TOTP as a factor (2nd step or chain/route factor) ----------
     @r.get("/auth/totp", response_class=HTMLResponse)
@@ -162,19 +193,31 @@ def build_router(auth) -> APIRouter:
         return int(cfg.mfa_remember_days) if auth._trust_offered(auth.store.get_user(user["id"])) else 0
 
     @r.post("/auth/totp")
-    def totp_submit(request: Request, code: str = Form(""), next: str = Form(""), trust: str = Form(""),
-                    trust_key: str = Form(""), csrf_tok: str = Form("", alias="_csrf")):
+    def totp_submit(
+        request: Request,
+        code: str = Form(""),
+        next: str = Form(""),
+        trust: str = Form(""),
+        trust_key: str = Form(""),
+        csrf_tok: str = Form("", alias="_csrf"),
+    ):
         # One source (0.22.0): `login_totp` checks (TOTP or one-time code), throttles, books and
         # attaches the factor; here only the result becomes the page.
-        erg = auth.login_totp(request, code, next=next, csrf=csrf_tok,
-                              trust=(trust_key or True) if trust == "1" else False)
+        erg = auth.login_totp(
+            request, code, next=next, csrf=csrf_tok, trust=(trust_key or True) if trust == "1" else False
+        )
         if erg.reason == "no_session":
-            return erg.redirect()                       # to the login page, without cookie
+            return erg.redirect()  # to the login page, without cookie
         if not erg:
-            return auth.render_page("totp", request=request, status=erg.status, next=erg.next_url,
-                                    error=erg.message,
-                                    trust_days=_trust_days(auth.pending_user(request), auth.session_user(request)))
-        return erg.redirect()                           # with the trust cookie when `trust` granted it (T-209)
+            return auth.render_page(
+                "totp",
+                request=request,
+                status=erg.status,
+                next=erg.next_url,
+                error=erg.message,
+                trust_days=_trust_days(auth.pending_user(request), auth.session_user(request)),
+            )
+        return erg.redirect()  # with the trust cookie when `trust` granted it (T-209)
 
     # ---------- Set up TOTP (signed-in user) ----------
     def _setup_next(request: Request, next_: str) -> str:
@@ -207,7 +250,9 @@ def build_router(auth) -> APIRouter:
         # one to the reauth page first and comes back here (path and query). The mandatory setup in a
         # chain (half session, `totp_enrollment_user`) is fresh from the sign-in and not asked.
         if u.get("_via") == "session":
-            target = auth._reauth_target(request, str(request.url.path) + (f"?{request.url.query}" if request.url.query else ""))
+            target = auth._reauth_target(
+                request, str(request.url.path) + (f"?{request.url.query}" if request.url.query else "")
+            )
             if target:
                 return RedirectResponse(target, 303)
         # This GET writes NOTHING any more. Until the follow-up it called `totp_begin()` unconditionally:
@@ -231,11 +276,12 @@ def build_router(auth) -> APIRouter:
         # self-registered factor it would otherwise obtain a fresh session.
         auth.require_session(request, u)
         if u.get("_via") == "session":
-            auth._require_fresh(request, u)          # B-12: the secret only for a fresh confirmation
+            auth._require_fresh(request, u)  # B-12: the secret only for a fresh confirmation
         if auth.store.has_confirmed_totp(u["id"]):
             raise HTTPException(409, auth.t("api.totp_active"))
-        return auth.render_page("totp_setup", request=request, data=auth.totp_begin(u["id"]),
-                                next=_setup_next(request, next))
+        return auth.render_page(
+            "totp_setup", request=request, data=auth.totp_begin(u["id"]), next=_setup_next(request, next)
+        )
 
     @r.post("/auth/totp/setup")
     def totp_setup_confirm(request: Request, code: str = Form(...), next: str = Form("")):
@@ -252,7 +298,7 @@ def build_router(auth) -> APIRouter:
         # of the page sends via `fetch`, so without).
         u = auth.require_session(request, full or enrollment)
         if full is not None:
-            auth._require_fresh(request, full)       # B-12: the same bolt as at /start
+            auth._require_fresh(request, full)  # B-12: the same bolt as at /start
         # Like GET and /start (A-4): an active TOTP is not "confirmed once more" here.
         # Otherwise this place would report `totp_enabled` for nothing and incidentally check codes of the
         # active factor with its own attempt bucket.
@@ -279,8 +325,14 @@ def build_router(auth) -> APIRouter:
             # B1-7: after a new factor offer to end the other sessions — the number
             # tells the UI whether there is anything to offer.
             # B-8: and where to go afterwards. Without `next` the page stayed on "2FA active".
-            return JSONResponse({"ok": True, "next": _setup_next(request, next), "recovery_codes": codes,
-                                 "other_sessions": auth.count_other_sessions(request, u)})
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "next": _setup_next(request, next),
+                    "recovery_codes": codes,
+                    "other_sessions": auth.count_other_sessions(request, u),
+                }
+            )
         # Mandatory setup under the chain (A-1): the confirmation code IS the TOTP step.
         # It is now consumed; had the user typed it once more at /auth/totp, that would have
         # been a failed attempt — five times, and the login lockout including fail2ban lines
@@ -296,14 +348,19 @@ def build_router(auth) -> APIRouter:
         # (password → totp → pin), it stays half, and ending the other sessions
         # would fail with 401 — the page would have asked, the user agreed, and the lost
         # device would stay signed in. Better no offer then; the account page lists the sessions.
-        response = JSONResponse({"ok": True, "next": auth._login_redirect_after(
-            request, further, u["id"], auth.safe_next(next, request)), "recovery_codes": codes,
-            "other_sessions": auth.count_other_sessions(request, u, token=renewed) if renewed else 0,
-            # Boundary d: if the session stays half, the page asks anyway — redeemed at the
-            # end of the chain (`/auth/sessions/revoke-after-login`).
-            "other_sessions_after": 0 if renewed else auth.count_other_sessions(request, u)})
+        response = JSONResponse(
+            {
+                "ok": True,
+                "next": auth._login_redirect_after(request, further, u["id"], auth.safe_next(next, request)),
+                "recovery_codes": codes,
+                "other_sessions": auth.count_other_sessions(request, u, token=renewed) if renewed else 0,
+                # Boundary d: if the session stays half, the page asks anyway — redeemed at the
+                # end of the chain (`/auth/sessions/revoke-after-login`).
+                "other_sessions_after": 0 if renewed else auth.count_other_sessions(request, u),
+            }
+        )
         if renewed:
-            auth.set_cookie(response, renewed)   # also rotates the CSRF token on login
+            auth.set_cookie(response, renewed)  # also rotates the CSRF token on login
         return response
 
     @r.post("/auth/totp/disable")
@@ -320,21 +377,22 @@ def build_router(auth) -> APIRouter:
         # step-up freshness is constructively unreachable (403, `api.stepup_session`).
         u = auth.require_mfa(request)
         auth.totp_disable(u["id"])
-        return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}   # B1-7
+        return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}  # B1-7
 
     @r.post("/auth/totp/recovery")
     def totp_recovery(request: Request):
         """Generate new one-time recovery codes (only with TOTP set up). Plain text ONLY ONCE."""
         if not cfg.recovery_codes_enabled:
-            raise HTTPException(404)      # T-94: switched off — no route that issues codes
+            raise HTTPException(404)  # T-94: switched off — no route that issues codes
         auth.require_csrf(request, request.headers.get("x-csrf-token"))
-        u = auth.require_mfa(request)   # R3-3: fresh factor confirmation, no API key
+        u = auth.require_mfa(request)  # R3-3: fresh factor confirmation, no API key
         if not auth.store.has_confirmed_totp(u["id"]):
             raise HTTPException(400, auth.t("api.totp_first"))
         return {"codes": auth.generate_recovery_codes(u["id"])}
 
     # ---------- PIN login (personal PIN, only if enabled) ----------
     if cfg.pin_enabled:
+
         @r.get("/auth/pin", response_class=HTMLResponse)
         def pin_page(request: Request, next: str = "", error: str = ""):
             """PIN entry. For signed-in users (PIN as additional factor of a route) and in the chain step
@@ -352,12 +410,17 @@ def build_router(auth) -> APIRouter:
             return auth.render_page("pin", request=request, next=nxt, error=error)
 
         @r.post("/auth/pin")
-        def pin_submit(request: Request, pin: str = Form(""), username: str = Form(""),
-                       next: str = Form(""), remember: str = Form(""), csrf_tok: str = Form("", alias="_csrf")):
+        def pin_submit(
+            request: Request,
+            pin: str = Form(""),
+            username: str = Form(""),
+            next: str = Form(""),
+            remember: str = Form(""),
+            csrf_tok: str = Form("", alias="_csrf"),
+        ):
             # One source (0.22.0): which situation (full session, chain step, guest path), throttle,
             # pre-booking into login and PIN bucket, and series live in `login_pin`.
-            erg = auth.login_pin(request, pin, username, next=next,
-                                 remember=_remember(cfg, remember), csrf=csrf_tok)
+            erg = auth.login_pin(request, pin, username, next=next, remember=_remember(cfg, remember), csrf=csrf_tok)
             if erg.reason == "method_disabled":
                 raise HTTPException(404)
             if not erg:
@@ -420,19 +483,20 @@ def build_router(auth) -> APIRouter:
             except ValueError as e:
                 raise HTTPException(400, str(e))
             auth.audit("pin_set", u["username"])
-            return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}   # B1-7
+            return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}  # B1-7
 
         @r.post("/auth/pin/disable")
         def pin_off(request: Request):
             auth.require_csrf(request, request.headers.get("x-csrf-token"))
-            u = auth.require_mfa(request)   # R3-3: fresh factor confirmation, no API key
+            u = auth.require_mfa(request)  # R3-3: fresh factor confirmation, no API key
             # The line is written by `disable_pin` itself — with account and IP (B5-02). Here stood a
             # second one that wrote the same operation twice into the log.
             auth.disable_pin(u["id"])
-            return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}   # B1-7
+            return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}  # B1-7
 
     # ---------- Shared resource secret (PIN/passphrase without a user account) ----------
     if cfg.resource_locks_enabled:
+
         def _res_ctx(row, name, nxt, error=""):
             return dict(name=name, kind=row["kind"], label=row["label"] or name, next=nxt, error=error)
 
@@ -447,8 +511,13 @@ def build_router(auth) -> APIRouter:
             return auth.render_page("resource_unlock", request=request, **_res_ctx(row, name, nxt, error))
 
         @r.post("/auth/resource/{name}")
-        def resource_submit(request: Request, name: str, secret: str = Form(""), next: str = Form(""),
-                            csrf_tok: str = Form("", alias="_csrf")):
+        def resource_submit(
+            request: Request,
+            name: str,
+            secret: str = Form(""),
+            next: str = Form(""),
+            csrf_tok: str = Form("", alias="_csrf"),
+        ):
             auth.require_csrf(request, csrf_tok)
             row = auth.store.get_resource_secret(name)
             if not row:
@@ -463,11 +532,17 @@ def build_router(auth) -> APIRouter:
             # per area and, because unauthenticated users guess here, still per address as well.
             attempt = auth._begin_attempt(pseudo, ip, "resource") if auth._rate_ok(ip, login=False) else None
             if attempt is None:
-                return auth.render_page("resource_unlock", request=request, status=429,
-                                        **_res_ctx(row, name, nxt, auth.t("err.retry")))
+                return auth.render_page(
+                    "resource_unlock", request=request, status=429, **_res_ctx(row, name, nxt, auth.t("err.retry"))
+                )
             if not auth._check_resource(name, secret):
                 auth._record_login(pseudo, ip, False, "resource", attempt=attempt)
-                return auth.render_page("resource_unlock", request=request, status=401, **_res_ctx(row, name, nxt, auth.t("err.credentials")))
+                return auth.render_page(
+                    "resource_unlock",
+                    request=request,
+                    status=401,
+                    **_res_ctx(row, name, nxt, auth.t("err.credentials")),
+                )
             auth._record_login(pseudo, ip, True, "resource", attempt=attempt)
             resp = RedirectResponse(nxt, 303)
             auth._unlock_resource(request, resp, name)
@@ -479,13 +554,17 @@ def build_router(auth) -> APIRouter:
     # admin panel, from app code), `magiclink_self_request` the request by mail. Without the
     # latter `/auth/magic/request` does not exist (404) — an issued link still redeems.
     if cfg.magiclink_enabled and cfg.magiclink_self_request:
+
         @r.get("/auth/magic/request", response_class=HTMLResponse)
         def magic_request_page(request: Request, next: str = ""):
-            return auth.render_page("magic_request", request=request, next=auth.safe_next(next, request), sent=False, error="")
+            return auth.render_page(
+                "magic_request", request=request, next=auth.safe_next(next, request), sent=False, error=""
+            )
 
         @r.post("/auth/magic/request", response_class=HTMLResponse)
-        def magic_request(request: Request, email: str = Form(""), next: str = Form(""),
-                          csrf_tok: str = Form("", alias="_csrf")):
+        def magic_request(
+            request: Request, email: str = Form(""), next: str = Form(""), csrf_tok: str = Form("", alias="_csrf")
+        ):
             # Without this check a foreign page could, via the victim's browser, have
             # sign-in links sent to arbitrary addresses — the only
             # state-changing route that got through without a token.
@@ -495,12 +574,15 @@ def build_router(auth) -> APIRouter:
             # runs the same code (T-108). Always the same answer (no user enumeration), sending after the response.
             o = auth._magic_request_outcome(request, email=email, nxt=nxt)
             if o["reason"] != "ok":
-                return auth.render_page("magic_request", request=request, status=o["status"], next=nxt, sent=False,
-                                        error=o["message"])
+                return auth.render_page(
+                    "magic_request", request=request, status=o["status"], next=nxt, sent=False, error=o["message"]
+                )
             return auth.after_response(
-                auth.render_page("magic_request", request=request, next=nxt, sent=True, error=""), o["job"])
+                auth.render_page("magic_request", request=request, next=nxt, sent=True, error=""), o["job"]
+            )
 
     if cfg.magiclink_enabled:
+
         def _no_request_route(token):
             # Without the self-request `/auth/magic/request` must be what it is: absent (404). The
             # pattern below would otherwise catch it as the token "request" and answer "link
@@ -525,9 +607,13 @@ def build_router(auth) -> APIRouter:
                 return auth.render_page("magic_invalid", request=request, status=400)
             # T-104: the page stands in the frame the link was asked for in (`frame` in the token).
             framed = auth._frame_of((peeked.get("payload") or {}).get("frame"))
-            return auth.render_page("magic_confirm", request=request, purpose="login",
-                                    action=auth.browser_path(request, f"/auth/magic/{_q(token)}"),
-                                    **({"frame": framed} if framed else {}))
+            return auth.render_page(
+                "magic_confirm",
+                request=request,
+                purpose="login",
+                action=auth.browser_path(request, f"/auth/magic/{_q(token)}"),
+                **({"frame": framed} if framed else {}),
+            )
 
         @r.post("/auth/magic/{token}")
         def magic_redeem(request: Request, token: str, csrf_tok: str = Form("", alias="_csrf")):
@@ -540,27 +626,45 @@ def build_router(auth) -> APIRouter:
             # T-34: "a link only for the first sign-in". Checked at redemption — the account may have
             # changed since the link was issued. The token is spent either way (single use).
             if not auth._link_allowed(data["user_id"]):
-                auth.audit("magic_first_login_only", auth._account_name(data["user_id"]),
-                           auth.client_ip(request))
-                return auth.render_page("magic_invalid", request=request, status=403,
-                                        message=auth.t("magic.first_only"))
+                auth.audit("magic_first_login_only", auth._account_name(data["user_id"]), auth.client_ip(request))
+                return auth.render_page(
+                    "magic_invalid", request=request, status=403, message=auth.t("magic.first_only")
+                )
             # A link an application obtained (account API) for an account that is no longer wholly the application's —
             # a foreign role, admin, delegate, released — or that someone signed in to since: spent, nobody signed in.
             if auth._app_link_refused(data):
-                auth.audit("magic_app_link_refused", auth._account_name(data["user_id"]), auth.client_ip(request),
-                           f"app={security.for_log(str((data.get('payload') or {}).get('app')))}")
+                auth.audit(
+                    "magic_app_link_refused",
+                    auth._account_name(data["user_id"]),
+                    auth.client_ip(request),
+                    f"app={security.for_log(str((data.get('payload') or {}).get('app')))}",
+                )
                 return auth.render_page("magic_invalid", request=request, status=403)
-            return _login_after_token(auth, request, data["user_id"],
-                                     auth.safe_next((data.get("payload") or {}).get("next") or "", request),
-                                     link=True)
+            return _login_after_token(
+                auth,
+                request,
+                data["user_id"],
+                auth.safe_next((data.get("payload") or {}).get("next") or "", request),
+                link=True,
+            )
 
     # ---------- Cross-device sign-in (QR code, T-33) ----------
     if cfg.qr_login_enabled:
+
         def _qr_page(request, data, status=200, error=""):
-            return auth.render_page("qr_login", request=request, status=status, error=error,
-                                    code=data["code"], secret=data["secret"],
-                                    expires_at=data["expires_at"], approve_url=data.get("approve_url") or "",
-                                    qr=data.get("qr"), next=data.get("next") or "/", match=data.get("match") or "")
+            return auth.render_page(
+                "qr_login",
+                request=request,
+                status=status,
+                error=error,
+                code=data["code"],
+                secret=data["secret"],
+                expires_at=data["expires_at"],
+                approve_url=data.get("approve_url") or "",
+                qr=data.get("qr"),
+                next=data.get("next") or "/",
+                match=data.get("match") or "",
+            )
 
         @r.post("/auth/qr/start", response_class=HTMLResponse)
         def qr_start(request: Request, next: str = Form(""), csrf_tok: str = Form("", alias="_csrf")):
@@ -592,8 +696,9 @@ def build_router(auth) -> APIRouter:
             return JSONResponse({"state": "approved" if info["user_id"] is not None else "pending"})
 
         @r.post("/auth/qr/finish")
-        def qr_finish(request: Request, code: str = Form(""), secret: str = Form(""),
-                      csrf_tok: str = Form("", alias="_csrf")):
+        def qr_finish(
+            request: Request, code: str = Form(""), secret: str = Form(""), csrf_tok: str = Form("", alias="_csrf")
+        ):
             """The new device collects its session — only with the secret of ITS request."""
             auth.require_csrf(request, csrf_tok)
             ip = auth.client_ip(request)
@@ -602,8 +707,14 @@ def build_router(auth) -> APIRouter:
             own = auth._qr_own(code, secret)
             if own is not None and own["user_id"] is None:
                 # Not approved yet: the same page again, with the same request.
-                again = {"code": own["code"], "secret": secret, "expires_at": own["expires_at"],
-                         "next": own["next"], "match": own.get("match") or "", **auth._qr_links(own["code"])}
+                again = {
+                    "code": own["code"],
+                    "secret": secret,
+                    "expires_at": own["expires_at"],
+                    "next": own["next"],
+                    "match": own.get("match") or "",
+                    **auth._qr_links(own["code"]),
+                }
                 return _qr_page(request, again, status=409, error=auth.t("qr.not_yet"))
             data = auth._qr_redeem(code, secret)
             if not data:
@@ -611,10 +722,10 @@ def build_router(auth) -> APIRouter:
                 return auth.render_page("magic_invalid", request=request, status=400)
             auth.audit("qr_login", auth._account_name(data["user_id"]), ip, f"approved_from_device_ip={data['ip']}")
             # T-47: the holder learns that a device came in through an approval — hook, mail, activity.
-            auth._security_event("device_signed_in", data["user_id"], method="qr_login", ip=ip,
-                                 agent=str(data.get("agent") or "")[:200])
-            return _login_after_token(auth, request, data["user_id"], auth.safe_next(data["next"], request),
-                                     link=True)
+            auth._security_event(
+                "device_signed_in", data["user_id"], method="qr_login", ip=ip, agent=str(data.get("agent") or "")[:200]
+            )
+            return _login_after_token(auth, request, data["user_id"], auth.safe_next(data["next"], request), link=True)
 
         @r.get("/auth/qr/approve", response_class=HTMLResponse)
         def qr_approve_page(request: Request, code: str = ""):
@@ -632,13 +743,29 @@ def build_router(auth) -> APIRouter:
                 auth._token_rejected("qr_login", request)
                 return auth.render_page("magic_invalid", request=request, status=400)
             if not auth._qr_may_approve(u):
-                return auth.render_page("qr_approve", request=request, status=403, user=u, request_info=None,
-                                        code="", error=auth.t("qr.needs_second_factor"))
+                return auth.render_page(
+                    "qr_approve",
+                    request=request,
+                    status=403,
+                    user=u,
+                    request_info=None,
+                    code="",
+                    error=auth.t("qr.needs_second_factor"),
+                )
             if auth._fresh_enough(request, u) == "relogin":
-                return auth.render_page("qr_approve", request=request, status=403, user=u, request_info=None,
-                                        code="", error=auth.t("api.stepup_relogin"))
+                return auth.render_page(
+                    "qr_approve",
+                    request=request,
+                    status=403,
+                    user=u,
+                    request_info=None,
+                    code="",
+                    error=auth.t("api.stepup_relogin"),
+                )
             # B-12: approving signs in a device — a fresh confirmation first, then back to this page.
-            target = auth._reauth_target(request, auth.browser_path(request, "/auth/qr/approve") + f"?code={_q(info['code'])}")
+            target = auth._reauth_target(
+                request, auth.browser_path(request, "/auth/qr/approve") + f"?code={_q(info['code'])}"
+            )
             if target:
                 return RedirectResponse(target, 303)
             return auth.render_page("qr_approve", request=request, user=u, request_info=info, code=info["code"])
@@ -662,20 +789,34 @@ def build_router(auth) -> APIRouter:
                 auth._require_fresh(request, u)
                 outcome = auth._qr_approve(code, u, match)
                 if outcome == "mismatch":
-                    return auth.render_page("qr_approve", request=request, status=400, user=u, request_info=None,
-                                            code="", error=auth.t("qr.mismatch"))
+                    return auth.render_page(
+                        "qr_approve",
+                        request=request,
+                        status=400,
+                        user=u,
+                        request_info=None,
+                        code="",
+                        error=auth.t("qr.mismatch"),
+                    )
                 done = outcome == "ok"
             else:
                 done = auth._qr_deny(code, u)
             if not done:
                 auth._token_rejected("qr_login", request)
                 return auth.render_page("magic_invalid", request=request, status=400)
-            return auth.render_page("qr_approve", request=request, user=u, request_info=None, code="",
-                                    decided="approved" if approve else "denied")
+            return auth.render_page(
+                "qr_approve",
+                request=request,
+                user=u,
+                request_info=None,
+                code="",
+                decided="approved" if approve else "denied",
+            )
 
         @r.post("/auth/qr/approve", response_class=HTMLResponse)
-        def qr_approve(request: Request, code: str = Form(""), match: str = Form(""),
-                       csrf_tok: str = Form("", alias="_csrf")):
+        def qr_approve(
+            request: Request, code: str = Form(""), match: str = Form(""), csrf_tok: str = Form("", alias="_csrf")
+        ):
             return _qr_decide(request, code, csrf_tok, True, match)
 
         @r.post("/auth/qr/deny", response_class=HTMLResponse)
@@ -690,15 +831,23 @@ def build_router(auth) -> APIRouter:
     # T-46: the same page asks a half session for an own password when it signed in with a start
     # secret from the administrator — so it exists wherever passwords do.
     if cfg.magiclink_enabled or cfg.qr_login_enabled or cfg.password_enabled:
+
         @r.get("/auth/setup", response_class=HTMLResponse)
         def account_setup(request: Request, next: str = ""):
             nxt = auth.safe_next(next, request)
             if auth.session_user(request):
-                return RedirectResponse(nxt, 303)            # already fully signed in
+                return RedirectResponse(nxt, 303)  # already fully signed in
             s = auth._session_from_request(request)
             if auth._renew_session(s):
-                return auth.render_page("account_setup", request=request, options=["password"], left=1,
-                                        next=nxt, pin_min=cfg.pin_min_length, renew=True)
+                return auth.render_page(
+                    "account_setup",
+                    request=request,
+                    options=["password"],
+                    left=1,
+                    next=nxt,
+                    pin_min=cfg.pin_min_length,
+                    renew=True,
+                )
             if not auth._setup_session(s):
                 # No pass (none opened, expired, account locked): the regular sign-in.
                 return RedirectResponse(f"{auth.browser_path(request, cfg.login_path)}?next={_q(nxt)}", 303)
@@ -707,15 +856,18 @@ def build_router(auth) -> APIRouter:
                 # Nothing to set up right now: an existing factor first, or a step to provide.
                 done = __import__("json").loads(s["factors_done"] or "[]")
                 step = auth._next_login_step(s["user_id"], done, setup=True)
-                target = auth._factor_entry(step, nxt) if step and step != "setup" else \
-                    f"{cfg.login_path}?next={_q(nxt)}"
+                target = (
+                    auth._factor_entry(step, nxt) if step and step != "setup" else f"{cfg.login_path}?next={_q(nxt)}"
+                )
                 return RedirectResponse(auth.browser_path(request, target), 303)
             _u, options, _index, left = offer
-            return auth.render_page("account_setup", request=request, options=options, left=left,
-                                    next=nxt, pin_min=cfg.pin_min_length)
+            return auth.render_page(
+                "account_setup", request=request, options=options, left=left, next=nxt, pin_min=cfg.pin_min_length
+            )
 
     # ---------- E-mail confirmation (own endpoint, independent of the magic link) ----------
     if cfg.signup_verify_email:
+
         @r.get("/auth/verify/{token}", response_class=HTMLResponse)
         def verify_confirm(request: Request, token: str):
             """Confirmation page instead of redeeming via GET — rationale at `/auth/magic/{token}` (R4-02)."""
@@ -723,10 +875,14 @@ def build_router(auth) -> APIRouter:
             if not peeked:
                 auth._token_rejected("verify_email", request)
                 return auth.render_page("magic_invalid", request=request, status=400)
-            framed = auth._frame_of((peeked.get("payload") or {}).get("frame"))    # T-152: the frame of the request
-            return auth.render_page("magic_confirm", request=request, purpose="verify_email",
-                                    action=auth.browser_path(request, f"/auth/verify/{_q(token)}"),
-                                    **({"frame": framed} if framed else {}))
+            framed = auth._frame_of((peeked.get("payload") or {}).get("frame"))  # T-152: the frame of the request
+            return auth.render_page(
+                "magic_confirm",
+                request=request,
+                purpose="verify_email",
+                action=auth.browser_path(request, f"/auth/verify/{_q(token)}"),
+                **({"frame": framed} if framed else {}),
+            )
 
         @r.post("/auth/verify/{token}")
         def verify_email(request: Request, token: str, csrf_tok: str = Form("", alias="_csrf")):
@@ -743,27 +899,30 @@ def build_router(auth) -> APIRouter:
             # the link unblocked the account again and signed in.
             if not auth.store.confirmation_enable(uid):
                 account = auth._account_name(uid)
-                if account is None:                        # account deleted in the meantime
+                if account is None:  # account deleted in the meantime
                     auth._token_rejected("verify_email", request)
                     return auth.render_page("magic_invalid", request=request, status=400)
-                auth.audit("verify_blocked", account, auth.client_ip(request),
-                           "account locked by operator")
+                auth.audit("verify_blocked", account, auth.client_ip(request), "account locked by operator")
                 return auth.render_page("magic_invalid", request=request, status=403)
             # The redeemed link vouches for the address it went to — as long as it is still the account's
             # (it has not vouched for an address changed in the meantime). Before the sign-in
             # below: there `_maybe_promote_admin` decides about the note on the account.
             account_line = auth.store.get_user(uid)
-            if (account_line is not None and account_line["email"] and data.get("email")
-                    and norm_email(data.get("email")) == account_line["email"]):
+            if (
+                account_line is not None
+                and account_line["email"]
+                and data.get("email")
+                and norm_email(data.get("email")) == account_line["email"]
+            ):
                 auth.store.set_email_verified(uid, True)
             # Account and IP belong in the line (B5-02): here an account is unblocked, and
             # without a name `tinysesam audit --user X` did not find the operation.
-            auth.audit("email_verified", auth._account_name(uid), auth.client_ip(request),
-                       data.get("email"))
+            auth.audit("email_verified", auth._account_name(uid), auth.client_ip(request), data.get("email"))
             return _login_after_token(auth, request, uid, auth.safe_next("", request))
 
     # ---------- Invitation (own endpoint; the token is consumed only at registration) ----------
     if cfg.allow_signup:
+
         @r.get("/auth/invite/{token}")
         def invite_redeem(request: Request, token: str):
             if not auth.peek_magic(token, purpose="invite"):
@@ -782,13 +941,18 @@ def build_router(auth) -> APIRouter:
         if not u:
             if cfg.apikey_enabled and auth._extract_api_key(request):
                 raise HTTPException(403, auth.t("api.needs_session"))
-            return RedirectResponse(f"{auth.browser_path(request, cfg.login_path)}?next={auth.browser_path(request, '/auth/claim-admin')}?token={_q(token)}", 303)
+            return RedirectResponse(
+                f"{auth.browser_path(request, cfg.login_path)}?next={auth.browser_path(request, '/auth/claim-admin')}?token={_q(token)}",
+                303,
+            )
         if auth.admin_exists():
-            raise HTTPException(404)          # no hint that the route once existed
+            raise HTTPException(404)  # no hint that the route once existed
         # Admin and owner are the largest new access there is (B-12): only from a fresh confirmation. A stale
         # session goes to the confirmation page and comes back here; one without anything to confirm with signs
         # in again. Right after the sign-in the route asks for, the session is fresh — nothing more is asked.
-        target = auth._reauth_target(request, str(request.url.path) + (f"?{request.url.query}" if request.url.query else ""))
+        target = auth._reauth_target(
+            request, str(request.url.path) + (f"?{request.url.query}" if request.url.query else "")
+        )
         if target:
             return RedirectResponse(target, 303)
         if auth._fresh_enough(request, u):
@@ -830,7 +994,9 @@ def build_router(auth) -> APIRouter:
     def reauth_page(request: Request, next: str = "", error: str = ""):
         u = _only_session(request)
         if not u:
-            return RedirectResponse(f"{auth.browser_path(request, cfg.login_path)}?next={_q(auth.safe_next(next, request))}", 303)
+            return RedirectResponse(
+                f"{auth.browser_path(request, cfg.login_path)}?next={_q(auth.safe_next(next, request))}", 303
+            )
         methods = auth.stepup_options(u)
         # An empty list means `stepup_strict=True` and nothing suitable set up. Without a message of its own
         # there would be a page without a single input field here — the user would not see what
@@ -843,14 +1009,26 @@ def build_router(auth) -> APIRouter:
         via_provider = auth._confirms_at_provider(u)
         if not methods and via_provider and none_text == "err.stepup_relogin":
             none_text = "err.stepup_provider"
-        return auth.render_page("reauth", request=request, next=auth.safe_next(next, request),
-                                error=error or ("" if methods else auth.t(none_text)),
-                                username=u["username"], methods=methods, reauth_oidc=auth._confirms_at_oidc(u),
-                                reauth_saml=auth._confirms_at_saml(u))
+        return auth.render_page(
+            "reauth",
+            request=request,
+            next=auth.safe_next(next, request),
+            error=error or ("" if methods else auth.t(none_text)),
+            username=u["username"],
+            methods=methods,
+            reauth_oidc=auth._confirms_at_oidc(u),
+            reauth_saml=auth._confirms_at_saml(u),
+        )
 
     @r.post("/auth/reauth")
-    def reauth_submit(request: Request, code: str = Form(""), password: str = Form(""), pin: str = Form(""),
-                      next: str = Form(""), csrf_tok: str = Form("", alias="_csrf")):
+    def reauth_submit(
+        request: Request,
+        code: str = Form(""),
+        password: str = Form(""),
+        pin: str = Form(""),
+        next: str = Form(""),
+        csrf_tok: str = Form("", alias="_csrf"),
+    ):
         # One source (0.22.0): CSRF, the session (never an API key), the offered methods,
         # throttle, pre-booking in its own bucket, audit and security log, freshness and new token
         # live in `confirm_totp`/`confirm_pin`/`confirm_password`, the public building blocks for
@@ -864,21 +1042,28 @@ def build_router(auth) -> APIRouter:
         else:
             erg = auth.confirm_password(request, password, next=next, csrf=csrf_tok)
         if erg.reason == "no_session":
-            if erg.status == 403:           # an API key instead of a session (0.20.1)
+            if erg.status == 403:  # an API key instead of a session (0.20.1)
                 raise HTTPException(403, erg.message)
-            return erg.redirect()           # to the login page, without cookie
+            return erg.redirect()  # to the login page, without cookie
         if not erg:
             # The page once more, with the methods of this account (for display only).
             u = auth.session_user(request)
-            return auth.render_page("reauth", request=request, status=erg.status, next=erg.next_url,
-                                    username=u["username"] if u else "",
-                                    methods=auth.stepup_options(u) if u else [], error=erg.message,
-                                    reauth_oidc=bool(u and auth._confirms_at_oidc(u)),
-                                    reauth_saml=bool(u and auth._confirms_at_saml(u)))
-        return erg.redirect()               # to next, with the renewed session cookie
+            return auth.render_page(
+                "reauth",
+                request=request,
+                status=erg.status,
+                next=erg.next_url,
+                username=u["username"] if u else "",
+                methods=auth.stepup_options(u) if u else [],
+                error=erg.message,
+                reauth_oidc=bool(u and auth._confirms_at_oidc(u)),
+                reauth_saml=bool(u and auth._confirms_at_saml(u)),
+            )
+        return erg.redirect()  # to next, with the renewed session cookie
 
     # ---------- Forgot / reset password (needs a mailer, NOT the magic link) ----------
     if cfg.password_reset_enabled:
+
         @r.get("/auth/forgot", response_class=HTMLResponse)
         def forgot_page(request: Request):
             return auth.render_page("forgot", request=request, sent=False, error="")
@@ -902,13 +1087,15 @@ def build_router(auth) -> APIRouter:
                 if token:
                     auth._token_rejected("reset_password", request)
                 return auth.render_page("magic_invalid", request=request, status=400)
-            framed = auth._frame_of((peeked.get("payload") or {}).get("frame"))    # T-104: the frame of the request
-            return auth.render_page("reset", request=request, token=token, error="",
-                                    **({"frame": framed} if framed else {}))
+            framed = auth._frame_of((peeked.get("payload") or {}).get("frame"))  # T-104: the frame of the request
+            return auth.render_page(
+                "reset", request=request, token=token, error="", **({"frame": framed} if framed else {})
+            )
 
         @r.post("/auth/reset", response_class=HTMLResponse)
-        def reset_submit(request: Request, token: str = Form(""), password: str = Form(""),
-                         csrf_tok: str = Form("", alias="_csrf")):
+        def reset_submit(
+            request: Request, token: str = Form(""), password: str = Form(""), csrf_tok: str = Form("", alias="_csrf")
+        ):
             auth.require_csrf(request, csrf_tok)
             # The dead link before the rule, the rule without consuming the link, then the reset and everything it
             # ends — in the building block `reset_password` shares (T-108).
@@ -921,9 +1108,9 @@ def build_router(auth) -> APIRouter:
 
     # ---------- Registration (only if allow_signup) ----------
     if cfg.allow_signup:
+
         def _reg_ctx(nxt, invite="", email="", error="", **extra):
-            return dict(next=nxt, invite=invite, email=email, error=error,
-                        invite_only=cfg.signup_invite_only, **extra)
+            return dict(next=nxt, invite=invite, email=email, error=error, invite_only=cfg.signup_invite_only, **extra)
 
         @r.get("/auth/register", response_class=HTMLResponse)
         def register_page(request: Request, next: str = "", invite: str = ""):
@@ -937,30 +1124,47 @@ def build_router(auth) -> APIRouter:
                 # invitation tokens could be probed silently here.
                 auth._token_rejected("invite", request)
             if cfg.signup_invite_only and not inv:
-                return auth.render_page("register", request=request, status=403,
-                                        **_reg_ctx(nxt, error=auth.t("err.invite_required")))
+                return auth.render_page(
+                    "register", request=request, status=403, **_reg_ctx(nxt, error=auth.t("err.invite_required"))
+                )
             # T-152: the page stands in the frame the invitation names (`frame` in the token), its form keeps it.
             framed = auth._frame_of(((inv or {}).get("payload") or {}).get("frame")) if inv else None
-            return auth.render_page("register", request=request, **_reg_ctx(nxt, invite=invite, email=(inv or {}).get("email") or ""),
-                                    **({"frame": framed} if framed else {}))
+            return auth.render_page(
+                "register",
+                request=request,
+                **_reg_ctx(nxt, invite=invite, email=(inv or {}).get("email") or ""),
+                **({"frame": framed} if framed else {}),
+            )
 
         @r.post("/auth/register", response_class=HTMLResponse)
-        def register_submit(request: Request, password: str = Form(""), username: str = Form(""),
-                            email: str = Form(""), next: str = Form(""), invite: str = Form(""),
-                            csrf_tok: str = Form("", alias="_csrf")):
+        def register_submit(
+            request: Request,
+            password: str = Form(""),
+            username: str = Form(""),
+            email: str = Form(""),
+            next: str = Form(""),
+            invite: str = Form(""),
+            csrf_tok: str = Form("", alias="_csrf"),
+        ):
             auth.require_csrf(request, csrf_tok)
             nxt = auth.safe_next(next, request)
             # Every rule of the registration lives in the building block (T-108): `register` is the same code for an
             # application's own form, so the page and the library cannot drift apart.
-            o = auth._register_outcome(request, username=username, email=email, password=password, invite=invite,
-                                       nxt=nxt)
+            o = auth._register_outcome(
+                request, username=username, email=email, password=password, invite=invite, nxt=nxt
+            )
             if o["reason"] == "invite_required":
-                return auth.render_page("register", request=request, status=o["status"],
-                                        **_reg_ctx(nxt, error=o["message"]))
+                return auth.render_page(
+                    "register", request=request, status=o["status"], **_reg_ctx(nxt, error=o["message"])
+                )
             if o["reason"] != "ok":
-                return auth.render_page("register", request=request, status=o["status"],
-                                        **_reg_ctx(nxt, invite=invite, email=email, error=o["message"]))
-            if o["token"] is None:           # the address is confirmed first (a taken one answers the same, R4-03)
+                return auth.render_page(
+                    "register",
+                    request=request,
+                    status=o["status"],
+                    **_reg_ctx(nxt, invite=invite, email=email, error=o["message"]),
+                )
+            if o["token"] is None:  # the address is confirmed first (a taken one answers the same, R4-03)
                 page_html = auth.render_page("register", request=request, **_reg_ctx(nxt, sent_verify=True))
                 if o["job"] is None:
                     return page_html
@@ -984,20 +1188,28 @@ def build_router(auth) -> APIRouter:
         # `tests/test_confirm.py`).
         b = await auth.json_body(request)
         # In the thread pool: checking the old password (argon2) would otherwise halt the event loop.
-        erg = await run_in_threadpool(auth.change_password, request, b.get("current") or "",
-                                      b.get("new") or "",
-                                      csrf=request.headers.get("x-csrf-token") or b.get("_csrf") or "")
+        erg = await run_in_threadpool(
+            auth.change_password,
+            request,
+            b.get("current") or "",
+            b.get("new") or "",
+            csrf=request.headers.get("x-csrf-token") or b.get("_csrf") or "",
+        )
         if not erg:
             raise HTTPException(erg.status, erg.message)
-        return {"ok": True, "api_keys_active": erg.api_keys_active,
-                "app_passwords_active": erg.app_passwords_active}
+        return {"ok": True, "api_keys_active": erg.api_keys_active, "app_passwords_active": erg.app_passwords_active}
 
     def _setup_answer(request: Request, uid: int, token, nxt: str) -> JSONResponse:
         """The answer of a setup route inside the setup pass (T-34): where to go next — the following
         step or, once the sign-in is complete, the target — and the new cookie if it is complete."""
         current = token or request.cookies.get(auth.session_cookie_name)
-        response = JSONResponse({"ok": True, "next": auth._login_redirect_after(
-            request, current, uid, auth.safe_next(nxt, request)), "other_sessions": 0})
+        response = JSONResponse(
+            {
+                "ok": True,
+                "next": auth._login_redirect_after(request, current, uid, auth.safe_next(nxt, request)),
+                "other_sessions": 0,
+            }
+        )
         if token:
             auth.set_cookie(response, token)
         return response
@@ -1011,31 +1223,47 @@ def build_router(auth) -> APIRouter:
         renew = auth._renew_user(request) if auth.session_user(request) is None else None
         if renew is not None:
             # T-46: the half session after a sign-in with the administrator's start secret.
-            erg, token = await run_in_threadpool(auth._renew_password, request, b.get("new") or "",
-                                                 csrf=request.headers.get("x-csrf-token") or b.get("_csrf") or "")
+            erg, token = await run_in_threadpool(
+                auth._renew_password,
+                request,
+                b.get("new") or "",
+                csrf=request.headers.get("x-csrf-token") or b.get("_csrf") or "",
+            )
             if not erg:
                 raise HTTPException(erg.status, erg.message)
             return _setup_answer(request, renew["id"], token, str(b.get("next") or ""))
         setup = auth._setup_user(request, "password") if auth.session_user(request) is None else None
         if setup is not None:
             # T-34: the setup pass after a sign-in link — a half session that may set exactly this.
-            erg, token = await run_in_threadpool(auth._setup_password, request, b.get("new") or "",
-                                                 csrf=request.headers.get("x-csrf-token") or b.get("_csrf") or "")
+            erg, token = await run_in_threadpool(
+                auth._setup_password,
+                request,
+                b.get("new") or "",
+                csrf=request.headers.get("x-csrf-token") or b.get("_csrf") or "",
+            )
             if not erg:
                 raise HTTPException(erg.status, erg.message)
             return _setup_answer(request, setup["id"], token, str(b.get("next") or ""))
-        erg = await run_in_threadpool(auth.set_initial_password, request, b.get("new") or "",
-                                      csrf=request.headers.get("x-csrf-token") or b.get("_csrf") or "")
+        erg = await run_in_threadpool(
+            auth.set_initial_password,
+            request,
+            b.get("new") or "",
+            csrf=request.headers.get("x-csrf-token") or b.get("_csrf") or "",
+        )
         if not erg:
             # Like every factor route: a stale step-up sends the account page to the reauth page.
-            headers = ({"X-TinySesam-Reauth": auth.browser_path(request, "/auth/reauth")}
-                       if erg.reason == "stepup" else None)
+            headers = (
+                {"X-TinySesam-Reauth": auth.browser_path(request, "/auth/reauth")} if erg.reason == "stepup" else None
+            )
             raise HTTPException(erg.status, erg.message, headers=headers)
         # A new credential, like a new factor (B1-7): offer to end the other sessions.
         u = auth.session_user(request)
-        return {"ok": True, "api_keys_active": erg.api_keys_active,
-                "app_passwords_active": erg.app_passwords_active,
-                "other_sessions": auth.count_other_sessions(request, u) if u else 0}
+        return {
+            "ok": True,
+            "api_keys_active": erg.api_keys_active,
+            "app_passwords_active": erg.app_passwords_active,
+            "other_sessions": auth.count_other_sessions(request, u) if u else 0,
+        }
 
     if cfg.account_enabled:
         from ._routes_actions import account_ctx as _account_ctx
@@ -1044,7 +1272,10 @@ def build_router(auth) -> APIRouter:
         def account_page(request: Request):
             u = auth.current_user(request)
             if not u:
-                return RedirectResponse(f"{auth.browser_path(request, cfg.login_path)}?next={_q(auth.browser_path(request, '/auth/account'))}", 303)
+                return RedirectResponse(
+                    f"{auth.browser_path(request, cfg.login_path)}?next={_q(auth.browser_path(request, '/auth/account'))}",
+                    303,
+                )
             # One source (T-91): the page reads the state from `account_overview`, the same function behind
             # `/auth/account.json` — page and data cannot drift apart; its action pages (T-105) read the same.
             view = auth.account_overview(u) or {}
@@ -1059,6 +1290,7 @@ def build_router(auth) -> APIRouter:
         return auth._require_fresh(request)
 
     if cfg.self_service_username_change:
+
         @r.post("/auth/account/username")
         async def own_username(request: Request):
             b = await auth.json_body(request)
@@ -1072,6 +1304,7 @@ def build_router(auth) -> APIRouter:
             return {"ok": True, "username": new}
 
     if cfg.self_service_email_change:
+
         @r.post("/auth/account/email")
         async def own_email(request: Request):
             b = await auth.json_body(request)
@@ -1080,8 +1313,9 @@ def build_router(auth) -> APIRouter:
                 raise HTTPException(429, auth.t("api.too_many"))
             try:
                 # T-152: the frame of the request (`?app=` of an action page) travels in the token.
-                send = auth.request_email_change(u["id"], b.get("email"), auth.public_base(request),
-                                                 app=(auth._frame(request) or {}).get("host", ""))
+                send = auth.request_email_change(
+                    u["id"], b.get("email"), auth.public_base(request), app=(auth._frame(request) or {}).get("host", "")
+                )
             except ConfigError:
                 # First: `ConfigError` IS a `ValueError` (CodeQL py/unreachable-except). In
                 # the reverse order the message about the base address went out as response text.
@@ -1093,8 +1327,7 @@ def build_router(auth) -> APIRouter:
             # If the queue is full, the token expires (`send.discard`): a link that was never
             # delivered would otherwise block the path via LDAP/SAML until its expiry.
             response = JSONResponse({"ok": True, "sent": True})
-            return auth.after_response(response, send, on_overflow=send.discard) \
-                if send else response
+            return auth.after_response(response, send, on_overflow=send.discard) if send else response
 
         @r.get("/auth/email/{token}", response_class=HTMLResponse)
         def email_confirm_page(request: Request, token: str):
@@ -1103,10 +1336,14 @@ def build_router(auth) -> APIRouter:
             if not peeked:
                 auth._token_rejected("email_change", request)
                 return auth.render_page("magic_invalid", request=request, status=400)
-            framed = auth._frame_of((peeked.get("payload") or {}).get("frame"))    # T-152: the frame of the request
-            return auth.render_page("magic_confirm", request=request, purpose="email_change",
-                                    action=auth.browser_path(request, f"/auth/email/{_q(token)}"),
-                                    **({"frame": framed} if framed else {}))
+            framed = auth._frame_of((peeked.get("payload") or {}).get("frame"))  # T-152: the frame of the request
+            return auth.render_page(
+                "magic_confirm",
+                request=request,
+                purpose="email_change",
+                action=auth.browser_path(request, f"/auth/email/{_q(token)}"),
+                **({"frame": framed} if framed else {}),
+            )
 
         @r.post("/auth/email/{token}")
         def email_confirm(request: Request, token: str, csrf_tok: str = Form("", alias="_csrf")):
@@ -1139,9 +1376,17 @@ def build_router(auth) -> APIRouter:
         auth.require_session(request, u)
         cur = auth._session_from_request(request)
         # One source with `account_overview` (T-91): the same rows, here with address and browser string.
-        return [{"created_at": s["created_at"], "ip": s["ip"], "method": s["method"], "user_agent": s["user_agent"],
-                 "current": bool(s["current"]), "handle": s["handle"]}
-                for s in auth._own_session_rows(u["id"], cur["token_hash"] if cur else None)]
+        return [
+            {
+                "created_at": s["created_at"],
+                "ip": s["ip"],
+                "method": s["method"],
+                "user_agent": s["user_agent"],
+                "current": bool(s["current"]),
+                "handle": s["handle"],
+            }
+            for s in auth._own_session_rows(u["id"], cur["token_hash"] if cur else None)
+        ]
 
     @r.post("/auth/sessions/end")
     async def own_session_end(request: Request):
@@ -1169,7 +1414,7 @@ def build_router(auth) -> APIRouter:
         Only for a half session: a full one takes `/auth/sessions/revoke`. Nothing is ended
         here — the consent is noted, redeemed only after the last factor. So whoever has only the
         first factor cannot end anything with it that they could not fully do anyway."""
-        await auth.json_body(request)                     # CSRF like every write route
+        await auth.json_body(request)  # CSRF like every write route
         s = auth._session_from_request(request)
         if not s or s["mfa_ok"]:
             raise HTTPException(400, auth.t("api.invalid", reason="no half-finished sign-in"))
@@ -1197,20 +1442,27 @@ def build_router(auth) -> APIRouter:
         # applying. Letting them run silently is the only thing that is not acceptable.
         keys_revoked = 0
         if scope == "all":
-            auth.store.delete_user_sessions(u["id"])          # incl. current → signed out
+            auth.store.delete_user_sessions(u["id"])  # incl. current → signed out
             keys_revoked = auth._keys_revoked(u["id"], "sessions_revoked")
-            auth.store.revoke_user_magic_tokens(u["id"])      # panic button: open links too (finding 1)
+            auth.store.revoke_user_magic_tokens(u["id"])  # panic button: open links too (finding 1)
         else:
             cur = auth._session_from_request(request)
             auth.store.delete_user_sessions_except(u["id"], cur["token_hash"] if cur else None)
             # An open address change may stem from one of the ended sessions (finding 1).
             auth.store.revoke_user_magic_tokens(u["id"], purposes=("email_change",))
-        auth.audit("sessions_revoke", u["username"], auth.client_ip(request),
-                   scope + (f" api_keys_revoked={keys_revoked}" if keys_revoked else ""))
+        auth.audit(
+            "sessions_revoke",
+            u["username"],
+            auth.client_ip(request),
+            scope + (f" api_keys_revoked={keys_revoked}" if keys_revoked else ""),
+        )
         # App passwords (T-66) follow the keys: revoked with "end all" (`_keys_revoked`), counted with "end others".
-        return {"ok": True, "api_keys_revoked": keys_revoked,
-                "api_keys_active": auth.store.count_active_api_keys(u["id"]),
-                "app_passwords_active": auth.store.app_passwords_active(u["id"])}
+        return {
+            "ok": True,
+            "api_keys_revoked": keys_revoked,
+            "api_keys_active": auth.store.count_active_api_keys(u["id"]),
+            "app_passwords_active": auth.store.app_passwords_active(u["id"]),
+        }
 
     # ---------- Logout / me ----------
     def _provider_logout_url(s, back: str):
@@ -1275,6 +1527,7 @@ def build_router(auth) -> APIRouter:
         is not read to its end (413)."""
         from fastapi.responses import Response as _Resp
         from starlette.concurrency import run_in_threadpool
+
         if not auth._csp_reporting():
             raise HTTPException(404)
         ip = auth.client_ip(request)
@@ -1297,9 +1550,14 @@ def build_router(auth) -> APIRouter:
         u = auth.current_user(request)
         if not u:
             return JSONResponse({"authenticated": False}, 401)
-        return {"authenticated": True, "id": u["id"], "username": u["username"],
-                "display_name": u["display_name"], "is_admin": bool(u["is_admin"]),
-                "roles": auth.user_roles(u)}
+        return {
+            "authenticated": True,
+            "id": u["id"],
+            "username": u["username"],
+            "display_name": u["display_name"],
+            "is_admin": bool(u["is_admin"]),
+            "roles": auth.user_roles(u),
+        }
 
     # ---------- The top bar as data (T-76) ----------
     def _topbar_json(viewer, request: Request, host: str = ""):
@@ -1308,8 +1566,9 @@ def build_router(auth) -> APIRouter:
         cannot read it; an application fetches it server-side with the request's cookie or same-origin through
         the proxy (`/.tinysesam/topbar.json`). `host`: the application's host, for the part `frame` (T-103)."""
         base = (security.normalize_base(str(cfg.base_url or "").strip()) or "").rstrip("/") or auth._prefix(request)
-        return JSONResponse(auth.topbar_data(viewer, base=base, host=host),
-                            headers={"Cache-Control": "no-store", "Vary": "Cookie"})
+        return JSONResponse(
+            auth.topbar_data(viewer, base=base, host=host), headers={"Cache-Control": "no-store", "Vary": "Cookie"}
+        )
 
     @r.get("/auth/topbar.json")
     def topbar_json(request: Request, app: str = ""):
@@ -1327,16 +1586,19 @@ def build_router(auth) -> APIRouter:
 
     # ---------- The own account and the administration data as JSON (T-91, T-106: `_routes_data`) ----------
     from ._routes_data import add_routes as _add_routes_data
+
     _account_json, _admin_json = _add_routes_data(r, auth, cfg)
 
     # ---------- OIDC (only if enabled) ----------
     if auth.oidc:
         from .oidc import register_oidc_routes
+
         register_oidc_routes(r, auth)
 
     # ---------- Passkey / WebAuthn (only if enabled) ----------
     if auth.webauthn:
         from .webauthn_ import register_passkey_routes
+
         try:
             register_passkey_routes(r, auth)
         except ModuleNotFoundError as e:
@@ -1348,26 +1610,36 @@ def build_router(auth) -> APIRouter:
             # only method it raised a different type. (`MissingExtra` inherits from
             # `RuntimeError`, so existing code keeps catching it.)
             from .errors import MissingExtra
+
             raise MissingExtra(
                 "passkey_enabled=True, but the extra [passkey] is not installed "
                 "(pip install 'tinysesam[passkey]'). Without it there are no passkey routes; "
-                "passkey_enabled=False switches them off.", extra="passkey") from e
+                "passkey_enabled=False switches them off.",
+                extra="passkey",
+            ) from e
 
     # ---------- Approvals (stage A, only if enabled) ----------
     if cfg.approvals_enabled:
         from .approvals import register_routes as register_approval_routes
+
         register_approval_routes(r, auth)
 
     # ---------- Account API for applications (stage A, only with an application in `apps` that has provisioning) ----
-    if any(isinstance(e, dict) and isinstance(e.get("provisioning"), dict)
-           for e in (cfg.apps.values() if isinstance(getattr(cfg, "apps", None), dict) else [])):
+    if any(
+        isinstance(e, dict) and isinstance(e.get("provisioning"), dict)
+        for e in (cfg.apps.values() if isinstance(getattr(cfg, "apps", None), dict) else [])
+    ):
         from .provisioning import register_routes as register_provisioning_routes
+
         register_provisioning_routes(r, auth)
 
     # ---------- Permission API for applications (T-101, only with an application that has permission_scopes) ----
-    if any(isinstance(e, dict) and e.get("permission_scopes")
-           for e in (cfg.apps.values() if isinstance(getattr(cfg, "apps", None), dict) else [])):
+    if any(
+        isinstance(e, dict) and e.get("permission_scopes")
+        for e in (cfg.apps.values() if isinstance(getattr(cfg, "apps", None), dict) else [])
+    ):
         from ._permissions_api import register_routes as register_permission_routes
+
         register_permission_routes(r, auth)
 
     # ---------- SAML 2.0 SP (only if enabled) ----------
@@ -1376,8 +1648,11 @@ def build_router(auth) -> APIRouter:
 
         def _saml_base(request: Request):
             proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
-            host = (request.headers.get("x-forwarded-host") or request.headers.get("host")
-                    or request.url.netloc).split(",")[0].strip()
+            host = (
+                (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc)
+                .split(",")[0]
+                .strip()
+            )
             return f"{proto}://{host}"
 
         def _saml_req(request: Request, form=None):
@@ -1388,8 +1663,8 @@ def build_router(auth) -> APIRouter:
             `Destination` of the assertion — so the requester co-determined this comparison.
             """
             from .saml_ import request_context
-            return request_context(_saml_base_url(request), request.url.path,
-                                   form=form, query=request.query_params)
+
+            return request_context(_saml_base_url(request), request.url.path, form=form, query=request.query_params)
 
         # Anchor against smuggled-in assertions: the ID of the AuthnRequest lies until the ACS in
         # a cookie of its own, short-lived.
@@ -1401,7 +1676,7 @@ def build_router(auth) -> APIRouter:
         # Without `cookie_secure` it therefore stays with the config value: locally/in the TestClient the
         # POST is same-site and gets through, for a real IdP this setup is none anyway.
         _SAMLFLOW = "tinysesam_saml_flow"
-        _SAMLAPV = "samlapv:"       # flow row: the approval an AuthnRequest was sent for (T-99), keyed by its ID
+        _SAMLAPV = "samlapv:"  # flow row: the approval an AuthnRequest was sent for (T-99), keyed by its ID
 
         # SAML builds its own entity ID and the ACS URL from the base. If it comes from the
         # Host header, a foreign name migrates into the AuthnRequest and the metadata —
@@ -1409,9 +1684,11 @@ def build_router(auth) -> APIRouter:
         def _saml_base_url(request: Request) -> str:
             return auth.require_public_base(request, _saml_base(request))
 
-        from ._routes_link import SAML_LINK_FLOW, register_saml_link     # T-99: the person links a SAML identity
-        register_saml_link(r, auth, _saml_req, _saml_base_url, _SAMLFLOW,
-                           "none" if cfg.cookie_secure else cfg.cookie_samesite)
+        from ._routes_link import SAML_LINK_FLOW, register_saml_link  # T-99: the person links a SAML identity
+
+        register_saml_link(
+            r, auth, _saml_req, _saml_base_url, _SAMLFLOW, "none" if cfg.cookie_secure else cfg.cookie_samesite
+        )
 
         @r.get("/auth/saml/login")
         def saml_login(request: Request, next: str = "", reauth: str = "", approval: str = "", act: str = ""):
@@ -1422,11 +1699,13 @@ def build_router(auth) -> APIRouter:
             # T-99: `approval=<id>` (an approval page's provider button) — always `ForceAuthn`, and a fresh `AuthnInstant`
             # becomes the step-up of THAT approval only (the ACS leaves a one-time grant, as `/auth/oidc/start` does).
             from .approvals import valid_id as _approval_id
+
             bound = approval if (cfg.approvals_enabled and cfg.saml_reauth_check and _approval_id(approval)) else ""
             # T-156: `act=<ticket>` (an administration action page's provider button) — the same for that ticket.
             act_bound = ""
             if act and cfg.saml_reauth_check and cfg.admin_enabled:
                 from ._admin_actions import bound as _act_bound
+
                 act_bound = _act_bound(auth, request, act)
             force = {"force_authn": True} if (reauth or bound or act_bound) and cfg.saml_reauth_check else {}
             url, rid = auth.saml.login_url(_saml_req(request), base, return_to=auth.safe_next(next, request), **force)
@@ -1434,11 +1713,12 @@ def build_router(auth) -> APIRouter:
                 auth.store.put_flow(_SAMLAPV + rid, {"approval": bound, "act": act_bound}, ttl=600)
             resp = RedirectResponse(url, 303)
             # `__Host-` in front where possible (A-1) — otherwise a neighbour subdomain sets the anchor.
-            auth._set_flow_cookie(resp, _SAMLFLOW, rid or "", max_age=600,
-                                    samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
+            auth._set_flow_cookie(
+                resp, _SAMLFLOW, rid or "", max_age=600, samesite="none" if cfg.cookie_secure else cfg.cookie_samesite
+            )
             return resp
 
-        @r.post("/auth/saml/acs")            # POST from the IdP → exempt from CSRF (signature protects)
+        @r.post("/auth/saml/acs")  # POST from the IdP → exempt from CSRF (signature protects)
         async def saml_acs(request: Request):
             # Rate-limited like every other sign-in entry (F-22). The ACS accepts a POST without CSRF and
             # without a session and runs it through the XML signature check — the
@@ -1493,34 +1773,44 @@ def build_router(auth) -> APIRouter:
                     # The approval page asked for a sign-in and the provider did not do one: no grant — back to the
                     # page, which says so. Fail-closed also without `AuthnInstant`.
                     auth.audit("saml_reauth_stale", str(u["username"]), ip, f"approval={approval} authn_instant={age}")
-                    resp = RedirectResponse(auth.browser_path(request, f"/auth/approvals/{approval}")
-                                            + "?stepup=stale-saml", 303)
-                    auth._delete_flow_cookie(resp, _SAMLFLOW,
-                                             samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
+                    resp = RedirectResponse(
+                        auth.browser_path(request, f"/auth/approvals/{approval}") + "?stepup=stale-saml", 303
+                    )
+                    auth._delete_flow_cookie(
+                        resp, _SAMLFLOW, samesite="none" if cfg.cookie_secure else cfg.cookie_samesite
+                    )
                     return resp
                 if act:
                     # The same for an administration action page (T-156): back to it, with its ticket, saying so.
                     auth.audit("saml_reauth_stale", str(u["username"]), ip, f"act=1 authn_instant={age}")
                     resp = RedirectResponse(nxt + ("&" if "?" in nxt else "?") + "stepup=stale-saml", 303)
-                    auth._delete_flow_cookie(resp, _SAMLFLOW,
-                                             samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
+                    auth._delete_flow_cookie(
+                        resp, _SAMLFLOW, samesite="none" if cfg.cookie_secure else cfg.cookie_samesite
+                    )
                     return resp
                 if data.get("reauth"):
                     # The confirmation page asked for a sign-in (`ForceAuthn`) and the provider did not do one: no
                     # step-up — the page says so instead of a silent success.
                     auth.audit("saml_reauth_stale", str(u["username"]), ip, f"authn_instant={age}")
-                    resp = auth.render_page("reauth", status=401, request=request, next=nxt,
-                                            username=str(u["username"]), methods=auth.stepup_options(u),
-                                            reauth_oidc=auth._confirms_at_oidc(u), reauth_saml=False,
-                                            error=auth.t("err.saml_reauth_stale"))
-                    auth._delete_flow_cookie(resp, _SAMLFLOW,
-                                             samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
+                    resp = auth.render_page(
+                        "reauth",
+                        status=401,
+                        request=request,
+                        next=nxt,
+                        username=str(u["username"]),
+                        methods=auth.stepup_options(u),
+                        reauth_oidc=auth._confirms_at_oidc(u),
+                        reauth_saml=False,
+                        error=auth.t("err.saml_reauth_stale"),
+                    )
+                    auth._delete_flow_cookie(
+                        resp, _SAMLFLOW, samesite="none" if cfg.cookie_secure else cfg.cookie_samesite
+                    )
                     return resp
                 # Any other round on a full session: it runs on, but it does not refresh the confirmation.
                 auth.audit("stepup_not_counted", str(u["username"]), ip, "factor=saml reason=no_fresh_authn_instant")
                 resp = RedirectResponse(nxt, 303)
-                auth._delete_flow_cookie(resp, _SAMLFLOW,
-                                         samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
+                auth._delete_flow_cookie(resp, _SAMLFLOW, samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
                 return resp
             # SAML has no `email_verified`: no standard attribute says that the IdP has
             # checked the address. Without `saml_email_trusted` (default) and without a vouching attribute
@@ -1528,30 +1818,36 @@ def build_router(auth) -> APIRouter:
             # allowlist ADDRESS never becomes first admin via SAML (F-14). With one of the two
             # the proof set on the account by `_check_saml` counts. The factor `saml`
             # additionally stands in `_FEDERATED_FACTORS`, so omitting it would be no hole.
-            token, ok, is_new = auth.apply_factor(request, u["id"], "saml",
-                                                  auth.client_ip(request),
-                                                  request.headers.get("user-agent"),
-                                                  email_verified=bool(
-                                                      (cfg.saml_email_trusted or security.proof_attribute(cfg, "saml"))
-                                                      and u.get("email")
-                                                      and u.get("email_verified")))
+            token, ok, is_new = auth.apply_factor(
+                request,
+                u["id"],
+                "saml",
+                auth.client_ip(request),
+                request.headers.get("user-agent"),
+                email_verified=bool(
+                    (cfg.saml_email_trusted or security.proof_attribute(cfg, "saml"))
+                    and u.get("email")
+                    and u.get("email_verified")
+                ),
+            )
             if is_new and authenticated is not None and not (before and before["user_id"] == u["id"]):
                 # A NEW session: its confirmation dates from the provider's sign-in, not from this round (T-70).
                 auth.store.backdate_confirmation(token, authenticated)
             if approval and stepping_up and provider_fresh and authenticated is not None:
                 # The step-up of one approval: consumed once by `POST /auth/approvals/{id}` of this account (T-99).
-                auth.store.put_flow("apvsaml:" + approval, {"user_id": int(u["id"]), "auth_time": int(authenticated)},
-                                    ttl=300)
+                auth.store.put_flow(
+                    "apvsaml:" + approval, {"user_id": int(u["id"]), "auth_time": int(authenticated)}, ttl=300
+                )
             if act and stepping_up and provider_fresh and authenticated is not None:
                 # The confirmation of one administration action (T-156): consumed once by the POST of its ticket.
                 from ._admin_actions import grant as _act_grant
+
                 _act_grant(auth, "saml", act, u["id"], authenticated)
             resp = RedirectResponse(auth._login_redirect_after(request, token, u["id"], nxt), 303)
             if is_new:
                 auth.set_cookie(resp, token)
             # requested once, redeemed once
-            auth._delete_flow_cookie(resp, _SAMLFLOW,
-                                      samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
+            auth._delete_flow_cookie(resp, _SAMLFLOW, samesite="none" if cfg.cookie_secure else cfg.cookie_samesite)
             return resp
 
         @r.get("/auth/saml/metadata")
@@ -1562,10 +1858,12 @@ def build_router(auth) -> APIRouter:
     # ---------- The person's links to providers (T-99): unlink, link LDAP ----------
     if cfg.oidc_enabled or cfg.saml_enabled or cfg.ldap_enabled:
         from ._routes_link import register_routes as register_link_routes
+
         register_link_routes(r, auth)
 
     # ---------- API keys: self-service for the signed-in user ----------
     if cfg.apikey_enabled:
+
         @r.get("/auth/apikeys")
         def apikeys_list(request: Request):
             u = auth.current_user(request)
@@ -1603,9 +1901,13 @@ def build_router(auth) -> APIRouter:
             # An unusable scope, "unlimited" without permission or an unknown kind
             # are input errors, not server errors — the same class as R6-8 in the panel.
             try:
-                return auth.create_api_key(u["id"], name=b.get("name"),
-                                           expires_days=b.get("expires_days"), roles=b.get("roles"),
-                                           kind=str(b.get("kind") or "automation"))
+                return auth.create_api_key(
+                    u["id"],
+                    name=b.get("name"),
+                    expires_days=b.get("expires_days"),
+                    roles=b.get("roles"),
+                    kind=str(b.get("kind") or "automation"),
+                )
             except (ConfigError, ValueError, TypeError) as e:
                 raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
 
@@ -1613,13 +1915,14 @@ def build_router(auth) -> APIRouter:
         def apikeys_revoke(request: Request, key_id: int):
             auth.require_csrf(request, request.headers.get("x-csrf-token"))
             u = _only_with_session(request)
-            auth.revoke_api_key(key_id, u["id"])   # block, do not delete
+            auth.revoke_api_key(key_id, u["id"])  # block, do not delete
             return {"ok": True}
 
     # ---------- App passwords (T-66): self-service for the signed-in user ----------
     # Only when an application takes them (`forward_apps[host]["app_passwords"]`). Managed from an interactive
     # session only — never with an API key, an OAuth token or an app password itself.
     if auth.app_password_hosts():
+
         def _app_password_holder(request: Request) -> dict:
             u = auth.session_user(request)
             if not u:
@@ -1638,14 +1941,15 @@ def build_router(auth) -> APIRouter:
             u = auth._require_fresh(request, _app_password_holder(request))
             b = await auth.json_body(request)
             try:
-                return auth.create_app_password(u["id"], b.get("name"), hosts=b.get("hosts"),
-                                                expires_days=b.get("expires_days"))
+                return auth.create_app_password(
+                    u["id"], b.get("name"), hosts=b.get("hosts"), expires_days=b.get("expires_days")
+                )
             except (ConfigError, ValueError, TypeError) as e:
                 raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
 
         @r.post("/auth/app-passwords/{pw_id}/revoke")
         async def app_passwords_revoke(request: Request, pw_id: int):
-            await auth.json_body(request)                     # CSRF like every write route
+            await auth.json_body(request)  # CSRF like every write route
             u = _app_password_holder(request)
             if not auth.revoke_app_password(pw_id, u["id"]):
                 raise HTTPException(404, auth.t("api.not_found"))
@@ -1654,6 +1958,7 @@ def build_router(auth) -> APIRouter:
     # ---------- OAuth 2.1 for MCP clients (T-36, ADR-11) ----------
     if cfg.oauth_enabled:
         from . import oauth as _oauth_mod
+
         _oauth_mod.add_routes(auth, r)
 
     # ---------- Admin panel — at config.admin_path; mountable elsewhere via auth.admin_router() ----------
@@ -1665,18 +1970,28 @@ def build_router(auth) -> APIRouter:
     if cfg.account_enabled:
         from ._routes_actions import add_routes as _add_routes_actions
         from ._routes_area import add_routes as _add_routes_area
+
         _add_routes_area(r, auth, cfg)
         _add_routes_actions(r, auth, cfg)
     # Trusted browsers (T-209): revoking from the account page — only with the switch on.
     if cfg.mfa_remember_days > 0:
         from ._routes_trust import add_routes as _add_routes_trust
+
         _add_routes_trust(r, auth)
 
     # Forward auth and the gate (T-112: its own module, imported only when `cfg.forward_auth_enabled` is on).
     if cfg.forward_auth_enabled:
         from ._routes_forward import add_routes as _add_routes_forward
-        _add_routes_forward(r, auth, cfg, _account_json=_account_json, _provider_logout_url=_provider_logout_url,
-                            _topbar_json=_topbar_json, _admin_json=_admin_json)
+
+        _add_routes_forward(
+            r,
+            auth,
+            cfg,
+            _account_json=_account_json,
+            _provider_logout_url=_provider_logout_url,
+            _topbar_json=_topbar_json,
+            _admin_json=_admin_json,
+        )
     return r
 
 
@@ -1697,6 +2012,7 @@ def _mail_base(auth, request) -> str:
     about the mailbox and nothing about the setup.
     """
     from . import security
+
     try:
         return auth.require_public_base(request)
     except ConfigError as e:
@@ -1712,9 +2028,16 @@ def _key_kind(k) -> str:
 
 
 def key_view(k) -> dict:
-    return {"id": k["id"], "name": k["name"], "prefix": k["prefix"], "created_at": k["created_at"],
-            "last_used": k["last_used"], "expires_at": k["expires_at"], "revoked": bool(k["revoked"]),
-            "kind": _key_kind(k)}
+    return {
+        "id": k["id"],
+        "name": k["name"],
+        "prefix": k["prefix"],
+        "created_at": k["created_at"],
+        "last_used": k["last_used"],
+        "expires_at": k["expires_at"],
+        "revoked": bool(k["revoked"]),
+        "kind": _key_kind(k),
+    }
 
 
 def _login_after_token(auth, request, uid, nxt, link: bool = False):
@@ -1729,8 +2052,10 @@ def _login_after_token(auth, request, uid, nxt, link: bool = False):
     chain, the setup pass opens — the redirect then leads to `/auth/setup`.
     """
     from fastapi.responses import RedirectResponse
-    token, ok, is_new = auth.apply_factor(request, uid, "magic",
-                                          auth.client_ip(request), request.headers.get("user-agent"))
+
+    token, ok, is_new = auth.apply_factor(
+        request, uid, "magic", auth.client_ip(request), request.headers.get("user-agent")
+    )
     if link and not ok:
         auth._begin_setup(token, uid)
     resp = RedirectResponse(auth._login_redirect_after(request, token, uid, nxt), 303)
@@ -1748,4 +2073,5 @@ def _remember(cfg, val) -> bool:
 
 def _q(s: str) -> str:
     from urllib.parse import quote
+
     return quote(s or "/", safe="/")

@@ -5,6 +5,7 @@ no extras) against probe instances and records what a proxy or a hook consumer c
 contract headers and cookies of the forward endpoint and the gate paths, and the call contract of
 `on_security_event`.
 """
+
 import os
 import tempfile
 from urllib.parse import parse_qs, urlsplit
@@ -48,10 +49,20 @@ def brief(resp) -> str:
 def probe_instance(**extra):
     from fastapi import FastAPI
     from tinysesam import TinySesam, TinySesamConfig
-    values = dict(db_path=os.path.join(tempfile.mkdtemp(prefix="tinysesam-probe-"), "f.db"),
-                 base_url="https://auth.example.com", forward_auth_enabled=True, gate_token_enabled=True,
-                 trusted_redirect_hosts=["app.example.com"], passkey_enabled=False, oidc_enabled=False,
-                 csrf_enabled=False, https_mode="off", signup_require_email=False, apikey_enabled=True)
+
+    values = dict(
+        db_path=os.path.join(tempfile.mkdtemp(prefix="tinysesam-probe-"), "f.db"),
+        base_url="https://auth.example.com",
+        forward_auth_enabled=True,
+        gate_token_enabled=True,
+        trusted_redirect_hosts=["app.example.com"],
+        passkey_enabled=False,
+        oidc_enabled=False,
+        csrf_enabled=False,
+        https_mode="off",
+        signup_require_email=False,
+        apikey_enabled=True,
+    )
     values.update(extra)
     cfg = TinySesamConfig(**values)
     cfg.cookie_secure = False
@@ -63,17 +74,18 @@ def probe_instance(**extra):
 
 def sign_in(auth, app, create=False):
     from fastapi.testclient import TestClient
+
     if create:
         auth.create_user("anna", PROBE_PW, roles=["editors"])
     c = TestClient(app)
-    c.post("/auth/login", data={"username": "anna", "password": PROBE_PW, "next": "/"},
-           follow_redirects=False)
+    c.post("/auth/login", data={"username": "anna", "password": PROBE_PW, "next": "/"}, follow_redirects=False)
     return c
 
 
 def _cookie_value(resp, name: str) -> str:
-    return next(h.split(";")[0].split("=", 1)[1] for h in resp.headers.get_list("set-cookie")
-                if h.startswith(name + "="))
+    return next(
+        h.split(";")[0].split("=", 1)[1] for h in resp.headers.get_list("set-cookie") if h.startswith(name + "=")
+    )
 
 
 def forward_scenarios() -> dict:
@@ -83,12 +95,13 @@ def forward_scenarios() -> dict:
     A step that fails (a route gone, a cookie missing) is recorded as `ERROR <type>` instead of aborting the
     probe: the comparison then names the scenario that changed, with its tier, rather than a traceback."""
     from fastapi.testclient import TestClient
+
     s, z = {}, {}
 
     def step(name, fn):
         try:
             s[name] = fn()
-        except Exception as e:                        # noqa: BLE001 — a failing step IS the finding
+        except Exception as e:  # noqa: BLE001 — a failing step IS the finding
             s[name] = f"ERROR {type(e).__name__}"
 
     # --- forward auth in front of an application, gate token on (no central gateway) ---
@@ -98,20 +111,29 @@ def forward_scenarios() -> dict:
     c = sign_in(auth, app, create=True)
     step("forward: signed in", lambda: brief(c.get("/auth/forward", headers=PROXY)))
     step("verify alias: signed in", lambda: brief(c.get("/auth/verify", headers=PROXY)))
-    step("forward: role present (?roles=)",
-            lambda: brief(c.get("/auth/forward?roles=chief,editors", headers=PROXY)))
+    step("forward: role present (?roles=)", lambda: brief(c.get("/auth/forward?roles=chief,editors", headers=PROXY)))
     step("forward: role missing (?roles=)", lambda: brief(c.get("/auth/forward?roles=chef", headers=PROXY)))
-    step("forward: role missing (X-TinySesam-Roles)", lambda: brief(
-        c.get("/auth/forward", headers={**PROXY, "X-TinySesam-Roles": "chef"})))
+    step(
+        "forward: role missing (X-TinySesam-Roles)",
+        lambda: brief(c.get("/auth/forward", headers={**PROXY, "X-TinySesam-Roles": "chef"})),
+    )
     key = auth.create_api_key(auth.find_user("anna")["id"], name="probe")["key"]
-    step("forward: API key", lambda: brief(TestClient(app).get(
-        "/auth/forward", headers={**PROXY, "Authorization": f"Bearer {key}"})))
-    step("gate logout: host not protected", lambda: brief(
-        anonymous.get("/.tinysesam/logout", headers={**PROXY, "X-Forwarded-Host": "other.example.org"})))
-    step("gate logout: sign out everywhere", lambda: brief(
-        sign_in(auth, app).get("/.tinysesam/logout?scope=all", headers=PROXY, follow_redirects=False)))
-    step("gate logout: sign out of this application only", lambda: brief(
-        c.get("/.tinysesam/logout?scope=app", headers=PROXY, follow_redirects=False)))
+    step(
+        "forward: API key",
+        lambda: brief(TestClient(app).get("/auth/forward", headers={**PROXY, "Authorization": f"Bearer {key}"})),
+    )
+    step(
+        "gate logout: host not protected",
+        lambda: brief(anonymous.get("/.tinysesam/logout", headers={**PROXY, "X-Forwarded-Host": "other.example.org"})),
+    )
+    step(
+        "gate logout: sign out everywhere",
+        lambda: brief(sign_in(auth, app).get("/.tinysesam/logout?scope=all", headers=PROXY, follow_redirects=False)),
+    )
+    step(
+        "gate logout: sign out of this application only",
+        lambda: brief(c.get("/.tinysesam/logout?scope=app", headers=PROXY, follow_redirects=False)),
+    )
     step("forward: signed out of this application", lambda: brief(c.get("/auth/forward", headers=PROXY)))
     # --- central gateway with code exchange (T-26) ---
     auth, app = probe_instance(gate_link_enabled=True)
@@ -121,14 +143,19 @@ def forward_scenarios() -> dict:
     def start():
         z["start"] = anonymous.get("/.tinysesam/start?rd=/page", headers=PROXY, follow_redirects=False)
         return brief(z["start"])
+
     step("gateway start", start)
-    step("gateway start: host not protected", lambda: brief(
-        anonymous.get("/.tinysesam/start", headers={**PROXY, "X-Forwarded-Host": "other.example.org"})))
+    step(
+        "gateway start: host not protected",
+        lambda: brief(anonymous.get("/.tinysesam/start", headers={**PROXY, "X-Forwarded-Host": "other.example.org"})),
+    )
     step("gateway callback: unknown code", lambda: brief(anonymous.get("/.tinysesam/callback?code=x", headers=PROXY)))
     step("gateway authorize: unknown flow", lambda: brief(anonymous.get("/auth/gate/authorize?flow=x")))
     step("gateway logout: host not protected", lambda: brief(anonymous.get("/auth/gate/logout?host=other.example.org")))
-    step("gateway logged-out page: host not protected", lambda: brief(
-        anonymous.get("/auth/gate/logged-out?host=other.example.org")))
+    step(
+        "gateway logged-out page: host not protected",
+        lambda: brief(anonymous.get("/auth/gate/logged-out?host=other.example.org")),
+    )
     # the whole exchange: sign in on the gateway, authorize, redeem the code on the application's host
     c = sign_in(auth, app, create=True)
 
@@ -136,18 +163,32 @@ def forward_scenarios() -> dict:
         flow = parse_qs(urlsplit(z["start"].headers["location"]).query)["flow"][0]
         z["authorize"] = c.get(f"/auth/gate/authorize?flow={flow}", follow_redirects=False)
         return brief(z["authorize"])
+
     step("gateway authorize: signed in", authorize)
 
     def callback():
         code = parse_qs(urlsplit(z["authorize"].headers["location"]).query)["code"][0]
         flow_cookie = _cookie_value(z["start"], auth._GATE_LINKFLOW_COOKIE)
-        z["callback"] = TestClient(app).get(f"/.tinysesam/callback?code={code}", follow_redirects=False, headers={
-            **PROXY, "Cookie": f"{auth._GATE_LINKFLOW_COOKIE}={flow_cookie}"})
+        z["callback"] = TestClient(app).get(
+            f"/.tinysesam/callback?code={code}",
+            follow_redirects=False,
+            headers={**PROXY, "Cookie": f"{auth._GATE_LINKFLOW_COOKIE}={flow_cookie}"},
+        )
         return brief(z["callback"])
+
     step("gateway callback: valid code", callback)
-    step("gateway forward: signed in via the connection", lambda: brief(TestClient(app).get(
-        "/auth/forward", headers={**PROXY, "Cookie": f"{auth._GATE_LINK_COOKIE}="
-                                                    f"{_cookie_value(z['callback'], auth._GATE_LINK_COOKIE)}"})))
+    step(
+        "gateway forward: signed in via the connection",
+        lambda: brief(
+            TestClient(app).get(
+                "/auth/forward",
+                headers={
+                    **PROXY,
+                    "Cookie": f"{auth._GATE_LINK_COOKIE}={_cookie_value(z['callback'], auth._GATE_LINK_COOKIE)}",
+                },
+            )
+        ),
+    )
     return dict(sorted(s.items()))
 
 
@@ -156,17 +197,27 @@ def hook_contract() -> str:
     is written, and whether a failing hook aborts the operation."""
     import threading
     from tinysesam import TinySesam, TinySesamConfig
-    cfg = TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(prefix="tinysesam-hook-"), "h.db"),
-                          passkey_enabled=False, oidc_enabled=False)
+
+    cfg = TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(prefix="tinysesam-hook-"), "h.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+    )
     cfg.cookie_secure = False
     auth = TinySesam(cfg)
     uid = auth.create_user("hookprobe", PROBE_PW)
     seen = []
 
     def hook(event, account, details):
-        seen.append({"args": (type(event).__name__, type(account).__name__, type(details).__name__),
-                        "account": sorted(account), "thread": threading.get_ident(),
-                        "new_written": auth.store.get_user(uid)["username"] == "hookprobe2"})
+        seen.append(
+            {
+                "args": (type(event).__name__, type(account).__name__, type(details).__name__),
+                "account": sorted(account),
+                "thread": threading.get_ident(),
+                "new_written": auth.store.get_user(uid)["username"] == "hookprobe2",
+            }
+        )
+
     auth.on_security_event = hook
     auth.change_username(uid, "hookprobe2")
     before = len(seen)
@@ -176,6 +227,7 @@ def hook_contract() -> str:
 
     def broken(event, account, details):
         raise RuntimeError("probe: a failing hook")
+
     auth.on_security_event = broken
     try:
         auth.change_username(uid, "hookprobe3")
@@ -183,22 +235,29 @@ def hook_contract() -> str:
     except RuntimeError:
         aborted = True
     changed = auth.store.get_user(uid)["username"] == "hookprobe3"
-    return (f"hook({', '.join(g['args'])}); account keys: {', '.join(g['account'])}; "
-            f"called {'synchronously' if g['thread'] == threading.get_ident() else 'in another thread'} "
-            f"({before} call per change); {'after' if g['new_written'] else 'before'} the change is written; "
-            f"a failing hook {'aborts' if aborted else 'does not abort'} the operation "
-            f"(change {'written' if changed else 'lost'})")
+    return (
+        f"hook({', '.join(g['args'])}); account keys: {', '.join(g['account'])}; "
+        f"called {'synchronously' if g['thread'] == threading.get_ident() else 'in another thread'} "
+        f"({before} call per change); {'after' if g['new_written'] else 'before'} the change is written; "
+        f"a failing hook {'aborts' if aborted else 'does not abort'} the operation "
+        f"(change {'written' if changed else 'lost'})"
+    )
 
 
 def cfg_attribute() -> str:
     """What `auth.cfg` is: the instance passed to the constructor, a plain mutable dataclass."""
     from tinysesam import TinySesam, TinySesamConfig
-    cfg = TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(prefix="tinysesam-cfg-"), "c.db"),
-                          passkey_enabled=False, oidc_enabled=False)
+
+    cfg = TinySesamConfig(
+        db_path=os.path.join(tempfile.mkdtemp(prefix="tinysesam-cfg-"), "c.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+    )
     cfg.cookie_secure = False
     auth = TinySesam(cfg)
     params = TinySesamConfig.__dataclass_params__
     if not hasattr(auth, "cfg"):
         return "attribute missing"
-    return (f"{type(auth.cfg).__name__}; the instance passed to the constructor: {auth.cfg is cfg}; "
-            f"frozen: {params.frozen}")
+    return (
+        f"{type(auth.cfg).__name__}; the instance passed to the constructor: {auth.cfg is cfg}; frozen: {params.frozen}"
+    )

@@ -17,6 +17,7 @@ Usage, at the very top of the suite:
 Both end the process with exit 77; `run_all.py` counts that as "skipped" and names the reason.
 If the prerequisite is there, nothing happens.
 """
+
 import importlib.util
 import os
 import re
@@ -73,8 +74,10 @@ def pflicht_werkzeug(name, zweck):
     if os.environ.get(schalter) == "1":
         print(f"  ⚠ {zweck}: `{name}` is missing, allowed via {schalter}=1 — this part did NOT check")
         return None
-    raise AssertionError(f"`{name}` fehlt — ohne es prüft „{zweck}“ nichts und wäre stumm grün. "
-                         f"Installieren, oder bewusst {schalter}=1 setzen (dann steht es als ungeprüft da).")
+    raise AssertionError(
+        f"`{name}` fehlt — ohne es prüft „{zweck}“ nichts und wäre stumm grün. "
+        f"Installieren, oder bewusst {schalter}=1 setzen (dann steht es als ungeprüft da)."
+    )
 
 
 def find_chrome():
@@ -92,8 +95,14 @@ def find_chrome():
             raise SystemExit(f"CHROME={env!r} is not an executable")
         return found
     # `setup-chrome` installs the binary as `chrome`, Debian as `chromium`.
-    return next((found for name in ("google-chrome", "chrome", "chromium", "chromium-browser")
-                 if (found := shutil.which(name))), None)
+    return next(
+        (
+            found
+            for name in ("google-chrome", "chrome", "chromium", "chromium-browser")
+            if (found := shutil.which(name))
+        ),
+        None,
+    )
 
 
 def chrome_files(chrome):
@@ -104,7 +113,7 @@ def chrome_files(chrome):
     shell wrapper in /usr/bin, and its directory is not Chrome's."""
     real = Path(chrome).resolve()
     binary = real.parent / "chrome" if (real.parent / "chrome").is_file() else real
-    files = [binary]                        # first: callers name it
+    files = [binary]  # first: callers name it
     if binary.name == "chrome":
         files += sorted(p for p in binary.parent.iterdir() if p.is_file() and p != binary)
     try:
@@ -131,5 +140,5 @@ def prewarm_chrome(chrome):
                     total += n
             count += 1
         except OSError:
-            continue   # vanished or unreadable: a warm-up only, Chrome reports a real problem itself
+            continue  # vanished or unreadable: a warm-up only, Chrome reports a real problem itself
     return files[0], count, total, time.monotonic() - start

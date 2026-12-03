@@ -16,6 +16,7 @@ no shell, which is why this is Python and not a `RUN useradd … && mkdir …`.
    /etc/ssl/certs anyway. If a later interpreter stops doing so, this fails instead of every STARTTLS. And the gateway
    imports.
 """
+
 from __future__ import annotations
 
 import importlib
@@ -31,13 +32,31 @@ NAME = "tinysesam"
 HOME = f"/home/{NAME}"
 
 #: Programs that must not exist in the runtime image, searched in every directory a shell would look in.
-FORBIDDEN = ("sh", "bash", "dash", "ash", "busybox", "toybox", "apt", "apt-get", "dpkg", "apk", "pip", "pip3",
-             "curl", "wget")
+FORBIDDEN = (
+    "sh",
+    "bash",
+    "dash",
+    "ash",
+    "busybox",
+    "toybox",
+    "apt",
+    "apt-get",
+    "dpkg",
+    "apk",
+    "pip",
+    "pip3",
+    "curl",
+    "wget",
+)
 # `/busybox`: where distroless's `debug` variants keep their shell — a tag swap must not slip one in.
 BIN_DIRS = ("/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin", "/opt/venv/bin", "/busybox")
 #: pip as a package, not only as a program: the venv's own, the system one, the wheel ensurepip would install from.
-PIP_GLOBS = ("/usr/local/lib/python3.*/site-packages/pip", "/opt/venv/lib/python3.*/site-packages/pip",
-             "/usr/local/lib/python3.*/ensurepip", "/usr/lib/python3*/dist-packages/pip")
+PIP_GLOBS = (
+    "/usr/local/lib/python3.*/site-packages/pip",
+    "/opt/venv/lib/python3.*/site-packages/pip",
+    "/usr/local/lib/python3.*/ensurepip",
+    "/usr/lib/python3*/dist-packages/pip",
+)
 
 
 def _append_once(path: str, line: str) -> None:
@@ -80,15 +99,17 @@ def native_modules() -> tuple[dict[str, int], list[str]]:
     """Import every extension module; returns (count per root, failures)."""
     # The interpreter's own modules sit next to the stdlib, NOT under sysconfig's `platstdlib` — inside the venv that
     # names /opt/venv/lib/python3.x, which has no lib-dynload (the first draft checked 0 stdlib modules and was green).
-    roots = {"stdlib": pathlib.Path(os.__file__).parent / "lib-dynload",
-             "venv": pathlib.Path(sysconfig.get_path("purelib"))}
+    roots = {
+        "stdlib": pathlib.Path(os.__file__).parent / "lib-dynload",
+        "venv": pathlib.Path(sysconfig.get_path("purelib")),
+    }
     suffixes = tuple(importlib.machinery.EXTENSION_SUFFIXES)
     count, failed = dict.fromkeys(roots, 0), []
     for label, root in roots.items():
         for so in sorted(root.rglob("*.so")):
             rel_dirs = so.relative_to(root).parent.parts
             if not so.name.endswith(suffixes) or any(d.endswith(".libs") for d in rel_dirs):
-                continue          # a library vendored by a wheel (auditwheel's `<pkg>.libs`), not a module
+                continue  # a library vendored by a wheel (auditwheel's `<pkg>.libs`), not a module
             name = _module_name(so, root)
             count[label] += 1
             try:
@@ -109,8 +130,11 @@ def main() -> int:
         errors.append(f"shell, package manager or pip in the runtime image: {tools}")
     count, failed = native_modules()
     errors += [f"native module does not load: {f}" for f in failed]
-    errors += [f"no native modules found in the {label} — the check looks in the wrong place"
-               for label, n in count.items() if not n]
+    errors += [
+        f"no native modules found in the {label} — the check looks in the wrong place"
+        for label, n in count.items()
+        if not n
+    ]
     if not ssl.create_default_context().cert_store_stats().get("x509_ca"):
         errors.append(f"the default TLS context has no CA certificates ({ssl.get_default_verify_paths()})")
     try:
@@ -120,8 +144,10 @@ def main() -> int:
     if errors:
         print("image_setup: the runtime image is not complete:\n  " + "\n  ".join(errors), file=sys.stderr)
         return 1
-    print(f"image_setup: account {NAME} ({UID}:{GID}), native modules load ({count['stdlib']} stdlib, "
-          f"{count['venv']} venv), no shell/package manager/pip, CA certificates present, tinysesam.gateway imports")
+    print(
+        f"image_setup: account {NAME} ({UID}:{GID}), native modules load ({count['stdlib']} stdlib, "
+        f"{count['venv']} venv), no shell/package manager/pip, CA certificates present, tinysesam.gateway imports"
+    )
     return 0
 
 

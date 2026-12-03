@@ -1,4 +1,5 @@
 """Configuration for TinySesam. The embedding app fills TinySesamConfig and passes it to TinySesam()."""
+
 from __future__ import annotations
 import weakref
 from dataclasses import dataclass, field
@@ -9,9 +10,20 @@ from . import _chain
 #: The fields that name roles (`config_check.configured_roles`). Setting one at runtime tells every instance built
 #: from this configuration at once (B-22): a role that leaves the configuration is seen gone at that moment — its
 #: permission assignments are suspended — even when it comes back before the next permission check.
-_ROLE_FIELDS = frozenset({"available_roles", "signup_default_roles", "oidc_group_role_map", "saml_group_role_map",
-                          "ldap_group_role_map", "oidc_clients", "admin_delegates", "topbar_links",
-                          "topbar_menu_links", "apps"})
+_ROLE_FIELDS = frozenset(
+    {
+        "available_roles",
+        "signup_default_roles",
+        "oidc_group_role_map",
+        "saml_group_role_map",
+        "ldap_group_role_map",
+        "oidc_clients",
+        "admin_delegates",
+        "topbar_links",
+        "topbar_menu_links",
+        "apps",
+    }
+)
 #: The instances built from a configuration, by `id(config)` — kept outside the object: its `__dict__` holds the
 #: fields only (applications copy a configuration with `TinySesamConfig(**cfg.__dict__)`), and a dataclass with
 #: `eq=True` cannot be a key of a `WeakKeyDictionary`. The entry goes when the configuration does (`weakref.finalize`).
@@ -20,6 +32,9 @@ _WATCHERS: "dict[int, weakref.WeakSet]" = {}
 
 @dataclass
 class TinySesamConfig:
+    # fmt: off
+    # The fields stay as written: scripts/_config_docs.py reads this class line by line (a comment behind a field, an
+    # indented continuation line below it), and CONFIGURATION.md is generated from that layout.
     # --- Store ---
     db_path: str = "tinysesam.db"         # the SQLite database (with `tenants`: the database of the tenant main)
     #: Tenants (T-170, ADR-20): one instance for many customers, each found by its host name, each with a database of
@@ -1083,6 +1098,7 @@ class TinySesamConfig:
     audit_ip_pseudonymize: bool = False
     # Fine-tuning (attempts/lock time/rate limit) lives in the store and can be changed in the admin panel
     # (defaults: tinysesam.security.SECURITY_DEFAULTS).
+    # fmt: on
 
     @classmethod
     def local_accounts(cls, **overrides):
@@ -1093,18 +1109,39 @@ class TinySesamConfig:
         tools without a mail server. With `pin_enabled=True` a PIN can be added —
         e.g. `stepup_methods=["pin"]` for sensitive areas.
         """
-        base = dict(login_identifier="username", signup_require_email=False,
-                    signup_verify_email=False, magiclink_enabled=False, password_reset_enabled=False)
+        base = dict(
+            login_identifier="username",
+            signup_require_email=False,
+            signup_verify_email=False,
+            magiclink_enabled=False,
+            password_reset_enabled=False,
+        )
         base.update(overrides)
         # `base` is a dict of mixed values; the dataclass checks the field types at runtime.
-        return cls(**base)   # type: ignore[arg-type]
+        return cls(**base)  # type: ignore[arg-type]
 
     @classmethod
-    def oidc_gateway(cls, *, issuer, client_id, client_secret, base_url,
-                     cookie_domain="", trusted_redirect_hosts=None, allowed_groups=None,
-                     group_claim="groups", oidc_name="SSO", oidc_scopes="openid profile email",
-                     db_path="tinysesam-gateway.db", https_mode="warn", session_ttl_hours=24 * 7,
-                     trusted_proxies=None, clients=None, revalidate_minutes=60, **overrides):
+    def oidc_gateway(
+        cls,
+        *,
+        issuer,
+        client_id,
+        client_secret,
+        base_url,
+        cookie_domain="",
+        trusted_redirect_hosts=None,
+        allowed_groups=None,
+        group_claim="groups",
+        oidc_name="SSO",
+        oidc_scopes="openid profile email",
+        db_path="tinysesam-gateway.db",
+        https_mode="warn",
+        session_ttl_hours=24 * 7,
+        trusted_proxies=None,
+        clients=None,
+        revalidate_minutes=60,
+        **overrides,
+    ):
         """Preset: TinySesam as a pure **OIDC forward-auth gateway** (Authelia/oauth2-proxy style).
         All other methods/features off, OIDC + forward auth on. Runs with `pip install 'tinysesam[oidc]'`.
         Individual fields can be overridden via **overrides.
@@ -1127,19 +1164,33 @@ class TinySesamConfig:
         sets it tighter."""
         base = dict(
             db_path=db_path,
-            password_enabled=False, passkey_enabled=False, pin_enabled=False,
-            oidc_enabled=True, magiclink_enabled=False, apikey_enabled=False,
-            allow_signup=False, admin_enabled=False, account_enabled=False,
-            totp_enabled=False, resource_locks_enabled=False,
+            password_enabled=False,
+            passkey_enabled=False,
+            pin_enabled=False,
+            oidc_enabled=True,
+            magiclink_enabled=False,
+            apikey_enabled=False,
+            allow_signup=False,
+            admin_enabled=False,
+            account_enabled=False,
+            totp_enabled=False,
+            resource_locks_enabled=False,
             forward_auth_enabled=True,
-            oidc_issuer=issuer, oidc_client_id=client_id, oidc_client_secret=client_secret,
-            oidc_name=oidc_name, oidc_scopes=oidc_scopes,
-            oidc_allowed_groups=list(allowed_groups or []), oidc_group_claim=group_claim,
+            oidc_issuer=issuer,
+            oidc_client_id=client_id,
+            oidc_client_secret=client_secret,
+            oidc_name=oidc_name,
+            oidc_scopes=oidc_scopes,
+            oidc_allowed_groups=list(allowed_groups or []),
+            oidc_group_claim=group_claim,
             oidc_auto_create=True,
-            oidc_clients=dict(clients or {}), oidc_revalidate_minutes=revalidate_minutes,
-            base_url=base_url, cookie_domain=cookie_domain,
+            oidc_clients=dict(clients or {}),
+            oidc_revalidate_minutes=revalidate_minutes,
+            base_url=base_url,
+            cookie_domain=cookie_domain,
             trusted_redirect_hosts=list(trusted_redirect_hosts or []),
-            session_ttl_hours=session_ttl_hours, https_mode=https_mode,
+            session_ttl_hours=session_ttl_hours,
+            https_mode=https_mode,
             trusted_proxies=list(trusted_proxies or ["127.0.0.1/32", "::1/128"]),
             # In front of foreign applications the gate signs in invisibly (PO decision 2026-10-03):
             # page load → provider → back. A window "Sign in to TinySesam" with a
@@ -1154,31 +1205,43 @@ class TinySesamConfig:
         # on, unless the caller decided about it explicitly. (The page shows nothing else a gateway would hide —
         # sessions, recent activity, connected programs.)
         apps = base.get("forward_apps")
-        if "account_enabled" not in overrides and isinstance(apps, dict) and any(
-                isinstance(e, dict) and e.get("app_passwords") is True for e in apps.values()):
+        if (
+            "account_enabled" not in overrides
+            and isinstance(apps, dict)
+            and any(isinstance(e, dict) and e.get("app_passwords") is True for e in apps.values())
+        ):
             base["account_enabled"] = True
         # `base` is a dict of mixed values; the dataclass checks the field types at runtime.
-        return cls(**base)   # type: ignore[arg-type]
+        return cls(**base)  # type: ignore[arg-type]
 
     @classmethod
-    def active_directory(cls, *, ldap_url, upn_suffix=None, base_dn=None, bind_dn="", bind_password="",
-                         allowed_groups=None, **overrides):
+    def active_directory(
+        cls, *, ldap_url, upn_suffix=None, base_dn=None, bind_dn="", bind_password="", allowed_groups=None, **overrides
+    ):
         """Preset: password login against **Active Directory** (via LDAP). Either direct bind by UPN
         (`upn_suffix="corp.example.com"` → user@corp.example.com) OR search-then-bind via
         sAMAccountName (`bind_dn`/`bind_password`/`base_dn`). Remaining fields via **overrides (db_path …)."""
         base = dict(
-            ldap_enabled=True, ldap_url=ldap_url, ldap_group_attr="memberOf",
-            ldap_allowed_groups=list(allowed_groups or []), ldap_auto_create=True,
-            ldap_attr_email="mail", ldap_attr_name="displayName",
+            ldap_enabled=True,
+            ldap_url=ldap_url,
+            ldap_group_attr="memberOf",
+            ldap_allowed_groups=list(allowed_groups or []),
+            ldap_auto_create=True,
+            ldap_attr_email="mail",
+            ldap_attr_name="displayName",
         )
         if upn_suffix:
             base["ldap_user_dn_template"] = "{username}@" + upn_suffix.lstrip("@")
         else:
-            base.update(ldap_bind_dn=bind_dn, ldap_bind_password=bind_password,
-                        ldap_user_base=base_dn or "", ldap_user_filter="(sAMAccountName={username})")
+            base.update(
+                ldap_bind_dn=bind_dn,
+                ldap_bind_password=bind_password,
+                ldap_user_base=base_dn or "",
+                ldap_user_filter="(sAMAccountName={username})",
+            )
         base.update(overrides)
         # `base` is a dict of mixed values; the dataclass checks the field types at runtime.
-        return cls(**base)   # type: ignore[arg-type]
+        return cls(**base)  # type: ignore[arg-type]
 
     @classmethod
     def entra_id(cls, *, tenant_id, client_id, client_secret, oidc_name="Microsoft", **overrides):
@@ -1186,12 +1249,14 @@ class TinySesamConfig:
         base = dict(
             oidc_enabled=True,
             oidc_issuer=f"https://login.microsoftonline.com/{tenant_id}/v2.0",
-            oidc_client_id=client_id, oidc_client_secret=client_secret,
-            oidc_name=oidc_name, oidc_scopes="openid profile email",
+            oidc_client_id=client_id,
+            oidc_client_secret=client_secret,
+            oidc_name=oidc_name,
+            oidc_scopes="openid profile email",
         )
         base.update(overrides)
         # `base` is a dict of mixed values; the dataclass checks the field types at runtime.
-        return cls(**base)   # type: ignore[arg-type]
+        return cls(**base)  # type: ignore[arg-type]
 
     def validate(self) -> list[str]:
         """Check the configuration again — for the case that it was changed after setup.
@@ -1235,25 +1300,32 @@ class TinySesamConfig:
         that one could no longer read what would have made the setup fail. `TinySesam.router()`
         needs exactly this distinction (B3-14)."""
         from .config_check import _t, check_config
+
         error, warnings = check_config(self)
         if self.cookie_samesite not in ("lax", "strict", "none"):
-            error.append(_t(
-                self, "cookie_samesite={value!r} — allowed are 'lax', 'strict', 'none' (lower case)",
-                value=self.cookie_samesite))
+            error.append(
+                _t(
+                    self,
+                    "cookie_samesite={value!r} — allowed are 'lax', 'strict', 'none' (lower case)",
+                    value=self.cookie_samesite,
+                )
+            )
         if self.cookie_samesite == "none" and not self.cookie_secure:
-            error.append(_t(
-                self, "cookie_samesite='none' without cookie_secure=True — the browser discards "
-                "such a cookie"))
+            error.append(
+                _t(self, "cookie_samesite='none' without cookie_secure=True — the browser discards such a cookie")
+            )
         if self.https_mode not in ("off", "warn", "force"):
-            error.append(_t(
-                self, "https_mode={value!r} — allowed are 'off', 'warn', 'force'",
-                value=self.https_mode))
+            error.append(_t(self, "https_mode={value!r} — allowed are 'off', 'warn', 'force'", value=self.https_mode))
         if not isinstance(self.csp, str):
             error.append(_t(self, "csp must be a string, is {type}", type=type(self.csp).__name__))
         if not self.cookie_secure and self.https_mode == "force":
-            error.append(_t(
-                self, "https_mode='force' with cookie_secure=False — the session cookie would go "
-                "out without the Secure flag"))
+            error.append(
+                _t(
+                    self,
+                    "https_mode='force' with cookie_secure=False — the session cookie would go "
+                    "out without the Secure flag",
+                )
+            )
         return error, warnings
 
     def enabled_methods(self) -> list[str]:
@@ -1292,5 +1364,6 @@ class TinySesamConfig:
         if not (self.pin_enabled and self.pin_login):
             return False
         chain = list(self.login_chain or [])
-        return not (self.login_chain_strict and "pin" in _chain.factors(chain)
-                    and "pin" not in _chain.first_step(chain))
+        return not (
+            self.login_chain_strict and "pin" in _chain.factors(chain) and "pin" not in _chain.first_step(chain)
+        )

@@ -14,6 +14,7 @@ What this script deliberately does NOT do: tag and push. A human presses the but
 separation as for rollout (delivery, not deployment). It prepares and says what follows. The Go module tag
 `clients/go/vX.Y.Z` is not a second button: release.yml sets it from the release tag (scripts/_go_module_tag.py).
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -27,8 +28,15 @@ import _go_module_tag  # noqa: E402 — sibling script, stdlib-only
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Everywhere a version appears. The READMEs name it several times (git ref, wheel URL, image tag,
 # verification commands) — so we replace, rather than patch a fixed line number.
-FILES = ["pyproject.toml", "tinysesam/__init__.py", "README.md", "i18n/README.de.md",
-           "deploy/forward-auth/docker-compose.yml", "deploy/quickstart/docker-compose.yml", "clients/go/README.md"]
+FILES = [
+    "pyproject.toml",
+    "tinysesam/__init__.py",
+    "README.md",
+    "i18n/README.de.md",
+    "deploy/forward-auth/docker-compose.yml",
+    "deploy/quickstart/docker-compose.yml",
+    "clients/go/README.md",
+]
 CHANGELOG = ROOT / "CHANGELOG.md"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 
@@ -53,7 +61,9 @@ def check() -> int:
         # that this release is just replacing.
         # `tinysesam-caddy-gate:v…` too: the quickstart pins both own images (since 2026-11-20).
         # `clients/go@v…`: the `go get` of the Go module (tag `clients/go/vX.Y.Z`, set by release.yml).
-        old = {v for v in re.findall(r"(?:tinysesam(?:-caddy-gate)?[:@/-]|clients/go@)v?(\d+\.\d+\.\d+)", text)} - {version}
+        old = {v for v in re.findall(r"(?:tinysesam(?:-caddy-gate)?[:@/-]|clients/go@)v?(\d+\.\d+\.\d+)", text)} - {
+            version
+        }
         if old:
             error.append(f"{name} still refers to {', '.join(sorted(old))}")
 
@@ -70,8 +80,10 @@ def check() -> int:
     for f in error:
         print(f"  ✗ {f}")
     if not error:
-        print(f"  ✓ everything on {version}: package, module, both READMEs, both compose files, Go client README, CHANGELOG, "
-              "Go module path")
+        print(
+            f"  ✓ everything on {version}: package, module, both READMEs, both compose files, Go client README, CHANGELOG, "
+            "Go module path"
+        )
     return len(error)
 
 
@@ -86,8 +98,10 @@ def replace_pins(text: str, old: str, new: str) -> tuple[str, int]:
 
     What follows the version decides too: no digit and no dot (`v0.19.01` stays whole), except the `.tar.gz` of the
     sdist — up to 0.26.0 the dot after the version kept `tinysesam-X.Y.Z.tar.gz` from being replaced."""
-    pattern = re.compile(r'(?:(?<=@v)|(?<=:v)|(?<=/v)|(?<=tinysesam-)|(?<===)|(?<=version = ")'
-                        r'|(?<=__version__ = "))' + re.escape(old) + r"(?!\d)(?!\.(?!tar\.gz\b))")
+    pattern = re.compile(
+        r'(?:(?<=@v)|(?<=:v)|(?<=/v)|(?<=tinysesam-)|(?<===)|(?<=version = ")'
+        r'|(?<=__version__ = "))' + re.escape(old) + r"(?!\d)(?!\.(?!tar\.gz\b))"
+    )
     return pattern.subn(new, text)
 
 
@@ -149,7 +163,7 @@ def set_value(new: str) -> int:
     print("    1. Summarise at the top of the CHANGELOG section WHO needs this release.")
     print("       For a breaking change, the warning belongs in the first line.")
     print("    2. Run the suite, open the release PR against main, merge it.")
-    print(f"    3. Set the tag: git tag -a v{new} -m \"…\" && git push origin v{new}")
+    print(f'    3. Set the tag: git tag -a v{new} -m "…" && git push origin v{new}')
     print(f"       Only this one: release.yml sets the Go module tag {_go_module_tag.TAG_PREFIX}v{new} on the same")
     print("       commit by itself, last, once everything else is green (jobs go-module-*). Do not tag it by hand.")
     print("    4. Then check the artifacts yourself — not the traffic light:")

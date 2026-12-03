@@ -8,6 +8,7 @@ That stays so (an argon2 hash cannot be verified without argon2), but it no long
 silently: `TinySesam()` counts the affected hashes at startup, and the first failure of this kind
 in operation writes a line with the remedy.
 """
+
 from __future__ import annotations
 import hashlib
 import os
@@ -19,6 +20,7 @@ from typing import Optional
 try:
     from argon2 import PasswordHasher
     from argon2.exceptions import VerifyMismatchError, InvalidHash, VerificationError
+
     _PH = PasswordHasher()
     _ARGON = True
 except Exception:
@@ -29,13 +31,13 @@ _MAXMEM = 132 * 1024 * 1024  # scrypt n=2^15,r=8 needs ~32 MiB → raise the Ope
 #: Storage Cheat Sheet lists `N=2^15` only together with `p=3` as an equivalent configuration
 #: (the others are `N=2^17/p=1`, `N=2^16/p=2`, `N=2^14/p=5`, `N=2^13/p=10`). `N=2^15, p=1` was
 #: none of them and measurably lower — 52 ms against 122 ms on the same machine.
-_SCRYPT = dict(n=2 ** 15, r=8, p=3, dklen=32, maxmem=_MAXMEM)
+_SCRYPT = dict(n=2**15, r=8, p=3, dklen=32, maxmem=_MAXMEM)
 
 #: The parameters used for hashing up to and including 0.17.0. The format of that time,
 #: `scrypt$salt$dk`, did not carry them — recomputing such a hash with today's `p=3`
 #: gives a different result and thus a false "password does not match". Without this line
 #: the parameter increase in 0.18.0 would have locked out every account that runs without `[argon2]`.
-_SCRYPT_OLD = dict(n=2 ** 15, r=8, p=1)
+_SCRYPT_OLD = dict(n=2**15, r=8, p=1)
 
 
 def _scrypt_parts(stored: str) -> tuple[int, int, int, str, str]:
@@ -64,9 +66,13 @@ def hash_password(pw: str) -> str:
         return _PH.hash(pw)
     salt = os.urandom(16)
     dk = hashlib.scrypt(pw.encode(), salt=salt, **_SCRYPT)
-    return "scrypt$%d$%d$%d$%s$%s" % (_SCRYPT["n"], _SCRYPT["r"], _SCRYPT["p"],
-                                      base64.b64encode(salt).decode(),
-                                      base64.b64encode(dk).decode())
+    return "scrypt$%d$%d$%d$%s$%s" % (
+        _SCRYPT["n"],
+        _SCRYPT["r"],
+        _SCRYPT["p"],
+        base64.b64encode(salt).decode(),
+        base64.b64encode(dk).decode(),
+    )
 
 
 def verify_password(pw: str, stored: str) -> bool:
@@ -76,8 +82,7 @@ def verify_password(pw: str, stored: str) -> bool:
         try:
             n, r, pp, salt_b, dk_b = _scrypt_parts(stored)
             salt, dk = base64.b64decode(salt_b), base64.b64decode(dk_b)
-            calc = hashlib.scrypt(pw.encode(), salt=salt, n=n, r=r, p=pp,
-                                  dklen=len(dk), maxmem=_MAXMEM)
+            calc = hashlib.scrypt(pw.encode(), salt=salt, n=n, r=r, p=pp, dklen=len(dk), maxmem=_MAXMEM)
             return hmac.compare_digest(calc, dk)
         except Exception:
             return False
@@ -95,9 +100,11 @@ def verify_password(pw: str, stored: str) -> bool:
 
 
 #: Notice when an argon2 hash shows up without the extra — one line, with the remedy.
-ARGON2_MISSING = ("The extra [argon2] is missing, but the database contains argon2 hashes: these "
-                "passwords/PINs cannot be verified, every sign-in with them fails. "
-                "Remedy: pip install 'tinysesam[argon2]' and restart.")
+ARGON2_MISSING = (
+    "The extra [argon2] is missing, but the database contains argon2 hashes: these "
+    "passwords/PINs cannot be verified, every sign-in with them fails. "
+    "Remedy: pip install 'tinysesam[argon2]' and restart."
+)
 _ARGON2_REPORTED = {"ja": False}
 
 
@@ -145,8 +152,8 @@ def needs_rehash(stored: str) -> bool:
         return False
     if stored.startswith("scrypt$"):
         if _ARGON:
-            return True        # argon2 present → upgrade at the next login
-        try:                   # otherwise: weaker scrypt parameters than today → recompute
+            return True  # argon2 present → upgrade at the next login
+        try:  # otherwise: weaker scrypt parameters than today → recompute
             n, r, pp, _, _ = _scrypt_parts(stored)
         except Exception:
             return False
@@ -174,7 +181,8 @@ PASSWORD_MAX_LENGTH = 256
 #: Deliberately **offline**: a request to a foreign service (such as HIBP's k-anonymity API) would
 #: phone outward on every registration; that is for the operator to decide, not the library
 #: (finding B2-5, recommendation H-17). More via `password_blocklist_file`. Comparison is lowercase.
-BLOCKLIST = frozenset("""
+BLOCKLIST = frozenset(
+    """
 password password1 password12 password123 password1234 passw0rd p@ssw0rd p@ssword
 passwort passwort1 passwort12 passwort123 passwort1234 kennwort kennwort1 kennwort123
 geheimnis geheimnis1 geheimnis123
@@ -190,7 +198,9 @@ football baseball dragon monkey sunshine princess shadow michael jennifer trustn
 starwars whatever freedom computer internet samsung pokemon batman ichliebedich
 schatz schatzi schalke04 fussball fußball sommer2024 sommer2025 sommer2026
 winter2024 winter2025 winter2026 frühling2026 herbst2026 dezember januar
-""".split())
+""".split()
+)
+
 
 def with_cores(entries) -> frozenset:
     """A blocklist together with the word cores of its entries (from four letters).
@@ -216,8 +226,7 @@ def _core(pw: str) -> str:
 
 #: Character rows whose segments count as a "sequence" — forwards as well as backwards. Keyboard rows
 #: (German and English layout), alphabet, digit row.
-_FORWARD = ("1234567890", "qwertyuiop", "qwertzuiop", "asdfghjkl", "yxcvbnm", "zxcvbnm",
-              "abcdefghijklmnopqrstuvwxyz")
+_FORWARD = ("1234567890", "qwertyuiop", "qwertzuiop", "asdfghjkl", "yxcvbnm", "zxcvbnm", "abcdefghijklmnopqrstuvwxyz")
 _ROWS: tuple = _FORWARD + tuple(r[::-1] for r in _FORWARD)
 
 
@@ -269,8 +278,7 @@ def _context_parts(word: str) -> set:
     the most obvious password word of these accounts, and comparing the whole name let
     it through (A-5)."""
     raw = str(word or "")
-    separated = "".join(" " + z if z.isupper() and i and raw[i - 1].islower() else z
-                       for i, z in enumerate(raw))
+    separated = "".join(" " + z if z.isupper() and i and raw[i - 1].islower() else z for i, z in enumerate(raw))
     parts = "".join(z if z.isalpha() else " " for z in separated.lower()).split()
     return {_core(raw), *parts}
 

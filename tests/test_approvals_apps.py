@@ -21,6 +21,7 @@ Plus: step-up per approval, the pickup deadline, a type removed before the picku
 gets `aud` = its own id), `types_file`, the per-application budget, withdrawal, the JWKS route, the keys CLI, the
 migration to schema 24, and "without an approvals block nothing changes".
 """
+
 import io
 import json
 import logging
@@ -49,15 +50,27 @@ RETURN = "https://app.example.com/approvals/return"
 DELETE = "example.collection.delete_permanently"
 QUOTA = "example.member.set_quota"
 TYPES = {
-    DELETE: {"fields": {"collection": {"type": "string", "max": 64, "pattern": "^[A-Za-z0-9_-]{1,64}$"},
-                        "name": {"type": "string", "max": 120}},
-             "title": {"en": "Delete collection permanently", "de": "Collection endgültig löschen"},
-             "summary": {"en": "Permanently delete the collection {name} ({collection}). This cannot be undone.",
-                         "de": "Die Collection {name} ({collection}) endgültig löschen."},
-             "irreversible": True},
-    QUOTA: {"fields": {"member": {"type": "string", "max": 40}, "quota": {"type": "integer", "min": 0, "max": 100},
-                       "notify": {"type": "boolean"}},
-            "title": {"en": "Set a quota"}, "summary": {"en": "Set the quota of {member} to {quota}."}},
+    DELETE: {
+        "fields": {
+            "collection": {"type": "string", "max": 64, "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+            "name": {"type": "string", "max": 120},
+        },
+        "title": {"en": "Delete collection permanently", "de": "Collection endgültig löschen"},
+        "summary": {
+            "en": "Permanently delete the collection {name} ({collection}). This cannot be undone.",
+            "de": "Die Collection {name} ({collection}) endgültig löschen.",
+        },
+        "irreversible": True,
+    },
+    QUOTA: {
+        "fields": {
+            "member": {"type": "string", "max": 40},
+            "quota": {"type": "integer", "min": 0, "max": 100},
+            "notify": {"type": "boolean"},
+        },
+        "title": {"en": "Set a quota"},
+        "summary": {"en": "Set the quota of {member} to {quota}."},
+    },
 }
 FIELDS = {"collection": "c_81f2", "name": "Project Alpha"}
 
@@ -73,11 +86,21 @@ def apps_cfg(**approvals):
 
 
 def build(**over):
-    cfg = dict(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False,
-               oidc_enabled=False, cookie_secure=False, base_url=BASE, approvals_enabled=True, apps=apps_cfg(),
-               # Room for the many requests of this suite; the limits themselves are measured in test_approvals.py
-               # (per account and key) and below (per application).
-               approval_open_per_account=50, approval_open_per_token=50, approval_requests_per_hour=500)
+    cfg = dict(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        approvals_enabled=True,
+        apps=apps_cfg(),
+        # Room for the many requests of this suite; the limits themselves are measured in test_approvals.py
+        # (per account and key) and below (per application).
+        approval_open_per_account=50,
+        approval_open_per_token=50,
+        approval_requests_per_hour=500,
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     auth.set_security("password_min_length_single_factor", 8)
@@ -134,13 +157,22 @@ def memory_store():
             return False
         seen.add(jti)
         return True
+
     return store
 
 
 def check(token, keys, uid, fields=None, type_=DELETE, app_id="example", nonce=None):
-    return approval_token.verify(token, keys=keys, issuer=BASE, app_id=app_id, expect_type=type_,
-                                 expect_fields=FIELDS if fields is None else fields, expect_sub=str(uid),
-                                 jti_store=memory_store(), expect_nonce=nonce)
+    return approval_token.verify(
+        token,
+        keys=keys,
+        issuer=BASE,
+        app_id=app_id,
+        expect_type=type_,
+        expect_fields=FIELDS if fields is None else fields,
+        expect_sub=str(uid),
+        jti_store=memory_store(),
+        expect_nonce=nonce,
+    )
 
 
 def audit(auth, event=None):
@@ -209,8 +241,10 @@ for keys in (jwks, gate_jwks):
 # … and the other way round: the proxy-side check refuses a confirmation even with the approval key.
 raw_p = __import__("base64").urlsafe_b64decode(jwks["keys"][0]["x"] + "==")
 assert gate.check(raw_p, token1, aud="example", iss=BASE, now=claims["iat"]) is None
-ok("1: the confirmation verifies with /auth/approvals/jwks.json (a set of its own), not with the gate set; a gate "
-   "token is refused (typ), gate.check refuses a confirmation")
+ok(
+    "1: the confirmation verifies with /auth/approvals/jwks.json (a set of its own), not with the gate set; a gate "
+    "token is refused (typ), gate.check refuses a confirmation"
+)
 
 # ══ 2. exactly once ══════════════════════════════════════════════════════════════════════════════════════════════
 again = pickup(app, key, a1["id"])
@@ -237,8 +271,14 @@ assert sum("confirmation" in x for x in results) == 1 and all(x["state"] == "con
 ok("2: the second pickup carries no confirmation; four parallel reads, one confirmation")
 
 # ══ 3. only the application's own prefix ═════════════════════════════════════════════════════════════════════════
-for type_ in ("other.collection.delete_permanently", "tinysesam.account.set_roles", "exampl.collection.x",
-              "examplex.collection.delete_permanently", 42, None):
+for type_ in (
+    "other.collection.delete_permanently",
+    "tinysesam.account.set_roles",
+    "exampl.collection.x",
+    "examplex.collection.delete_permanently",
+    42,
+    None,
+):
     r = ask(app, key, anna, type_=type_)
     assert r.status_code == 403 and r.json()["error"] == "forbidden_type", (type_, r.status_code, r.text)
 r = ask(app, key, anna, type_="example.collection.unknown")
@@ -247,27 +287,33 @@ assert audit(auth, "approval_denied")[0]["detail"].startswith("app=example reaso
 # The access reset is the one TinySesam type an application asks for — only with `provisioning` (scope users:reset).
 r = ask(app, key, anna, type_="tinysesam.account.reset_access", fields={"account": str(bert)})
 assert r.status_code == 403 and r.json()["error"] == "scope_missing", r.text
-ok("3: a foreign prefix (`tinysesam.` and one that only starts alike) → 403 forbidden_type; an unregistered own "
-   "type → 400; the access reset without provisioning → 403 scope_missing")
+ok(
+    "3: a foreign prefix (`tinysesam.` and one that only starts alike) → 403 forbidden_type; an unregistered own "
+    "type → 400; the access reset without provisioning → 403 scope_missing"
+)
 
 # ══ 4. the field schema ══════════════════════════════════════════════════════════════════════════════════════════
 bad_fields = [
-    {"collection": "c_81f2"},                                            # missing
-    {**FIELDS, "purge": True},                                           # unknown
-    {"collection": 81, "name": "x"},                                     # wrong type
-    {"collection": "c 81", "name": "x"},                                 # against the pattern
-    {"collection": "c_81f2", "name": "x" * 121},                         # too long
-    {"collection": "c_81f2", "name": "line\nbreak"},                     # control character
-    {"collection": "c_81f2", "name": "bidi \u202e override"},            # bidi control
-    {"collection": "c_81f2", "name": "c1 \x85 next line"},               # C1 control
+    {"collection": "c_81f2"},  # missing
+    {**FIELDS, "purge": True},  # unknown
+    {"collection": 81, "name": "x"},  # wrong type
+    {"collection": "c 81", "name": "x"},  # against the pattern
+    {"collection": "c_81f2", "name": "x" * 121},  # too long
+    {"collection": "c_81f2", "name": "line\nbreak"},  # control character
+    {"collection": "c_81f2", "name": "bidi \u202e override"},  # bidi control
+    {"collection": "c_81f2", "name": "c1 \x85 next line"},  # C1 control
     "not an object",
 ]
 for fields in bad_fields:
     r = ask(app, key, anna, fields=fields)
     assert r.status_code == 400 and r.json()["error"] == "invalid_request", (fields, r.status_code, r.text)
-for fields in ({"member": "m", "quota": True, "notify": False}, {"member": "m", "quota": 101, "notify": False},
-               {"member": "m", "quota": "5", "notify": False}, {"member": "m", "quota": 5, "notify": 1},
-               {"member": "m", "quota": 5.0, "notify": False}):
+for fields in (
+    {"member": "m", "quota": True, "notify": False},
+    {"member": "m", "quota": 101, "notify": False},
+    {"member": "m", "quota": "5", "notify": False},
+    {"member": "m", "quota": 5, "notify": 1},
+    {"member": "m", "quota": 5.0, "notify": False},
+):
     r = ask(app, key, anna, type_=QUOTA, fields=fields)
     assert r.status_code == 400 and r.json()["error"] == "invalid_request", (fields, r.text)
 assert ask(app, key, anna, type_=QUOTA, fields={"member": "m", "quota": 0, "notify": True}).status_code == 201
@@ -275,16 +321,27 @@ for extra in ({"unknown": 1}, {"state": "bad state"}, {"state": "x" * 129}, {"re
     r = ask(app, key, anna, **extra)
     assert r.status_code == 400, (extra, r.text)
 for subject in ("0", "abc", str(svc), "99999", 42):
-    r = machine(app).post("/auth/api/approvals", headers={"X-Api-Key": key},
-                          json={"type": DELETE, "subject": subject, "fields": FIELDS})
+    r = machine(app).post(
+        "/auth/api/approvals", headers={"X-Api-Key": key}, json={"type": DELETE, "subject": subject, "fields": FIELDS}
+    )
     assert r.status_code == 400 and r.json()["error"] in ("invalid_subject", "invalid_request"), (subject, r.text)
-ok("4: missing, unknown, wrongly typed, too long, off-pattern, control/bidi/C1 characters → 400; bool ≠ int ≠ str; "
-   "unknown members, a bad state, return_url without state, a service account or unknown subject → 400")
+ok(
+    "4: missing, unknown, wrongly typed, too long, off-pattern, control/bidi/C1 characters → 400; bool ≠ int ≠ str; "
+    "unknown members, a bad state, return_url without state, a service account or unknown subject → 400"
+)
 
 # ══ 5. return_url exactly ════════════════════════════════════════════════════════════════════════════════════════
-for url in (RETURN + "/x", RETURN + "x", RETURN + "?a=1", RETURN + "#f", "https://APP.example.com/approvals/return",
-            "https://app.example.com/approvals", "https://app.example.com.evil.example/approvals/return",
-            "http://app.example.com/approvals/return", RETURN + "/"):
+for url in (
+    RETURN + "/x",
+    RETURN + "x",
+    RETURN + "?a=1",
+    RETURN + "#f",
+    "https://APP.example.com/approvals/return",
+    "https://app.example.com/approvals",
+    "https://app.example.com.evil.example/approvals/return",
+    "http://app.example.com/approvals/return",
+    RETURN + "/",
+):
     r = ask(app, key, anna, return_url=url, state="s1")
     assert r.status_code == 400 and r.json()["error"] == "invalid_return_url", (url, r.text)
 assert ask(app, key, anna, return_url=RETURN, state="s1").status_code == 201
@@ -312,19 +369,25 @@ try:
     raise AssertionError("a confirmation of another browser session passed")
 except approval_token.NonceError:
     pass
-ok("6: confirmed → 303 to exactly the registered address with approval + state, no confirmation in it; the "
-   "application picks it up afterwards, `nonce` = state; form-action names the return origin")
+ok(
+    "6: confirmed → 303 to exactly the registered address with approval + state, no confirmation in it; the "
+    "application picks it up afterwards, `nonce` = state; form-action names the return origin"
+)
 
 # Rejected and expired come back too, with `result`.
 a6r = asked(app, key, anna, return_url=RETURN, state="s-rej")
 r = decide(c_anna, a6r["id"], "reject")
 assert r.status_code == 303 and parse_qs(urlsplit(r.headers["location"]).query) == {
-    "approval": [a6r["id"]], "state": ["s-rej"], "result": ["rejected"]}, r.headers.get("location")
+    "approval": [a6r["id"]],
+    "state": ["s-rej"],
+    "result": ["rejected"],
+}, r.headers.get("location")
 a6e = asked(app, key, anna, return_url=RETURN, state="s-exp")
 h6e = page_hash(c_anna, a6e["id"])
 auth.store._exec("UPDATE approval SET expires_at=? WHERE id=?", (int(time.time()) - 1, a6e["id"]))
-r = c_anna.post(f"/auth/approvals/{a6e['id']}", data={"_csrf": CSRF, "decision": "approve", "payload_hash": h6e,
-                                                       "password": PW})
+r = c_anna.post(
+    f"/auth/approvals/{a6e['id']}", data={"_csrf": CSRF, "decision": "approve", "payload_hash": h6e, "password": PW}
+)
 assert r.status_code == 303 and parse_qs(urlsplit(r.headers["location"]).query)["result"] == ["expired"], r.text[:300]
 closed = c_anna.get(f"/auth/approvals/{a6e['id']}")
 assert closed.status_code == 200 and "id=apvreturn" in closed.text and "result=expired" in closed.text
@@ -333,32 +396,48 @@ a9 = asked(app, key, anna, return_url=RETURN, state="s9")
 c_bert = session(auth, app, bert)
 foreign = c_bert.get(f"/auth/approvals/{a9['id']}")
 assert foreign.status_code == 404 and "Project Alpha" not in foreign.text and "apvform" not in foreign.text
-r = c_bert.post(f"/auth/approvals/{a9['id']}", data={"_csrf": CSRF, "decision": "approve",
-                                                      "payload_hash": auth.store.get_approval(a9["id"])["payload_hash"],
-                                                      "password": PW})
+r = c_bert.post(
+    f"/auth/approvals/{a9['id']}",
+    data={
+        "_csrf": CSRF,
+        "decision": "approve",
+        "payload_hash": auth.store.get_approval(a9["id"])["payload_hash"],
+        "password": PW,
+    },
+)
 assert r.status_code == 404 and auth.store.get_approval(a9["id"])["state"] == "pending"
 anon = machine(app).get(f"/auth/approvals/{a9['id']}")
 assert anon.status_code == 303 and "/login" in anon.headers["location"] and a9["id"] in anon.headers["location"]
-ok("9: browser entry — rejected/expired back with result=…; another account sees nothing and cannot confirm; "
-   "without a session first the sign-in, then back to the page")
+ok(
+    "9: browser entry — rejected/expired back with result=…; another account sees nothing and cannot confirm; "
+    "without a session first the sign-in, then back to the page"
+)
 
 # ══ step-up per approval ═════════════════════════════════════════════════════════════════════════════════════════
 a_s = asked(app, key, anna)
-assert decide(c_anna, a_s["id"]).status_code in (400, 401, 403) and auth.store.get_approval(a_s["id"])["state"] == "pending"
+assert (
+    decide(c_anna, a_s["id"]).status_code in (400, 401, 403)
+    and auth.store.get_approval(a_s["id"])["state"] == "pending"
+)
 assert decide(c_anna, a_s["id"], password="wrong password 0000").status_code in (401, 403)
-r = machine(app).post(f"/auth/approvals/{a_s['id']}", headers={"X-Api-Key": key},
-                      data={"_csrf": CSRF, "decision": "approve", "payload_hash": "x", "password": PW})
+r = machine(app).post(
+    f"/auth/approvals/{a_s['id']}",
+    headers={"X-Api-Key": key},
+    data={"_csrf": CSRF, "decision": "approve", "payload_hash": "x", "password": PW},
+)
 assert r.status_code == 403 and auth.store.get_approval(a_s["id"])["state"] == "pending"
 ok("step-up per approval: without one or with a wrong password nothing happens; a key never decides")
 
 # ══ 7. the page: escaped, every value in its own <bdi> ═══════════════════════════════════════════════════════════
-evil = {"collection": "c_x", "name": "<script>alert(1)</script>\" onmouseover=x אב"}
+evil = {"collection": "c_x", "name": '<script>alert(1)</script>" onmouseover=x אב'}
 a7 = asked(app, key, anna, fields=evil)
 html = c_anna.get(f"/auth/approvals/{a7['id']}").text
 assert "<script>alert(1)</script>" not in html
 summary = re.search(r"<p class=apvsum id=apvsum>(.*?)</p>", html, re.S).group(1)
-assert summary == ("Permanently delete the collection <bdi>&lt;script&gt;alert(1)&lt;/script&gt;&quot; onmouseover=x "
-                   "אב</bdi> (<bdi>c_x</bdi>). This cannot be undone."), summary
+assert summary == (
+    "Permanently delete the collection <bdi>&lt;script&gt;alert(1)&lt;/script&gt;&quot; onmouseover=x "
+    "אב</bdi> (<bdi>c_x</bdi>). This cannot be undone."
+), summary
 assert "<td><bdi>&lt;script&gt;alert(1)&lt;/script&gt;" in html, "the field table shows the raw value escaped"
 assert "id=apvapp><bdi>Example</bdi>" in html and "<h1>Delete collection permanently</h1>" in html
 assert "id=apvirrev" in html and "⚠" in html, "no ⚠ + word for an irreversible type"
@@ -366,10 +445,14 @@ auth.cfg.lang = "de"
 html_de = c_anna.get(f"/auth/approvals/{a7['id']}").text
 auth.cfg.lang = "en"
 assert "<h1>Collection endgültig löschen</h1>" in html_de and "id=apvapp><bdi>Example DE</bdi>" in html_de
-html_q = c_anna.get(f"/auth/approvals/{asked(app, key, anna, type_=QUOTA, fields={'member': 'm', 'quota': 7, 'notify': False})['id']}").text
+html_q = c_anna.get(
+    f"/auth/approvals/{asked(app, key, anna, type_=QUOTA, fields={'member': 'm', 'quota': 7, 'notify': False})['id']}"
+).text
 assert "Set the quota of <bdi>m</bdi> to <bdi>7</bdi>." in html_q and "id=apvirrev" not in html_q
-ok("7: the operator's text with each value escaped in its own <bdi>, the raw field table, ⚠ only when irreversible, "
-   "German text with lang=de")
+ok(
+    "7: the operator's text with each value escaped in its own <bdi>, the raw field table, ⚠ only when irreversible, "
+    "German text with lang=de"
+)
 
 # ══ 10. never in the audit, never in a log ═══════════════════════════════════════════════════════════════════════
 everything = json.dumps([dict(a) for a in audit(auth)])
@@ -402,8 +485,10 @@ w = machine(app).delete(f"/auth/api/approvals/{a_w['id']}", headers={"X-Api-Key"
 assert w.status_code == 200 and w.json()["state"] == "withdrawn"
 other_key = auth.create_api_key(boss, name="boss")["key"]
 assert machine(app).get(f"/auth/api/approvals/{a_w['id']}", headers={"X-Api-Key": other_key}).status_code == 404
-ok("pickup deadline → expired without confirmation; a type removed before the pickup → consumed/forbidden; the "
-   "application withdraws; another key sees 404")
+ok(
+    "pickup deadline → expired without confirmation; a type removed before the pickup → consumed/forbidden; the "
+    "application withdraws; another key sees 404"
+)
 
 # ══ the per-application budget ═══════════════════════════════════════════════════════════════════════════════════
 auth_b, app_b = build(approval_app_requests_per_hour=3)
@@ -416,8 +501,10 @@ ok("budget: every request counts, `invalid_subject` included — the fourth in t
 
 # ══ types_from: a second channel, its own audience ═══════════════════════════════════════════════════════════════
 channels = apps_cfg()
-channels["example_test"] = {"account": "svc-example-test", "approvals": {"types_from": "example",
-                                                                          "return_urls": [RETURN]}}
+channels["example_test"] = {
+    "account": "svc-example-test",
+    "approvals": {"types_from": "example", "return_urls": [RETURN]},
+}
 auth_c, app_c = build(apps=channels)
 key_t = auth_c.create_api_key(auth_c.create_service("svc-example-test"), name="t")["key"]
 anna_c = auth_c.create_user("anna", password=PW)
@@ -439,8 +526,9 @@ ok("types_from: the test channel asks for the stable types, its confirmation nam
 types_path = os.path.join(tempfile.mkdtemp(), "types.json")
 with open(types_path, "w", encoding="utf-8") as f:
     json.dump({QUOTA: TYPES[QUOTA]}, f)
-auth_f, app_f = build(apps=apps_cfg(types=None) | {"example": {"account": "svc-example", "approvals": {
-    "types_file": types_path}}})
+auth_f, app_f = build(
+    apps=apps_cfg(types=None) | {"example": {"account": "svc-example", "approvals": {"types_file": types_path}}}
+)
 key_f = auth_f.create_api_key(auth_f.create_service("svc-example"), name="k")["key"]
 anna_f = auth_f.create_user("anna", password=PW)
 assert ask(app_f, key_f, anna_f, type_=QUOTA, fields={"member": "m", "quota": 1, "notify": True}).status_code == 201
@@ -451,8 +539,15 @@ ok("types_file: the operator's file gives the types")
 
 
 def findings(**over):
-    cfg = dict(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "c.db"), passkey_enabled=False,
-               oidc_enabled=False, base_url=BASE, approvals_enabled=True, apps=apps_cfg())
+    cfg = dict(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "c.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        base_url=BASE,
+        approvals_enabled=True,
+        apps=apps_cfg(),
+    )
     cfg.update(over)
     try:
         TinySesam(TinySesamConfig(**cfg)).close()
@@ -474,7 +569,7 @@ def with_type(name=DELETE, **change):
 assert findings() == ""
 cases = [
     (with_type(summary={"en": "Delete {name} and {owner}."}), "the placeholder {owner} is no field"),
-    (with_type(summary={"de": "Löschen {name}."}), "at least \"en\""),
+    (with_type(summary={"de": "Löschen {name}."}), 'at least "en"'),
     (with_type(title={"de": "Löschen"}), "title: a mapping language"),
     (with_type(name="example.delete"), "at least three segments"),
     (with_type(name="other.collection.delete"), "at least three segments"),
@@ -483,20 +578,25 @@ cases = [
     (with_type(summary={"en": "Delete {name!r}."}), "only {field} placeholders"),
     (with_type(summary={"en": "Delete {name.upper}."}), "only {field} placeholders"),
     (with_type(title={"en": "Delete {name}"}), "the title is fixed text"),
-    (with_type(fields={"type": {"type": "string", "max": 5}}), "never \"type\""),
+    (with_type(fields={"type": {"type": "string", "max": 5}}), 'never "type"'),
     (with_type(fields={"name": {"type": "string"}}), ".max: the longest value"),
     (with_type(fields={"name": {"type": "string", "max": 501}}), ".max: the longest value"),
     (with_type(fields={"name": {"type": "string", "max": 5, "pattern": "("}}), "a regular expression"),
-    (with_type(fields={"name": {"type": "float"}}), "\"type\": \"boolean\""),
+    (with_type(fields={"name": {"type": "float"}}), '"type": "boolean"'),
     (with_type(fields={"n": {"type": "integer", "min": 5, "max": 1}}), "min not above max"),
     (with_type(irreversible="yes"), "irreversible: true or false"),
     (with_type(summary={"en": "Delete\x00 {name}."}), "without control characters"),
     (apps_cfg(return_urls=["https://app.example.com/r?x=1"]), "return_urls"),
     (apps_cfg(return_urls=["http://app.example.com/r"]), "return_urls"),
-    (apps_cfg(types_file="/nonexistent/types.json", types=None) | {"example": {
-        "account": "svc-example", "approvals": {"types_file": "/nonexistent/types.json"}}}, "cannot be read"),
-    ({"example": {"account": "svc-example", "approvals": {"types": TYPES, "types_from": "example"}}},
-     "exactly one of types"),
+    (
+        apps_cfg(types_file="/nonexistent/types.json", types=None)
+        | {"example": {"account": "svc-example", "approvals": {"types_file": "/nonexistent/types.json"}}},
+        "cannot be read",
+    ),
+    (
+        {"example": {"account": "svc-example", "approvals": {"types": TYPES, "types_from": "example"}}},
+        "exactly one of types",
+    ),
     ({"example": {"account": "svc-example", "approvals": {"types_from": "nobody"}}}, "types_from='nobody'"),
     ({"example": {"account": "svc-example", "approvals": {"types": TYPES, "extra": 1}}}, "allowed members"),
     ({"tinysesam": {"account": "svc-x", "approvals": {"types": {}}}}, "reserved"),
@@ -504,8 +604,14 @@ cases = [
 for apps_value, needle in cases:
     text = findings(apps=apps_value)
     assert needle in text, (needle, text[:500])
-for url in ("https://app.example.com:0/r", "https://app.example.com:99999/r", "https://app.example.com:x/r",
-            "https://user@app.example.com/r", "ftp://app.example.com/r", "https:///r"):
+for url in (
+    "https://app.example.com:0/r",
+    "https://app.example.com:99999/r",
+    "https://app.example.com:x/r",
+    "https://user@app.example.com/r",
+    "ftp://app.example.com/r",
+    "https:///r",
+):
     assert not config_check.approval_return_url_ok(url), url
 assert config_check.approval_return_url_ok("https://app.example.com:8443/r")
 assert config_check.approval_return_url_ok("http://127.0.0.1:8080/r")
@@ -513,15 +619,22 @@ assert "needs approvals_enabled=True" in findings(approvals_enabled=False, apike
 assert "approval_token_ttl_sec" in findings(approval_token_ttl_sec=301)
 assert "approval_pickup_sec" in findings(approval_pickup_sec=30)
 de = findings(lang="de", apps=with_type(summary={"en": "Delete {owner}."}))
-assert config_check._DE[config_check.APPROVAL_FINDINGS["unknown_placeholder"]].format(
-    app="example", type=DELETE, lang="en", name="owner") in de, de
+assert (
+    config_check._DE[config_check.APPROVAL_FINDINGS["unknown_placeholder"]].format(
+        app="example", type=DELETE, lang="en", name="owner"
+    )
+    in de
+), de
 # Fail-closed at runtime: a type that became broken after construction is left out.
 assert apv.normalize_app_approvals(TinySesamConfig(apps=with_type(summary={"en": "{owner}"})))["example"]["types"] == {}
-ok(f"8: config_check refuses {len(cases)} broken approvals blocks (placeholder without field, no en, bad type name, "
-   f"…), the limits, and says it in German too; a type broken at runtime is left out")
+ok(
+    f"8: config_check refuses {len(cases)} broken approvals blocks (placeholder without field, no en, bad type name, "
+    f"…), the limits, and says it in German too; a type broken at runtime is left out"
+)
 
 # ══ keys: CLI, rotation ═════════════════════════════════════════════════════════════════════════════════════════
 from tinysesam.__main__ import _keys as keys_cli  # noqa: E402  (main() ends the process with sys.exit)
+
 out = io.StringIO()
 _stdout = sys.stdout
 sys.stdout = out
@@ -536,8 +649,10 @@ auth_r = TinySesam(TinySesamConfig(**{**auth.cfg.__dict__}))
 rotated = auth_r.approval_jwks()["keys"]
 assert len(rotated) == 2 and rotated[1]["kid"] == jwks["keys"][0]["kid"], rotated
 auth_r.close()
-ok("keys: `keys list` shows the approval key, `rotate --purpose approval` adds a new active one (the old one stays "
-   "published), `retire` refuses within the overlap")
+ok(
+    "keys: `keys list` shows the approval key, `rotate --purpose approval` adds a new active one (the old one stays "
+    "published), `retire` refuses within the overlap"
+)
 
 # ══ without an approvals block nothing changes ═══════════════════════════════════════════════════════════════════
 off, off_app = build(approvals_enabled=False, apps={})

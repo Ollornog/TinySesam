@@ -19,6 +19,7 @@ role); an administrator and an account without the permission come by cookie. Th
 Skipped without Chrome, `websockets`, `uvicorn` or the extra [oidc]; needs `node` ≥ 22.18 (CI installs it in the jobs that run this suite).
 `TINYSESAM_SCREENSHOTS=<dir>` keeps a screenshot of every state.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -38,7 +39,7 @@ from voraussetzung import braucht, braucht_modul, find_chrome, pflicht_werkzeug 
 
 braucht_modul("websockets")
 braucht_modul("uvicorn")
-braucht_modul("joserfc", extra="oidc")      # T-107: the provider's account signs in through a real provider
+braucht_modul("joserfc", extra="oidc")  # T-107: the provider's account signs in through a real provider
 CHROME = find_chrome()
 braucht(CHROME, "no Chrome found")
 
@@ -61,27 +62,38 @@ if NODE:
     assert (_major, _minor) >= (22, 18), f"Ex3 needs Node >= 22.18 (type stripping), found {_version}"
 
     from _test_idp import TestIdP
+
     # T-107: the provider of deploy/ex3 as a real one: Kim brings the group team-docs.
-    idp = TestIdP({"kim": {"email": "kim@example.test", "email_verified": True, "groups": ["team-docs"]}},
-                  client_id="ex3", client_secret="probe-secret")
+    idp = TestIdP(
+        {"kim": {"email": "kim@example.test", "email_verified": True, "groups": ["team-docs"]}},
+        client_id="ex3",
+        client_secret="probe-secret",
+    )
     proxy = ForwardProxy(0, 0, auth_name="auth.example.test", app_name="app.example.test")
     AUTH, EX3 = f"http://auth.example.test:{proxy.port}", f"http://app.example.test:{proxy.port}"
     _tmp = tempfile.mkdtemp(prefix="ex3-")
     toml = (ROOT / "deploy" / "ex3" / "tinysesam.toml").read_text(encoding="utf-8")
-    toml = (toml.replace("https://auth.example.com", AUTH).replace("example.com", "example.test")
-            .replace('trusted_proxies = ["172.30.0.0/16"]', 'trusted_proxies = ["127.0.0.1/32"]')
-            .replace('https_mode = "warn"', 'https_mode = "warn"\ncookie_secure = false\n'
-                                            'cookie_domain = ".example.test"')
-            .replace('oidc_issuer = "https://idp.example.test"', f'oidc_issuer = "{idp.issuer}"'))
-    assert "example.com" not in toml and "cookie_domain" in toml and idp.issuer in toml, \
+    toml = (
+        toml.replace("https://auth.example.com", AUTH)
+        .replace("example.com", "example.test")
+        .replace('trusted_proxies = ["172.30.0.0/16"]', 'trusted_proxies = ["127.0.0.1/32"]')
+        .replace('https_mode = "warn"', 'https_mode = "warn"\ncookie_secure = false\ncookie_domain = ".example.test"')
+        .replace('oidc_issuer = "https://idp.example.test"', f'oidc_issuer = "{idp.issuer}"')
+    )
+    assert "example.com" not in toml and "cookie_domain" in toml and idp.issuer in toml, (
         "deploy/ex3/tinysesam.toml changed its shape"
+    )
     with open(os.path.join(_tmp, "tinysesam.toml"), "w", encoding="utf-8") as fh:
         fh.write(toml)
     _saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("TINYSESAM_", "EX3_"))}
-    os.environ.update(TINYSESAM_CONFIG=os.path.join(_tmp, "tinysesam.toml"), TINYSESAM_DB=os.path.join(_tmp, "ex3.db"),
-                      EX3_OIDC_CLIENT_SECRET="probe-secret")
+    os.environ.update(
+        TINYSESAM_CONFIG=os.path.join(_tmp, "tinysesam.toml"),
+        TINYSESAM_DB=os.path.join(_tmp, "ex3.db"),
+        EX3_OIDC_CLIENT_SECRET="probe-secret",
+    )
     try:
         from tinysesam import gateway
+
         ex3_app = gateway.build_app()
     finally:
         for _k in ("TINYSESAM_CONFIG", "TINYSESAM_DB", "EX3_OIDC_CLIENT_SECRET"):
@@ -91,17 +103,22 @@ if NODE:
     ICON = auth.cfg.apps["docs"]["icon"]
     TS_PORT, ts_server = serve(ex3_app)
 
-    auth.create_user("lou", password=PW, roles=["docs-local"])     # signs in through the pages (H1)
+    auth.create_user("lou", password=PW, roles=["docs-local"])  # signs in through the pages (H1)
     ADA = int(auth.create_user("ada", password=PW, is_admin=True))
     NIA = int(auth.create_user("nia", password=PW))
     auth.grant_permission("docs-local", "docs.read", app="docs", by="test")
 
     APP_PORT = free_port()
     _node_log = open(os.path.join(_tmp, "ex3.log"), "w", encoding="utf-8")
-    node_proc = subprocess.Popen([NODE, "examples/ex3/main.ts"], cwd=ROOT / "clients" / "js",
-                                 env={**os.environ, "TS_AUTH_URL": AUTH, "TS_LISTEN": f"127.0.0.1:{APP_PORT}"},
-                                 stdout=_node_log, stderr=subprocess.STDOUT)
+    node_proc = subprocess.Popen(
+        [NODE, "examples/ex3/main.ts"],
+        cwd=ROOT / "clients" / "js",
+        env={**os.environ, "TS_AUTH_URL": AUTH, "TS_LISTEN": f"127.0.0.1:{APP_PORT}"},
+        stdout=_node_log,
+        stderr=subprocess.STDOUT,
+    )
     import socket
+
     for _ in range(200):
         if node_proc.poll() is not None:
             raise RuntimeError(f"ex3 ended at start (exit {node_proc.returncode})")
@@ -109,7 +126,7 @@ if NODE:
             socket.create_connection(("127.0.0.1", APP_PORT), timeout=1).close()
             break
         except OSError:
-            time.sleep(0.1)       # not listening yet
+            time.sleep(0.1)  # not listening yet
     else:
         raise RuntimeError("ex3 does not listen")
     proxy.ts_port, proxy.app_port = TS_PORT, APP_PORT
@@ -138,6 +155,7 @@ async def to_area(p: Page) -> None:
 
 async def part_h(p: Page) -> None:
     import json
+
     console_before, failed_before = len(p.console), len(p.failed)
 
     # H1 ─ the local account signs in through the pages.
@@ -146,19 +164,27 @@ async def part_h(p: Page) -> None:
     await p.go(EX3 + "/", "!!document.querySelector('input[name=username]')")
     assert (await p.js("location.href")).startswith(f"{AUTH}/auth/login"), await p.js("location.href")
     assert await p.js("document.querySelector('h1').textContent") == "Sign in to Documents"
-    assert await p.js(f"document.querySelector('img.app-icon').getAttribute('src')==={json.dumps(ICON)}"
-                      "&&document.querySelector('img.app-icon').naturalWidth>0"), "the sign-in page lacks the icon"
-    await p.js(f"document.querySelector('input[name=username]').value='lou';"
-               f"document.querySelector('input[name=password]').value={json.dumps(PW)};"
-               "window.__old=true;document.querySelector('input[name=password]').form.requestSubmit();true")
-    await p.until(f"window.__old===undefined&&document.readyState==='complete'&&location.origin==={json.dumps(EX3)}"
-                  f"&&{DOCS}", "the sign-in did not lead back to the documents")
+    assert await p.js(
+        f"document.querySelector('img.app-icon').getAttribute('src')==={json.dumps(ICON)}"
+        "&&document.querySelector('img.app-icon').naturalWidth>0"
+    ), "the sign-in page lacks the icon"
+    await p.js(
+        f"document.querySelector('input[name=username]').value='lou';"
+        f"document.querySelector('input[name=password]').value={json.dumps(PW)};"
+        "window.__old=true;document.querySelector('input[name=password]').form.requestSubmit();true"
+    )
+    await p.until(
+        f"window.__old===undefined&&document.readyState==='complete'&&location.origin==={json.dumps(EX3)}&&{DOCS}",
+        "the sign-in did not lead back to the documents",
+    )
     nav = await p.js("[...document.querySelectorAll('nav.nav a')].map(a=>a.textContent).join()")
     assert nav == "Documents,About,Account", nav
     assert await p.js("document.getElementById('who').textContent") == "Signed in as lou."
     await clean(p, "Ex3 after the sign-in", console_before, failed_before)
-    ok("H1 the local account opens Ex3, signs in on \"Sign in to Documents\" with the application's icon and lands on "
-       "the documents; the application's own navigation: Documents, About, Account [ex3/local]")
+    ok(
+        'H1 the local account opens Ex3, signs in on "Sign in to Documents" with the application\'s icon and lands on '
+        "the documents; the application's own navigation: Documents, About, Account [ex3/local]"
+    )
 
     # H2 ─ the area at both sizes, light and dark.
     for width, height in SIZES:
@@ -178,22 +204,28 @@ async def part_h(p: Page) -> None:
             assert await p.js("document.querySelector('header').className") == "tsbar tsframe", f"{where}: no frame"
             back = await p.js("document.querySelector('a.tsbar-back').getAttribute('aria-label')")
             assert back == "Back to Documents", f"{where}: {back}"
-            assert await p.js("[...document.querySelectorAll('img')].filter(i=>i.getAttribute('src')==="
-                              f"{json.dumps(ICON)}).every(i=>i.naturalWidth>0)&&document.querySelectorAll("
-                              f"'img.app-icon').length===1"), f"{where}: the icon"
+            assert await p.js(
+                "[...document.querySelectorAll('img')].filter(i=>i.getAttribute('src')==="
+                f"{json.dumps(ICON)}).every(i=>i.naturalWidth>0)&&document.querySelectorAll("
+                f"'img.app-icon').length===1"
+            ), f"{where}: the icon"
             assert await p.js("document.querySelector('.area-app span').textContent") == "Documents"
             tiles = await p.js("[...document.querySelectorAll('.tile')].map(t=>t.dataset.tile).join()")
             assert tiles == "account,security,sessions", f"{where}: tiles {tiles}"
             way = await p.js("document.querySelector('.area-back a').getAttribute('href')")
             assert way == "https://app.example.test/", f"{where}: the way back {way}"
-            small = await p.js("[...document.querySelectorAll('.tile,.area-back a,.tsbar-btn,.tsbar-item,.tsbar-links a')]"
-                               ".filter(e=>e.offsetHeight&&e.getBoundingClientRect().height<44).length")
+            small = await p.js(
+                "[...document.querySelectorAll('.tile,.area-back a,.tsbar-btn,.tsbar-item,.tsbar-links a')]"
+                ".filter(e=>e.offsetHeight&&e.getBoundingClientRect().height<44).length"
+            )
             assert small == 0, f"{where}: tap targets under 44 px"
             await clean(p, f"{where}: the area", console_before, failed_before)
             await shot(p, f"hybrid-area-{width}-{theme}")
-    ok("H2 the area at 375 and 1280 px, light and dark: the frame of app.example.test (‹ Documents), the application's "
-       "icon and name, the tiles account, security, sessions, the way back to the application; the application's "
-       "page in TinySesam's tokens; strict CSP, no console error, no broken request, tap targets ≥ 44 px")
+    ok(
+        "H2 the area at 375 and 1280 px, light and dark: the frame of app.example.test (‹ Documents), the application's "
+        "icon and name, the tiles account, security, sessions, the way back to the application; the application's "
+        "page in TinySesam's tokens; strict CSP, no console error, no broken request, tap targets ≥ 44 px"
+    )
 
     href = await p.js("document.querySelector('.tile[data-tile=sessions]').getAttribute('href')")
     assert href == f"{AUTH}/auth/account?app=app.example.test#sessions", href
@@ -228,10 +260,12 @@ async def part_h(p: Page) -> None:
     await p.go(EX3 + "/", "!!document.getElementById('denied')")
     p.failed = [f for f in p.failed if not (f[0] == 403 and f[1] == EX3 + "/")]
     await clean(p, "an account without docs.read", console_before, failed_before)
-    ok("H3 mixed: the provider's account signs in through the provider (TinySesam's page, the provider's page, the "
-       "callback; team-docs imported as a role — refused until docs.read is assigned to it), reads the documents and "
-       "finds its area; the administrator's area "
-       "holds the panel; an account without docs.read is refused by the application [ex3/idp] [ex3/mixed]")
+    ok(
+        "H3 mixed: the provider's account signs in through the provider (TinySesam's page, the provider's page, the "
+        "callback; team-docs imported as a role — refused until docs.read is assigned to it), reads the documents and "
+        "finds its area; the administrator's area "
+        "holds the panel; an account without docs.read is refused by the application [ex3/idp] [ex3/mixed]"
+    )
 
 
 async def main() -> None:
@@ -260,4 +294,5 @@ if NODE:
         ts_server.should_exit = True
         idp.close()
         import shutil
+
         shutil.rmtree(_tmp, ignore_errors=True)

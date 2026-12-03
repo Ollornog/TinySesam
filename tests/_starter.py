@@ -42,6 +42,7 @@ Since T-67 the library has its own orderly shutdown (`TinySesam.close()`: refuse
 under its lock) and the suites call it instead of `auth.store.db.close()`; `tests/test_close.py` proves it without
 this file. The drain here stays as a safety net for a suite that closes a connection by hand.
 """
+
 from __future__ import annotations
 
 import os
@@ -59,7 +60,7 @@ PRODUCTION_VALUES = {
 
 #: scrypt in the test run: N=2^4 instead of 2^15, p=1 instead of 3 (r stays). Formats and paths stay
 #: the same, only the work is gone (measured ~0.03 ms instead of ~110 ms).
-SCRYPT_TEST = {"n": 2 ** 4, "r": 8, "p": 1}
+SCRYPT_TEST = {"n": 2**4, "r": 8, "p": 1}
 #: argon2 in the test run: the smallest argon2 allows (m = 8 KiB at p = 1), one round.
 ARGON2_TEST = {"time_cost": 1, "memory_cost": 8, "parallelism": 1}
 
@@ -89,6 +90,7 @@ def track_outboxes(mailer) -> None:
     def __init__(self, *args, **kwargs):
         original(self, *args, **kwargs)
         _OUTBOXES.add(self)
+
     mailer.Outbox.__init__ = __init__
 
 
@@ -127,7 +129,7 @@ class _AfterTheLoad:
     def find_spec(self, name, path=None, destination=None):
         if name != self.module:
             return None
-        sys.meta_path.remove(self)                 # once is enough; otherwise it would find itself
+        sys.meta_path.remove(self)  # once is enough; otherwise it would find itself
         for finder in sys.meta_path:
             spec = finder.find_spec(name, path, destination) if hasattr(finder, "find_spec") else None
             if spec is not None and spec.loader is not None:
@@ -136,6 +138,7 @@ class _AfterTheLoad:
                 def exec_module(module, _load=load, _then=self.then):
                     _load(module)
                     _then(module)
+
                 spec.loader.exec_module = exec_module
                 return spec
         return None
@@ -149,7 +152,7 @@ def main(argv: list[str]) -> None:
     sys.argv = [suite, *argv[1:]]
     sys.path[0] = os.path.dirname(suite)
     if os.path.basename(suite) not in PRODUCTION_VALUES:
-        if MODULE in sys.modules:                   # pragma: no cover — nobody imports it here
+        if MODULE in sys.modules:  # pragma: no cover — nobody imports it here
             lower(sys.modules[MODULE])
         else:
             sys.meta_path.insert(0, _AfterTheLoad(MODULE, lower))

@@ -17,6 +17,7 @@ so the route tells nothing more than whether a person exists, at most `READS_PER
 minute. JSON only, `Cache-Control: no-store`, errors as `{"error": <code>, "error_description": …}` like the account
 API.
 """
+
 from __future__ import annotations
 
 import re
@@ -53,13 +54,23 @@ def caller(auth, request: Request, app_id: Optional[str], scope: str) -> str:
     apps = auth.cfg.apps if isinstance(getattr(auth.cfg, "apps", None), dict) else {}
     entry = apps.get(app_id) if isinstance(app_id, str) else None
     account = entry.get("account") if isinstance(entry, dict) else None
-    if (not isinstance(app_id, str) or not isinstance(entry, dict) or auth.api_key_kind(key) != "automation"
-            or u.get("is_service") != 1 or not isinstance(account, str)
-            or str(u.get("username") or "").lower() != account.lower()):
-        auth.audit("permission_api_denied", u["username"], auth.client_ip(request),
-                   f"app={str(app_id)[:40]} reason=not_this_app")
-        raise PermissionApiError("not_this_app", 403, "the key does not belong to the service account of this "
-                                                      "application")
+    if (
+        not isinstance(app_id, str)
+        or not isinstance(entry, dict)
+        or auth.api_key_kind(key) != "automation"
+        or u.get("is_service") != 1
+        or not isinstance(account, str)
+        or str(u.get("username") or "").lower() != account.lower()
+    ):
+        auth.audit(
+            "permission_api_denied",
+            u["username"],
+            auth.client_ip(request),
+            f"app={str(app_id)[:40]} reason=not_this_app",
+        )
+        raise PermissionApiError(
+            "not_this_app", 403, "the key does not belong to the service account of this application"
+        )
     scopes = entry.get("permission_scopes")
     if not isinstance(scopes, list) or scope not in scopes:
         auth.audit("permission_api_denied", u["username"], auth.client_ip(request), f"app={app_id} scope={scope}")
@@ -86,7 +97,7 @@ def register_routes(r, auth) -> None:
             try:
                 body = security.json_body(await request.body())
             except Exception:
-                raise PermissionApiError("invalid", 400, "a JSON list of permissions or {\"permissions\": [...]}")
+                raise PermissionApiError("invalid", 400, 'a JSON list of permissions or {"permissions": [...]}')
             manifest = body.get("permissions") if isinstance(body, dict) else body
             try:
                 out = auth.register_permissions(app, manifest)
@@ -107,5 +118,7 @@ def register_routes(r, auth) -> None:
                 raise PermissionApiError("not_found", 404)
         except PermissionApiError as e:
             return error(e)
-        return JSONResponse({"app": app, "user": int(row["id"]), "permissions": auth.permissions_of(row, app=app)},
-                            headers={"Cache-Control": "no-store"})
+        return JSONResponse(
+            {"app": app, "user": int(row["id"]), "permissions": auth.permissions_of(row, app=app)},
+            headers={"Cache-Control": "no-store"},
+        )

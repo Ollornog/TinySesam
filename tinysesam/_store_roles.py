@@ -17,9 +17,13 @@ def catalog_roles(self) -> list:
     """The catalog, sorted by name: `[{"name", "created_at", "created_by", "source", "last_seen_at"}]` — `source` is
     None for a role an administrator or the code added, else the identity source that delivered it first (`oidc`,
     `saml`, `ldap`; schema 28, T-102) with the last sign-in that delivered it."""
-    return [dict(r) for r in self._all(
-        "SELECT c.name, c.created_at, c.created_by, i.source, i.last_seen_at FROM role_catalog c "
-        "LEFT JOIN idp_role i ON i.name = c.name ORDER BY c.name")]
+    return [
+        dict(r)
+        for r in self._all(
+            "SELECT c.name, c.created_at, c.created_by, i.source, i.last_seen_at FROM role_catalog c "
+            "LEFT JOIN idp_role i ON i.name = c.name ORDER BY c.name"
+        )
+    ]
 
 
 def add_catalog_roles(self, names, created_by: Optional[str], limit: int) -> str:
@@ -35,8 +39,10 @@ def add_catalog_roles(self, names, created_by: Optional[str], limit: int) -> str
             return "full"
         try:
             for name in names:
-                self.db.execute("INSERT INTO role_catalog(name, name_compare, created_at, created_by) VALUES (?,?,?,?)",
-                                (name, name.casefold(), _store._now(), created_by))
+                self.db.execute(
+                    "INSERT INTO role_catalog(name, name_compare, created_at, created_by) VALUES (?,?,?,?)",
+                    (name, name.casefold(), _store._now(), created_by),
+                )
         except sqlite3.IntegrityError:
             self.db.rollback()
             return "exists"
@@ -64,30 +70,34 @@ def _role_usage_locked(self, names, now: int) -> dict:
 
     for r in self.db.execute("SELECT roles FROM users"):
         count("users", r["roles"])
-    for r in self.db.execute("SELECT roles FROM api_key WHERE revoked = 0 "
-                             "AND (expires_at IS NULL OR expires_at > ?)", (now,)):
+    for r in self.db.execute(
+        "SELECT roles FROM api_key WHERE revoked = 0 AND (expires_at IS NULL OR expires_at > ?)", (now,)
+    ):
         count("keys", r["roles"])
-    for r in self.db.execute("SELECT roles FROM oauth_service_client "
-                             "WHERE revoked_at IS NULL AND roles IS NOT NULL"):
+    for r in self.db.execute("SELECT roles FROM oauth_service_client WHERE revoked_at IS NULL AND roles IS NOT NULL"):
         count("services", r["roles"])
-    for r in self.db.execute("SELECT payload FROM magic_token WHERE used_at IS NULL AND expires_at > ? "
-                             "AND payload IS NOT NULL", (now,)):
+    for r in self.db.execute(
+        "SELECT payload FROM magic_token WHERE used_at IS NULL AND expires_at > ? AND payload IS NOT NULL", (now,)
+    ):
         try:
             payload = json.loads(r["payload"])
         except (ValueError, TypeError):
             continue
         if isinstance(payload, dict):
             count("links", payload.get("roles"))
-    for r in self.db.execute("SELECT payload FROM approval WHERE state = 'pending' "
-                             "AND type = 'tinysesam.account.set_roles'"):
+    for r in self.db.execute(
+        "SELECT payload FROM approval WHERE state = 'pending' AND type = 'tinysesam.account.set_roles'"
+    ):
         try:
             payload = json.loads(r["payload"])
         except (ValueError, TypeError):
             continue
         if isinstance(payload, dict):
             count("approvals", payload.get("add"))
-    for r in self.db.execute(f"SELECT role, COUNT(*) AS n FROM role_permission WHERE role IN ({','.join('?' * len(wanted))}) "
-                             "GROUP BY role", sorted(wanted)):
+    for r in self.db.execute(
+        f"SELECT role, COUNT(*) AS n FROM role_permission WHERE role IN ({','.join('?' * len(wanted))}) GROUP BY role",
+        sorted(wanted),
+    ):
         out[r["role"]]["permissions"] += int(r["n"])
     return out
 
@@ -109,8 +119,12 @@ def delete_catalog_roles_if_unused(self, names, now: Optional[int] = None) -> tu
     now = _store._now() if now is None else now
     with self._writing():
         self._begin_immediate()
-        have = {r["name"] for r in self.db.execute(
-            f"SELECT name FROM role_catalog WHERE name IN ({','.join('?' * len(names))})", names)}
+        have = {
+            r["name"]
+            for r in self.db.execute(
+                f"SELECT name FROM role_catalog WHERE name IN ({','.join('?' * len(names))})", names
+            )
+        }
         if len(have) != len(names):
             self.db.rollback()
             return "missing", {}
@@ -155,8 +169,12 @@ def import_idp_roles(self, user_id, source: str, names, limit: int, now: Optiona
             roles = [str(r) for r in json.loads(row["roles"] or "[]")]
         except (ValueError, TypeError):
             roles = []
-        catalog = {r["name_compare"]: r for r in self.db.execute(
-            "SELECT c.name, c.name_compare, i.source FROM role_catalog c LEFT JOIN idp_role i ON i.name = c.name")}
+        catalog = {
+            r["name_compare"]: r
+            for r in self.db.execute(
+                "SELECT c.name, c.name_compare, i.source FROM role_catalog c LEFT JOIN idp_role i ON i.name = c.name"
+            )
+        }
         count = len(catalog)
         held_by_hand = None
         for name in names:
@@ -185,33 +203,48 @@ def import_idp_roles(self, user_id, source: str, names, limit: int, now: Optiona
             if count >= limit:
                 out["skipped"][name] = "full"
                 continue
-            self.db.execute("INSERT INTO role_catalog(name, name_compare, created_at, created_by) VALUES (?,?,?,?)",
-                            (name, name.casefold(), now, f"idp:{source}"))
+            self.db.execute(
+                "INSERT INTO role_catalog(name, name_compare, created_at, created_by) VALUES (?,?,?,?)",
+                (name, name.casefold(), now, f"idp:{source}"),
+            )
             self.db.execute("INSERT INTO idp_role(name, source, last_seen_at) VALUES (?,?,?)", (name, source, now))
             catalog[name.casefold()] = {"name": name, "name_compare": name.casefold(), "source": source}
             count += 1
             out["accepted"].append(name)
-        before = {r["role"]: bool(r["held_before"]) for r in self.db.execute(
-            "SELECT role, held_before FROM idp_role_membership WHERE user_id=? AND source=?", (user_id, source))}
-        others = {r["role"] for r in self.db.execute(
-            "SELECT role FROM idp_role_membership WHERE user_id=? AND source<>?", (user_id, source))}
+        before = {
+            r["role"]: bool(r["held_before"])
+            for r in self.db.execute(
+                "SELECT role, held_before FROM idp_role_membership WHERE user_id=? AND source=?", (user_id, source)
+            )
+        }
+        others = {
+            r["role"]
+            for r in self.db.execute(
+                "SELECT role FROM idp_role_membership WHERE user_id=? AND source<>?", (user_id, source)
+            )
+        }
         new = set(out["accepted"])
         changed = False
         for role in out["accepted"]:
             if role in before:
-                self.db.execute("UPDATE idp_role_membership SET seen_at=? WHERE user_id=? AND source=? AND role=?",
-                                (now, user_id, source, role))
+                self.db.execute(
+                    "UPDATE idp_role_membership SET seen_at=? WHERE user_id=? AND source=? AND role=?",
+                    (now, user_id, source, role),
+                )
             else:
                 by_hand = role in roles and role not in others
-                self.db.execute("INSERT INTO idp_role_membership(user_id, source, role, held_before, seen_at) "
-                                "VALUES (?,?,?,?,?)", (user_id, source, role, 1 if by_hand else 0, now))
+                self.db.execute(
+                    "INSERT INTO idp_role_membership(user_id, source, role, held_before, seen_at) VALUES (?,?,?,?,?)",
+                    (user_id, source, role, 1 if by_hand else 0, now),
+                )
             if role not in roles:
                 roles.append(role)
                 out["granted"].append(role)
                 changed = True
         for role in sorted(set(before) - new):
-            self.db.execute("DELETE FROM idp_role_membership WHERE user_id=? AND source=? AND role=?",
-                            (user_id, source, role))
+            self.db.execute(
+                "DELETE FROM idp_role_membership WHERE user_id=? AND source=? AND role=?", (user_id, source, role)
+            )
             if not before[role] and role not in others and role in roles:
                 roles.remove(role)
                 out["withdrawn"].append(role)
@@ -239,8 +272,16 @@ def idp_group_notes(self) -> dict:
     return {k: value.get(k) if isinstance(value.get(k), dict) else {} for k in ("skipped", "missing", "over_limit")}
 
 
-def note_idp_groups(self, source: str, *, skipped: Optional[dict] = None, accepted=(), missing: bool = False,
-                    over: Optional[int] = None, now: Optional[int] = None) -> None:
+def note_idp_groups(
+    self,
+    source: str,
+    *,
+    skipped: Optional[dict] = None,
+    accepted=(),
+    missing: bool = False,
+    over: Optional[int] = None,
+    now: Optional[int] = None,
+) -> None:
     """Update the hints after one sign-in of `source` (read and write in ONE transaction): a missing claim or a
     group list over the limit is noted (and only that, nothing else changes); otherwise both notes of the source go,
     skipped names are noted with their reason and accepted names leave the skipped list. Writes only on a change."""
@@ -261,8 +302,10 @@ def note_idp_groups(self, source: str, *, skipped: Optional[dict] = None, accept
             notes["missing"].setdefault(source, now)
         elif over is not None:
             prev = notes["over_limit"].get(source)
-            notes["over_limit"][source] = {"at": prev.get("at", now) if isinstance(prev, dict) else now,
-                                           "count": int(over)}
+            notes["over_limit"][source] = {
+                "at": prev.get("at", now) if isinstance(prev, dict) else now,
+                "count": int(over),
+            }
         else:
             notes["missing"].pop(source, None)
             notes["over_limit"].pop(source, None)
@@ -272,25 +315,35 @@ def note_idp_groups(self, source: str, *, skipped: Optional[dict] = None, accept
             for name, reason in (skipped or {}).items():
                 was = notes["skipped"].get(name)
                 # The same hint again: its time moves on at most once a day (not a write per sign-in).
-                if not (isinstance(was, dict) and was.get("reason") == reason and was.get("source") == source
-                        and int(was.get("at") or 0) >= now - 86400):
+                if not (
+                    isinstance(was, dict)
+                    and was.get("reason") == reason
+                    and was.get("source") == source
+                    and int(was.get("at") or 0) >= now - 86400
+                ):
                     notes["skipped"][name] = {"source": source, "reason": reason, "at": now}
             # A hint nothing resolves (the provider stopped sending that name) fades after `IDP_NOTES_DAYS`.
-            notes["skipped"] = {k: v for k, v in notes["skipped"].items()
-                                if isinstance(v, dict) and int(v.get("at") or 0) >= now - IDP_NOTES_DAYS * 86400}
+            notes["skipped"] = {
+                k: v
+                for k, v in notes["skipped"].items()
+                if isinstance(v, dict) and int(v.get("at") or 0) >= now - IDP_NOTES_DAYS * 86400
+            }
             if len(notes["skipped"]) > IDP_NOTES_MAX:
                 keep = sorted(notes["skipped"].items(), key=lambda kv: -int(kv[1].get("at") or 0))[:IDP_NOTES_MAX]
                 notes["skipped"] = dict(keep)
         if json.dumps(notes, sort_keys=True) != old:
-            self.db.execute("INSERT OR REPLACE INTO setting(key, value) VALUES ('idp_group_notes', ?)", (json.dumps(notes),))
+            self.db.execute(
+                "INSERT OR REPLACE INTO setting(key, value) VALUES ('idp_group_notes', ?)", (json.dumps(notes),)
+            )
         self.db.commit()
 
 
 def idp_role_sources(self, user_id) -> dict:
     """`{role: [source, …]}` — which identity source currently delivers which of the account's roles (T-102)."""
     out: dict = {}
-    for r in self._all("SELECT role, source FROM idp_role_membership WHERE user_id=? ORDER BY role, source",
-                       (user_id,)):
+    for r in self._all(
+        "SELECT role, source FROM idp_role_membership WHERE user_id=? ORDER BY role, source", (user_id,)
+    ):
         out.setdefault(r["role"], []).append(r["source"])
     return out
 
@@ -300,10 +353,12 @@ def idp_role_deliveries(self) -> dict:
     with the time of its last delivery and whether the account held it by hand before (T-135, the panel's account
     page). One query for all accounts."""
     out: dict = {}
-    for r in self._all("SELECT user_id, role, source, seen_at, held_before FROM idp_role_membership "
-                       "ORDER BY user_id, role, source"):
+    for r in self._all(
+        "SELECT user_id, role, source, seen_at, held_before FROM idp_role_membership ORDER BY user_id, role, source"
+    ):
         out.setdefault(int(r["user_id"]), {}).setdefault(r["role"], []).append(
-            {"source": r["source"], "seen_at": r["seen_at"], "held_before": bool(r["held_before"])})
+            {"source": r["source"], "seen_at": r["seen_at"], "held_before": bool(r["held_before"])}
+        )
     return out
 
 

@@ -16,6 +16,7 @@ does not either, while the account's own PIN still does.
 The SAML part needs the extra `[saml]`, the ldap3 part `[ldap]`: without them (the CI job `minimal`) those parts say
 visibly that they did not check; the full suite runs them.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -40,11 +41,26 @@ OWN_TOTP = pyotp.random_base32()
 IDP_PIN = "112358"
 IDP_TOTP = pyotp.random_base32()
 #: Names an identity provider (or an operator who maps attributes) might give a factor secret.
-FACTOR_NAMES = {"totp_secret": IDP_TOTP, "totp": IDP_TOTP, "otp_secret": IDP_TOTP, "tinysesam_totp": IDP_TOTP,
-                "tinysesam_pin": IDP_PIN, "pin": IDP_PIN, "totpSecret": IDP_TOTP, "tinysesamPin": IDP_PIN}
+FACTOR_NAMES = {
+    "totp_secret": IDP_TOTP,
+    "totp": IDP_TOTP,
+    "otp_secret": IDP_TOTP,
+    "tinysesam_totp": IDP_TOTP,
+    "tinysesam_pin": IDP_PIN,
+    "pin": IDP_PIN,
+    "totpSecret": IDP_TOTP,
+    "tinysesamPin": IDP_PIN,
+}
 #: Every table that holds a factor of an account.
-FACTOR_TABLES = ("password_cred", "pin_cred", "totp_cred", "recovery_code", "webauthn_cred", "app_password",
-                 "trusted_browser")
+FACTOR_TABLES = (
+    "password_cred",
+    "pin_cred",
+    "totp_cred",
+    "recovery_code",
+    "webauthn_cred",
+    "app_password",
+    "trusted_browser",
+)
 
 
 def ok(name):
@@ -53,8 +69,10 @@ def ok(name):
 
 def factor_rows(auth, uid) -> dict:
     """The raw rows of every factor table for one account — sealed secrets as stored."""
-    return {t: [tuple(r) for r in auth.store._all(f"SELECT * FROM {t} WHERE user_id=? ORDER BY rowid", (uid,))]
-            for t in FACTOR_TABLES}
+    return {
+        t: [tuple(r) for r in auth.store._all(f"SELECT * FROM {t} WHERE user_id=? ORDER BY rowid", (uid,))]
+        for t in FACTOR_TABLES
+    }
 
 
 def own_factors(auth, uid) -> dict:
@@ -90,24 +108,46 @@ class _Claims(dict):
 
 def oidc_app():
     """OIDC without network: discovery prefilled, the token exchange returns `state["claims"]`."""
-    auth = TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False,
-                                     oidc_enabled=True, oidc_issuer=IDP, oidc_client_id="probe",
-                                     oidc_client_secret="probe-client-value", base_url="http://testserver",
-                                     csrf_enabled=False, passkey_enabled=False, pin_enabled=True))
+    auth = TinySesam(
+        TinySesamConfig(
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            cookie_secure=False,
+            oidc_enabled=True,
+            oidc_issuer=IDP,
+            oidc_client_id="probe",
+            oidc_client_secret="probe-client-value",
+            base_url="http://testserver",
+            csrf_enabled=False,
+            passkey_enabled=False,
+            pin_enabled=True,
+        )
+    )
     app = FastAPI()
     app.include_router(auth.router())
-    auth.oidc._meta = {"issuer": IDP, "authorization_endpoint": IDP + "/authorize", "token_endpoint": IDP + "/token",
-                       "userinfo_endpoint": IDP + "/userinfo", "jwks_uri": IDP + "/jwks"}
+    auth.oidc._meta = {
+        "issuer": IDP,
+        "authorization_endpoint": IDP + "/authorize",
+        "token_endpoint": IDP + "/token",
+        "userinfo_endpoint": IDP + "/userinfo",
+        "jwks_uri": IDP + "/jwks",
+    }
     state = {"claims": {}, "userinfo": {}}
     auth.oidc.exchange = lambda code, redirect_uri, nonce, t=None, **_: (
-        _Claims({**state["claims"], "nonce": nonce}), {"access_token": "at"})
+        _Claims({**state["claims"], "nonce": nonce}),
+        {"access_token": "at"},
+    )
     auth.oidc.userinfo = lambda at, expected_sub="": OIDCClient.check_userinfo(dict(state["userinfo"]), expected_sub)
     return auth, app, state
 
 
 def oidc_sign_in(app, state, name):
-    state["claims"] = {"sub": f"{name}-1", "preferred_username": name, "email": f"{name}@example.com",
-                       "email_verified": True, **FACTOR_NAMES}
+    state["claims"] = {
+        "sub": f"{name}-1",
+        "preferred_username": name,
+        "email": f"{name}@example.com",
+        "email_verified": True,
+        **FACTOR_NAMES,
+    }
     state["userinfo"] = {"sub": f"{name}-1", **FACTOR_NAMES}
     c = TestClient(app)
     start = c.get("/auth/oidc/start", follow_redirects=False)
@@ -117,7 +157,7 @@ def oidc_sign_in(app, state, name):
 
 
 auth, app, state = oidc_app()
-oidc_sign_in(app, state, "kim")                       # the first sign-in creates the account
+oidc_sign_in(app, state, "kim")  # the first sign-in creates the account
 kim = auth.store.get_user_by_name("kim")["id"]
 check_bare(auth, kim, "OIDC, new account")
 before = own_factors(auth, kim)
@@ -139,8 +179,17 @@ if has("onelogin") and has("lxml") and has("cryptography"):
     import _saml_idp  # noqa: E402
 
     idp = _saml_idp.IdP(BASE)
-    sauth = TinySesam(TinySesamConfig(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), base_url=BASE,
-                                      cookie_secure=False, passkey_enabled=False, pin_enabled=True, **idp.config()))
+    sauth = TinySesam(
+        TinySesamConfig(
+            lang="en",
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            base_url=BASE,
+            cookie_secure=False,
+            passkey_enabled=False,
+            pin_enabled=True,
+            **idp.config(),
+        )
+    )
     sapp = FastAPI()
     sapp.include_router(sauth.router())
 
@@ -167,23 +216,41 @@ class FakeLDAP:
     def authenticate(self, username, password):
         if password != f"{username} directory password":
             return None
-        return {"username": username, "email": None, "name": username, "groups": [], "id": f"u-{username}",
-                **FACTOR_NAMES}
+        return {
+            "username": username,
+            "email": None,
+            "name": username,
+            "groups": [],
+            "id": f"u-{username}",
+            **FACTOR_NAMES,
+        }
 
 
 def ldap_auth():
-    auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
-                                     cookie_secure=False, base_url="https://auth.example.com", passkey_enabled=False,
-                                     oidc_enabled=False, ldap_enabled=True, ldap_url="ldap://directory.example.com",
-                                     ldap_allow_plaintext=True, pin_enabled=True))
+    auth = TinySesam(
+        TinySesamConfig(
+            csrf_enabled=False,
+            lang="en",
+            db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+            cookie_secure=False,
+            base_url="https://auth.example.com",
+            passkey_enabled=False,
+            oidc_enabled=False,
+            ldap_enabled=True,
+            ldap_url="ldap://directory.example.com",
+            ldap_allow_plaintext=True,
+            pin_enabled=True,
+        )
+    )
     app = FastAPI()
     app.include_router(auth.router())
     return auth, app
 
 
 def ldap_sign_in(app, name):
-    r = TestClient(app).post("/auth/login", data={"username": name, "password": f"{name} directory password"},
-                             follow_redirects=False)
+    r = TestClient(app).post(
+        "/auth/login", data={"username": name, "password": f"{name} directory password"}, follow_redirects=False
+    )
     assert r.status_code == 303, (r.status_code, r.text[:300])
 
 
@@ -205,9 +272,18 @@ if has("ldap3"):
     _srv = ldap3.Server("mock-directory", get_info=ldap3.NONE)
     _fill = ldap3.Connection(_srv, client_strategy=ldap3.MOCK_SYNC)
     _fill.strategy.add_entry("cn=svc,dc=example,dc=com", {"objectClass": "person", "userPassword": "svc-pw"})
-    _fill.strategy.add_entry("uid=lou,ou=people,dc=example,dc=com",
-                             {"objectClass": "person", "uid": "lou", "cn": "Lou", "mail": "lou@example.com",
-                              "entryUUID": "e-lou", "userPassword": "lou directory password", **FACTOR_NAMES})
+    _fill.strategy.add_entry(
+        "uid=lou,ou=people,dc=example,dc=com",
+        {
+            "objectClass": "person",
+            "uid": "lou",
+            "cn": "Lou",
+            "mail": "lou@example.com",
+            "entryUUID": "e-lou",
+            "userPassword": "lou directory password",
+            **FACTOR_NAMES,
+        },
+    )
     _Real = ldap3.Connection
 
     class _MockConnection(_Real):
@@ -215,7 +291,7 @@ if has("ldap3"):
 
         def __init__(self, server, *args, **kw):
             kw["client_strategy"] = ldap3.MOCK_SYNC
-            bind_now = kw.pop("auto_bind", None)       # MOCK_SYNC does not bind by itself with it
+            bind_now = kw.pop("auto_bind", None)  # MOCK_SYNC does not bind by itself with it
             super().__init__(_srv, *args, **kw)
             if bind_now not in (None, False, ldap3.AUTO_BIND_NONE):
                 self.bind()
@@ -223,10 +299,18 @@ if has("ldap3"):
     ldap3.Connection = _MockConnection
     try:
         dauth, dapp = ldap_auth()
-        dauth.ldap = ldap_.LDAPClient(TinySesamConfig(
-            db_path=":memory:", ldap_enabled=True, ldap_url="ldap://directory.example.com", ldap_allow_plaintext=True,
-            ldap_bind_dn="cn=svc,dc=example,dc=com", ldap_bind_password="svc-pw",
-            ldap_user_base="ou=people,dc=example,dc=com", ldap_user_filter="(uid={username})"))
+        dauth.ldap = ldap_.LDAPClient(
+            TinySesamConfig(
+                db_path=":memory:",
+                ldap_enabled=True,
+                ldap_url="ldap://directory.example.com",
+                ldap_allow_plaintext=True,
+                ldap_bind_dn="cn=svc,dc=example,dc=com",
+                ldap_bind_password="svc-pw",
+                ldap_user_base="ou=people,dc=example,dc=com",
+                ldap_user_filter="(uid={username})",
+            )
+        )
         asked = {a.lower() for a in ldap_._attribute_list(dauth.ldap.cfg)}
         assert not asked & {k.lower() for k in FACTOR_NAMES}, f"the client asks the directory for a factor: {asked}"
         answer = dauth.ldap.authenticate("lou", "lou directory password")

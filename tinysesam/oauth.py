@@ -21,6 +21,7 @@ The rules and where they come from are in `backlog/ADR-11-oauth-authorization-se
   `oauth_pairing_consent_enabled`): the consent given in advance by the account in its own fresh session, armed by a
   setup script, spent by exactly one matching authorization that the person's own browser opened.
 """
+
 from __future__ import annotations
 
 import base64
@@ -82,8 +83,8 @@ CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 16
 
 _B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-_BODY_LEN = 43          # 62**43 > 2**256
-_CRC_LEN = 6            # 62**6 > 2**32
+_BODY_LEN = 43  # 62**43 > 2**256
+_CRC_LEN = 6  # 62**6 > 2**32
 _TOKEN_RE = re.compile(r"[0-9A-Za-z]+")
 _VERIFIER_RE = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
 _CHALLENGE_RE = re.compile(r"[A-Za-z0-9\-_]{43}")
@@ -114,6 +115,7 @@ class OAuthError(Exception):
 
 # ---------- token format ----------
 
+
 def _b62(n: int, width: int) -> str:
     out = []
     for _ in range(width):
@@ -132,7 +134,7 @@ def shape_ok(token, prefix: str) -> bool:
     """Prefix, length, alphabet and checksum — no database access. A false here is never a valid token."""
     if not isinstance(token, str) or not token.startswith(prefix):
         return False
-    rest = token[len(prefix):]
+    rest = token[len(prefix) :]
     if len(rest) != _BODY_LEN + _CRC_LEN or not _TOKEN_RE.fullmatch(rest):
         return False
     body, crc = rest[:_BODY_LEN], rest[_BODY_LEN:]
@@ -145,9 +147,10 @@ def pkce_s256(verifier: str) -> str:
 
 # ---------- pairing code ----------
 
+
 def new_pairing_code() -> str:
     raw = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN))
-    return "-".join(raw[i:i + 4] for i in range(0, CODE_LEN, 4))
+    return "-".join(raw[i : i + 4] for i in range(0, CODE_LEN, 4))
 
 
 def normalize_code(text) -> Optional[str]:
@@ -168,9 +171,10 @@ def code_digest(code: str) -> str:
 
 # ---------- redirect URIs and resources ----------
 
+
 def loopback_uri(uri) -> Optional[tuple]:
     """(host, port, path_and_query) of a valid loopback redirect URI — or None."""
-    if not isinstance(uri, str) or len(uri) > MAX_URI_LEN or any(ord(z) < 0x21 or ord(z) == 0x7f for z in uri):
+    if not isinstance(uri, str) or len(uri) > MAX_URI_LEN or any(ord(z) < 0x21 or ord(z) == 0x7F for z in uri):
         return None
     m = _LOOPBACK_RE.fullmatch(uri)
     if not m:
@@ -247,6 +251,7 @@ def metadata_path(resource: str) -> str:
 
 # ---------- the server ----------
 
+
 class OAuthServer:
     """The protocol logic. One instance per `TinySesam` (`auth._oauth`), built when `oauth_enabled` is on."""
 
@@ -289,6 +294,7 @@ class OAuthServer:
     def issuer(self) -> str:
         """`base_url` without a trailing slash — fixed, never from the request (RFC 8414 §2, RFC 9207)."""
         from . import security
+
         return (security.normalize_base(str(self.cfg.base_url or "").strip()) or "").rstrip("/")
 
     def endpoint(self, path: str) -> str:
@@ -329,8 +335,12 @@ class OAuthServer:
 
     def resource_metadata(self, resource: str) -> dict:
         """RFC 9728 for one configured resource."""
-        doc = {"resource": resource, "authorization_servers": [self.issuer()],
-               "scopes_supported": list(SCOPES), "bearer_methods_supported": ["header"]}
+        doc = {
+            "resource": resource,
+            "authorization_servers": [self.issuer()],
+            "scopes_supported": list(SCOPES),
+            "bearer_methods_supported": ["header"],
+        }
         name = self.auth._forward_app(resource)["name"]
         if name:
             doc["resource_name"] = name
@@ -369,15 +379,20 @@ class OAuthServer:
             raise OAuthError("invalid_redirect_uri", f"1 to {MAX_REDIRECT_URIS} redirect_uris are required")
         for u in uris:
             if loopback_uri(u) is None:
-                raise OAuthError("invalid_redirect_uri",
-                                 "only loopback redirect URIs (http://localhost, 127.0.0.1 or [::1]) are accepted")
+                raise OAuthError(
+                    "invalid_redirect_uri",
+                    "only loopback redirect URIs (http://localhost, 127.0.0.1 or [::1]) are accepted",
+                )
         method = meta.get("token_endpoint_auth_method", "none")
         if method != "none":
             raise OAuthError("invalid_client_metadata", "only public clients (token_endpoint_auth_method=none)")
         grants = meta.get("grant_types", ["authorization_code", "refresh_token"])
-        if (not isinstance(grants, list) or not grants
-                or any(g not in ("authorization_code", "refresh_token") for g in grants)
-                or "authorization_code" not in grants):
+        if (
+            not isinstance(grants, list)
+            or not grants
+            or any(g not in ("authorization_code", "refresh_token") for g in grants)
+            or "authorization_code" not in grants
+        ):
             raise OAuthError("invalid_client_metadata", "grant_types: authorization_code and refresh_token only")
         responses = meta.get("response_types", ["code"])
         if not isinstance(responses, list) or responses != ["code"]:
@@ -387,30 +402,47 @@ class OAuthServer:
         name = meta.get("client_name")
         if name is not None and not isinstance(name, str):
             raise OAuthError("invalid_client_metadata", "client_name must be a string")
-        name = "".join(z for z in (name or "") if z >= " " and z != "\x7f" and not 0x202a <= ord(z) <= 0x202e
-                       and not 0x2066 <= ord(z) <= 0x2069).strip()[:MAX_NAME_LEN] or "unnamed client"
+        name = (
+            "".join(
+                z
+                for z in (name or "")
+                if z >= " " and z != "\x7f" and not 0x202A <= ord(z) <= 0x202E and not 0x2066 <= ord(z) <= 0x2069
+            ).strip()[:MAX_NAME_LEN]
+            or "unnamed client"
+        )
         from .security import ip_bucket
+
         # Counted per /64 (one subscriber) and per /48 (one site or VPS): per /128 a single home line had 2^64
         # buckets and filled the global cap from one prefix (attack round 2026-11-21, A-4).
-        if not (self.auth.rl.allow(("oauth_register", ip_bucket(ip)), REGISTER_PER_IP_HOUR, 3600)
-                and self.auth.rl.allow(("oauth_register48", ip_bucket(ip, 48)), REGISTER_PER_NET48_HOUR, 3600)):
+        if not (
+            self.auth.rl.allow(("oauth_register", ip_bucket(ip)), REGISTER_PER_IP_HOUR, 3600)
+            and self.auth.rl.allow(("oauth_register48", ip_bucket(ip, 48)), REGISTER_PER_NET48_HOUR, 3600)
+        ):
             raise OAuthError("temporarily_unavailable", "too many registrations from this address", 429)
         now = _now()
         # At the cap the oldest unused registration gives way instead of refusing every newcomer for a day: a full
         # cap otherwise locked every person out of connecting a new MCP client until `gc()` — and filled up again.
         # Only registrations older than an authorization request may go, so a flow in progress never breaks; when
         # all of them are younger, the cap still refuses (that takes 1000 registrations within ten minutes).
-        if (self.store.oauth_count_idle_clients() >= IDLE_CLIENTS_MAX
-                and not self.store.oauth_evict_idle_client(now - REQUEST_TTL_SEC)):
+        if self.store.oauth_count_idle_clients() >= IDLE_CLIENTS_MAX and not self.store.oauth_evict_idle_client(
+            now - REQUEST_TTL_SEC
+        ):
             raise OAuthError("temporarily_unavailable", "too many open registrations", 429)
         client_id = "tsc_" + secrets.token_urlsafe(18)
         self.store.oauth_add_client(client_id, name, uris, now, ip)
         self._audit("oauth_client_registered", None, ip, f"client={client_id} name={_detail(name)}")
         # Only fields with a value: Claude Code (MCP TypeScript SDK) rejects null or "" where a URL or list is
         # expected (measured with Ory Hydra's answer in the spike).
-        return {"client_id": client_id, "client_id_issued_at": now, "client_name": name, "redirect_uris": uris,
-                "grant_types": grants, "response_types": ["code"], "token_endpoint_auth_method": "none",
-                "scope": " ".join(SCOPES)}
+        return {
+            "client_id": client_id,
+            "client_id_issued_at": now,
+            "client_name": name,
+            "redirect_uris": uris,
+            "grant_types": grants,
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+            "scope": " ".join(SCOPES),
+        }
 
     # --- authorization request ---
     def check_authorize(self, q: dict) -> tuple[dict, dict]:
@@ -422,19 +454,19 @@ class OAuthServer:
         if client is None or self.store.oauth_service(client["client_id"]) is not None:
             # A service (T-60) has no person and no redirect URI: it never starts an authorization.
             err = OAuthError("invalid_client", "unknown client_id")
-            err.redirect = False   # type: ignore[attr-defined]
+            err.redirect = False  # type: ignore[attr-defined]
             raise err
         redirect_uri = q.get("redirect_uri") or ""
         if not redirect_registered(client["redirect_uris"], redirect_uri):
             err = OAuthError("invalid_request", "redirect_uri is missing or not registered for this client")
-            err.redirect = False   # type: ignore[attr-defined]
+            err.redirect = False  # type: ignore[attr-defined]
             raise err
 
         def fail(error, description):
             e = OAuthError(error, description)
-            e.redirect = True      # type: ignore[attr-defined]
-            e.redirect_uri = redirect_uri   # type: ignore[attr-defined]
-            e.state = q.get("state")        # type: ignore[attr-defined]
+            e.redirect = True  # type: ignore[attr-defined]
+            e.redirect_uri = redirect_uri  # type: ignore[attr-defined]
+            e.state = q.get("state")  # type: ignore[attr-defined]
             return e
 
         if q.get("response_type") != "code":
@@ -457,14 +489,20 @@ class OAuthServer:
         state = q.get("state")
         if state is not None and len(state) > 1024:
             raise fail("invalid_request", "state is too long")
-        return client, {"redirect_uri": redirect_uri, "state": state, "code_challenge": challenge,
-                        "scope": " ".join(scope), "resource": resource}
+        return client, {
+            "redirect_uri": redirect_uri,
+            "state": state,
+            "code_challenge": challenge,
+            "scope": " ".join(scope),
+            "resource": resource,
+        }
 
     def begin(self, client: dict, params: dict) -> tuple[str, str]:
         """Store the request; returns (request id, browser secret) — the secret goes into a flow cookie."""
         rid, browser = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
-        self.store.oauth_add_request(self.digest(rid), self.digest(browser), client["client_id"], params,
-                                     _now() + REQUEST_TTL_SEC)
+        self.store.oauth_add_request(
+            self.digest(rid), self.digest(browser), client["client_id"], params, _now() + REQUEST_TTL_SEC
+        )
         return rid, browser
 
     def pending(self, rid: str, browser: str) -> Optional[dict]:
@@ -495,12 +533,26 @@ class OAuthServer:
             return self.redirect_url(p["redirect_uri"], error="access_denied", state=p.get("state"))
         code = new_token(CODE_PREFIX)
         now = _now()
-        self.store.oauth_add_code(self.digest(code), client["client_id"], int(user["id"]), p["redirect_uri"],
-                                  p["code_challenge"], p["resource"], p["scope"], now, now + CODE_TTL_SEC, via)
+        self.store.oauth_add_code(
+            self.digest(code),
+            client["client_id"],
+            int(user["id"]),
+            p["redirect_uri"],
+            p["code_challenge"],
+            p["resource"],
+            p["scope"],
+            now,
+            now + CODE_TTL_SEC,
+            via,
+        )
         self.store.oauth_touch_client(client["client_id"], now)
-        self._audit("oauth_consent", user["username"], ip,
-                    f"client={client['client_id']} decision=allow resource={_detail(p['resource'])} "
-                    f"scope={_detail(p['scope'])} via={via or 'page'} fetch_site={_detail(p.get('fetch_site'))}")
+        self._audit(
+            "oauth_consent",
+            user["username"],
+            ip,
+            f"client={client['client_id']} decision=allow resource={_detail(p['resource'])} "
+            f"scope={_detail(p['scope'])} via={via or 'page'} fetch_site={_detail(p.get('fetch_site'))}",
+        )
         return self.redirect_url(p["redirect_uri"], code=code, state=p.get("state"))
 
     # --- token endpoint ---
@@ -517,8 +569,10 @@ class OAuthServer:
         if grant_type == "client_credentials" and self.services is not None:
             return self.services.token(form, ip)
         if grant_type not in ("authorization_code", "refresh_token"):
-            raise OAuthError("unsupported_grant_type", "authorization_code or refresh_token"
-                             + (" or client_credentials" if self.services is not None else ""))
+            raise OAuthError(
+                "unsupported_grant_type",
+                "authorization_code or refresh_token" + (" or client_credentials" if self.services is not None else ""),
+            )
         client = self._client_of_request(form)
         if grant_type == "authorization_code":
             return self._exchange_code(client, form, ip)
@@ -526,8 +580,11 @@ class OAuthServer:
 
     def _lifetimes(self) -> tuple[int, int, Optional[int]]:
         c = self.cfg
-        return (int(c.oauth_access_token_ttl_sec), int(c.oauth_refresh_idle_days) * 86400,
-                int(c.oauth_refresh_max_days) * 86400 or None)
+        return (
+            int(c.oauth_access_token_ttl_sec),
+            int(c.oauth_refresh_idle_days) * 86400,
+            int(c.oauth_refresh_max_days) * 86400 or None,
+        )
 
     def _pair(self, scope: str, with_refresh: bool) -> tuple[str, Optional[str], list]:
         access_ttl, idle, _ = self._lifetimes()
@@ -570,8 +627,7 @@ class OAuthServer:
         # for one without — both fail, and the code is gone either way (consumed above).
         if not verifier or not row["code_challenge"]:
             raise OAuthError("invalid_grant", "PKCE code_verifier is required")
-        if not _VERIFIER_RE.fullmatch(verifier) or not hmac.compare_digest(pkce_s256(verifier),
-                                                                           row["code_challenge"]):
+        if not _VERIFIER_RE.fullmatch(verifier) or not hmac.compare_digest(pkce_s256(verifier), row["code_challenge"]):
             raise OAuthError("invalid_grant", "PKCE verification failed")
         if form.get("resource") and normalize_resource(form["resource"]) != row["resource"]:
             raise OAuthError("invalid_target", "resource does not match the authorization request")
@@ -583,18 +639,39 @@ class OAuthServer:
         scope = row["scope"]
         at, rt, rows = self._pair(scope, "offline_access" in scope.split())
         _, _, max_age = self._lifetimes()
-        grant_id = self.store.oauth_create_grant(h, client["client_id"], int(row["user_id"]), row["resource"],
-                                                 scope, now, ip, now + max_age if max_age else None, rows)
+        grant_id = self.store.oauth_create_grant(
+            h,
+            client["client_id"],
+            int(row["user_id"]),
+            row["resource"],
+            scope,
+            now,
+            ip,
+            now + max_age if max_age else None,
+            rows,
+        )
         if grant_id is None:
             # The code came back while this exchange ran (A-6): someone else holds it too. Nothing was issued — the
             # second exchange is refused as a reuse, and this one as well (RFC 9700 §4.2.4).
-            self._audit("oauth_code_reuse", u["username"], ip, f"client={client['client_id']} grant=- during_exchange=1")
+            self._audit(
+                "oauth_code_reuse", u["username"], ip, f"client={client['client_id']} grant=- during_exchange=1"
+            )
             raise OAuthError("invalid_grant", "authorization code already used")
-        self._audit("oauth_token", u["username"], ip,
-                    f"client={client['client_id']} grant={grant_id} refresh={'yes' if rt else 'no'}")
-        self.auth._security_event("oauth_device_connected", u["id"], grant_id=grant_id, client_id=client["client_id"],
-                    client_name=client["name"], resource=row["resource"],
-                    via=row["consent_via"] or "page")      # ADR-14: "page" or "pairing"
+        self._audit(
+            "oauth_token",
+            u["username"],
+            ip,
+            f"client={client['client_id']} grant={grant_id} refresh={'yes' if rt else 'no'}",
+        )
+        self.auth._security_event(
+            "oauth_device_connected",
+            u["id"],
+            grant_id=grant_id,
+            client_id=client["client_id"],
+            client_name=client["name"],
+            resource=row["resource"],
+            via=row["consent_via"] or "page",
+        )  # ADR-14: "page" or "pairing"
         return self._answer(at, rt, scope)
 
     def _code_reused(self, row, ip) -> None:
@@ -605,8 +682,9 @@ class OAuthServer:
         self._audit("oauth_code_reuse", name, ip, f"client={row['client_id']} grant={grant_id or '-'}")
         if grant_id and self.store.oauth_revoke_grant(int(grant_id), "code_reuse", _now()):
             self._audit("oauth_revoked", name, ip, f"grant={grant_id} reason=code_reuse")
-            self.auth._security_event("oauth_token_reuse", row["user_id"], grant_id=int(grant_id), client_id=row["client_id"],
-                        kind="code")
+            self.auth._security_event(
+                "oauth_token_reuse", row["user_id"], grant_id=int(grant_id), client_id=row["client_id"], kind="code"
+            )
 
     def _refresh(self, client: dict, form: dict, ip) -> dict:
         token = form.get("refresh_token") or ""
@@ -681,8 +759,9 @@ class OAuthServer:
         self._audit("oauth_refresh_reuse", name, ip, f"client={row['g_client_id']} grant={grant_id}")
         if self.store.oauth_revoke_grant(grant_id, "refresh_reuse", _now()):
             self._audit("oauth_revoked", name, ip, f"grant={grant_id} reason=refresh_reuse")
-            self.auth._security_event("oauth_token_reuse", row["g_user_id"], grant_id=grant_id, client_id=row["g_client_id"],
-                        kind="refresh")
+            self.auth._security_event(
+                "oauth_token_reuse", row["g_user_id"], grant_id=grant_id, client_id=row["g_client_id"], kind="refresh"
+            )
 
     # --- revocation ---
     def revoke_request(self, form: dict, ip) -> None:
@@ -703,8 +782,9 @@ class OAuthServer:
             return False
         name = self.auth._account_name(g["user_id"])
         self._audit("oauth_revoked", name, ip, f"grant={grant_id} client={g['client_id']} reason={reason}")
-        self.auth._security_event("oauth_device_revoked", g["user_id"], grant_id=int(grant_id), client_id=g["client_id"],
-                    reason=reason)
+        self.auth._security_event(
+            "oauth_device_revoked", g["user_id"], grant_id=int(grant_id), client_id=g["client_id"], reason=reason
+        )
         return True
 
     def revoke_user(self, user_id: int, reason: str) -> int:
@@ -727,7 +807,7 @@ class OAuthServer:
         if row["g_revoked_at"] is not None or (service and row["s_revoked_at"] is not None):
             return None, "revoked"
         if service and self.services is None:
-            return None, "revoked"          # the switch is off: no service token counts any more
+            return None, "revoked"  # the switch is off: no service token counts any more
         if row["expires_at"] <= now or (row["g_expires_at"] and row["g_expires_at"] <= now):
             return None, "expired"
         if row["g_resource"] not in self.resources() or not resource_covers(row["g_resource"], url):
@@ -774,23 +854,42 @@ class OAuthServer:
         code = new_pairing_code()
         now = _now()
         expires = now + int(self.cfg.oauth_pairing_consent_minutes) * 60
-        self.store.oauth_replace_consent_pairing(self.store.token_digest(code_digest(normalize_code(code) or ""), "magic"), int(user["id"]), now,
-                                                 expires, {"resource": wanted})
-        self._audit("oauth_consent_pairing_issued", user["username"], ip,
-                    f"resource={_detail(wanted or '*')} expires_at={expires}")
-        return {"code": code, "expires_at": expires, "resource": wanted,
-                "redeem_url": self.endpoint("/auth/oauth/pairing/redeem"), "issuer": self.issuer()}
+        self.store.oauth_replace_consent_pairing(
+            self.store.token_digest(code_digest(normalize_code(code) or ""), "magic"),
+            int(user["id"]),
+            now,
+            expires,
+            {"resource": wanted},
+        )
+        self._audit(
+            "oauth_consent_pairing_issued",
+            user["username"],
+            ip,
+            f"resource={_detail(wanted or '*')} expires_at={expires}",
+        )
+        return {
+            "code": code,
+            "expires_at": expires,
+            "resource": wanted,
+            "redeem_url": self.endpoint("/auth/oauth/pairing/redeem"),
+            "issuer": self.issuer(),
+        }
 
     def redeem_consent_pairing(self, body, ip) -> dict:
         """Redeem a pairing code (`POST /auth/oauth/pairing/redeem`, no session — the setup script has none). Arms the
         consent once; every refusal is the same answer and lands in the audit log, the code never does."""
         from .security import ip_bucket
-        if not (self.auth.rl.allow(("oauth_consent_redeem", ip_bucket(ip)), CONSENT_PAIRING_REDEEM_PER_IP_HOUR, 3600)
-                and self.auth.rl.allow(("oauth_consent_redeem48", ip_bucket(ip, 48)),
-                                       CONSENT_PAIRING_REDEEM_PER_NET48_HOUR, 3600)):
+
+        if not (
+            self.auth.rl.allow(("oauth_consent_redeem", ip_bucket(ip)), CONSENT_PAIRING_REDEEM_PER_IP_HOUR, 3600)
+            and self.auth.rl.allow(
+                ("oauth_consent_redeem48", ip_bucket(ip, 48)), CONSENT_PAIRING_REDEEM_PER_NET48_HOUR, 3600
+            )
+        ):
             # A guessing run: the security log line for fail2ban, not one audit row per try.
             self.auth._rejected(None, ip, "oauth_consent_redeem_ratelimit", login=False)
             raise OAuthError("temporarily_unavailable", "too many pairing attempts from this address", 429)
+
         def refuse(reason: str) -> OAuthError:
             self._audit("oauth_consent_pairing_denied", None, ip, f"reason={reason}")
             self.auth._rejected(None, ip, "oauth_consent_redeem_" + reason, login=False)
@@ -804,7 +903,7 @@ class OAuthServer:
         if row is None:
             raise refuse("unknown")
         if row["purpose"] not in (self.store.CONSENT_PAIRING, self.store.CONSENT_ARMED):
-            raise refuse("kind")      # another kind of one-time token (a service pairing code): never taken here
+            raise refuse("kind")  # another kind of one-time token (a service pairing code): never taken here
         if row["purpose"] == self.store.CONSENT_ARMED or row["used_at"] is not None:
             raise refuse("used")
         if row["expires_at"] < now:
@@ -813,10 +912,11 @@ class OAuthServer:
         if u is None or u["disabled"] or u["is_service"]:
             raise refuse("account")
         if not self.store.oauth_arm_consent_pairing(row["token_hash"], now):
-            raise refuse("used")      # the same code redeemed in parallel: one of the two wins
+            raise refuse("used")  # the same code redeemed in parallel: one of the two wins
         payload = json.loads(row["payload"] or "{}")
-        self._audit("oauth_consent_pairing_redeemed", u["username"], ip,
-                    f"resource={_detail(payload.get('resource') or '*')}")
+        self._audit(
+            "oauth_consent_pairing_redeemed", u["username"], ip, f"resource={_detail(payload.get('resource') or '*')}"
+        )
         return {"armed": True, "expires_at": int(row["expires_at"]), "resource": payload.get("resource")}
 
     def pairing_mismatch(self, req: dict, armed) -> str:
@@ -827,7 +927,7 @@ class OAuthServer:
             # carries `cross-site` through the whole redirect chain (Fetch Metadata), so it can neither use nor spend it.
             return "fetch_site"
         if loopback_uri(p.get("redirect_uri")) is None:
-            return "redirect"     # never for a code that leaves the computer (ADR-14: loopback only)
+            return "redirect"  # never for a code that leaves the computer (ADR-14: loopback only)
         if self.store.oauth_service(req["client"]["client_id"]) is not None:
             return "client"
         bound = (json.loads(armed["payload"] or "{}") or {}).get("resource")
@@ -847,12 +947,16 @@ class OAuthServer:
             return None
         why = self.pairing_mismatch(req, armed)
         if why:
-            self._audit("oauth_consent_pairing_unused", user["username"], ip,
-                        f"client={req['client']['client_id']} reason={why} "
-                        f"fetch_site={_detail(req['params'].get('fetch_site'))}")
+            self._audit(
+                "oauth_consent_pairing_unused",
+                user["username"],
+                ip,
+                f"client={req['client']['client_id']} reason={why} "
+                f"fetch_site={_detail(req['params'].get('fetch_site'))}",
+            )
             return None
         if not self.store.oauth_use_consent_pairing(armed["token_hash"], now):
-            return None           # another authorization spent it a moment ago
+            return None  # another authorization spent it a moment ago
         try:
             return self.decide(rid, req, user, True, ip, via=VIA_PAIRING)
         except OAuthError:
@@ -863,12 +967,22 @@ class OAuthServer:
     def devices(self, user_id=None) -> list:
         out = []
         for g in self.store.oauth_grants(_now(), user_id=user_id):
-            out.append({"id": int(g["id"]), "client_id": g["client_id"], "client_name": g["client_name"] or "",
-                        "user_id": int(g["user_id"]), "username": g["username"], "resource": g["resource"],
-                        "scope": g["scope"], "created_at": g["created_at"], "last_used": g["last_used"],
-                        "last_ip": g["last_ip"] or g["created_ip"] or "",
-                        # ADR-14: "page" (the consent page) or "pairing" (a pairing code).
-                        "via": g["consent_via"] or "page"})
+            out.append(
+                {
+                    "id": int(g["id"]),
+                    "client_id": g["client_id"],
+                    "client_name": g["client_name"] or "",
+                    "user_id": int(g["user_id"]),
+                    "username": g["username"],
+                    "resource": g["resource"],
+                    "scope": g["scope"],
+                    "created_at": g["created_at"],
+                    "last_used": g["last_used"],
+                    "last_ip": g["last_ip"] or g["created_ip"] or "",
+                    # ADR-14: "page" (the consent page) or "pairing" (a pairing code).
+                    "via": g["consent_via"] or "page",
+                }
+            )
         return out
 
     def gc(self) -> dict:
@@ -881,6 +995,7 @@ def _detail(value) -> str:
 
 
 # ---------- routes ----------
+
 
 def _consent_csp(policy: str, redirect_uri: str) -> str:
     """The consent page may not be framed (clickjacking: ASVS V10.7, `frame-ancestors 'none'`), and its form
@@ -920,12 +1035,14 @@ async def _read_body(request) -> bytes:
 async def _form(request) -> dict:
     """application/x-www-form-urlencoded (RFC 6749 §3.2); a parameter twice is an error."""
     from urllib.parse import parse_qsl
+
     ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
     if ctype != "application/x-www-form-urlencoded":
         raise OAuthError("invalid_request", "the body must be application/x-www-form-urlencoded")
     try:
-        pairs = parse_qsl((await _read_body(request)).decode("utf-8"), keep_blank_values=True,
-                          strict_parsing=False, max_num_fields=32)
+        pairs = parse_qsl(
+            (await _read_body(request)).decode("utf-8"), keep_blank_values=True, strict_parsing=False, max_num_fields=32
+        )
     except (UnicodeDecodeError, ValueError):
         raise OAuthError("invalid_request", "the body cannot be read") from None
     out: dict = {}
@@ -958,7 +1075,8 @@ def add_routes(auth, r) -> None:
     def limited(request: Request, bucket: str) -> Optional[str]:
         ip = auth.client_ip(request)
         from .security import ip_bucket
-        if not auth.rl.allow((bucket, ip_bucket(ip)), REQUESTS_PER_IP_MINUTE, 60):   # IPv6 per /64, like `_rate_ok`
+
+        if not auth.rl.allow((bucket, ip_bucket(ip)), REQUESTS_PER_IP_MINUTE, 60):  # IPv6 per /64, like `_rate_ok`
             auth._rejected(None, ip, bucket + "_ratelimit", login=False)
             return None
         return ip or ""
@@ -972,7 +1090,6 @@ def add_routes(auth, r) -> None:
     def as_metadata(request: Request):
         return JSONResponse(srv.metadata(), headers={"Cache-Control": "max-age=300"})
 
-
     @r.get("/.well-known/oauth-protected-resource")
     @r.get("/.well-known/oauth-protected-resource/{rest:path}")
     def pr_metadata(request: Request, rest: str = ""):
@@ -985,7 +1102,6 @@ def add_routes(auth, r) -> None:
         if wanted is None or wanted not in srv.resources():
             return JSONResponse({"error": "not_found"}, status_code=404)
         return JSONResponse(srv.resource_metadata(wanted), headers={"Cache-Control": "max-age=300"})
-
 
     # --- registration ---
     @r.post("/auth/oauth/register")
@@ -1003,7 +1119,6 @@ def add_routes(auth, r) -> None:
         except OAuthError as e:
             return error_json(e)
         return JSONResponse(out, status_code=201, headers={"Pragma": "no-cache"})
-
 
     # --- authorization ---
     @r.get("/auth/oauth/authorize")
@@ -1028,22 +1143,30 @@ def add_routes(auth, r) -> None:
                 # Unknown client or redirect URI: never redirect there (RFC 6749 §4.1.2.1).
                 auth.audit("oauth_authorize_denied", None, ip, f"error={e.error}")
                 return page_error(request, 400, auth.t("oauth.invalid_request", reason=e.description))
-            auth.audit("oauth_authorize_denied", None, ip,
-                       f"client={_detail(q.get('client_id'))} error={e.error}")
-            return RedirectResponse(srv.redirect_url(e.redirect_uri, error=e.error,  # type: ignore[attr-defined]
-                                                     error_description=e.description,
-                                                     state=e.state), 303)  # type: ignore[attr-defined]
+            auth.audit("oauth_authorize_denied", None, ip, f"client={_detail(q.get('client_id'))} error={e.error}")
+            return RedirectResponse(
+                srv.redirect_url(
+                    e.redirect_uri,  # type: ignore[attr-defined]
+                    error=e.error,
+                    error_description=e.description,
+                    state=e.state,  # type: ignore[attr-defined]
+                ),
+                303,
+            )
         # ADR-14: who opened this request — the person's browser itself (`none`) or a page (`cross-site`, …). Kept with
         # the request: the sign-in and reauth round trips in between are same-origin and say nothing about the start.
         params["fetch_site"] = (request.headers.get("sec-fetch-site") or "").strip().lower()[:20]
         rid, browser = srv.begin(client, params)
-        auth.audit("oauth_authorize", None, ip,
-                   f"client={client['client_id']} resource={_detail(params['resource'])} "
-                   f"fetch_site={_detail(params['fetch_site'])}")
+        auth.audit(
+            "oauth_authorize",
+            None,
+            ip,
+            f"client={client['client_id']} resource={_detail(params['resource'])} "
+            f"fetch_site={_detail(params['fetch_site'])}",
+        )
         resp = RedirectResponse(auth.browser_path(request, "/auth/oauth/consent") + "?txn=" + rid, 303)
         auth._set_flow_cookie(resp, FLOW, browser, REQUEST_TTL_SEC)
         return resp
-
 
     def _req(request: Request, txn: str):
         return srv.pending(txn, request.cookies.get(auth.flow_cookie_name(FLOW)) or "")
@@ -1053,10 +1176,11 @@ def add_routes(auth, r) -> None:
         req = _req(request, txn)
         if req is None:
             return page_error(request, 400, auth.t("oauth.expired"))
-        user = auth.session_user(request)        # a full session — never an API key, never a half sign-in
+        user = auth.session_user(request)  # a full session — never an API key, never a half sign-in
         if not user:
             nxt = auth.browser_path(request, "/auth/oauth/consent") + "?txn=" + txn
             from urllib.parse import quote
+
             return RedirectResponse(f"{auth.browser_path(request, cfg.login_path)}?next={quote(nxt, safe='')}", 303)
         # B-12: allowing a program is a new, lasting way in (a refresh token lives for days) — the same
         # freshness as a new passkey or API key. A stale session confirms first and comes back here.
@@ -1075,28 +1199,41 @@ def add_routes(auth, r) -> None:
             # A page that hands over with a meta refresh, not a 303: this GET is often the end of a redirect chain that
             # began with the sign-in or reauth FORM, and Chrome checks every redirect after a form submission against
             # that page's `form-action` — which names no loopback address (measured with Claude Code, ADR-14).
-            resp = auth.render_page("oauth_return", request=request, user=user, url=url,
-                                    client_name=req["client"]["name"])
+            resp = auth.render_page(
+                "oauth_return", request=request, user=user, url=url, client_name=req["client"]["name"]
+            )
             auth._delete_flow_cookie(resp, FLOW)
             return resp
         p = req["params"]
         host, port, _ = loopback_uri(p["redirect_uri"]) or ("?", None, "")
         access_ttl, idle, max_age = srv._lifetimes()
         resp = auth.render_page(
-            "oauth_consent", request=request, user=user, txn=txn,
-            client_name=req["client"]["name"], client_id=req["client"]["client_id"],
-            redirect_host=host + (f":{port}" if port else ""), resource=p["resource"],
-            resource_name=auth._forward_app(p["resource"])["name"], scope=p["scope"].split(),
-            offline="offline_access" in p["scope"].split(), access_minutes=access_ttl // 60,
-            idle_days=idle // 86400, max_days=(max_age or 0) // 86400,
+            "oauth_consent",
+            request=request,
+            user=user,
+            txn=txn,
+            client_name=req["client"]["name"],
+            client_id=req["client"]["client_id"],
+            redirect_host=host + (f":{port}" if port else ""),
+            resource=p["resource"],
+            resource_name=auth._forward_app(p["resource"])["name"],
+            scope=p["scope"].split(),
+            offline="offline_access" in p["scope"].split(),
+            access_minutes=access_ttl // 60,
+            idle_days=idle // 86400,
+            max_days=(max_age or 0) // 86400,
             # The app frame of T-91 for the application the program asks for (`forward_apps[host]`, when it has one).
-            **({"frame": frame} if cfg.topbar_enabled and (frame := auth._frame_of(urlsplit(p["resource"]).hostname))
-               else {}))
-        resp.headers["Content-Security-Policy"] = _consent_csp(resp.headers.get("content-security-policy", ""),
-                                                               p["redirect_uri"])
+            **(
+                {"frame": frame}
+                if cfg.topbar_enabled and (frame := auth._frame_of(urlsplit(p["resource"]).hostname))
+                else {}
+            ),
+        )
+        resp.headers["Content-Security-Policy"] = _consent_csp(
+            resp.headers.get("content-security-policy", ""), p["redirect_uri"]
+        )
         resp.headers["X-Frame-Options"] = "DENY"
         return resp
-
 
     @r.post("/auth/oauth/consent")
     async def consent_answer(request: Request):
@@ -1125,7 +1262,6 @@ def add_routes(auth, r) -> None:
         auth._delete_flow_cookie(resp, FLOW)
         return resp
 
-
     # --- token and revocation ---
     @r.post("/auth/oauth/token")
     async def token(request: Request):
@@ -1141,7 +1277,6 @@ def add_routes(auth, r) -> None:
             return error_json(e)
         return JSONResponse(out, headers={"Pragma": "no-cache"})
 
-
     @r.post("/auth/oauth/revoke")
     async def revoke(request: Request):
         ip = limited(request, "oauth_revoke")
@@ -1152,7 +1287,6 @@ def add_routes(auth, r) -> None:
         except OAuthError as e:
             return error_json(e)
         return Response(status_code=200)
-
 
     # --- services (T-60, ADR-13) ---
     if srv.services is not None:
@@ -1174,7 +1308,6 @@ def add_routes(auth, r) -> None:
                 return error_json(e)
             return JSONResponse(out, status_code=201, headers={"Pragma": "no-cache", "Cache-Control": "no-store"})
 
-
         @r.post("/auth/oauth/service/keys")
         async def service_key(request: Request):
             ip = limited(request, "oauth_token")
@@ -1189,7 +1322,6 @@ def add_routes(auth, r) -> None:
                 return error_json(e)
             return JSONResponse(out, headers={"Pragma": "no-cache", "Cache-Control": "no-store"})
 
-
         # Self-service: the services that act as the signed-in person. Managed from an interactive session only —
         # never with an API key, an access token or an app password (`session_user`).
         @r.get("/auth/oauth/services")
@@ -1199,18 +1331,17 @@ def add_routes(auth, r) -> None:
                 raise HTTPException(401)
             return auth.list_service_clients(int(user["id"]))
 
-
         @r.post("/auth/oauth/services/pairing")
         async def own_service_pairing(request: Request):
             # B-12: a service is a new, lasting way in — only from a fresh confirmation, like an API key.
             user = auth._require_fresh(request)
             b = await auth.json_body(request)
             try:
-                return auth.create_service_pairing(int(user["id"]), name=b.get("name"),
-                                                   resources=b.get("resources"), roles=b.get("roles"))
+                return auth.create_service_pairing(
+                    int(user["id"]), name=b.get("name"), resources=b.get("resources"), roles=b.get("roles")
+                )
             except ConfigError as e:
                 raise HTTPException(400, auth.t("api.invalid", reason=str(e)))
-
 
         @r.post("/auth/oauth/services/{client_id}/revoke")
         async def own_service_revoke(request: Request, client_id: str):
@@ -1222,9 +1353,9 @@ def add_routes(auth, r) -> None:
                 raise HTTPException(404, auth.t("api.not_found"))
             return {"ok": True}
 
-
     # --- pairing consent (ADR-14) ---
     if cfg.oauth_pairing_consent_enabled:
+
         @r.post("/auth/oauth/pairing")
         async def own_pairing_create(request: Request):
             # Only the account itself, from its own fresh browser session (CSRF in `json_body`): the code is a consent
@@ -1235,10 +1366,11 @@ def add_routes(auth, r) -> None:
                 out = srv.issue_consent_pairing(user, b.get("resource"), auth.client_ip(request))
             except OAuthError as e:
                 # The account page reads `detail`, like every other route of it.
-                raise HTTPException(e.status, auth.t("oauth.too_many") if e.status == 429
-                                    else auth.t("api.invalid", reason=e.description)) from None
+                raise HTTPException(
+                    e.status,
+                    auth.t("oauth.too_many") if e.status == 429 else auth.t("api.invalid", reason=e.description),
+                ) from None
             return JSONResponse(out, status_code=201, headers={"Pragma": "no-cache", "Cache-Control": "no-store"})
-
 
         @r.post("/auth/oauth/pairing/redeem")
         async def own_pairing_redeem(request: Request):
@@ -1256,7 +1388,6 @@ def add_routes(auth, r) -> None:
                 return error_json(e)
             return JSONResponse(out, headers={"Pragma": "no-cache", "Cache-Control": "no-store"})
 
-
     # --- own devices (account page) ---
     @r.post("/auth/oauth/devices/{grant_id}/revoke")
     async def device_revoke(request: Request, grant_id: int):
@@ -1273,4 +1404,3 @@ def add_routes(auth, r) -> None:
         if "application/json" in (request.headers.get("accept") or ""):
             return JSONResponse({"ok": True})
         return RedirectResponse(auth.browser_path(request, "/auth/account"), 303)
-

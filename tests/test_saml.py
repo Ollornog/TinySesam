@@ -4,6 +4,7 @@ ACS flow with a forged client (no real signed assertion needed); metadata with a
 # This suite tests the SAML path — without python3-saml there is nothing to test. The promise
 # lives here and not in the runner: only the suite itself knows what it needs.
 from voraussetzung import braucht_modul  # noqa: E402
+
 braucht_modul("onelogin", extra="saml")
 import os
 import tempfile
@@ -16,7 +17,7 @@ def ok(name):
     print(f"  ✓ {name}")
 
 
-DUMMY_CERT = "MIID...dummy...cert"   # merely non-empty; the fake does not test real signature verification
+DUMMY_CERT = "MIID...dummy...cert"  # merely non-empty; the fake does not test real signature verification
 
 
 class FakeSAML:
@@ -26,8 +27,7 @@ class FakeSAML:
 
     def login_url(self, req, base, return_to="/"):
         self.contexts.append(req)
-        return (f"https://idp.example.com/sso?SAMLRequest=abc&RelayState={return_to}",
-                "_authnreq-id-4711")
+        return (f"https://idp.example.com/sso?SAMLRequest=abc&RelayState={return_to}", "_authnreq-id-4711")
 
     def process(self, req, base, request_id=""):
         # The stand-in represents the real client AFTER a successful check — the comparison of
@@ -45,12 +45,24 @@ class FakeSAML:
 
 def build(**cfgkw):
     db = os.path.join(tempfile.mkdtemp(), "t.db")
-    auth = TinySesam(TinySesamConfig(
-        db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-        csrf_enabled=False, base_url=cfgkw.pop("base_url", "https://app.example.com"),
-        saml_enabled=True, saml_idp_sso_url="https://idp.example.com/sso",
-        saml_idp_x509cert=DUMMY_CERT, saml_attr_email="email", saml_attr_name="displayName",
-        saml_attr_groups="groups", **cfgkw))
+    auth = TinySesam(
+        TinySesamConfig(
+            db_path=db,
+            rp_name="Test",
+            passkey_enabled=False,
+            oidc_enabled=False,
+            cookie_secure=False,
+            csrf_enabled=False,
+            base_url=cfgkw.pop("base_url", "https://app.example.com"),
+            saml_enabled=True,
+            saml_idp_sso_url="https://idp.example.com/sso",
+            saml_idp_x509cert=DUMMY_CERT,
+            saml_attr_email="email",
+            saml_attr_name="displayName",
+            saml_attr_groups="groups",
+            **cfgkw,
+        )
+    )
     app = FastAPI()
     app.include_router(auth.router())
 
@@ -75,8 +87,7 @@ assert "RelayState=/secret" in r.headers["location"]
 ok("Login page shows SAML button; /auth/saml/login → redirect to the IdP (RelayState=next)")
 
 # ---------- ACS: verified assertion → create user + logged in ----------
-auth.saml = FakeSAML(nameid="alice", attrs={"email": ["alice@corp"], "displayName": ["Alice"],
-                                            "groups": ["staff"]})
+auth.saml = FakeSAML(nameid="alice", attrs={"email": ["alice@corp"], "displayName": ["Alice"], "groups": ["staff"]})
 r = c.post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/secret"}, follow_redirects=False)
 assert r.status_code == 303 and r.headers["location"] == "/secret", r.headers.get("location")
 assert c.get("/secret", headers=JSON).json() == {"u": "alice"}
@@ -106,6 +117,7 @@ os.remove(db)
 # ---------- real SP metadata via onelogin ----------
 db, auth, app = build()
 from tinysesam.saml_ import SAMLClient
+
 md = SAMLClient(auth.cfg).metadata("https://app.example.com")
 assert "EntityDescriptor" in md and "app.example.com/auth/saml/acs" in md
 # via the route
@@ -179,7 +191,7 @@ db, auth, app = build(admin_identifiers=["boss@example.com"])
 auth.saml = FakeSAML(nameid="attacker", attrs={"email": ["boss@example.com"]})
 c = TestClient(app)
 r = c.post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"}, follow_redirects=False)
-assert r.status_code == 303, r.status_code          # the sign-in itself remains allowed
+assert r.status_code == 303, r.status_code  # the sign-in itself remains allowed
 u = auth.store.get_user_by_name("attacker")
 assert u is not None and not u["is_admin"], dict(u) if u else None
 assert not auth.admin_exists(), "the instance now has an admin — via an assertion attribute"
@@ -191,8 +203,7 @@ os.remove(db)
 db, auth, app = build(admin_identifiers=["boss"], saml_auto_create=False)
 uid = auth.create_user("boss", email="boss@example.com")
 auth.saml = FakeSAML(nameid="boss", attrs={"email": ["boss@example.com"]})
-r = TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"},
-                         follow_redirects=False)
+r = TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"}, follow_redirects=False)
 assert r.status_code == 303, r.status_code
 assert auth.get_user(uid)["is_admin"], "the documented bootstrap path via the name is closed"
 ok("... the allowlist NAME of a previously created account still promotes")
@@ -209,11 +220,11 @@ c = TestClient(app)
 assert c.post("/auth/saml/acs", data={"SAMLResponse": "x"}, follow_redirects=False).status_code == 303
 mallory = auth.store.get_user_by_name("mallory")
 assert not mallory["email_verified"], "SAML creates with a proof the assertion never carries"
-assert c.post("/auth/pin/set", json={"pin": "246813"}).status_code == 200   # own session
+assert c.post("/auth/pin/set", json={"pin": "246813"}).status_code == 200  # own session
 c.get("/auth/logout")
 c.cookies.clear()
 r = c.post("/auth/pin", data={"username": "mallory", "pin": "246813"}, follow_redirects=False)
-assert r.status_code == 303, r.status_code                   # the PIN login itself works
+assert r.status_code == 303, r.status_code  # the PIN login itself works
 assert not auth.get_user(mallory["id"])["is_admin"], "first admin via the second hop"
 assert not auth.admin_exists()
 ok("B-bypass-1: ... a second factor set up by oneself does not promote the address either")
@@ -230,29 +241,30 @@ os.remove(db)
 db, auth, app = build(admin_identifiers=["boss@example.com"])
 uid = auth.create_user("attacker", email="boss@example.com")
 assert auth.store.get_user(uid)["email_verified"] == 1, "precondition: the account is proven"
-auth._FEDERATED_FACTORS = ()                 # lock 2 detached
+auth._FEDERATED_FACTORS = ()  # lock 2 detached
 auth.saml = FakeSAML(nameid="attacker", attrs={"email": ["boss@example.com"]})
-assert TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x"},
-                            follow_redirects=False).status_code == 303
-assert not auth.get_user(uid)["is_admin"], \
-    "the ACS route no longer passes on \"no proof\" — SAML promotes again"
-ok("B-bypass-10: lock 1 alone — the ACS route passes on \"no proof\" (without FEDERATED_FACTORS)")
+assert TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x"}, follow_redirects=False).status_code == 303
+assert not auth.get_user(uid)["is_admin"], 'the ACS route no longer passes on "no proof" — SAML promotes again'
+ok('B-bypass-10: lock 1 alone — the ACS route passes on "no proof" (without FEDERATED_FACTORS)')
 # Control: without the pass-through the same note promotes immediately — this measures that above
 # the route REALLY decided.
-assert auth._maybe_promote_admin(auth.get_user(uid), factor="saml") is True, \
+assert auth._maybe_promote_admin(auth.get_user(uid), factor="saml") is True, (
     "even without both locks nothing promotes — then the check above measures nothing"
+)
 ok("... control: without both locks the note on the account promotes immediately")
 os.remove(db)
 
 # Lock 2 alone: without the route, directly at the source. A caller that simply forgets the proof
 # (`email_confirmed=None`) must not promote via a federated factor.
 db, auth, app = build(admin_identifiers=["boss@example.com"])
-uid = auth.create_user("attacker", email="boss@example.com")     # proof on the account: yes
-assert auth._maybe_promote_admin(auth.get_user(uid), factor="saml") is False, \
+uid = auth.create_user("attacker", email="boss@example.com")  # proof on the account: yes
+assert auth._maybe_promote_admin(auth.get_user(uid), factor="saml") is False, (
     "the 'saml' factor no longer requires an explicit proof"
+)
 ok("B-bypass-10: lock 2 alone — the 'saml' factor does not promote without an explicit proof")
-assert auth._maybe_promote_admin(auth.get_user(uid), email_confirmed=True, factor="saml") is True, \
+assert auth._maybe_promote_admin(auth.get_user(uid), email_confirmed=True, factor="saml") is True, (
     "even with proof the factor does not promote — then the check above measures nothing"
+)
 ok("... control: with an explicit proof the same call promotes")
 os.remove(db)
 
@@ -262,8 +274,9 @@ os.remove(db)
 # `saml_email_trusted=True`: only then do address and address-name get into the account at all (the
 # default does not use them, see below).
 for was, nameid, attrs in (
-        ("whose Address local already Identifier is", "eve", {"email": ["chef@example.com"]}),
-        ("whose Name local already Address is", "chef@example.com", {"email": ["eve@example.com"]})):
+    ("whose Address local already Identifier is", "eve", {"email": ["chef@example.com"]}),
+    ("whose Name local already Address is", "chef@example.com", {"email": ["eve@example.com"]}),
+):
     db, auth, app = build(saml_email_trusted=True)
     local = auth.create_user("chef", password="local12345", email="chef@example.com")
     auth.saml = FakeSAML(nameid=nameid, attrs=attrs)
@@ -271,8 +284,9 @@ for was, nameid, attrs in (
     assert r.status_code == 403, f"HTTP {r.status_code} — 303 would be an occupied identifier, 500 a defect"
     assert auth.store.get_user_by_name(nameid) is None, "the account was created despite the rejection"
     assert (auth.find_user("chef@example.com") or {})["id"] == local, "the identifier was taken over"
-    assert any(z["event"] == "saml_ident_taken" for z in auth.store.recent_audit(20)), \
+    assert any(z["event"] == "saml_ident_taken" for z in auth.store.recent_audit(20)), (
         "no audit entry — the rejection is invisible"
+    )
     ok(f"R4-12: a SAML identity, {was}, creates no account (403, no 500)")
     os.remove(db)
 
@@ -291,7 +305,7 @@ os.remove(db)
 # `Remote-User` the identifier of the real owner.
 db, auth, app = build(admin_identifiers=["chef@example.com"])
 local = auth.create_user("chef", password="local12345", email="chef@example.com")
-auth.saml = FakeSAML(nameid="chef＠example.com", attrs={"email": ["chef@example.com"]})   # Vollbreite
+auth.saml = FakeSAML(nameid="chef＠example.com", attrs={"email": ["chef@example.com"]})  # Vollbreite
 r = TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x"}, follow_redirects=False)
 new = [u for u in auth.store.list_users() if u["id"] != local]
 assert r.status_code == 303 and len(new) == 1, (r.status_code, [dict(u) for u in new])
@@ -301,8 +315,7 @@ ok("saml_email_trusted=False: address not used, `@` name (also `＠`) → substi
 os.remove(db)
 db, auth, app = build(saml_email_trusted=True)
 auth.saml = FakeSAML(nameid="bee@corp.example", attrs={"email": ["bee@corp.example"]})
-assert TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x"},
-                            follow_redirects=False).status_code == 303
+assert TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x"}, follow_redirects=False).status_code == 303
 process = auth.store.get_user_by_name("bee@corp.example")
 assert process is not None and process["email"] == "bee@corp.example" and process["email_verified"], process
 ok("saml_email_trusted=True: name and address from the assertion, the address counts as proven")
@@ -317,8 +330,7 @@ os.remove(db)
 db16, auth16, app16 = build()
 auth16.saml = FakeSAML()
 c16 = TestClient(app16)
-FOREIGN = {"X-Forwarded-Proto": "http", "X-Forwarded-Host": "attacker.example",
-         "Host": "attacker.example"}
+FOREIGN = {"X-Forwarded-Proto": "http", "X-Forwarded-Host": "attacker.example", "Host": "attacker.example"}
 
 auth16.saml.contexts.clear()
 c16.get("/auth/saml/login", headers=FOREIGN, follow_redirects=False)
@@ -328,8 +340,7 @@ assert _k["https"] == "on", _k
 ok("F-16: the AuthnRequest names the host from base_url, not the one from the header")
 
 auth16.saml.contexts.clear()
-c16.post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"}, headers=FOREIGN,
-         follow_redirects=False)
+c16.post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"}, headers=FOREIGN, follow_redirects=False)
 _k = auth16.saml.contexts[-1]
 assert _k["http_host"] == "app.example.com", f"foreign host at the ACS: {_k}"
 ok("F-16: …and the ACS computes its own address the same way")
@@ -352,7 +363,8 @@ assert _kb["script_name"] == "/sso/auth/saml/login", _kb
 ok("F-16: the subpath from base_url is in the computed self address")
 
 # And it is not appended twice if it is already in the path (ASGI mount).
-from tinysesam.saml_ import request_context                                # noqa: E402
+from tinysesam.saml_ import request_context  # noqa: E402
+
 _direct = request_context("https://app.example.com/sso", "/sso/auth/saml/acs")
 assert _direct["script_name"] == "/sso/auth/saml/acs", _direct
 ok("F-16: …and not twice if it is already in the path")
@@ -370,8 +382,7 @@ c11 = TestClient(app11)
 
 def _saml_sign_in(auth, app, nameid, attrs):
     auth.saml = FakeSAML(nameid=nameid, attrs=attrs)
-    return TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"},
-                                follow_redirects=False)
+    return TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"}, follow_redirects=False)
 
 
 # (1) A new account is bound to the NameID.
@@ -393,14 +404,17 @@ ok("F-11: a foreign NameID under an old name is rejected")
 
 # (4) `saml_attr_id`: if the IdP sends transient NameIDs, an attribute binds.
 db11b, auth11b, app11b = build(saml_attr_username="uid", saml_attr_id="employeeNumber")
-assert _saml_sign_in(auth11b, app11b, "transient-4711",
-                      {"uid": ["bob"], "employeeNumber": ["p-0815"]}).status_code == 303
+assert (
+    _saml_sign_in(auth11b, app11b, "transient-4711", {"uid": ["bob"], "employeeNumber": ["p-0815"]}).status_code == 303
+)
 _uid_b = auth11b.store.get_user_by_name("bob")["id"]
-assert auth11b.store.get_federated_identifier("saml", _uid_b) == "p-0815", \
+assert auth11b.store.get_federated_identifier("saml", _uid_b) == "p-0815", (
     "the transient NameID was bound instead of the attribute"
+)
 # On the next login the NameID is a different one — the attribute stays.
-assert _saml_sign_in(auth11b, app11b, "transient-9999",
-                      {"uid": ["bob"], "employeeNumber": ["p-0815"]}).status_code == 303
+assert (
+    _saml_sign_in(auth11b, app11b, "transient-9999", {"uid": ["bob"], "employeeNumber": ["p-0815"]}).status_code == 303
+)
 assert auth11b.store.get_user_by_name("bob")["id"] == _uid_b
 ok("F-11: saml_attr_id binds the attribute — a transient NameID changes on every login")
 
@@ -415,29 +429,33 @@ db22, auth22, app22 = build(saml_allowed_groups=["staff"])
 auth22.set_security("rate_limit_max", 3)
 c22 = TestClient(app22)
 auth22.saml = FakeSAML(nameid="eve", attrs={"groups": ["extern"]})
-_reply22 = [c22.post("/auth/saml/acs", data={"SAMLResponse": "x"}, follow_redirects=False).status_code
-           for _ in range(5)]
+_reply22 = [
+    c22.post("/auth/saml/acs", data={"SAMLResponse": "x"}, follow_redirects=False).status_code for _ in range(5)
+]
 assert _reply22[:3] == [403, 403, 403] and _reply22[3:] == [429, 429], _reply22
 ok("F-22: the ACS is rate-limited (after rate_limit_max → 429, before the signature check)")
 _z22 = auth22.store.recent_audit(50)
-assert any(z["event"] == "saml_denied" and z["username"] == "eve" and "reason=group" in (z["detail"] or "")
-           and z["ip"] for z in _z22), [dict(z) for z in _z22][:5]
+assert any(
+    z["event"] == "saml_denied" and z["username"] == "eve" and "reason=group" in (z["detail"] or "") and z["ip"]
+    for z in _z22
+), [dict(z) for z in _z22][:5]
 ok("F-22: group rejection → audit line saml_denied with reason and IP")
 os.remove(db22)
 
 db22b, auth22b, app22b = build(saml_auto_create=False)
 auth22b.saml = FakeSAML(nameid="unbekannt", attrs={})
-assert TestClient(app22b).post("/auth/saml/acs", data={"SAMLResponse": "x"},
-                               follow_redirects=False).status_code == 403
-assert any(z["event"] == "saml_denied" and "reason=no_account" in (z["detail"] or "")
-           for z in auth22b.store.recent_audit(20))
+assert TestClient(app22b).post("/auth/saml/acs", data={"SAMLResponse": "x"}, follow_redirects=False).status_code == 403
+assert any(
+    z["event"] == "saml_denied" and "reason=no_account" in (z["detail"] or "") for z in auth22b.store.recent_audit(20)
+)
 _uid22 = auth22b.create_user("gesperrt")
 auth22b.store._exec("UPDATE users SET disabled=1 WHERE id=?", (_uid22,))
 auth22b.saml = FakeSAML(nameid="gesperrt", attrs={})
-assert TestClient(app22b).post("/auth/saml/acs", data={"SAMLResponse": "x"},
-                               follow_redirects=False).status_code == 403
-assert any(z["event"] == "saml_denied" and z["username"] == "gesperrt"
-           and "reason=account_locked" in (z["detail"] or "") for z in auth22b.store.recent_audit(20))
+assert TestClient(app22b).post("/auth/saml/acs", data={"SAMLResponse": "x"}, follow_redirects=False).status_code == 403
+assert any(
+    z["event"] == "saml_denied" and z["username"] == "gesperrt" and "reason=account_locked" in (z["detail"] or "")
+    for z in auth22b.store.recent_audit(20)
+)
 auth22b.saml = FakeSAML(valid=False)
 assert TestClient(app22b).post("/auth/saml/acs", data={"SAMLResponse": "x"}).status_code == 400
 assert any(z["event"] == "saml_invalid" for z in auth22b.store.recent_audit(20))
@@ -448,17 +466,22 @@ os.remove(db22b)
 # Measured against REAL python3-saml with a really signed assertion: only this proves that
 # the switch in the settings also arrives where the signature is checked.
 from onelogin.saml2.settings import OneLogin_Saml2_Settings  # noqa: E402
-from tinysesam.saml_ import SAMLClient, request_context       # noqa: E402
+from tinysesam.saml_ import SAMLClient, request_context  # noqa: E402
 
-_cfg21 = TinySesamConfig(db_path=":memory:", saml_enabled=True, passkey_enabled=False,
-                         saml_idp_sso_url="https://idp.example.com/sso",
-                         saml_idp_x509cert=DUMMY_CERT, base_url="https://app.example.com")
-_st21 = OneLogin_Saml2_Settings(SAMLClient(_cfg21).settings("https://app.example.com"),
-                                sp_validation_only=True)
+_cfg21 = TinySesamConfig(
+    db_path=":memory:",
+    saml_enabled=True,
+    passkey_enabled=False,
+    saml_idp_sso_url="https://idp.example.com/sso",
+    saml_idp_x509cert=DUMMY_CERT,
+    base_url="https://app.example.com",
+)
+_st21 = OneLogin_Saml2_Settings(SAMLClient(_cfg21).settings("https://app.example.com"), sp_validation_only=True)
 assert _st21.get_security_data().get("rejectDeprecatedAlgorithm") is True, _st21.get_security_data()
 ok("F-21: rejectDeprecatedAlgorithm is set in the effective python3-saml settings")
 
 import importlib.util as _ilu21  # noqa: E402
+
 if _ilu21.find_spec("cryptography") and _ilu21.find_spec("lxml"):
     import base64 as _b64
     import datetime as _dt
@@ -473,12 +496,17 @@ if _ilu21.find_spec("cryptography") and _ilu21.find_spec("lxml"):
     _key_name = _rsa.generate_private_key(public_exponent=65537, key_size=2048)
     _now = _dt.datetime.now(_dt.timezone.utc)
     _name = _x509.Name([_x509.NameAttribute(_NameOID.COMMON_NAME, "idp.example.com")])
-    _cert = (_x509.CertificateBuilder().subject_name(_name).issuer_name(_name)
-             .public_key(_key_name.public_key()).serial_number(1)
-             .not_valid_before(_now - _dt.timedelta(days=1))
-             .not_valid_after(_now + _dt.timedelta(days=30)).sign(_key_name, _hashes.SHA256()))
-    _key_pem = _key_name.private_bytes(_ser.Encoding.PEM, _ser.PrivateFormat.PKCS8,
-                                         _ser.NoEncryption()).decode()
+    _cert = (
+        _x509.CertificateBuilder()
+        .subject_name(_name)
+        .issuer_name(_name)
+        .public_key(_key_name.public_key())
+        .serial_number(1)
+        .not_valid_before(_now - _dt.timedelta(days=1))
+        .not_valid_after(_now + _dt.timedelta(days=30))
+        .sign(_key_name, _hashes.SHA256())
+    )
+    _key_pem = _key_name.private_bytes(_ser.Encoding.PEM, _ser.PrivateFormat.PKCS8, _ser.NoEncryption()).decode()
     _cert_pem = _cert.public_bytes(_ser.Encoding.PEM).decode()
     _BASE, _IDP = "https://app.example.com", "https://idp.example.com/sso"
     _ACS, _SP = _BASE + "/auth/saml/acs", _BASE + "/auth/saml/metadata"
@@ -490,37 +518,50 @@ if _ilu21.find_spec("cryptography") and _ilu21.find_spec("lxml"):
             '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" '
             'xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_r21" Version="2.0" '
             f'IssueInstant="{prior}" Destination="{_ACS}" InResponseTo="{rid}">'
-            f'<saml:Issuer>{_IDP}</saml:Issuer><samlp:Status><samlp:StatusCode '
+            f"<saml:Issuer>{_IDP}</saml:Issuer><samlp:Status><samlp:StatusCode "
             'Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>'
             f'<saml:Assertion ID="{aid}" Version="2.0" IssueInstant="{prior}"><saml:Issuer>{_IDP}</saml:Issuer>'
-            '<saml:Subject><saml:NameID>alice</saml:NameID><saml:SubjectConfirmation '
+            "<saml:Subject><saml:NameID>alice</saml:NameID><saml:SubjectConfirmation "
             'Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData '
             f'NotOnOrAfter="{after}" Recipient="{_ACS}" InResponseTo="{rid}"/></saml:SubjectConfirmation>'
             f'</saml:Subject><saml:Conditions NotBefore="{prior}" NotOnOrAfter="{after}">'
-            f'<saml:AudienceRestriction><saml:Audience>{_SP}</saml:Audience></saml:AudienceRestriction>'
+            f"<saml:AudienceRestriction><saml:Audience>{_SP}</saml:Audience></saml:AudienceRestriction>"
             f'</saml:Conditions><saml:AuthnStatement AuthnInstant="{prior}" SessionIndex="_s21">'
-            '<saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:'
-            'Password</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>'
+            "<saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:"
+            "Password</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>"
             '<saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>'
-            'alice@example.com</saml:AttributeValue></saml:Attribute></saml:AttributeStatement>'
-            '</saml:Assertion></samlp:Response>')
+            "alice@example.com</saml:AttributeValue></saml:Attribute></saml:AttributeStatement>"
+            "</saml:Assertion></samlp:Response>"
+        )
         doc = _etree.fromstring(xml.encode())
         claim = doc.find("{urn:oasis:names:tc:SAML:2.0:assertion}Assertion")
-        doc.replace(claim, _etree.fromstring(_Utils.add_sign(
-            _etree.tostring(claim), _key_pem, _cert_pem, sign_algorithm=sig, digest_algorithm=dig)))
+        doc.replace(
+            claim,
+            _etree.fromstring(
+                _Utils.add_sign(_etree.tostring(claim), _key_pem, _cert_pem, sign_algorithm=sig, digest_algorithm=dig)
+            ),
+        )
         return _b64.b64encode(_etree.tostring(doc)).decode()
 
-    _real21 = SAMLClient(TinySesamConfig(
-        db_path=":memory:", saml_enabled=True, passkey_enabled=False, saml_idp_sso_url=_IDP,
-        saml_idp_x509cert="".join(_cert_pem.strip().splitlines()[1:-1]), base_url=_BASE))
+    _real21 = SAMLClient(
+        TinySesamConfig(
+            db_path=":memory:",
+            saml_enabled=True,
+            passkey_enabled=False,
+            saml_idp_sso_url=_IDP,
+            saml_idp_x509cert="".join(_cert_pem.strip().splitlines()[1:-1]),
+            base_url=_BASE,
+        )
+    )
 
     def _check21(sig, dig):
         req = request_context(_BASE, "/auth/saml/acs", form={"SAMLResponse": _signed_response(sig, dig)})
         return _real21.process(req, _BASE, request_id="_req-21")
 
     _good21 = _check21(_K.RSA_SHA256, _K.SHA256)
-    assert _good21 and _good21["nameid"] == "alice", \
+    assert _good21 and _good21["nameid"] == "alice", (
         f"precondition: a SHA-256-signed assertion must pass, otherwise the rest measures nothing: {_good21}"
+    )
     assert _check21(_K.RSA_SHA1, _K.SHA1) is None, "rsa-sha1 + sha1 was accepted"
     assert _check21(_K.RSA_SHA1, _K.SHA256) is None, "rsa-sha1 as signature method was accepted"
     assert _check21(_K.RSA_SHA256, _K.SHA1) is None, "sha1 as digest was accepted"
@@ -530,27 +571,37 @@ if _ilu21.find_spec("cryptography") and _ilu21.find_spec("lxml"):
     # Until H1 the request ID lived only in the flow cookie — and its value is the `InResponseTo` of the
     # response. Whoever had a `SAMLResponse` set the cookie themselves and signed in again until NotOnOrAfter.
     _db_r = os.path.join(tempfile.mkdtemp(), "replay.db")
-    _auth_r = TinySesam(TinySesamConfig(
-        db_path=_db_r, rp_name="Test", passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-        csrf_enabled=False, base_url=_BASE, saml_enabled=True, saml_idp_sso_url=_IDP,
-        saml_idp_x509cert="".join(_cert_pem.strip().splitlines()[1:-1])))
+    _auth_r = TinySesam(
+        TinySesamConfig(
+            db_path=_db_r,
+            rp_name="Test",
+            passkey_enabled=False,
+            oidc_enabled=False,
+            cookie_secure=False,
+            csrf_enabled=False,
+            base_url=_BASE,
+            saml_enabled=True,
+            saml_idp_sso_url=_IDP,
+            saml_idp_x509cert="".join(_cert_pem.strip().splitlines()[1:-1]),
+        )
+    )
     _app_r = FastAPI()
     _app_r.include_router(_auth_r.router())
     assert _auth_r.saml.store is _auth_r.store, "the library's SAML client is built without the store"
 
     def _acs(client, response, cookie):
         client.cookies.set("tinysesam_saml_flow", cookie)
-        return client.post("/auth/saml/acs", data={"SAMLResponse": response, "RelayState": "/"},
-                           follow_redirects=False)
+        return client.post("/auth/saml/acs", data={"SAMLResponse": response, "RelayState": "/"}, follow_redirects=False)
 
     _c = TestClient(_app_r, base_url=_BASE)
     _rid = _c.get("/auth/saml/login?next=/", follow_redirects=False).cookies.get("tinysesam_saml_flow")
     _flow = _auth_r.store.peek_flow("samlreq:" + _rid)
-    assert _rid and isinstance(_flow, dict) and _flow.get("reauth") is False and _flow.get("asked"), \
+    assert _rid and isinstance(_flow, dict) and _flow.get("reauth") is False and _flow.get("asked"), (
         f"the AuthnRequest is not remembered (with reauth=False and the moment it was sent): {_flow}"
+    )
     _resp = _signed_response(_K.RSA_SHA256, _K.SHA256, rid=_rid, aid="_a-h1-1")
     assert _acs(_c, _resp, _rid).status_code == 303, "precondition: the first, requested response signs in"
-    _c2 = TestClient(_app_r, base_url=_BASE)         # the attacker: own browser, cookie set from InResponseTo
+    _c2 = TestClient(_app_r, base_url=_BASE)  # the attacker: own browser, cookie set from InResponseTo
     assert _acs(_c2, _resp, _rid).status_code == 400, "the same SAMLResponse signed in a second time"
     assert _c2.get("/auth/me").status_code == 401
     ok("H1: the same signed SAMLResponse with the cookie set from its InResponseTo → 400 (was a second sign-in)")
@@ -573,14 +624,18 @@ if _ilu21.find_spec("cryptography") and _ilu21.find_spec("lxml"):
     _left = _row["expires_at"] - int(_dt.datetime.now(_dt.timezone.utc).timestamp())
     assert 5 * 60 + 300 - 30 <= _left <= 5 * 60 + 300 + 30, _left
     _auth_r.store._exec("UPDATE flow SET expires_at=1 WHERE key LIKE 'saml%'")
-    assert _auth_r.store.gc_flow() >= 2          # the two accepted assertions
+    assert _auth_r.store.gc_flow() >= 2  # the two accepted assertions
     assert _auth_r.store._one("SELECT COUNT(*) AS n FROM flow WHERE key LIKE 'saml%'")["n"] == 0
     assert _auth_r.store.claim_flow("samlassert:x", 60) and not _auth_r.store.claim_flow("samlassert:x", 60)
-    ok("H1: the assertion ID is kept until NotOnOrAfter + clock drift, gc removes expired entries; claim_flow is one-shot")
+    ok(
+        "H1: the assertion ID is kept until NotOnOrAfter + clock drift, gc removes expired entries; claim_flow is one-shot"
+    )
     os.remove(_db_r)
-else:                                                    # pragma: no cover
-    print("  – F-21 not run against a really signed assertion (cryptography/lxml missing); "
-          "only the settings switch is measured above")
+else:  # pragma: no cover
+    print(
+        "  – F-21 not run against a really signed assertion (cryptography/lxml missing); "
+        "only the settings switch is measured above"
+    )
 
 # ---------- Proof attribute (PO decision 2026-09-25): acts like the switch, also for the first admin ----------
 # Until here a proof travelled in via the ACS only with `saml_email_trusted`. With the attribute
@@ -589,11 +644,10 @@ else:                                                    # pragma: no cover
 for value, should in (("true", True), ("false", False)):
     db, auth, app = build(admin_identifiers=["boss@example.com"], saml_attr_email_verified="email_verified")
     auth.saml = FakeSAML(nameid="bossin", attrs={"email": ["boss@example.com"], "email_verified": [value]})
-    r = TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"},
-                             follow_redirects=False)
+    r = TestClient(app).post("/auth/saml/acs", data={"SAMLResponse": "x", "RelayState": "/"}, follow_redirects=False)
     u = auth.store.get_user_by_name("bossin")
     assert r.status_code == 303 and bool(u["is_admin"]) is should, (value, r.status_code, dict(u))
     os.remove(db)
-ok("Proof attribute \"true\" promotes the allowlist address like the switch, \"false\" does not")
+ok('Proof attribute "true" promotes the allowlist address like the switch, "false" does not')
 
 print("\nSAML OK ✅")

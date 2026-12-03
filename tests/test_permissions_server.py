@@ -1,17 +1,18 @@
 """T-101 (ADR-17 stage S5, server side): an application's permissions travel with the requests to its hosts.
 
-  (a) `apps[id].hosts` — the configuration check: shape, a host in two applications, `permission_scopes` and what they
-      need (an `account`, `apikey_enabled`); a host of `forward_apps` without its own name takes the application's
-  (b) forward auth: `Remote-Permissions` for a host of the application — the union over the account's roles, sorted,
-      joined with `,`; empty for a host of no application and for another application's permissions; the gate token
-      carries the same as `ts_perms`; a change counts at the next request (the proxy path after the token's TTL); a set
-      above `PERMISSIONS_VALUE_MAX` is refused with 403 and a security-log line, never cut
-  (c) `account.json` on an application's host names its permissions; elsewhere `null` — unless `/auth/account.json?app=`
-      names one application of `apps` (T-142): the person's own permissions there, never another account's
-  (d) the permission API: `PUT /auth/api/apps/{id}/permissions` registers (grants nothing), only with an automation key
-      of THIS application's service account and the scope; `GET /auth/api/users/{id}/permissions?app=` reads; a locked,
-      unknown or service account is 404; the read is throttled; the routes exist only with `permission_scopes`
+(a) `apps[id].hosts` — the configuration check: shape, a host in two applications, `permission_scopes` and what they
+    need (an `account`, `apikey_enabled`); a host of `forward_apps` without its own name takes the application's
+(b) forward auth: `Remote-Permissions` for a host of the application — the union over the account's roles, sorted,
+    joined with `,`; empty for a host of no application and for another application's permissions; the gate token
+    carries the same as `ts_perms`; a change counts at the next request (the proxy path after the token's TTL); a set
+    above `PERMISSIONS_VALUE_MAX` is refused with 403 and a security-log line, never cut
+(c) `account.json` on an application's host names its permissions; elsewhere `null` — unless `/auth/account.json?app=`
+    names one application of `apps` (T-142): the person's own permissions there, never another account's
+(d) the permission API: `PUT /auth/api/apps/{id}/permissions` registers (grants nothing), only with an automation key
+    of THIS application's service account and the scope; `GET /auth/api/users/{id}/permissions?app=` reads; a locked,
+    unknown or service account is 404; the read is throttled; the routes exist only with `permission_scopes`
 """
+
 from __future__ import annotations
 
 import base64
@@ -34,8 +35,10 @@ DOCS = "docs.example.com"
 WIKI = "wiki.example.com"
 OTHER = "other.example.com"
 PW = "a long test password 4711"
-MANIFEST = [{"name": "docs.read", "label": {"en": "Read documents"}},
-            {"name": "docs.delete", "label": {"en": "Delete documents"}, "danger": True}]
+MANIFEST = [
+    {"name": "docs.read", "label": {"en": "Read documents"}},
+    {"name": "docs.delete", "label": {"en": "Delete documents"}, "danger": True},
+]
 
 
 def ok(name):
@@ -43,15 +46,35 @@ def ok(name):
 
 
 def build(**over):
-    cfg = dict(lang="en", db_path=os.path.join(tempfile.mkdtemp(), "t.db"), passkey_enabled=False,
-               oidc_enabled=False, cookie_secure=False, base_url=BASE, forward_auth_enabled=True,
-               trusted_redirect_hosts=[DOCS, WIKI, OTHER], apikey_enabled=True, gate_token_enabled=True,
-               available_roles=["docs-reader", "docs-editor", "wiki-editor"],
-               apps={"docs": {"name": {"en": "Documents", "de": "Dokumente"}, "account": "svc-docs", "hosts": [DOCS],
-                              "permissions": MANIFEST,
-                              "permission_scopes": ["permissions:register", "permissions:read"]},
-                     "wiki": {"name": "Wiki", "account": "svc-wiki", "hosts": [WIKI],
-                              "permissions": [{"name": "wiki.edit"}], "permission_scopes": ["permissions:read"]}})
+    cfg = dict(
+        lang="en",
+        db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        base_url=BASE,
+        forward_auth_enabled=True,
+        trusted_redirect_hosts=[DOCS, WIKI, OTHER],
+        apikey_enabled=True,
+        gate_token_enabled=True,
+        available_roles=["docs-reader", "docs-editor", "wiki-editor"],
+        apps={
+            "docs": {
+                "name": {"en": "Documents", "de": "Dokumente"},
+                "account": "svc-docs",
+                "hosts": [DOCS],
+                "permissions": MANIFEST,
+                "permission_scopes": ["permissions:register", "permissions:read"],
+            },
+            "wiki": {
+                "name": "Wiki",
+                "account": "svc-wiki",
+                "hosts": [WIKI],
+                "permissions": [{"name": "wiki.edit"}],
+                "permission_scopes": ["permissions:read"],
+            },
+        },
+    )
     cfg.update(over)
     auth = TinySesam(TinySesamConfig(**cfg))
     app = FastAPI()
@@ -75,8 +98,15 @@ def session_client(auth, app, uid):
 
 
 def forward(app, client, host=DOCS):
-    return client.get("/auth/forward", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": host,
-                                                "X-Forwarded-Uri": "/", "X-Forwarded-Method": "GET"})
+    return client.get(
+        "/auth/forward",
+        headers={
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-Host": host,
+            "X-Forwarded-Uri": "/",
+            "X-Forwarded-Method": "GET",
+        },
+    )
 
 
 def claims_of(auth, response, host=DOCS):
@@ -86,8 +116,16 @@ def claims_of(auth, response, host=DOCS):
 
 # ── (a) ─────────────────────────────────────────────────────────────────────────────────────────────
 APPS = build()[0].cfg.apps
-for bad in ([], ["Docs.example.com"], ["docs.example.com:8443"], ["https://docs.example.com"], ["docs.example.com."],
-            "docs.example.com", [DOCS] * 33, [7]):
+for bad in (
+    [],
+    ["Docs.example.com"],
+    ["docs.example.com:8443"],
+    ["https://docs.example.com"],
+    ["docs.example.com."],
+    "docs.example.com",
+    [DOCS] * 33,
+    [7],
+):
     assert "hosts" in refused(apps={**APPS, "docs": {**APPS["docs"], "hosts": bad}}), bad
 msg = refused(apps={**APPS, "wiki": {**APPS["wiki"], "hosts": [WIKI, DOCS]}})
 assert "both name the host" in msg and DOCS in msg, msg
@@ -99,7 +137,9 @@ assert "apikey_enabled" in refused(apikey_enabled=False)
 plain, _ = build(apps={"docs": {"name": "Documents", "hosts": [DOCS], "permissions": MANIFEST}})
 assert plain._forward_app(DOCS)["name"] == "Documents" and plain._forward_app(OTHER)["name"] == ""
 named, _ = build(forward_apps={DOCS: {"name": "Docs (own)"}})
-assert named._forward_app(DOCS)["name"] == "Docs (own)" and named._forward_app(f"https://{DOCS}/x")["name"] == "Docs (own)"
+assert (
+    named._forward_app(DOCS)["name"] == "Docs (own)" and named._forward_app(f"https://{DOCS}/x")["name"] == "Docs (own)"
+)
 assert build(lang="de")[0]._forward_app(DOCS)["name"] == "Dokumente"
 ok("(a) apps[id].hosts and permission_scopes are checked at construction; a host takes the application's name")
 
@@ -124,12 +164,17 @@ auth.revoke_permission("docs-editor", "docs.delete", app="docs")
 assert forward(app, c).headers["Remote-Permissions"] == "docs.read", "a change did not count at the next request"
 bot = auth.create_service("svc-docs")
 bot_key = auth.create_api_key(bot, name="app")["key"]
-r = TestClient(app, base_url="http://testserver").get("/auth/forward", headers={
-    "X-Forwarded-Proto": "https", "X-Forwarded-Host": DOCS, "X-Forwarded-Uri": "/", "X-Api-Key": bot_key})
-assert r.status_code == 200 and r.headers["Remote-Kind"] == "service" and r.headers.get("Remote-Permissions", "") == "", \
-    "a service account without roles holds no permission"
-ok("(b) Remote-Permissions and ts_perms carry the permissions of the host's application only, sorted; another host "
-   "gets none; a change counts at the next request")
+r = TestClient(app, base_url="http://testserver").get(
+    "/auth/forward",
+    headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": DOCS, "X-Forwarded-Uri": "/", "X-Api-Key": bot_key},
+)
+assert (
+    r.status_code == 200 and r.headers["Remote-Kind"] == "service" and r.headers.get("Remote-Permissions", "") == ""
+), "a service account without roles holds no permission"
+ok(
+    "(b) Remote-Permissions and ts_perms carry the permissions of the host's application only, sorted; another host "
+    "gets none; a change counts at the next request"
+)
 
 auth.PERMISSIONS_VALUE_MAX = len("docs.read") - 1
 buf = io.StringIO()
@@ -155,7 +200,9 @@ ok("(b) a permission set above PERMISSIONS_VALUE_MAX is refused with 403 and a s
 view = c.get("/.tinysesam/account.json", headers={"X-Forwarded-Host": DOCS}).json()
 assert view["signed_in"] and view["permissions"] == {"app": "docs", "names": ["docs.read"]}, view.get("permissions")
 assert c.get("/.tinysesam/account.json", headers={"X-Forwarded-Host": WIKI}).json()["permissions"] == {
-    "app": "wiki", "names": ["wiki.edit"]}
+    "app": "wiki",
+    "names": ["wiki.edit"],
+}
 assert c.get("/auth/account.json").json()["permissions"] is None
 ok("(c) account.json on an application's host names its permissions; /auth/account.json says null")
 # T-142: `/auth/account.json?app=<id>` names the person's OWN permissions for that application — never another
@@ -173,13 +220,16 @@ for q in ("?app=nosuch", "?app=DOCS", "?app=" + "d" * 300, "?app="):
     assert c.get("/auth/account.json" + q).json()["permissions"] is None, q
 r = c.get("/.tinysesam/account.json?app=wiki", headers={"X-Forwarded-Host": DOCS}).json()
 assert r["permissions"]["app"] == "docs", "on an application's host the parameter names no other application"
-assert c.get("/.tinysesam/account.json?app=wiki", headers={"X-Forwarded-Host": OTHER}).json()["permissions"] is None, \
+assert c.get("/.tinysesam/account.json?app=wiki", headers={"X-Forwarded-Host": OTHER}).json()["permissions"] is None, (
     "not on a host of no application either"
+)
 assert auth.account_overview(auth.get_user(ben), app="wiki")["permissions"] == {"app": "wiki", "names": ["wiki.edit"]}
 assert auth.account_overview(auth.get_user(ben), app_host=DOCS, app="wiki")["permissions"]["app"] == "docs"
-ok("(c) T-142: /auth/account.json?app=<id> names the own permissions for that application (another account's never, "
-   "whatever else the query says; an unknown id null); on an application's host the host decides; "
-   "account_overview(app=…) the same")
+ok(
+    "(c) T-142: /auth/account.json?app=<id> names the own permissions for that application (another account's never, "
+    "whatever else the query says; an unknown id null); on an application's host the host decides; "
+    "account_overview(app=…) the same"
+)
 
 # ── (d) ─────────────────────────────────────────────────────────────────────────────────────────────
 api = TestClient(app, base_url="http://testserver")
@@ -190,13 +240,17 @@ def put(app_id, body, key=bot_key):
 
 
 def read(uid, app_id, key=bot_key):
-    return api.get(f"/auth/api/users/{uid}/permissions", params={"app": app_id},
-                   headers={"X-Api-Key": key} if key else {})
+    return api.get(
+        f"/auth/api/users/{uid}/permissions", params={"app": app_id}, headers={"X-Api-Key": key} if key else {}
+    )
 
 
 new = MANIFEST + [{"name": "docs.share", "label": {"en": "Share", "de": "Teilen"}}]
 r = put("docs", {"permissions": new})
-assert r.status_code == 200 and r.json()["added"] == ["docs.share"] and r.json()["app"] == "docs", (r.status_code, r.text)
+assert r.status_code == 200 and r.json()["added"] == ["docs.share"] and r.json()["app"] == "docs", (
+    r.status_code,
+    r.text,
+)
 assert r.headers["cache-control"] == "no-store"
 assert {p["name"]: p["source"] for p in auth.app_permissions("docs")}["docs.share"] == "app"
 assert not auth.has_permission(auth.get_user(ana), "docs.share", app="docs"), "registering granted something"
@@ -232,13 +286,21 @@ try:
     assert r.status_code == 429 and r.headers["retry-after"] == "60", r.status_code
 finally:
     _permissions_api.READS_PER_MINUTE = saved
-ok("(d) GET reads the account's permissions for the key's application; 404 for an unknown, locked or service account; "
-   "throttled per application")
+ok(
+    "(d) GET reads the account's permissions for the key's application; 404 for an unknown, locked or service account; "
+    "throttled per application"
+)
 
 bare, bare_app = build(apps={"docs": {"name": "Documents", "hosts": [DOCS], "permissions": MANIFEST}})
 bare_api = TestClient(bare_app, base_url="http://testserver")
-assert bare_api.put("/auth/api/apps/docs/permissions", json=MANIFEST, headers={"X-Api-Key": bot_key}).status_code \
-    in (404, 405)
-assert bare_api.get(f"/auth/api/users/{ana}/permissions", params={"app": "docs"},
-                    headers={"X-Api-Key": bot_key}).status_code == 404
+assert bare_api.put("/auth/api/apps/docs/permissions", json=MANIFEST, headers={"X-Api-Key": bot_key}).status_code in (
+    404,
+    405,
+)
+assert (
+    bare_api.get(
+        f"/auth/api/users/{ana}/permissions", params={"app": "docs"}, headers={"X-Api-Key": bot_key}
+    ).status_code
+    == 404
+)
 ok("(d) the permission API is served only when an application has permission_scopes")

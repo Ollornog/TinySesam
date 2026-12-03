@@ -16,6 +16,7 @@ about 90 KB in the package (under 40 KB compressed in the wheel).
 
 Needs network; it is not part of the suite. tests/test_blocklist.py checks the shipped file offline.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -87,7 +88,7 @@ def select(raw: bytes) -> list[str]:
 
 
 def build() -> str:
-    with urllib.request.urlopen(URL, timeout=60) as r:   # noqa: S310 — fixed https address
+    with urllib.request.urlopen(URL, timeout=60) as r:  # noqa: S310 — fixed https address
         raw = r.read()
     digest = hashlib.sha256(raw).hexdigest()
     if digest != SHA256:

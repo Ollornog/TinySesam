@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import html as _html
@@ -25,8 +26,7 @@ from .manager import (
 )
 
 
-def change_username(self, user_id, new_username, ip: Optional[str] = None, *,
-                    by_operator: bool = False) -> str:
+def change_username(self, user_id, new_username, ip: Optional[str] = None, *, by_operator: bool = False) -> str:
     """Change one's own username. Returns the new name, `ValueError` with the
     reason if it is not possible.
 
@@ -83,8 +83,7 @@ def change_username(self, user_id, new_username, ip: Optional[str] = None, *,
     except sqlite3.IntegrityError:
         # Race: taken between check and write — the database decides.
         raise ValueError(self.t("api.user_exists")) from None
-    self.audit("username_changed", name, ip,
-               f"old={old} by=operator" if by_operator else f"old={old}")
+    self.audit("username_changed", name, ip, f"old={old} by=operator" if by_operator else f"old={old}")
     self._security_event("username_changed", user_id, old=old, new=name)
     return name
 
@@ -147,8 +146,9 @@ def _request_change(self, user_id, new, base_url, source: str = "", app=None):
     # BEFORE the question "taken?" (G12b): otherwise an account probed taken addresses without
     # quota, and after three probes the link to the own check address revealed whether they
     # were taken.
-    if not self.rl.allow(f"change-account:{user_id}", self._sec("mail_per_address_max"),
-                         self._sec("mail_per_address_window_sec")):
+    if not self.rl.allow(
+        f"change-account:{user_id}", self._sec("mail_per_address_max"), self._sec("mail_per_address_window_sec")
+    ):
         self.audit("mail_ratelimit", account["username"], detail=f"email_change account={user_id}")
         return None
     # Bucket of its own (like the registration notice, attack A2): anyone with an account requests the change to a
@@ -160,14 +160,22 @@ def _request_change(self, user_id, new, base_url, source: str = "", app=None):
     # instance without an admin, the owner could easily click "confirm your new address" for their
     # own setup — and the FOREIGN account would afterwards carry the taken allowlist address and
     # be first admin at the next sign-in. The same response as "taken".
-    no = ("email_change_taken" if self.identifier_taken(mail, exclude_id=user_id)
-            else "email_change_reserved" if self._allowlist_address(mail) else None)
+    no = (
+        "email_change_taken"
+        if self.identifier_taken(mail, exclude_id=user_id)
+        else "email_change_reserved"
+        if self._allowlist_address(mail)
+        else None
+    )
     # The same database work in both cases (G12b): for "no" a token that has already
     # expired when it is created.
-    raw = self.create_magic_token("email_change", user_id=user_id, email=mail,
-                                  ttl_min=(-1 if no else int(self.cfg.email_change_ttl_min)),
-                                  payload={"old": account["email"] or "",
-                                           **({"frame": self._frame_host(app)} if self._frame_host(app) else {})})
+    raw = self.create_magic_token(
+        "email_change",
+        user_id=user_id,
+        email=mail,
+        ttl_min=(-1 if no else int(self.cfg.email_change_ttl_min)),
+        payload={"old": account["email"] or "", **({"frame": self._frame_host(app)} if self._frame_host(app) else {})},
+    )
     url = self.magic_url(raw, base_url, "email_change")
     origin = f"account={int(user_id)} source={source} " if source else ""
     self.audit(no or "email_change_requested", account["username"], detail=f"{origin}new={mail}")
@@ -181,9 +189,12 @@ def _request_change(self, user_id, new, base_url, source: str = "", app=None):
     def send() -> bool:
         try:
             return (not no) and self._token_mail(
-                raw, mail, self.t("mail.email_change.subject"),
+                raw,
+                mail,
+                self.t("mail.email_change.subject"),
                 self.t("mail.email_change.text", name=name, url=url),
-                html=self.t("mail.email_change.html", name_html=_html.escape(name), url=url))
+                html=self.t("mail.email_change.html", name_html=_html.escape(name), url=url),
+            )
         finally:
             # In EVERY case (G12b) — even if no link went out, and even if sending
             # the link failed: the text ("applies only once the link is clicked") is correct
@@ -196,7 +207,8 @@ def _request_change(self, user_id, new, base_url, source: str = "", app=None):
         immediately, as after a failed sending (B6-12) — a never delivered link would
         otherwise, as an open one, hold up the next until its expiry (`open_token`)."""
         self.store.expire_magic_token(self._token_hash(raw))
-    send.discard = discard   # type: ignore[attr-defined]
+
+    send.discard = discard  # type: ignore[attr-defined]
     return send
 
 
@@ -206,14 +218,14 @@ def _change_request_notice(self, old, name, new) -> None:
     before the link is redeemed — and a password change or "end sessions"
     discards it. **Without a link** (nothing whose base would have to be checked; test_self_service)."""
     if self._mail_destination_ok(old, "email_change_notice", bucket="notice"):
-        self.send_mail(old, self.t("mail.email_change_notice.subject"),
-                       self.t("mail.email_change_notice.text", name=name, new=new))
+        self.send_mail(
+            old, self.t("mail.email_change_notice.subject"), self.t("mail.email_change_notice.text", name=name, new=new)
+        )
 
 
 def _allowlist_address(self, mail) -> bool:
     """Is this address in `admin_identifiers`?"""
-    return norm_email(mail or "") in {norm_email(i) for i in (self.cfg.admin_identifiers or [])
-                                      if "@" in str(i)}
+    return norm_email(mail or "") in {norm_email(i) for i in (self.cfg.admin_identifiers or []) if "@" in str(i)}
 
 
 def confirm_email_change(self, raw, ip: Optional[str] = None) -> Optional[str]:
@@ -239,30 +251,31 @@ def confirm_email_change(self, raw, ip: Optional[str] = None) -> Optional[str]:
     if self.identifier_taken(mail, exclude_id=uid):
         self.audit("email_change_taken", account["username"], ip, f"new={mail} on_confirmation=1")
         return "taken"
-    if self._allowlist_address(mail):     # only got onto the list after the request
+    if self._allowlist_address(mail):  # only got onto the list after the request
         self.audit("email_change_reserved", account["username"], ip, f"new={mail} on_confirmation=1")
         return "taken"
     old = account["email"] or ""
     # Address and (in email mode) the name in ONE transaction: written separately,
     # the new address would stand next to the old name after a failure of the second.
-    name_follows = (self.cfg.login_identifier == "email" and bool(old)
-                  and norm_email(account["username"]) == norm_email(old))
+    name_follows = (
+        self.cfg.login_identifier == "email" and bool(old) and norm_email(account["username"]) == norm_email(old)
+    )
     try:
         self.store.address_switch(uid, mail, name_follows=name_follows)
     except sqlite3.IntegrityError:
         # Race (G12c): the address has become the identifier of another account between check
         # and write. The same response as above; nothing is changed.
-        self.audit("email_change_taken", account["username"], ip,
-                   f"new={mail} on_confirmation=1 race=1")
+        self.audit("email_change_taken", account["username"], ip, f"new={mail} on_confirmation=1 race=1")
         return "taken"
     self.store.revoke_user_magic_tokens(uid)
     name = self._account_name(uid)
     self.audit("email_changed", name, ip, f"old={old} new={mail}")
     self._security_event("email_changed", uid, old=old, new=mail)
     if old and self.mail_configured():
+
         def notice():
-            self.send_mail(old, self.t("mail.email_changed.subject"),
-                           self.t("mail.email_changed.text", mail=mail))
+            self.send_mail(old, self.t("mail.email_changed.subject"), self.t("mail.email_changed.text", mail=mail))
+
         self._notice_outcome.enqueue(notice)
     return "ok"
 
@@ -284,9 +297,12 @@ def _send_signup_notice(self, email, base_url) -> bool:
     if not self._mail_destination_ok(destination, "signup_notice", bucket="notice"):
         return False
     login = f"{base_url}{self.cfg.login_path}"
-    self.send_mail(destination, self.t("mail.signup_notice.subject"),
-                   self.t("mail.signup_notice.text", login=login),
-                   html=self.t("mail.signup_notice.html", login=login))
+    self.send_mail(
+        destination,
+        self.t("mail.signup_notice.subject"),
+        self.t("mail.signup_notice.text", login=login),
+        html=self.t("mail.signup_notice.html", login=login),
+    )
     return True
 
 
@@ -316,13 +332,17 @@ def send_login_link(self, email, base_url, next="/", *, app: str = "") -> bool:
     payload = {"next": next}
     frame = self._frame_host(app)
     if frame:
-        payload["frame"] = frame    # not "app": that key names the application of an account-API link
+        payload["frame"] = frame  # not "app": that key names the application of an account-API link
     raw = self.create_magic_token("login", user_id=u["id"], email=destination, payload=payload)
     url = self.magic_url(raw, base_url)
     mins = self.cfg.magiclink_ttl_min
-    self._token_mail(raw, destination, self.t("mail.login_link.subject"),
-                     self.t("mail.login_link.text", mins=mins, url=url),
-                     html=self.t("mail.login_link.html", mins=mins, url=url))
+    self._token_mail(
+        raw,
+        destination,
+        self.t("mail.login_link.subject"),
+        self.t("mail.login_link.text", mins=mins, url=url),
+        html=self.t("mail.login_link.html", mins=mins, url=url),
+    )
     return True
 
 
@@ -343,15 +363,29 @@ def _own_session_rows(self, user_id, current_hash: Optional[str] = None) -> list
     without one)."""
     out = []
     for s in self.store.list_sessions(user_id):
-        out.append({"created_at": s["created_at"], "last_seen": s["last_seen"], "ip": s["ip"],
-                    "method": s["method"], "user_agent": (s["user_agent"] or "")[:120],
-                    "current": (s["token_hash"] == current_hash) if current_hash else None,
-                    "handle": s["public_handle"]})
+        out.append(
+            {
+                "created_at": s["created_at"],
+                "last_seen": s["last_seen"],
+                "ip": s["ip"],
+                "method": s["method"],
+                "user_agent": (s["user_agent"] or "")[:120],
+                "current": (s["token_hash"] == current_hash) if current_hash else None,
+                "handle": s["public_handle"],
+            }
+        )
     return out
 
 
-def account_overview(self, user, *, base: Optional[str] = None, app_host: Optional[str] = None,
-                     request: Optional[Request] = None, app: Optional[str] = None) -> Optional[dict]:
+def account_overview(
+    self,
+    user,
+    *,
+    base: Optional[str] = None,
+    app_host: Optional[str] = None,
+    request: Optional[Request] = None,
+    app: Optional[str] = None,
+) -> Optional[dict]:
     """The own account's security state as data (T-91) — what the account page shows, for an application that
     draws its own settings page: the same answer `GET /auth/account.json` gives the session.
 
@@ -398,30 +432,38 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
         base = (security.normalize_base(str(cfg.base_url or "").strip()) or "").rstrip("/")
     frame = self._frame_of(app_host) if app_host else None
     from urllib.parse import quote
+
     q = f"?app={quote(frame['host'], safe='')}" if frame else ""
     methods = cfg.enabled_methods()
     pw_hash = self.store.get_password_hash(uid)
     password = None
     if "password" in methods:
-        password = ("set" if pw_hash else ("directory" if cfg.ldap_enabled else "unset"))
+        password = "set" if pw_hash else ("directory" if cfg.ldap_enabled else "unset")
     totp = None
     if cfg.totp_enabled:
         enabled = bool(self.store.has_confirmed_totp(uid))
         # T-94: without recovery codes there is nothing to count — the page offers no code action.
         left = self.recovery_codes_remaining(uid) if enabled and cfg.recovery_codes_enabled else None
-        totp = {"enabled": enabled, "recovery_left": left,
-                "recovery_low": bool(enabled and left is not None and left <= self._RECOVERY_WARN_THRESHOLD)}
+        totp = {
+            "enabled": enabled,
+            "recovery_left": left,
+            "recovery_low": bool(enabled and left is not None and left <= self._RECOVERY_WARN_THRESHOLD),
+        }
     passkeys = None
     if "passkey" in methods:
-        items = [{"name": c["name"], "created_at": c["created_at"], "last_used": c["last_used"]}
-                 for c in self.store.list_webauthn(uid)]
+        items = [
+            {"name": c["name"], "created_at": c["created_at"], "last_used": c["last_used"]}
+            for c in self.store.list_webauthn(uid)
+        ]
         passkeys = {"count": len(items), "items": items}
     pin = bool(self.has_pin(uid)) if cfg.pin_enabled else None
     # T-212: the trusted browsers of the account page (T-209) — label, times and `current`, never the digest or the id.
     trusted = None
     if int(cfg.mfa_remember_days or 0) > 0:
-        items = [{k: b[k] for k in ("label", "created_at", "expires_at", "last_used", "current")}
-                 for b in self._trusted_view(request, uid)]
+        items = [
+            {k: b[k] for k in ("label", "created_at", "expires_at", "last_used", "current")}
+            for b in self._trusted_view(request, uid)
+        ]
         trusted = {"count": len(items), "items": items}
     current = None
     if request is not None:
@@ -429,39 +471,75 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
         s = self._gate_session(request, self._gate_host(request))
         current = s["token_hash"] if s and s["user_id"] == uid else None
     # T-105: the session handle and, for every session but this request's own, the action page that ends it.
-    end = (f"{base}/auth/act/session_end?" + (f"app={quote(frame['host'], safe='')}&" if frame else "") + "target="
-           if cfg.account_enabled else None)
-    sessions = [{"created_at": s["created_at"], "last_seen": s["last_seen"], "method": s["method"],
-                 "device": self._coarse_agent(s["user_agent"]), "current": s["current"], "handle": s["handle"],
-                 "end": (end + s["handle"]) if end and s["handle"] and s["current"] is not True else None}
-                for s in self._own_session_rows(uid, current)]
+    end = (
+        f"{base}/auth/act/session_end?" + (f"app={quote(frame['host'], safe='')}&" if frame else "") + "target="
+        if cfg.account_enabled
+        else None
+    )
+    sessions = [
+        {
+            "created_at": s["created_at"],
+            "last_seen": s["last_seen"],
+            "method": s["method"],
+            "device": self._coarse_agent(s["user_agent"]),
+            "current": s["current"],
+            "handle": s["handle"],
+            "end": (end + s["handle"]) if end and s["handle"] and s["current"] is not True else None,
+        }
+        for s in self._own_session_rows(uid, current)
+    ]
     oauth = services = None
     if cfg.oauth_enabled:
-        oauth = [{"name": d["client_name"], "created_at": d["created_at"], "last_used": d["last_used"]}
-                 for d in self._oauth_server().devices(uid)]
+        oauth = [
+            {"name": d["client_name"], "created_at": d["created_at"], "last_used": d["last_used"]}
+            for d in self._oauth_server().devices(uid)
+        ]
         if cfg.oauth_service_clients:
-            services = [{"name": s["name"], "created_at": s["created_at"], "last_used": s["last_used"]}
-                        for s in self.list_service_clients(uid)]
+            services = [
+                {"name": s["name"], "created_at": s["created_at"], "last_used": s["last_used"]}
+                for s in self.list_service_clients(uid)
+            ]
     app_passwords = None
     if self.app_password_hosts():
-        app_passwords = [{"name": p["name"], "created_at": p["created_at"], "last_used": p["last_used"],
-                          "expires_at": p["expires_at"]}
-                         for p in self.list_app_passwords(uid) if not p["revoked"] and not p["expired"]]
+        app_passwords = [
+            {
+                "name": p["name"],
+                "created_at": p["created_at"],
+                "last_used": p["last_used"],
+                "expires_at": p["expires_at"],
+            }
+            for p in self.list_app_passwords(uid)
+            if not p["revoked"] and not p["expired"]
+        ]
     keys = self.store.count_active_api_keys(uid) if cfg.apikey_enabled else None
     # T-106: the keys not revoked (an expired one shows by its `expires_at`, `api_keys_active` no longer counts it,
     # T-164) — name, kind and times, never the prefix, the hash or the key.
     api_keys = None
     if cfg.apikey_enabled:
-        api_keys = [{"name": k["name"], "kind": k["kind"], "created_at": k["created_at"], "last_used": k["last_used"],
-                     "expires_at": k["expires_at"]}
-                    for k in self.list_api_keys(uid) if not k["revoked"]]
+        api_keys = [
+            {
+                "name": k["name"],
+                "kind": k["kind"],
+                "created_at": k["created_at"],
+                "last_used": k["last_used"],
+                "expires_at": k["expires_at"],
+            }
+            for k in self.list_api_keys(uid)
+            if not k["revoked"]
+        ]
     pending = self._approvals_pending(row)
     account = f"{base}/auth/account{q}"
     links = {"account": account if cfg.account_enabled else None}
     # A section's link only where the page has the section (the same conditions as `templates._account`).
-    offered = {"sessions": True, "totp": totp is not None, "passkeys": passkeys is not None,
-               "devices": oauth is not None, "app_passwords": app_passwords is not None,
-               "services": services is not None, "trusted_browsers": trusted is not None}
+    offered = {
+        "sessions": True,
+        "totp": totp is not None,
+        "passkeys": passkeys is not None,
+        "devices": oauth is not None,
+        "app_passwords": app_passwords is not None,
+        "services": services is not None,
+        "trusted_browsers": trusted is not None,
+    }
     for key, anchor in self._ACCOUNT_ANCHORS.items():
         links[key] = f"{account}#{anchor}" if cfg.account_enabled and offered[key] else None
     links["approvals"] = f"{base}/auth/approvals{q}" if pending is not None else None
@@ -470,40 +548,56 @@ def account_overview(self, user, *, base: Optional[str] = None, app_host: Option
     # such a host, `app` names one application of `apps` by its id (TinySesam's origin, a library); the host wins.
     host_app = self._app_of_host(app_host) if app_host else None
     perm_app = host_app
-    if perm_app is None and isinstance(app, str) and app and isinstance(getattr(cfg, "apps", None), dict) \
-            and isinstance(cfg.apps.get(app), dict):
+    if (
+        perm_app is None
+        and isinstance(app, str)
+        and app
+        and isinstance(getattr(cfg, "apps", None), dict)
+        and isinstance(cfg.apps.get(app), dict)
+    ):
         perm_app = app
     permissions = {"app": perm_app, "names": self.permissions_of(row, app=perm_app)} if perm_app else None
-    view = {"account": {"username": row["username"], "display_name": row["display_name"] or row["username"],
-                        "source": source},
-            "sign_in": {"password": password, "totp": totp, "passkeys": passkeys, "pin": pin,
-                        "trusted_browsers": trusted},
-            "sessions": {"count": len(sessions), "items": sessions},
-            "programs": {"oauth": oauth, "services": services, "app_passwords": app_passwords,
-                         "api_keys_active": keys, "api_keys": api_keys},
-            "approvals": {"pending": pending} if pending is not None else None,
-            "permissions": permissions,
-            # T-106: the own events of the account page (H-7) — time, event and whether another person caused it;
-            # never the address the page shows (the answer carries none).
-            "events": [{"at": e["ts"], "event": e["event"], "by_admin": bool(e["by_admin"])}
-                       for e in self.own_events(uid)],
-            "links": links}
+    view = {
+        "account": {
+            "username": row["username"],
+            "display_name": row["display_name"] or row["username"],
+            "source": source,
+        },
+        "sign_in": {"password": password, "totp": totp, "passkeys": passkeys, "pin": pin, "trusted_browsers": trusted},
+        "sessions": {"count": len(sessions), "items": sessions},
+        "programs": {
+            "oauth": oauth,
+            "services": services,
+            "app_passwords": app_passwords,
+            "api_keys_active": keys,
+            "api_keys": api_keys,
+        },
+        "approvals": {"pending": pending} if pending is not None else None,
+        "permissions": permissions,
+        # T-106: the own events of the account page (H-7) — time, event and whether another person caused it;
+        # never the address the page shows (the answer carries none).
+        "events": [{"at": e["ts"], "event": e["event"], "by_admin": bool(e["by_admin"])} for e in self.own_events(uid)],
+        "links": links,
+    }
     # T-106: where the application's own administration page reads its data — only for a person who administers
     # accounts inside this application's area (an administrator, or a delegate of it), by browser session.
     admin = None
     if host_app and cfg.admin_enabled:
         from . import _admin_actions
+
         if _admin_actions.area_actor(self, user, host_app) is not None:
             admin = {"accounts": "/.tinysesam/admin/accounts.json"}
     view["admin"] = admin
     # T-105: the action pages, where an application sends a person to change something.
     from . import _actions
+
     view["actions"] = _actions.links(self, view, base, q)
     return view
 
 
-def admin_overview(self, user, app_host: str, *, base: Optional[str] = None, limit: Optional[int] = None,
-                   after: Optional[str] = None) -> Optional[dict]:
+def admin_overview(
+    self, user, app_host: str, *, base: Optional[str] = None, limit: Optional[int] = None, after: Optional[str] = None
+) -> Optional[dict]:
     """The administration data of an application for a person who administers accounts inside its area (T-106, spec
     §8b) — what `GET /.tinysesam/admin/accounts.json` answers on the application's host, for an application that
     draws its own administration page and links every change to an administration action page (T-147).
@@ -525,6 +619,7 @@ def admin_overview(self, user, app_host: str, *, base: Optional[str] = None, lim
     if base is None:
         base = (security.normalize_base(str(self.cfg.base_url or "").strip()) or "").rstrip("/")
     from . import _admin_actions
+
     return _admin_actions.overview(self, user, app_host, base, limit=limit, after=after)
 
 
@@ -555,6 +650,7 @@ def _csp_report_line(self, raw: bytes, ip: str) -> int:
     keyword (`inline`, `eval`). The values come from anyone who can reach the endpoint: every field is cut
     and filtered, and the log takes at most `_CSP_REPORT_LOG_PER_MINUTE` lines per minute in total."""
     from urllib.parse import urlsplit
+
     try:
         data = json.loads(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
@@ -562,14 +658,21 @@ def _csp_report_line(self, raw: bytes, ip: str) -> int:
     bodies = []
     if isinstance(data, dict) and isinstance(data.get("csp-report"), dict):
         r = data["csp-report"]
-        bodies.append((r.get("effective-directive") or r.get("violated-directive"), r.get("document-uri"),
-                       r.get("blocked-uri"), r.get("disposition")))
+        bodies.append(
+            (
+                r.get("effective-directive") or r.get("violated-directive"),
+                r.get("document-uri"),
+                r.get("blocked-uri"),
+                r.get("disposition"),
+            )
+        )
     elif isinstance(data, list):
         for item in data[:10]:
             if isinstance(item, dict) and item.get("type") == "csp-violation" and isinstance(item.get("body"), dict):
                 b = item["body"]
-                bodies.append((b.get("effectiveDirective"), b.get("documentURL"), b.get("blockedURL"),
-                               b.get("disposition")))
+                bodies.append(
+                    (b.get("effectiveDirective"), b.get("documentURL"), b.get("blockedURL"), b.get("disposition"))
+                )
 
     def directive(v):
         v = str(v or "").strip().split(" ", 1)[0].lower()
@@ -579,6 +682,7 @@ def _csp_report_line(self, raw: bytes, ip: str) -> int:
         # `urlsplit` drops line breaks on its own (WHATWG) — "a\nCSP violation … ip=…" would come back as ONE
         # path with spaces and `=`. Percent-encoding leaves nothing that looks like a field of the line.
         from urllib.parse import quote
+
         try:
             path = urlsplit(str(v or "")).path
         except ValueError:
@@ -599,9 +703,14 @@ def _csp_report_line(self, raw: bytes, ip: str) -> int:
     for d, doc, blk, disp in bodies:
         if not self.rl.allow("csp_report:log", self._CSP_REPORT_LOG_PER_MINUTE, 60):
             break
-        security.seclog.warning("CSP violation directive=%s page=%s blocked=%s disposition=%s ip=%s",
-                                directive(d), page(doc), blocked(blk),
-                                "report" if str(disp or "") == "report" else "enforce", ip)
+        security.seclog.warning(
+            "CSP violation directive=%s page=%s blocked=%s disposition=%s ip=%s",
+            directive(d),
+            page(doc),
+            blocked(blk),
+            "report" if str(disp or "") == "report" else "enforce",
+            ip,
+        )
         logged += 1
     return logged
 
@@ -663,7 +772,8 @@ def public_base(self, request: Optional[Request] = None, candidate: str = "") ->
                 "base_url is set, but is not a usable base address: "
                 f"{str(self.cfg.base_url)!r}. Expected is scheme http/https and a host, "
                 "without user info, query or fragment (a subpath is allowed, e.g. "
-                "\"https://example.com/sso\"). Nothing is guessed here.")
+                '"https://example.com/sso"). Nothing is guessed here.'
+            )
         return base
     raw = str(candidate or (str(request.base_url) if request is not None else "")).strip()
     base = security.secure_base(raw, self.cfg.trusted_redirect_hosts)
@@ -678,7 +788,8 @@ def public_base(self, request: Optional[Request] = None, candidate: str = "") ->
             "is neither in trusted_redirect_hosts nor loopback. The operation aborts "
             "(otherwise a link to a foreign host would go out). Remedy: set "
             "base_url. This line appears once per host, not per request.",
-            security.for_log(raw))
+            security.for_log(raw),
+        )
     return base
 
 
@@ -712,8 +823,9 @@ def require_public_base(self, request: Optional[Request] = None, candidate: str 
             "from the Host header — it is an input of the requester, and with a "
             "mail to a foreign mailbox that is the attacker (R4-01). Remedy: set base_url "
             "to the public address of this app, e.g. "
-            "base_url=\"https://auth.example.com\"; mounted under a subpath, with "
-            "prefix (\"https://example.com/sso\").")
+            'base_url="https://auth.example.com"; mounted under a subpath, with '
+            'prefix ("https://example.com/sso").'
+        )
     return base
 
 
@@ -769,14 +881,15 @@ def _checked_base(self, base_url) -> str:
     # the place stayed silent. Exactly this case (wrong prefix → 404 at the recipient) is the one
     # the CHANGELOG promises to report.
     _comparison = security.normalize_base(raw) or raw.rstrip("/")
-    if base and raw and _comparison != base \
-            and security.report_once("checked_base:" + _comparison):
+    if base and raw and _comparison != base and security.report_once("checked_base:" + _comparison):
         security.seclog.warning(
             "Passed base address %s is replaced by base_url (%s) — base_url is the "
             "operator's commitment and always wins. If the value comes from str(request.base_url), "
             "it is the requester's Host header; that is exactly how a reset link pointed to "
             "a foreign server (R4-01). This line appears once per host, not per request.",
-            security.for_log(raw), security.for_log(base))
+            security.for_log(raw),
+            security.for_log(base),
+        )
     if not base:
         # `public_base()` has already logged (once per host). In the text of the exception is
         # the shortened version freed of control characters: the value comes from the requester,
@@ -787,7 +900,6 @@ def _checked_base(self, base_url) -> str:
             "are base_url, a host from trusted_redirect_hosts, and loopback. Whoever takes the base "
             "from the request takes the requester's Host header — with a mail to "
             "a foreign mailbox, that is the attacker's. In a route "
-            "auth.public_base(request) returns the checked base (empty = abort).")
+            "auth.public_base(request) returns the checked base (empty = abort)."
+        )
     return base
-
-

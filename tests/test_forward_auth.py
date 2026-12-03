@@ -1,4 +1,5 @@
 """Phase 8: forward auth (reverse-proxy verify endpoint) + next back to the app."""
+
 import os
 import tempfile
 from fastapi import FastAPI
@@ -12,14 +13,23 @@ def ok(name):
 
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de",
-    db_path=db, rp_name="Test", passkey_enabled=False, oidc_enabled=False, cookie_secure=False,
-    forward_auth_enabled=True, base_url="https://auth.example.com",
-    trusted_redirect_hosts=["app.example.com"]))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db,
+        rp_name="Test",
+        passkey_enabled=False,
+        oidc_enabled=False,
+        cookie_secure=False,
+        forward_auth_enabled=True,
+        base_url="https://auth.example.com",
+        trusted_redirect_hosts=["app.example.com"],
+    )
+)
 auth.ensure_admin("admin", "dummy123")
 uid = auth.store.get_user_by_name("admin")["id"]
-auth.store._exec("UPDATE users SET email=?, roles=? WHERE id=?",
-                 ("admin@example.com", '["editor"]', uid))
+auth.store._exec("UPDATE users SET email=?, roles=? WHERE id=?", ("admin@example.com", '["editor"]', uid))
 
 app = FastAPI()
 app.include_router(auth.router())
@@ -68,8 +78,7 @@ ok("safe_next: app host allowed (trusted_redirect_hosts), foreign host blocked")
 # ---------- Role check in proxy mode (?roles= / X-TinySesam-Roles) ----------
 auth.create_user("anna", "dummy123", roles=["editors"])
 ca = TestClient(app)
-ca.post("/auth/login", data={"username": "anna", "password": "dummy123", "next": "/"},
-        follow_redirects=False)
+ca.post("/auth/login", data={"username": "anna", "password": "dummy123", "next": "/"}, follow_redirects=False)
 
 assert ca.get("/auth/forward", headers=PROXY).status_code == 200
 ok("without roles= /auth/forward stays binary (unchanged behaviour)")
@@ -81,7 +90,7 @@ ok("?roles=a,b — one of the roles suffices")
 r = ca.get("/auth/forward?roles=chef", headers=PROXY)
 assert r.status_code == 403, r.status_code
 assert r.headers.get("X-TinySesam-Reason") == "role"
-assert "Remote-User" not in r.headers        # on 403 nothing flows to the app
+assert "Remote-User" not in r.headers  # on 403 nothing flows to the app
 ok("missing role → 403 (not 401: otherwise login loop), without Remote-* headers")
 
 assert ca.get("/auth/forward", headers={**PROXY, "X-TinySesam-Roles": "editors"}).status_code == 200
@@ -90,8 +99,7 @@ ok("header X-TinySesam-Roles acts like the query parameter")
 
 # fail-closed: several specifications are AND-combined — a client can only tighten
 assert ca.get("/auth/forward?roles=chief&roles=editors", headers=PROXY).status_code == 403
-assert ca.get("/auth/forward?roles=editors",
-              headers={**PROXY, "X-TinySesam-Roles": "chef"}).status_code == 403
+assert ca.get("/auth/forward?roles=editors", headers={**PROXY, "X-TinySesam-Roles": "chef"}).status_code == 403
 ok("several specifications = AND (fail-closed: roles appended by oneself can only tighten)")
 
 # Admin also satisfies the role (admin_implies_roles), anonymous users stay at 401
@@ -99,15 +107,13 @@ assert c.get("/auth/forward?roles=chef", headers=PROXY).status_code == 200
 assert TestClient(app).get("/auth/forward?roles=chef", headers=PROXY).status_code == 401
 ok("admin also satisfies the role; not signed in stays 401 (login, not 403)")
 
-assert any(a["event"] == "forward_role_denied" and a["username"] == "anna"
-           for a in auth.store.recent_audit(50))
+assert any(a["event"] == "forward_role_denied" and a["username"] == "anna" for a in auth.store.recent_audit(50))
 ok("rejection is in the audit log (a 403 in the proxy log does not say who failed at what)")
 
 # ---------- Login URL: host-only cookie must not point to a foreign host ----------
 # Without cookie_domain the cookie applies only on the host where the login took place. If the
 # login URL pointed to base_url, a silent endless loop would arise.
-assert auth._forward_login_url("https://app.example.com/secret").startswith(
-    "https://app.example.com/auth/login?next=")
+assert auth._forward_login_url("https://app.example.com/secret").startswith("https://app.example.com/auth/login?next=")
 ok("without cookie_domain: login URL on the requested host (no redirect loop)")
 
 assert auth._forward_login_url("https://auth.example.com/x").startswith("https://auth.example.com/auth/login")
@@ -119,12 +125,19 @@ assert auth._forward_login_url("https://evil.example/x").startswith("https://aut
 ok("foreign host outside trusted_redirect_hosts → stays at base_url")
 
 db2 = os.path.join(tempfile.mkdtemp(), "t.db")
-sso = TinySesam(TinySesamConfig(db_path=db2, csrf_enabled=False, cookie_secure=False,
-                                passkey_enabled=False, forward_auth_enabled=True,
-                                base_url="https://auth.example.com", cookie_domain=".example.com",
-                                trusted_redirect_hosts=["app.example.com"]))
-assert sso._forward_login_url("https://app.example.com/secret").startswith(
-    "https://auth.example.com/auth/login?next=")
+sso = TinySesam(
+    TinySesamConfig(
+        db_path=db2,
+        csrf_enabled=False,
+        cookie_secure=False,
+        passkey_enabled=False,
+        forward_auth_enabled=True,
+        base_url="https://auth.example.com",
+        cookie_domain=".example.com",
+        trusted_redirect_hosts=["app.example.com"],
+    )
+)
+assert sso._forward_login_url("https://app.example.com/secret").startswith("https://auth.example.com/auth/login?next=")
 ok("with cookie_domain: central login on base_url (real SSO across subdomains)")
 
 # ---------- next= to the own host (single-host operation) ----------
@@ -136,19 +149,26 @@ ok("safe_next: the host of the own base_url is always allowed, foreign ones not"
 # The default is the Authelia set; not every downstream app wants all of them, and some
 # expect other names (Grafana: X-WEBAUTH-USER, oauth2-proxy style: X-Auth-Request-*).
 db3 = os.path.join(tempfile.mkdtemp(), "t.db")
-own = TinySesam(TinySesamConfig(
-    db_path=db3, csrf_enabled=False, cookie_secure=False, passkey_enabled=False,
-    forward_auth_enabled=True, base_url="https://auth.example.com",
-    forward_headers={"user": ["X-WEBAUTH-USER", "Remote-User"], "groups": "X-Auth-Request-Groups"}))
+own = TinySesam(
+    TinySesamConfig(
+        db_path=db3,
+        csrf_enabled=False,
+        cookie_secure=False,
+        passkey_enabled=False,
+        forward_auth_enabled=True,
+        base_url="https://auth.example.com",
+        forward_headers={"user": ["X-WEBAUTH-USER", "Remote-User"], "groups": "X-Auth-Request-Groups"},
+    )
+)
 own.create_user("carla", "dummy123", roles=["editors"])
 app3 = FastAPI()
 app3.include_router(own.router())
 c3 = TestClient(app3)
-c3.post("/auth/login", data={"username": "carla", "password": "dummy123", "next": "/"},
-        follow_redirects=False)
-r = c3.get("/auth/forward", headers={"X-Forwarded-Proto": "https",
-                                     "X-Forwarded-Host": "auth.example.com",
-                                     "X-Forwarded-Uri": "/x"})
+c3.post("/auth/login", data={"username": "carla", "password": "dummy123", "next": "/"}, follow_redirects=False)
+r = c3.get(
+    "/auth/forward",
+    headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "auth.example.com", "X-Forwarded-Uri": "/x"},
+)
 assert r.status_code == 200
 assert r.headers["X-WEBAUTH-USER"] == "carla" and r.headers["Remote-User"] == "carla"
 assert r.headers["X-Auth-Request-Groups"] == "editors"
@@ -165,20 +185,38 @@ default = auth._forward_response_headers(auth.store.get_user_by_name("admin"))
 # Since T-75 `Remote-Auth` (how the request signed in) as well — the same way: CHANGELOG, templates.
 # Since spec v2 `Remote-Kind` (user | service), always sent (tests/test_remote_kind.py).
 # Since T-101 `Remote-Permissions` (the permissions for the application of the host; empty here, no host).
-assert sorted(default) == ["Remote-Auth", "Remote-Email", "Remote-Groups", "Remote-Id", "Remote-Kind", "Remote-Name",
-                           "Remote-Permissions", "Remote-User"]
+assert sorted(default) == [
+    "Remote-Auth",
+    "Remote-Email",
+    "Remote-Groups",
+    "Remote-Id",
+    "Remote-Kind",
+    "Remote-Name",
+    "Remote-Permissions",
+    "Remote-User",
+]
 assert default["Remote-Id"] == str(auth.store.get_user_by_name("admin")["id"])
 assert default["Remote-Kind"] == "user"
 ok("default: Remote-User/-Name/-Email/-Groups, Remote-Id (the account ID), Remote-Auth and Remote-Kind")
 
 # A typo in the field name would silently omit the header — hence abort at startup.
 # A header name with a line break would be header injection.
-for broken in ({"mail": "X-Mail"}, {"user": "Bad Name"}, {"user": "X-U\r\nSet-Cookie: a=b"},
-               {"user": ["Remote-User", ""]}):
+for broken in (
+    {"mail": "X-Mail"},
+    {"user": "Bad Name"},
+    {"user": "X-U\r\nSet-Cookie: a=b"},
+    {"user": ["Remote-User", ""]},
+):
     try:
-        TinySesam(TinySesamConfig(db_path=os.path.join(tempfile.mkdtemp(), "t.db"), cookie_secure=False,
-                                  passkey_enabled=False, forward_auth_enabled=True,
-                                  forward_headers=broken))
+        TinySesam(
+            TinySesamConfig(
+                db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+                cookie_secure=False,
+                passkey_enabled=False,
+                forward_auth_enabled=True,
+                forward_headers=broken,
+            )
+        )
         raise AssertionError(f"forward_headers={broken} should have been rejected")
     except ValueError:
         pass
@@ -189,22 +227,32 @@ ok("unknown field and invalid header name abort at startup, not silently at runt
 # therefore no longer the same question as "may enter here": the approval depends on the session AND
 # the application. Without this block the state from before T-14 would be back — a sign-in for
 # app-a would also open app-b.
-import time as _when                                                        # noqa: E402
-from tinysesam.oidc import DEFAULT_CLIENT                                    # noqa: E402
+import time as _when  # noqa: E402
+from tinysesam.oidc import DEFAULT_CLIENT  # noqa: E402
 
 db4 = os.path.join(tempfile.mkdtemp(), "t.db")
-auth4 = TinySesam(TinySesamConfig(
-    csrf_enabled=False, lang="de", db_path=db4, rp_name="Test", passkey_enabled=False,
-    cookie_secure=False, forward_auth_enabled=True, base_url="https://auth.example.com",
-    trusted_redirect_hosts=["app-a.example.com", "app-b.example.com"],
-    oidc_enabled=True, oidc_issuer="https://id.example.com",
-    oidc_client_id="main", oidc_client_secret="s-main",
-    oidc_revalidate_minutes=15,
-    oidc_clients={
-        "app-a.example.com": {"client_id": "a", "client_secret": "s-a"},
-        "app-b.example.com": {"client_id": "b", "client_secret": "s-b",
-                              "group_role_map": {"b-team": "editor"}},
-    }))
+auth4 = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db4,
+        rp_name="Test",
+        passkey_enabled=False,
+        cookie_secure=False,
+        forward_auth_enabled=True,
+        base_url="https://auth.example.com",
+        trusted_redirect_hosts=["app-a.example.com", "app-b.example.com"],
+        oidc_enabled=True,
+        oidc_issuer="https://id.example.com",
+        oidc_client_id="main",
+        oidc_client_secret="s-main",
+        oidc_revalidate_minutes=15,
+        oidc_clients={
+            "app-a.example.com": {"client_id": "a", "client_secret": "s-a"},
+            "app-b.example.com": {"client_id": "b", "client_secret": "s-b", "group_role_map": {"b-team": "editor"}},
+        },
+    )
+)
 auth4.ensure_admin("admin", "dummy123")
 app4 = FastAPI()
 app4.include_router(auth4.router())
@@ -216,12 +264,10 @@ assert auth4.oidc_clients.key_name_for_host("foreign.example.com") == DEFAULT_CL
 ok("T-14: each application has its own client, an unknown host the default client")
 
 c14 = TestClient(app4)
-c14.post("/auth/login", data={"username": "admin", "password": "dummy123", "next": "/"},
-         follow_redirects=False)
+c14.post("/auth/login", data={"username": "admin", "password": "dummy123", "next": "/"}, follow_redirects=False)
 _session = c14.cookies.get("tinysesam_session")
 _h = auth4.store.session_hash(_session)
-PROXY_A = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "app-a.example.com",
-           "X-Forwarded-Uri": "/secret"}
+PROXY_A = {"X-Forwarded-Proto": "https", "X-Forwarded-Host": "app-a.example.com", "X-Forwarded-Uri": "/secret"}
 PROXY_B = {**PROXY_A, "X-Forwarded-Host": "app-b.example.com"}
 
 # Without approval even a valid session is not enough — the provider was never asked for this
@@ -244,8 +290,10 @@ assert "app=app-b.example.com" in r.headers.get("X-TinySesam-Location", "")
 ok("T-14: the approval for A does not apply to B — same session, two answers")
 
 # Revocation: the period expires, the session stays. The next call goes via the provider.
-auth4.store._exec("UPDATE oidc_grant SET checked_at=? WHERE token_hash=? AND client=?",
-                  (int(_when.time()) - 16 * 60, _h, "app-a.example.com"))
+auth4.store._exec(
+    "UPDATE oidc_grant SET checked_at=? WHERE token_hash=? AND client=?",
+    (int(_when.time()) - 16 * 60, _h, "app-a.example.com"),
+)
 r = c14.get("/auth/forward", headers=PROXY_A)
 assert r.status_code == 401 and r.headers.get("X-TinySesam-Reason") == "app-stale", dict(r.headers)
 assert c14.get("/auth/forward", headers=PROXY_A).status_code == 401
@@ -291,7 +339,7 @@ assert auth4.store.get_oidc_grant(_h, "app-b.example.com") is None, "B was withd
 ok("B-6: the provider's yes on the refresh exchange renews the approval of exactly this application")
 
 auth4.cfg.oidc_clients["app-a.example.com"]["allowed_groups"] = ["a-team"]
-r = _stale_and_swap(("ok", {"sub": "sub-a"}, {}))              # no groups claim
+r = _stale_and_swap(("ok", {"sub": "sub-a"}, {}))  # no groups claim
 assert r.status_code == 401 and r.headers.get("X-TinySesam-Reason") == "app-stale", dict(r.headers)
 r = _stale_and_swap(("ok", {"sub": "sub-a", "groups": ["a-team"]}, {}))
 assert r.status_code == 200, (r.status_code, r.headers.get("X-TinySesam-Reason"))
@@ -310,14 +358,17 @@ ok("B-6: a withdrawn approval is not brought back by a refresh — confirm, neve
 # (the provider holds one address), so the client cannot come from the return
 # address — it is in the flow record. Without it every sign-in would run via the default client
 # and the approval per client would be ineffective.
-_META = {"issuer": "https://id.example.com", "jwks_uri": "https://id.example.com/jwks",
-         "token_endpoint": "https://id.example.com/token",
-         "authorization_endpoint": "https://id.example.com/auth"}
+_META = {
+    "issuer": "https://id.example.com",
+    "jwks_uri": "https://id.example.com/jwks",
+    "token_endpoint": "https://id.example.com/token",
+    "authorization_endpoint": "https://id.example.com/auth",
+}
 for _key_name in [DEFAULT_CLIENT] + auth4.oidc_clients.names():
     _k = auth4.oidc_clients[_key_name]
     _k._meta, _k._meta_when = dict(_META), _when.time()
 
-from urllib.parse import parse_qs as _pq                                      # noqa: E402
+from urllib.parse import parse_qs as _pq  # noqa: E402
 
 
 def _query_of_redirect(path):
@@ -325,6 +376,7 @@ def _query_of_redirect(path):
     a = TestClient(app4).get(path, follow_redirects=False)
     assert a.status_code == 303, (path, a.status_code)
     return _pq(urlparse(a.headers["location"]).query)
+
 
 assert _query_of_redirect("/auth/oidc/start?app=app-a.example.com")["client_id"] == ["a"]
 assert _query_of_redirect("/auth/oidc/start?app=app-b.example.com")["client_id"] == ["b"]
@@ -337,17 +389,28 @@ ok("T-14: /auth/oidc/start chooses the client of the application and holds it in
 
 # And the existing-installation case: ONE client, no assignment — everything as in 0.18.0, without app= anywhere.
 db5 = os.path.join(tempfile.mkdtemp(), "t.db")
-auth5 = TinySesam(TinySesamConfig(
-    csrf_enabled=False, lang="de", db_path=db5, rp_name="Test", passkey_enabled=False,
-    cookie_secure=False, forward_auth_enabled=True, base_url="https://auth.example.com",
-    trusted_redirect_hosts=["app.example.com"], oidc_enabled=True,
-    oidc_issuer="https://id.example.com", oidc_client_id="main", oidc_client_secret="s"))
+auth5 = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False,
+        lang="de",
+        db_path=db5,
+        rp_name="Test",
+        passkey_enabled=False,
+        cookie_secure=False,
+        forward_auth_enabled=True,
+        base_url="https://auth.example.com",
+        trusted_redirect_hosts=["app.example.com"],
+        oidc_enabled=True,
+        oidc_issuer="https://id.example.com",
+        oidc_client_id="main",
+        oidc_client_secret="s",
+    )
+)
 auth5.ensure_admin("admin", "dummy123")
 app5 = FastAPI()
 app5.include_router(auth5.router())
 c15 = TestClient(app5)
-c15.post("/auth/login", data={"username": "admin", "password": "dummy123", "next": "/"},
-         follow_redirects=False)
+c15.post("/auth/login", data={"username": "admin", "password": "dummy123", "next": "/"}, follow_redirects=False)
 r = c15.get("/auth/forward", headers=PROXY)
 assert r.status_code == 200, (r.status_code, r.headers.get("X-TinySesam-Reason"))
 assert auth5._oidc_application("https://app.example.com/x") == ""
@@ -358,8 +421,12 @@ ok("T-14: an installation with one client behaves unchanged (no app=, no approva
 # The gateway preset's default is here so that a change to it gets noticed: it is the
 # only place where TinySesam sets a period on its own — in the basic setup it stays 0.
 _preset = TinySesamConfig.oidc_gateway(
-    issuer="https://id.example.com", client_id="g", client_secret="s",
-    base_url="https://auth.example.com", db_path=os.path.join(tempfile.mkdtemp(), "t.db"))
+    issuer="https://id.example.com",
+    client_id="g",
+    client_secret="s",
+    base_url="https://auth.example.com",
+    db_path=os.path.join(tempfile.mkdtemp(), "t.db"),
+)
 assert _preset.oidc_revalidate_minutes == 60, _preset.oidc_revalidate_minutes
 assert TinySesamConfig(db_path="/dev/null").oidc_revalidate_minutes == 0
 ok("T-14: oidc_gateway() rechecks hourly, the basic setup not at all")

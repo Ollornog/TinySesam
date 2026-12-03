@@ -5,5 +5,14 @@ Each marker turns into an element or an attribute named `zq…` once a page puts
 (the fuzz target `templates`) or in the live DOM a page's script builds (the browser suite)."""
 
 #: An element or attribute named `zq…` in a page came out of the input.
-MARKERS = ("<zq>", "\" zqa=1 x=\"", "' zqb=1 x='", "</script><zqs>", "</style><zqt>", "--><zqc>", "<zq/onx=1>",
-           "</textarea><zqx>", "]]><zqd>")
+MARKERS = (
+    "<zq>",
+    '" zqa=1 x="',
+    "' zqb=1 x='",
+    "</script><zqs>",
+    "</style><zqt>",
+    "--><zqc>",
+    "<zq/onx=1>",
+    "</textarea><zqx>",
+    "]]><zqd>",
+)

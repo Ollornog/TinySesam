@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -55,7 +56,7 @@ def _check_password(self, username, password) -> Optional[dict]:
     """Check username/email + password. Returns the account or None — and takes equally long for both outcomes (no account probing)."""
     u = self.find_user(username)
     if not u or u["disabled"]:
-        dummy_verify(password)   # equalise timing (no user enumeration)
+        dummy_verify(password)  # equalise timing (no user enumeration)
         return None
     h = self.store.get_password_hash(u["id"])
     if not h:
@@ -80,8 +81,9 @@ def _webauthn_user_handle(self, user_id: int) -> bytes:
     account (an authenticator replaces a credential under the same handle instead of piling them up), no
     column, nothing to migrate. TinySesam never looks an account up by its handle — the sign-in finds the
     passkey by its credential ID —, so passkeys registered with the old handle keep working unchanged."""
-    return hmac.new(self.store.webauthn_handle_salt(), b"webauthn-user-handle:%d" % int(user_id),
-                    hashlib.sha512).digest()
+    return hmac.new(
+        self.store.webauthn_handle_salt(), b"webauthn-user-handle:%d" % int(user_id), hashlib.sha512
+    ).digest()
 
 
 def remove_passkey(self, user_id: int, passkey_id: int, ip: Optional[str] = None) -> bool:
@@ -113,7 +115,7 @@ def set_pin(self, user_id, pin):
     if len(pin) < self.cfg.pin_min_length:
         raise ConfigError(f"PIN too short (min. {self.cfg.pin_min_length})")
     self.store.set_pin_hash(user_id, hash_password(pin))
-    self.store.end_trust(user_id)        # T-209: the PIN may be the first factor a trusted browser follows
+    self.store.end_trust(user_id)  # T-209: the PIN may be the first factor a trusted browser follows
     self._security_event("pin_set", user_id)
 
 
@@ -125,7 +127,7 @@ def has_pin(self, user_id) -> bool:
 def disable_pin(self, user_id):
     """Remove an account's PIN (is logged — a second factor does not vanish unnoticed)."""
     self.store.delete_pin(user_id)
-    self.store.end_trust(user_id)        # T-209: as when the PIN changes
+    self.store.end_trust(user_id)  # T-209: as when the PIN changes
     self.audit("pin_disable", self._account_name(user_id), detail=f"user={user_id}")
     self._security_event("pin_disabled", user_id)
 
@@ -165,8 +167,12 @@ def _directory_password(self, user) -> bool:
     """Does this account confirm its password at the directory (T-99, LDAP step-up)? An LDAP account without a local
     password, on an installation with a directory: the confirmation is a fresh bind (`_verify_directory_password`)."""
     uid = int(user["id"])
-    return bool(self.cfg.ldap_enabled and self.ldap is not None and not self.store.get_password_hash(uid)
-                and "ldap" in self.store.account_sources([uid]).get(uid, []))
+    return bool(
+        self.cfg.ldap_enabled
+        and self.ldap is not None
+        and not self.store.get_password_hash(uid)
+        and "ldap" in self.store.account_sources([uid]).get(uid, [])
+    )
 
 
 def _verify_directory_password(self, user, password) -> bool:
@@ -220,8 +226,8 @@ def stepup_options(self, user) -> list[str]:
     if wanted:
         return wanted
     if cfg.stepup_methods and cfg.stepup_strict:
-        return []              # wished for, but none of it set up → closed
-    return avail               # the old way: the best the user has
+        return []  # wished for, but none of it set up → closed
+    return avail  # the old way: the best the user has
 
 
 def _is_pin_locked(self, username, ip, login: bool = True) -> bool:
@@ -256,8 +262,7 @@ def _is_password_change_locked(self, username, ip) -> bool:
     security log would fall silent exactly when fail2ban is supposed to ban the IP (rationale at
     `_rejected`).
     """
-    return self._check_lock(self._rules(username, ip, "password_change"),
-                                username, ip, login=False)
+    return self._check_lock(self._rules(username, ip, "password_change"), username, ip, login=False)
 
 
 def _is_reauth_locked(self, username, ip) -> bool:
@@ -322,9 +327,10 @@ def _rules_pin(self, username, ip, since=None) -> list:
     since = self._window_start() if since is None else since
     username = norm_identifier(username)
     limit = self._sec("pin_max_attempts")
-    return [("lockout_pin", limit, dict(since=since, username=username, method="pin")),
-            ("lockout_pin_ip", limit * self._sec("ip_attempt_factor"),
-             dict(since=since, ip=ip, method="pin"))]
+    return [
+        ("lockout_pin", limit, dict(since=since, username=username, method="pin")),
+        ("lockout_pin_ip", limit * self._sec("ip_attempt_factor"), dict(since=since, ip=ip, method="pin")),
+    ]
 
 
 def _window_start(self) -> int:
@@ -356,9 +362,14 @@ def _rules(self, username, ip, method) -> list:
         return [(f"lockout_{method}", limit, dict(since=since, username=username, method=method))]
     if method == "resource":
         limit = self._sec("resource_max_attempts")
-        return [("lockout_resource_ip", limit, dict(since=since, ip=ip, method=method)),
-                ("lockout_resource", limit * self._sec("account_attempt_factor"),
-                 dict(since=since, username=username, method=method))]
+        return [
+            ("lockout_resource_ip", limit, dict(since=since, ip=ip, method=method)),
+            (
+                "lockout_resource",
+                limit * self._sec("account_attempt_factor"),
+                dict(since=since, username=username, method=method),
+            ),
+        ]
     if method in security.SIGN_IN_OWN_LOCK:
         # A sign-in with a bucket of its own (T-66, app password): the same three thresholds as the
         # login — pair, account, address —, counted only over its own method.
@@ -367,21 +378,25 @@ def _rules(self, username, ip, method) -> list:
         if username and ip:
             own.append((f"lockout_{method}", limit, dict(since=since, username=username, ip=ip, method=method)))
         return own + [
-            (f"lockout_{method}_account", limit * self._sec("account_attempt_factor"),
-             dict(since=since, username=username, method=method)),
-            (f"lockout_{method}_ip", limit * self._sec("ip_attempt_factor"),
-             dict(since=since, ip=ip, method=method))]
+            (
+                f"lockout_{method}_account",
+                limit * self._sec("account_attempt_factor"),
+                dict(since=since, username=username, method=method),
+            ),
+            (f"lockout_{method}_ip", limit * self._sec("ip_attempt_factor"), dict(since=since, ip=ip, method=method)),
+        ]
     without = security.OWN_BUCKET_METHODS
     limit = self._sec("max_login_attempts")
     rules = []
     if username and ip:
-        rules.append(("lockout_user", limit,
-                       dict(since=since, username=username, ip=ip, exclude_methods=without)))
+        rules.append(("lockout_user", limit, dict(since=since, username=username, ip=ip, exclude_methods=without)))
     rules += [
-        ("lockout_account", limit * self._sec("account_attempt_factor"),
-         dict(since=since, username=username, exclude_methods=without)),
-        ("lockout_ip", limit * self._sec("ip_attempt_factor"),
-         dict(since=since, ip=ip, exclude_methods=without)),
+        (
+            "lockout_account",
+            limit * self._sec("account_attempt_factor"),
+            dict(since=since, username=username, exclude_methods=without),
+        ),
+        ("lockout_ip", limit * self._sec("ip_attempt_factor"), dict(since=since, ip=ip, exclude_methods=without)),
     ]
     if method == "pin":
         rules += self._rules_pin(username, ip, since)
@@ -399,8 +414,9 @@ def _series_full(self, username) -> bool:
 
     Only what is settled (`failure_series_confirmed`, G9): a pending pre-booking can still
     be taken back — a deferral therefore never shows the streak-lock text."""
-    return (self.store.failure_series_confirmed(norm_identifier(username))
-            >= self._sec("account_max_consecutive_failures"))
+    return self.store.failure_series_confirmed(norm_identifier(username)) >= self._sec(
+        "account_max_consecutive_failures"
+    )
 
 
 def _series_reset_helps(self, username) -> bool:
@@ -412,16 +428,19 @@ def _series_reset_helps(self, username) -> bool:
     reset their password and stayed locked. Only for texts to the owner and operator: the
     sign-in page shows everyone the same text (`err.locked_series`), otherwise it would reveal that
     someone is guessing the second factor under an identifier — and thus that the account exists."""
-    return (self.store.failure_series_without(norm_identifier(username), self._SERIES_RESET_KINDS)
-            < self._sec("account_max_consecutive_failures"))
+    return self.store.failure_series_without(norm_identifier(username), self._SERIES_RESET_KINDS) < self._sec(
+        "account_max_consecutive_failures"
+    )
 
 
 def _series_way_out(self, username) -> str:
     """What the streak lock under this identifier lifts — for the security log."""
     if self._series_reset_helps(username):
         return "password reset, signing in another way, or `tinysesam unlock`"
-    return ("signing in another way or `tinysesam unlock` (a password reset does not clear "
-            "the failed attempts after the password: TOTP, PIN in the chain step)")
+    return (
+        "signing in another way or `tinysesam unlock` (a password reset does not clear "
+        "the failed attempts after the password: TOTP, PIN in the chain step)"
+    )
 
 
 def _check_lock(self, rules, username, ip, login: bool) -> bool:
@@ -435,8 +454,7 @@ def _check_lock(self, rules, username, ip, login: bool) -> bool:
         if self._series_full(username):
             self._rejected(username, ip, "lockout_series", login=True)
             return True
-        pending = (self.store.failure_series(norm_identifier(username))
-                     >= self._sec("account_max_consecutive_failures"))
+        pending = self.store.failure_series(norm_identifier(username)) >= self._sec("account_max_consecutive_failures")
     for reason, limit, filt in _valid_rules(rules):
         if self.store.count_fails(**filt) < limit:
             continue
@@ -449,8 +467,9 @@ def _check_lock(self, rules, username, ip, login: bool) -> bool:
     return pending
 
 
-def _begin_attempt(self, username, ip, method, include_pin: bool = False,
-                      series_kind: Optional[str] = None, as_pending: bool = False) -> Optional[int]:
+def _begin_attempt(
+    self, username, ip, method, include_pin: bool = False, series_kind: Optional[str] = None, as_pending: bool = False
+) -> Optional[int]:
     """Admit a check attempt **atomically** and pre-book it as a failed attempt.
 
     Return: an attempt ID that goes back to `_record_login(..., attempt=id)`, or
@@ -484,8 +503,9 @@ def _begin_attempt(self, username, ip, method, include_pin: bool = False,
         series = (norm_identifier(username), series_kind or method, self._sec("account_max_consecutive_failures"))
 
     def book():
-        return self.store.reserve_attempt(self._bucket(username, method), ip, method,
-                                          _valid_rules(rules), series=series, as_pending=as_pending)
+        return self.store.reserve_attempt(
+            self._bucket(username, method), ip, method, _valid_rules(rules), series=series, as_pending=as_pending
+        )
 
     attempt, response = book()
     if attempt is None and response == "pending":
@@ -540,9 +560,12 @@ def _deferred(self, username, ip, login: bool = True) -> None:
     fail2ban filters do not match it, and no lockout notice goes out: there may
     afterwards not be a single failed attempt in the table. It is logged anyway so that an
     operator can attribute the 429."""
-    security.seclog.warning("deferred %s user=%s ip=%s reason=pending",
-                            "login" if login else "verification",
-                            security.for_log(username) or "-", security.for_log(ip))
+    security.seclog.warning(
+        "deferred %s user=%s ip=%s reason=pending",
+        "login" if login else "verification",
+        security.for_log(username) or "-",
+        security.for_log(ip),
+    )
 
 
 def _password_repeated(self, username, ip, password) -> bool:
@@ -562,9 +585,12 @@ def _password_repeated(self, username, ip, password) -> bool:
     identifier = norm_identifier(username)
     # PBKDF2 instead of a plain HMAC: the value arises from a password, so a hash that makes guessing expensive —
     # with a secret as salt so that a memory dump yields nothing without the master key.
-    fp = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8", "surrogatepass"),
-                             self._pw_repetition_key_name + identifier.encode("utf-8", "surrogatepass"),
-                             self._PW_REPETITION_ROUNDS)[:8]
+    fp = hashlib.pbkdf2_hmac(
+        "sha256",
+        str(password).encode("utf-8", "surrogatepass"),
+        self._pw_repetition_key_name + identifier.encode("utf-8", "surrogatepass"),
+        self._PW_REPETITION_ROUNDS,
+    )[:8]
     key = (identifier, security.ip_normalized(ip) or str(ip))
     now = time.monotonic()
     with self._pw_repetition_lock:
@@ -590,12 +616,24 @@ def _sign_in_complete(self, user_id, ip, method) -> None:
     u = self.store.get_user(user_id)
     name = u["username"] if u else None
     self.store.audit_log("login", name, ip, method)
-    foreign = (self.store.count_fails(self._window_start(), ip=ip, except_username=norm_identifier(name),
-                                    exclude_methods=security.NOT_LOGIN_METHODS)
-             if ip and name else 1)
-    security.seclog.info("%s user=%s ip=%s method=%s unban=%s", security.LOG_SUCCESS,
-                         security.for_log(name or "?"), security.for_log(ip), security.for_log(method),
-                         "yes" if foreign == 0 else "no")
+    foreign = (
+        self.store.count_fails(
+            self._window_start(),
+            ip=ip,
+            except_username=norm_identifier(name),
+            exclude_methods=security.NOT_LOGIN_METHODS,
+        )
+        if ip and name
+        else 1
+    )
+    security.seclog.info(
+        "%s user=%s ip=%s method=%s unban=%s",
+        security.LOG_SUCCESS,
+        security.for_log(name or "?"),
+        security.for_log(ip),
+        security.for_log(method),
+        "yes" if foreign == 0 else "no",
+    )
 
 
 def _revert_attempt(self, attempt) -> None:
@@ -680,11 +718,10 @@ def totp_begin(self, user_id):
     if self.store.has_confirmed_totp(user_id):
         # The attempt itself is the interesting line: up to 0.18.0 this path left
         # no trace although it removed the second factor.
-        self.audit("totp_setup_denied", self._account_name(user_id),
-                   detail=f"user={user_id} reason=already_confirmed")
+        self.audit("totp_setup_denied", self._account_name(user_id), detail=f"user={user_id} reason=already_confirmed")
         raise StateError(
-            f"Account {user_id} already has a confirmed TOTP — disable it first "
-            f"(totp_disable), then set it up again.")
+            f"Account {user_id} already has a confirmed TOTP — disable it first (totp_disable), then set it up again."
+        )
     u = self.store.get_user(user_id)
     if u is None:
         raise ConfigError(f"No account with ID {user_id} — TOTP cannot be set up.")
@@ -694,8 +731,7 @@ def totp_begin(self, user_id):
     orphaned = self.store.count_recovery_codes(user_id)
     if orphaned:
         self.store.delete_recovery_codes(user_id)
-        self.audit("recovery_orphan_deleted", str(u["username"]),
-                   detail=f"user={user_id} n={orphaned}")
+        self.audit("recovery_orphan_deleted", str(u["username"]), detail=f"user={user_id} n={orphaned}")
     secret = _totp.new_secret()
     self.store.set_totp(user_id, secret, confirmed=False)
     self.audit("totp_setup_start", str(u["username"]), detail=f"user={user_id}")
@@ -734,10 +770,10 @@ def totp_confirm(self, user_id, code) -> bool:
 
 def totp_disable(self, user_id):
     """Remove TOTP, together with the recovery codes (both are logged)."""
-    unclosed = self.store.count_recovery_codes(user_id)   # count before deleting
+    unclosed = self.store.count_recovery_codes(user_id)  # count before deleting
     had = self.store.has_confirmed_totp(user_id)
     self.store.delete_totp(user_id)
-    self.store.delete_recovery_codes(user_id)   # without TOTP, recovery codes are moot
+    self.store.delete_recovery_codes(user_id)  # without TOTP, recovery codes are moot
     # Switching off a second factor is what an attacker does first once they have
     # a session. Without an entry it cannot be traced afterwards — until 2026-09-21
     # it left no trace, although TOTP AND all recovery codes fall in the process.
@@ -756,8 +792,7 @@ def generate_recovery_codes(self, user_id, n=None) -> list:
     n = int(n or self.cfg.recovery_code_count)
     codes = ["-".join(secrets.token_hex(self._RECOVERY_BYTES) for _ in range(2)) for _ in range(n)]
     self.store.delete_recovery_codes(user_id)
-    self.store.add_recovery_codes(user_id, [self.store.token_digests(self._rc_norm(c), "recovery")[0]
-                                            for c in codes])
+    self.store.add_recovery_codes(user_id, [self.store.token_digests(self._rc_norm(c), "recovery")[0] for c in codes])
     self.audit("recovery_generate", self._account_name(user_id), detail=f"user={user_id} n={n}")
     self._security_event("recovery_codes_generated", user_id, count=n)
     return codes
@@ -809,8 +844,7 @@ def federated_only(self, user_id) -> bool:
     Not regulated here: the magic login link (`magiclink_enabled`) also goes to a pure
     SSO account — that is a sign-in route switched on by the operator, not a password that
     remains; whether it should be switched off for such accounts is a product decision."""
-    return (self.store.has_foreign_identity(user_id)
-            and not self.store.get_password_hash(user_id))
+    return self.store.has_foreign_identity(user_id) and not self.store.get_password_hash(user_id)
 
 
 def send_password_reset(self, email, base_url, *, app: str = "") -> bool:
@@ -844,13 +878,18 @@ def send_password_reset(self, email, base_url, *, app: str = "") -> bool:
     if not self._mail_destination_ok(destination, "reset_password"):
         return False
     frame = self._frame_host(app)
-    raw = self.create_magic_token("reset_password", user_id=u["id"], email=destination,
-                                  payload={"frame": frame} if frame else None)
+    raw = self.create_magic_token(
+        "reset_password", user_id=u["id"], email=destination, payload={"frame": frame} if frame else None
+    )
     url = self.magic_url(raw, base_url, "reset_password")
     mins = self.cfg.magiclink_ttl_min
-    self._token_mail(raw, destination, self.t("mail.reset.subject"),
-                     self.t("mail.reset.text", mins=mins, url=url),
-                     html=self.t("mail.reset.html", mins=mins, url=url))
+    self._token_mail(
+        raw,
+        destination,
+        self.t("mail.reset.subject"),
+        self.t("mail.reset.text", mins=mins, url=url),
+        html=self.t("mail.reset.html", mins=mins, url=url),
+    )
     return True
 
 
@@ -900,7 +939,7 @@ def _settable_factors(self) -> set:
     cfg = self.cfg
     out = set()
     if cfg.password_enabled and not cfg.ldap_enabled:
-        out.add("password")     # with a directory the password lives there (B-10)
+        out.add("password")  # with a directory the password lives there (B-10)
     if cfg.totp_enabled:
         out.add("totp")
     if cfg.passkey_enabled and getattr(self, "webauthn", None):
@@ -915,7 +954,7 @@ def _default_satisfied(self, user_id, done) -> bool:
     if not any(f in done for f in self._IDENTIFYING):
         return False
     if "passkey" in done:
-        return True   # passkey alone = fully valid
+        return True  # passkey alone = fully valid
     if self.store.has_confirmed_totp(user_id) and "totp" not in done:
         return False
     return True
@@ -938,8 +977,7 @@ def _session_ok(self, user_id, done, setup: bool = False) -> bool:
         ok = self._chain_satisfied(req, strict, done) or (setup and self._setup_ok(user_id, done))
     else:
         ok = self._default_satisfied(user_id, done)
-    return (ok and self._link_requires(user_id, done) is None
-            and not self._password_change_owed(user_id, done))
+    return ok and self._link_requires(user_id, done) is None and not self._password_change_owed(user_id, done)
 
 
 def _password_change_owed(self, user_id, done) -> bool:
@@ -959,7 +997,7 @@ def _next_login_step(self, user_id, done, setup: bool = False):
     (`setup=True`, T-34) the step can also be `"setup"` — the page `/auth/setup`."""
     step = self._next_login_step_factors(user_id, done, setup)
     if step is None and self._password_change_owed(user_id, done):
-        return "password_change"          # T-46: the start secret is replaced last
+        return "password_change"  # T-46: the start secret is replaced last
     return step
 
 
@@ -985,8 +1023,7 @@ def _setup_missing(self, user_id) -> list:
     have = self._account_factors(user_id)
     settable = self._settable_factors()
     st = _chain.steps(req)
-    return [(i, [f for f in st[i] if f in settable and f not in have])
-            for i in _chain.uncovered(req, have)]
+    return [(i, [f for f in st[i] if f in settable and f not in have]) for i in _chain.uncovered(req, have)]
 
 
 def _setup_blocker(self, user_id, done) -> Optional[str]:
@@ -1058,16 +1095,13 @@ def _begin_setup(self, token, user_id) -> bool:
         return False
     missing = self._setup_missing(user_id)
     if not missing or any(not options for _, options in missing):
-        return False                  # nothing to do — or a step nobody can set up here
+        return False  # nothing to do — or a step nobody can set up here
     name = self._account_name(user_id)
     if not self.mfa_enrollment_allowed(user_id):
-        self.audit("mfa_enrollment_denied", name, s["ip"],
-                   f"kind={self.cfg.mfa_enrollment} via=link")
+        self.audit("mfa_enrollment_denied", name, s["ip"], f"kind={self.cfg.mfa_enrollment} via=link")
         return False
-    self.store.put_flow(self._SETUP_FLOW + s["token_hash"], {"user_id": int(user_id)},
-                        ttl=self._setup_window())
-    self.audit("setup_pass_start", name, s["ip"],
-               "missing=" + ",".join("|".join(options) for _, options in missing))
+    self.store.put_flow(self._SETUP_FLOW + s["token_hash"], {"user_id": int(user_id)}, ttl=self._setup_window())
+    self.audit("setup_pass_start", name, s["ip"], "missing=" + ",".join("|".join(options) for _, options in missing))
     return True
 
 
@@ -1095,7 +1129,7 @@ def _setup_offer(self, request) -> Optional[tuple]:
         return None
     done = json.loads(s["factors_done"] or "[]")
     if self._setup_blocker(s["user_id"], done) or self._setup_owed(s["user_id"], done):
-        return None                   # first what the account has — then the setup
+        return None  # first what the account has — then the setup
     missing = self._setup_missing(s["user_id"])
     if not missing:
         return None
@@ -1136,8 +1170,16 @@ def _setup_complete(self, s, done, factor) -> str:
     self._sign_in_complete(uid, s["ip"], factor)
     self._note_login(uid)
     self._lift_after_sign_in(uid, s["ip"])
-    new_token = self._create_session(uid, self._ttl(bool(s["remember"])), True, s["method"],
-                                     s["ip"], s["user_agent"], bool(s["remember"]), factors=done)
+    new_token = self._create_session(
+        uid,
+        self._ttl(bool(s["remember"])),
+        True,
+        s["method"],
+        s["ip"],
+        s["user_agent"],
+        bool(s["remember"]),
+        factors=done,
+    )
     self._successor(s, new_token)
     self._setup_finished(s, done)
     self.store.delete_session_by_handle(s["token_hash"])
@@ -1195,10 +1237,18 @@ def _link_requires(self, user_id, done) -> Optional[str]:
 def _factor_entry(self, step, nxt="/") -> str:
     """The address of the input page for a factor step, with `next` attached."""
     from urllib.parse import quote
-    base = {"password": self.cfg.login_path, "pin": "/auth/pin", "oidc": "/auth/oidc/start",
-            "passkey": self.cfg.login_path, "totp": self.cfg.totp_path or "/auth/totp", "setup": "/auth/setup",
-            "password_change": "/auth/setup",
-            "magic": "/auth/magic/request", "saml": "/auth/saml/login"}.get(step, self.cfg.login_path)
+
+    base = {
+        "password": self.cfg.login_path,
+        "pin": "/auth/pin",
+        "oidc": "/auth/oidc/start",
+        "passkey": self.cfg.login_path,
+        "totp": self.cfg.totp_path or "/auth/totp",
+        "setup": "/auth/setup",
+        "password_change": "/auth/setup",
+        "magic": "/auth/magic/request",
+        "saml": "/auth/saml/login",
+    }.get(step, self.cfg.login_path)
     return f"{base}?next={quote(nxt or '/', safe='/')}"
 
 

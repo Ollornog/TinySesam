@@ -1,8 +1,10 @@
 """Admin panel: access protection, user/service/key management, blocking/unblocking users,
 sessions, hardening, update, audit."""
+
 import os
 import sys
 import tempfile
+
 # The package of THIS tree, not one installed elsewhere (an editable install of another working tree): run directly, as
 # the pre-push hook does, the suite otherwise tested that tree's code.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -11,7 +13,11 @@ from fastapi.testclient import TestClient
 from tinysesam import TinySesam, TinySesamConfig
 
 db = os.path.join(tempfile.mkdtemp(), "t.db")
-auth = TinySesam(TinySesamConfig(csrf_enabled=False, lang="de", db_path=db, passkey_enabled=False, oidc_enabled=False, cookie_secure=False))
+auth = TinySesam(
+    TinySesamConfig(
+        csrf_enabled=False, lang="de", db_path=db, passkey_enabled=False, oidc_enabled=False, cookie_secure=False
+    )
+)
 # This suite checks the blocklist, context words and maximum length — not the single-factor length (B2-4,
 # which test_t13_decisions.py checks). With a minimum length of 15 characters every short weak
 # example would already fail on length, and the rule behind it would stay untested.
@@ -90,13 +96,13 @@ from tinysesam.admin import render_panel  # noqa: E402
 
 auth.cfg.rp_name = "</title><script>alert(1)</script>"
 _panel = render_panel(auth, "/auth/admin")
-assert "<script>alert(1)" not in _panel and "&lt;/title&gt;&lt;script&gt;" in _panel, \
-    "rp_name is raw in the panel"
+assert "<script>alert(1)" not in _panel and "&lt;/title&gt;&lt;script&gt;" in _panel, "rp_name is raw in the panel"
 assert _panel.count("&lt;/title&gt;") == 2, "rp_name not escaped in both places (<title>, <h1>)"
 # The mount point goes into a JS string — as a JSON literal, not inserted raw.
 _panel_b = render_panel(auth, '/x"</script><script>alert(2)//')
-assert "<script>alert(2)" not in _panel_b and 'const B="/x\\"\\u003c/script>' in _panel_b, \
-    _panel_b[_panel_b.index("const B="):][:60]
+assert "<script>alert(2)" not in _panel_b and 'const B="/x\\"\\u003c/script>' in _panel_b, _panel_b[
+    _panel_b.index("const B=") :
+][:60]
 print("  ✓ rp_name and mount point end up escaped in the panel")
 
 # ---------- R6-1: do not strip the last admin ----------
@@ -129,14 +135,22 @@ print("  ✓ R6-2: a service account becomes admin neither on creation nor via t
 
 # ---------- R6-4 / B2-9: hardening thresholds with limits ----------
 from tinysesam import ConfigError, security  # noqa: E402
+
 before = auth._sec("max_login_attempts")
-for evil in ({"rate_limit_max": 0}, {"max_login_attempts": 0}, {"lockout_window_sec": 10**9},
-              {"password_min_length": 1}, {"rate_limit_max": "viele"}, {"gibtsnicht": 5},
-              {"max_login_attempts": True}):
+for evil in (
+    {"rate_limit_max": 0},
+    {"max_login_attempts": 0},
+    {"lockout_window_sec": 10**9},
+    {"password_min_length": 1},
+    {"rate_limit_max": "viele"},
+    {"gibtsnicht": 5},
+    {"max_login_attempts": True},
+):
     assert c.post("/auth/admin/api/security", json=evil).status_code == 400, evil
 # All-or-nothing: a valid value next to an invalid one is NOT written.
-assert c.post("/auth/admin/api/security",
-              json={"max_login_attempts": before + 2, "rate_limit_max": 0}).status_code == 400
+assert (
+    c.post("/auth/admin/api/security", json={"max_login_attempts": before + 2, "rate_limit_max": 0}).status_code == 400
+)
 assert auth._sec("max_login_attempts") == before and auth._sec("rate_limit_max") == 30
 try:
     auth.set_security("rate_limit_max", 0)
@@ -147,7 +161,7 @@ except ConfigError:
 # limit — 0 would paralyse the instance, the lower bound keeps it alive.
 auth.store.set_setting("rate_limit_max", "0")
 assert auth._sec("rate_limit_max") == 3, auth._sec("rate_limit_max")
-auth.store.set_setting("rate_limit_max", "no Number")          # only the unreadable falls back to the default
+auth.store.set_setting("rate_limit_max", "no Number")  # only the unreadable falls back to the default
 assert auth._sec("rate_limit_max") == 30, auth._sec("rate_limit_max")
 auth.store.set_setting("rate_limit_max", "30")
 print("  ✓ R6-4/B2-9: limits in the panel and in set_security, all-or-nothing, legacy value pulled to the limit")
@@ -156,8 +170,12 @@ print("  ✓ R6-4/B2-9: limits in the panel and in set_security, all-or-nothing,
 # ---------- A1: an upgrade does not loosen a stricter existing setting ----------
 # Up to 0.19.x set_security wrote every value. Anyone who had set it STRICTER than the limits of
 # the first version allowed silently got the weaker default after the upgrade.
-strict = {"max_login_attempts": 2, "pin_max_attempts": 2, "lockout_window_sec": 7 * 86400,
-          "rate_limit_window_sec": 7200}
+strict = {
+    "max_login_attempts": 2,
+    "pin_max_attempts": 2,
+    "lockout_window_sec": 7 * 86400,
+    "rate_limit_window_sec": 7200,
+}
 for k, v in strict.items():
     auth.store.set_setting(k, str(v))
     assert auth._sec(k) == v, (k, auth._sec(k))
@@ -170,22 +188,26 @@ assert auth._sec("lockout_window_sec") == 30 * 86400, auth._sec("lockout_window_
 assert c.post("/auth/admin/api/security", json={**strict, "password_min_length": 128}).status_code == 200
 for k, v in strict.items():
     assert auth._sec(k) == v, (k, auth._sec(k))
-auth.set_security("max_login_attempts", 1)                     # one attempt: harsh, but permitted
+auth.set_security("max_login_attempts", 1)  # one attempt: harsh, but permitted
 for k, v in security.SECURITY_DEFAULTS.items():
     auth.set_security(k, v)
-auth.set_security("password_min_length_single_factor", 8)      # as above: this is about the rule
+auth.set_security("password_min_length_single_factor", 8)  # as above: this is about the rule
 print("  ✓ A1: stricter legacy values stay, values beyond the limit end up at the limit")
 # (Mutation probe: in manager.sec() `return security.SECURITY_DEFAULTS[key]` again instead of
 #  clamp_hardening → red; SECURITY_LIMITS max_login_attempts (3, …) again → red.)
 # Every hardening threshold has limits. Without an entry `check_hardening` raised a KeyError, i.e.
 # a 500 in the panel — which happened when three branches each brought a new threshold and none
 # updated the limits. The loop above only catches that for the defaults; here it stands as a rule.
-assert set(security.SECURITY_LIMITS) == set(security.SECURITY_DEFAULTS), \
-    set(security.SECURITY_LIMITS) ^ set(security.SECURITY_DEFAULTS)
+assert set(security.SECURITY_LIMITS) == set(security.SECURITY_DEFAULTS), set(security.SECURITY_LIMITS) ^ set(
+    security.SECURITY_DEFAULTS
+)
 
 # ---------- A4: Infinity is a 400, not a 500 ----------
-r = c.post("/auth/admin/api/security", content=b'{"max_login_attempts": Infinity}',
-           headers={"content-type": "application/json"})
+r = c.post(
+    "/auth/admin/api/security",
+    content=b'{"max_login_attempts": Infinity}',
+    headers={"content-type": "application/json"},
+)
 assert r.status_code == 400, r.status_code
 try:
     auth.set_security("max_login_attempts", float("inf"))
@@ -197,8 +219,11 @@ print("  ✓ A4: Infinity in the panel → 400, in set_security → ConfigError"
 # (Mutation probe: remove OverflowError from the except in check_hardening → red.)
 
 # ---------- R6-8: key route answers 400 instead of 500 ----------
-for evil in ({"name": "x", "roles": ["gibtsnicht"]}, {"name": "x", "expires_days": 0},
-              {"name": "x", "expires_days": "tomorrow"}):
+for evil in (
+    {"name": "x", "roles": ["gibtsnicht"]},
+    {"name": "x", "expires_days": 0},
+    {"name": "x", "expires_days": "tomorrow"},
+):
     r = c.post(f"/auth/admin/api/users/{sid}/keys", json=evil)
     assert r.status_code == 400, (evil, r.status_code)
 # Self-service: the same class.
@@ -268,8 +293,13 @@ def _lines(event):
 
 _carl = auth.create_user("carl", password="carl-secret-1")
 _before8 = _lines("user_roles")
-for _body in ({"roles": [1], "is_admin": True}, {"roles": [None], "is_admin": True},
-                 {"roles": "admin", "is_admin": True}, {"roles": {"a": 1}}, {"roles": ["ok", 2]}):
+for _body in (
+    {"roles": [1], "is_admin": True},
+    {"roles": [None], "is_admin": True},
+    {"roles": "admin", "is_admin": True},
+    {"roles": {"a": 1}},
+    {"roles": ["ok", 2]},
+):
     r = c.post(f"/auth/admin/api/users/{_carl}/roles", json=_body)
     assert r.status_code == 400 and "roles" in r.json()["detail"], (_body, r.status_code, r.text)
     _z = auth.store.get_user(_carl)
@@ -302,17 +332,17 @@ import re as _re  # noqa: E402
 import subprocess as _sp  # noqa: E402
 
 _panel = c.get("/auth/admin").text
-_scripts = [s for s in _re.findall(r"<script\b[^>]*>(.*?)</script\s*>", _panel, _re.S | _re.I)
-            if "const ACT={" in s]
+_scripts = [s for s in _re.findall(r"<script\b[^>]*>(.*?)</script\s*>", _panel, _re.S | _re.I) if "const ACT={" in s]
 assert len(_scripts) == 1, "panel script not found"
 _js = _scripts[0]
 # Without runtime: every action that calls `p()` routes the result through `rejected` — the next
 # new action would otherwise fall into the same hole again.
 # What is counted are the actions from ACT (only those are called by a button), without comment lines.
 _act = set(_re.search(r"const ACT=\{([^}]*)\}", _js).group(1).split(","))
-_pieces = {m.group(1): "\n".join(z for z in m.group(0).splitlines() if not z.lstrip().startswith("//"))
-            for m in _re.finditer(r"(?:async )?function (\w+)\(.*?(?=\n(?:async )?function \w+\(|\nconst ACT=)",
-                                  _js, _re.S)}
+_pieces = {
+    m.group(1): "\n".join(z for z in m.group(0).splitlines() if not z.lstrip().startswith("//"))
+    for m in _re.finditer(r"(?:async )?function (\w+)\(.*?(?=\n(?:async )?function \w+\(|\nconst ACT=)", _js, _re.S)
+}
 _writing = [n for n in sorted(_act) if _re.search(r"(?<![\w.])p\(", _pieces.get(n, ""))]
 _without = [n for n in _writing if "rejected(" not in _pieces[n]]
 assert not _without, f"Actions without display of the rejection: {_without}"
@@ -335,8 +365,10 @@ assert len(_writing) >= 10 and _act <= set(_pieces), (_writing, _act - set(_piec
 # a template string) is rejected instead of guessed (fail-closed); statements BETWEEN reading the
 # body and the return (`j.detail = …`) are not seen by the parser, nor is a
 # wrong text key. Only the node runtime probe below covers that.
-_JS_TOKEN = _re.compile(r"""\s*(?:(?P<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(?P<op>===|!==|==|!=|&&|\|\||\?\.|[()\[\].?:!])"""
-                        r"""|(?P<name>[A-Za-z_$][\w$]*)|(?P<num>\d+(?:\.\d+)?))""")
+_JS_TOKEN = _re.compile(
+    r"""\s*(?:(?P<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(?P<op>===|!==|==|!=|&&|\|\||\?\.|[()\[\].?:!])"""
+    r"""|(?P<name>[A-Za-z_$][\w$]*)|(?P<num>\d+(?:\.\d+)?))"""
+)
 
 
 def _js_expression(text):
@@ -347,7 +379,7 @@ def _js_expression(text):
             break
         m = _JS_TOKEN.match(text, i)
         if not m or m.end() == i:
-            raise ValueError(f"cannot be evaluated from {text[i:i + 20]!r}")
+            raise ValueError(f"cannot be evaluated from {text[i : i + 20]!r}")
         kind = m.lastgroup
         toks.append((kind, m.group(kind)))
         i = m.end()
@@ -428,7 +460,7 @@ def _js_expression(text):
 
     tree = conditional()
     if pos[0] != len(toks):
-        raise ValueError(f"Remainder after the expression:{toks[pos[0]:][:3]}")
+        raise ValueError(f"Remainder after the expression:{toks[pos[0] :][:3]}")
     return tree
 
 
@@ -440,7 +472,7 @@ def _js_results(a, conditions=()):
     if a[0] == "and":
         return _js_results(a[1][-1], conditions + tuple(a[1][:-1]))
     if a[0] == "cond":
-        true = tuple(a[1][1]) if a[1][0] == "and" else (a[1],)   # `x&&y?…` means: x, then y
+        true = tuple(a[1][1]) if a[1][0] == "and" else (a[1],)  # `x&&y?…` means: x, then y
         return _js_results(a[2], conditions + true) + _js_results(a[3], conditions)
     return [(a, conditions)]
 
@@ -486,9 +518,9 @@ def _check_p(code):
     if place is None:
         return problems + ["p() does not return a rejection as {detail: …}"]
     try:
-        results = _js_results(_js_expression(code[place[0]:place[1]]))
+        results = _js_results(_js_expression(code[place[0] : place[1]]))
     except ValueError as e:
-        return problems + [f"detail expression cannot be evaluated ({e}): {code[place[0]:place[1]]}"]
+        return problems + [f"detail expression cannot be evaluated ({e}): {code[place[0] : place[1]]}"]
     j = jm.group(1) if jm else "j"
 
     def is_reason(a):
@@ -503,8 +535,12 @@ def _check_p(code):
         return None
 
     def is_not_null(b):
-        return b == ("name", j) or (b[0] == "eq" and b[1] in ("!==", "!=") and ("name", j) in (b[2], b[3])
-                                    and ({("name", "null"), ("name", "undefined")} & {b[2], b[3]}))
+        return b == ("name", j) or (
+            b[0] == "eq"
+            and b[1] in ("!==", "!=")
+            and ("name", j) in (b[2], b[3])
+            and ({("name", "null"), ("name", "undefined")} & {b[2], b[3]})
+        )
 
     def protected(conditions):
         for n, b in enumerate(conditions):
@@ -532,7 +568,7 @@ assert _p_place, _p_code
 
 
 def _p_with(detail):
-    return _p_code[:_p_place[0]] + detail + _p_code[_p_place[1]:]
+    return _p_code[: _p_place[0]] + detail + _p_code[_p_place[1] :]
 
 
 _p_broken = {
@@ -549,8 +585,8 @@ _p_broken = {
     "without fallback text": _p_with('(j&&typeof j.detail==="string"&&j.detail)'),
     "function call (outside the part)": _p_with('reason(j)||L["err.generic"]'),
     "without looking at r.ok": _re.sub(r"if\s*\(\s*r\.ok\s*\)\s*return[^;]*;", "", _p_code),
-    "finding 4": '.then(r=>r.json());\n',
-    "finding 7 (body always)": '.then(async r=>{let j=null;try{j=await r.json()}catch(e){} return j});\n',
+    "finding 4": ".then(r=>r.json());\n",
+    "finding 7 (body always)": ".then(async r=>{let j=null;try{j=await r.json()}catch(e){} return j});\n",
 }
 _p_through = [n for n, c in _p_broken.items() if not _check_p(c)]
 assert not _p_through and _p_broken["without looking at r.ok"] != _p_code, f"structure check misses: {_p_through}"
@@ -569,51 +605,59 @@ from voraussetzung import pflicht_werkzeug  # noqa: E402
 # (Mutation probe: with PATH without node → red; with `TINYSESAM_OHNE_NODE`=1 → ⚠ line.)
 _node = pflicht_werkzeug("node", "finding 10: runtime probe of the panel actions")
 if _node:
-    _probe = ("const A=[];let REPLY=null;const E={};\n"
-              "const document={cookie:'',addEventListener(){},querySelectorAll:()=>[],"
-              "getElementById:i=>E[i]||(E[i]={value:'0',checked:false,textContent:'',innerHTML:'',"
-              "querySelector:()=>null,querySelectorAll:()=>[]})};\n"
-              # The address (`#user/<id>`) steers the users tab; node has no window.
-              "const window={addEventListener(){}},location={hash:'',pathname:'',search:''},"
-              "history={replaceState(){}};\n"
-              # The panel's own dialogs (T-35) — what they show is what the person reads.
-              "const tsAlert=async m=>{A.push(String(m))};const tsConfirm=async()=>true;"
-              "const tsPrompt=async()=>'new-und-long';const tsSecret=async()=>{};\n"
-              # The panel reads input fields by their ID as global names (browser behaviour).
-              "const kn={value:'k'},ke={value:''};\n"
-              "const fetch=async()=>({ok:REPLY[0]<400,status:REPLY[0],"
-              "json:async()=>{if(REPLY[1]===null)throw new Error('no JSON');return REPLY[1]}});\n"
-              + _js.replace("tabs();users();", "")
-              + "\nusers=async()=>{};refresh=async()=>{};route=()=>{};keys=async()=>{};pks=async()=>{};"
-              "sessions=async()=>{};\n"
-              "const CASES=[['savesec',[['rate_limit_max']]],['saveroles',[1]],['pw',[1]],['dis',[1,true]],"
-              "['delpk',[1,2,'x']],['revk',[1,1,'x']],['mkkey',[1]],['deluser',[1]]];\n"
-              "(async()=>{const E2={};for(const [name,args] of CASES){\n"
-              "  for(const [k,reply] of [['400',[400,{detail:'Reason from the server'}]],['500',[500,null]],"
-              "['200',[200,{ok:true}]]]){\n"
-              "    REPLY=reply;A.length=0;await (globalThis[name]||eval(name))(...args);"
-              "E2[name+' '+k]=[...A]}}\n"
-              "  process.stdout.write(JSON.stringify(E2))})();\n")
+    _probe = (
+        "const A=[];let REPLY=null;const E={};\n"
+        "const document={cookie:'',addEventListener(){},querySelectorAll:()=>[],"
+        "getElementById:i=>E[i]||(E[i]={value:'0',checked:false,textContent:'',innerHTML:'',"
+        "querySelector:()=>null,querySelectorAll:()=>[]})};\n"
+        # The address (`#user/<id>`) steers the users tab; node has no window.
+        "const window={addEventListener(){}},location={hash:'',pathname:'',search:''},"
+        "history={replaceState(){}};\n"
+        # The panel's own dialogs (T-35) — what they show is what the person reads.
+        "const tsAlert=async m=>{A.push(String(m))};const tsConfirm=async()=>true;"
+        "const tsPrompt=async()=>'new-und-long';const tsSecret=async()=>{};\n"
+        # The panel reads input fields by their ID as global names (browser behaviour).
+        "const kn={value:'k'},ke={value:''};\n"
+        "const fetch=async()=>({ok:REPLY[0]<400,status:REPLY[0],"
+        "json:async()=>{if(REPLY[1]===null)throw new Error('no JSON');return REPLY[1]}});\n"
+        + _js.replace("tabs();users();", "")
+        + "\nusers=async()=>{};refresh=async()=>{};route=()=>{};keys=async()=>{};pks=async()=>{};"
+        "sessions=async()=>{};\n"
+        "const CASES=[['savesec',[['rate_limit_max']]],['saveroles',[1]],['pw',[1]],['dis',[1,true]],"
+        "['delpk',[1,2,'x']],['revk',[1,1,'x']],['mkkey',[1]],['deluser',[1]]];\n"
+        "(async()=>{const E2={};for(const [name,args] of CASES){\n"
+        "  for(const [k,reply] of [['400',[400,{detail:'Reason from the server'}]],['500',[500,null]],"
+        "['200',[200,{ok:true}]]]){\n"
+        "    REPLY=reply;A.length=0;await (globalThis[name]||eval(name))(...args);"
+        "E2[name+' '+k]=[...A]}}\n"
+        "  process.stdout.write(JSON.stringify(E2))})();\n"
+    )
     _out = _sp.run([_node, "-e", _probe], capture_output=True, text=True, timeout=30)
     assert _out.returncode == 0, _out.stderr[-600:]
     _erg = _json.loads(_out.stdout)
-    _Lp = _json.loads(_re.search(r"const L=(\{.*?\});", _js).group(1))   # the texts of the panel
+    _Lp = _json.loads(_re.search(r"const L=(\{.*?\});", _js).group(1))  # the texts of the panel
     for _name in ("savesec", "saveroles", "pw", "dis", "delpk", "revk", "mkkey", "deluser"):
         assert _erg[f"{_name} 400"] == ["Reason from the server"], (_name, _erg[f"{_name} 400"])
-        assert len(_erg[f"{_name} 500"]) == 1 and _erg[f"{_name} 500"][0] not in ("", "undefined"), \
-            (_name, _erg[f"{_name} 500"])
-    assert _erg["savesec 200"] == [_Lp["saved"]] and _erg["pw 200"] == [_Lp["pw_set"]] \
-        and _erg["saveroles 200"] == [], _erg
+        assert len(_erg[f"{_name} 500"]) == 1 and _erg[f"{_name} 500"][0] not in ("", "undefined"), (
+            _name,
+            _erg[f"{_name} 500"],
+        )
+    assert (
+        _erg["savesec 200"] == [_Lp["saved"]] and _erg["pw 200"] == [_Lp["pw_set"]] and _erg["saveroles 200"] == []
+    ), _erg
     assert _Lp["saved"] not in _erg["savesec 400"] + _erg["savesec 500"], _erg
     assert _erg["pw 500"] == [_Lp["err.generic"]], _erg
-    print("  ✓ Finding 10 (node): 400/500 show the reason instead of \"saved\", 200 stays silent or reports success")
-print("  ✓ Finding 10 (structure): every panel action that writes routes the result through rejected(),"
-      " and p() reads r.ok and passes on the server's reason")
+    print('  ✓ Finding 10 (node): 400/500 show the reason instead of "saved", 200 stays silent or reports success')
+print(
+    "  ✓ Finding 10 (structure): every panel action that writes routes the result through rejected(),"
+    " and p() reads r.ok and passes on the server's reason"
+)
 
 # Roles stored in accounts while available_roles is empty: the panel offers free text for roles — said at start, once,
 # with the roles. (Mutation probe: drop the start check in `_start_checks`, `_manager_startup.py` → red.)
 import logging  # noqa: E402
 from tinysesam import security as _sec  # noqa: E402
+
 _rdb = os.path.join(tempfile.mkdtemp(), "roles.db")
 _ra = TinySesam(TinySesamConfig(db_path=_rdb, cookie_secure=False))
 _ra.create_user("rolf", password="a long probe password 4711", roles=["editors", "viewers"])
@@ -624,7 +668,9 @@ _hd.emit = lambda rec: _lines.append(rec.getMessage())
 _sec.seclog.addHandler(_hd)
 try:
     TinySesam(TinySesamConfig(db_path=_rdb, cookie_secure=False)).close()
-    assert any("available_roles and the role catalog are empty" in z and "editors, viewers" in z for z in _lines), _lines
+    assert any("available_roles and the role catalog are empty" in z and "editors, viewers" in z for z in _lines), (
+        _lines
+    )
     _lines.clear()
     TinySesam(TinySesamConfig(db_path=_rdb, cookie_secure=False, available_roles=["editors", "viewers"])).close()
     assert not any("role catalog are empty" in z for z in _lines), _lines
@@ -637,8 +683,10 @@ try:
     assert not any("role catalog are empty" in z for z in _lines), _lines
 finally:
     _sec.seclog.removeHandler(_hd)
-print("  ✓ roles stored in accounts, available_roles and catalog empty → one warning at start naming them; none with a "
-      "list")
+print(
+    "  ✓ roles stored in accounts, available_roles and catalog empty → one warning at start naming them; none with a "
+    "list"
+)
 
 os.remove(db)
 print("\nADMIN-PANEL OK ✅")

@@ -3,6 +3,7 @@
 Methods of `TinySesam`, loaded on first use (the index `manager._PART_METHODS`); each takes the instance as
 `self`, exactly as it did inside the class (T-112).
 """
+
 from __future__ import annotations
 
 import json
@@ -27,13 +28,13 @@ from .manager import (
 #: The longest lifetime an API key can be given in days (100 years; T-215) — `expires_days=0` is the unlimited one.
 KEY_MAX_DAYS = 36500
 
+
 def create_service(self, username, roles=None, display_name=None) -> int:
     """Service/daemon account: no interactive login, API keys only. Roles = rights scope."""
     return self.create_user(username, is_service=True, roles=roles, display_name=display_name or username)
 
 
-def create_api_key(self, user_id, name=None, expires_days=None, roles=None,
-                   kind: str = "automation") -> dict:
+def create_api_key(self, user_id, name=None, expires_days=None, roles=None, kind: str = "automation") -> dict:
     """Create a new API key. The return value contains 'key' in PLAINTEXT — only ONCE (afterwards only the hash).
 
     **Two kinds** (R6-5), because a key can be two quite different things:
@@ -75,9 +76,10 @@ def create_api_key(self, user_id, name=None, expires_days=None, roles=None,
         raise ConfigError(
             f"There is no API key kind {kind!r}. "
             "'automation' works on its own (without admin rights), 'human' only counts "
-              "together with a session of the same account.")
+            "together with a session of the same account."
+        )
     raw = "tsk_" + secrets.token_urlsafe(32)
-    key_hash = self.store.token_digests(raw, "apikey")[0]   # keyed with the active pepper (T-72)
+    key_hash = self.store.token_digests(raw, "apikey")[0]  # keyed with the active pepper (T-72)
     prefix = raw[:12] + "…"
     # Expiry: 0 explicitly means "unlimited" and needs permission; None means
     # "not specified" and gets the default. Telling the two apart is the point —
@@ -101,7 +103,8 @@ def create_api_key(self, user_id, name=None, expires_days=None, roles=None,
                 "outlives the person who issued it and the project it was meant "
                 "for. Either set expires_days (default: "
                 f"apikey_default_days={self.cfg.apikey_default_days}) or, if there really is "
-                "no other way, apikey_allow_unlimited=True.")
+                "no other way, apikey_allow_unlimited=True."
+            )
         expires_at = None
     else:
         expires_at = _manager._now() + expires_days * 86400
@@ -129,7 +132,8 @@ def create_api_key(self, user_id, name=None, expires_days=None, roles=None,
                 f"has ({sorted(permitted) or 'none'}). A key can only do less than "
                 "its owner, never more - and an empty scope would mean "
                 "'inherits everything' in the database. Either name an existing role or leave out `roles` "
-                "(then the key inherits the account's roles).")
+                "(then the key inherits the account's roles)."
+            )
 
     kid = self.store.add_api_key(user_id, name, prefix, key_hash, roles, expires_at, kind=kind)
     detail = f"user={user_id} key={kid} name={name} kind={kind}"
@@ -142,8 +146,15 @@ def create_api_key(self, user_id, name=None, expires_days=None, roles=None,
         detail += f" dropped_roles={','.join(truncated)}"
     self.audit("apikey_create", self._account_name(user_id), detail=detail)
     self._security_event("api_key_created", user_id, key_id=kid, name=name or "")
-    return {"id": kid, "key": raw, "prefix": prefix, "expires_at": expires_at,
-            "roles": roles, "dropped_roles": truncated, "kind": kind}
+    return {
+        "id": kid,
+        "key": raw,
+        "prefix": prefix,
+        "expires_at": expires_at,
+        "roles": roles,
+        "dropped_roles": truncated,
+        "kind": kind,
+    }
 
 
 def verify_api_key(self, key):
@@ -214,7 +225,7 @@ def _key_rests(self, u) -> Optional[str]:
     try:
         state = u["idp_confirmed_at"]
     except (IndexError, KeyError):
-        return None                       # a row without the column (a dict from own code)
+        return None  # a row without the column (a dict from own code)
     if not self.store.is_oidc_account(u["id"]):
         return None
     if int(state if state is not None else 1) <= 0:
@@ -231,8 +242,7 @@ def _idp_no(self, user_id, name, ip, client, reason) -> None:
     self.store.idp_refused(user_id)
     active = [k for k in self.store.list_api_keys(user_id) if not k["revoked"]]
     if active:
-        self.store.audit_log("api_keys_dormant", name, ip,
-                             f"client={client} reason={reason} count={len(active)}")
+        self.store.audit_log("api_keys_dormant", name, ip, f"client={client} reason={reason} count={len(active)}")
 
 
 def _once_per(self, key_name, window_sec: float) -> bool:
@@ -245,7 +255,7 @@ def _once_per(self, key_name, window_sec: float) -> bool:
     if now - self._log_throttle.get(key_name, 0) < window_sec:
         return False
     if len(self._log_throttle) >= self._THROTTLE_MAX:
-        self._log_throttle.clear()   # cap: whoever probes addresses does not fill memory
+        self._log_throttle.clear()  # cap: whoever probes addresses does not fill memory
     self._log_throttle[key_name] = now
     return True
 
@@ -270,8 +280,9 @@ def _key_log(self, row, reason: Optional[str]) -> None:
         return
     detail = f"key={kid} reason={reason}" if kid is not None else f"reason={reason}"
     self.store.audit_log("apikey_denied", owner, ip, detail)
-    security.seclog.warning("api key denied user=%s ip=%s reason=%s",
-                            security.for_log(owner or "-"), security.for_log(ip), reason)
+    security.seclog.warning(
+        "api key denied user=%s ip=%s reason=%s", security.for_log(owner or "-"), security.for_log(ip), reason
+    )
 
 
 def api_key_kind(self, key) -> str:
@@ -327,6 +338,7 @@ def _services_revoked(self, user_id, reason: str) -> int:
     if not self.store.oauth_service_ids(int(user_id)):
         return 0
     from .oauth_services import ServiceClients
+
     srv = self._oauth_server()
     return (srv.services or ServiceClients(srv)).revoke_user(int(user_id), reason)
 
@@ -351,8 +363,9 @@ def create_service_pairing(self, user_id, name=None, resources=None, roles=None)
     this once. Who may call it is the caller's decision: the built-in routes allow it for the own account
     from a freshly confirmed session and for any account in the admin panel."""
     request = _REQUEST.get() or {}
-    return self._services().issue_pairing(int(user_id), name=name, resources=resources, roles=roles,
-                                          actor=request.get("actor"), ip=request.get("ip"))
+    return self._services().issue_pairing(
+        int(user_id), name=name, resources=resources, roles=roles, actor=request.get("actor"), ip=request.get("ip")
+    )
 
 
 def list_service_clients(self, user_id=None) -> list:
@@ -368,11 +381,13 @@ def revoke_service_client(self, client_id, user_id=None) -> bool:
     if svc is None or (user_id is not None and int(svc["user_id"]) != int(user_id)):
         return False
     from .oauth_services import ServiceClients
+
     srv = self._oauth_server()
     request = _REQUEST.get() or {}
     # With `user_id` the holder revokes their own; without it an operator (panel, own code) does.
-    return (srv.services or ServiceClients(srv)).revoke(str(client_id), "user" if user_id is not None else
-                                                        "admin", request.get("ip"))
+    return (srv.services or ServiceClients(srv)).revoke(
+        str(client_id), "user" if user_id is not None else "admin", request.get("ip")
+    )
 
 
 def create_app_password(self, user_id, name, hosts=None, expires_days=None) -> dict:
@@ -397,8 +412,10 @@ def create_app_password(self, user_id, name, hosts=None, expires_days=None) -> d
     token of 124 bits, not a person's password (a fast keyed digest is right for it, a slow KDF is not needed)."""
     apps = {a["host"] for a in self.app_password_hosts()}
     if not apps:
-        raise ConfigError("No application accepts app passwords: set forward_apps[host]['app_passwords'] = True "
-                          "(with forward_auth_enabled).")
+        raise ConfigError(
+            "No application accepts app passwords: set forward_apps[host]['app_passwords'] = True "
+            "(with forward_auth_enabled)."
+        )
     label = "".join(c for c in str(name or "") if c >= " " and c != "\x7f").strip()
     if not label:
         raise ConfigError("An app password needs a name — the device or purpose it is for.")
@@ -406,25 +423,29 @@ def create_app_password(self, user_id, name, hosts=None, expires_days=None) -> d
         raise ConfigError(f"The name of an app password has at most {_ap.MAX_NAME} characters.")
     if hosts is None:
         if len(apps) != 1:
-            raise ConfigError("Choose the applications this app password is for: "
-                              + ", ".join(sorted(apps)) + ".")
+            raise ConfigError("Choose the applications this app password is for: " + ", ".join(sorted(apps)) + ".")
         chosen = sorted(apps)
     else:
         if isinstance(hosts, str):
             hosts = [hosts]
         chosen = sorted({str(h).strip().lower().rstrip(".") for h in hosts})
         if not chosen or any(h not in apps for h in chosen):
-            raise ConfigError("An app password is valid only for applications that accept app passwords: "
-                              + ", ".join(sorted(apps)) + ".")
+            raise ConfigError(
+                "An app password is valid only for applications that accept app passwords: "
+                + ", ".join(sorted(apps))
+                + "."
+            )
     u = self.store.get_user(user_id)
     if not u or u["disabled"]:
         raise ConfigError("No such account, or it is locked.")
     days = int(self.cfg.app_password_default_days if expires_days is None else expires_days)
     if days == 0:
         if not self.cfg.app_password_allow_unlimited:
-            raise ConfigError("An app password without expiry outlives the device it was typed into — choose "
-                              f"a lifetime (at most {_ap.MAX_DAYS} days) or ask the operator for "
-                              "app_password_allow_unlimited=True.")
+            raise ConfigError(
+                "An app password without expiry outlives the device it was typed into — choose "
+                f"a lifetime (at most {_ap.MAX_DAYS} days) or ask the operator for "
+                "app_password_allow_unlimited=True."
+            )
         expires_at = None
     elif 0 < days <= _ap.MAX_DAYS:
         expires_at = _manager._now() + days * 86400
@@ -433,13 +454,13 @@ def create_app_password(self, user_id, name, hosts=None, expires_days=None) -> d
     secret = _ap.generate()
     key = self._pepper_keyring.active
     digest = _ap.digest(key.material, cast(str, _ap.normalize(secret)))
-    pid = self.store.app_password_add(int(u["id"]), label, digest, key.kid, chosen, expires_at,
-                                      self._request_ip())
-    self.audit("app_password_create", str(u["username"]),
-               detail=f"id={pid} hosts={','.join(chosen)}"
-               + (" expiry=unlimited" if expires_at is None else f" days={days}"))
-    self._security_event("app_password_created", int(u["id"]), app_password_id=pid, name=label,
-                         hosts=list(chosen))
+    pid = self.store.app_password_add(int(u["id"]), label, digest, key.kid, chosen, expires_at, self._request_ip())
+    self.audit(
+        "app_password_create",
+        str(u["username"]),
+        detail=f"id={pid} hosts={','.join(chosen)}" + (" expiry=unlimited" if expires_at is None else f" days={days}"),
+    )
+    self._security_event("app_password_created", int(u["id"]), app_password_id=pid, name=label, hosts=list(chosen))
     return {"id": pid, "secret": secret, "name": label, "hosts": chosen, "expires_at": expires_at}
 
 
@@ -454,11 +475,21 @@ def list_app_passwords(self, user_id=None) -> list:
             hosts = [str(h) for h in json.loads(r["hosts"] or "[]")]
         except ValueError:
             hosts = []
-        out.append({"id": r["id"], "username": r["username"], "name": r["name"], "hosts": hosts,
-                    "created_at": r["created_at"], "expires_at": r["expires_at"], "last_used": r["last_used"],
-                    "last_ip": r["last_ip"], "revoked": r["revoked_at"] is not None,
-                    "revoked_reason": r["revoked_reason"] or "",
-                    "expired": bool(r["expires_at"] and r["expires_at"] <= now)})
+        out.append(
+            {
+                "id": r["id"],
+                "username": r["username"],
+                "name": r["name"],
+                "hosts": hosts,
+                "created_at": r["created_at"],
+                "expires_at": r["expires_at"],
+                "last_used": r["last_used"],
+                "last_ip": r["last_ip"],
+                "revoked": r["revoked_at"] is not None,
+                "revoked_reason": r["revoked_reason"] or "",
+                "expired": bool(r["expires_at"] and r["expires_at"] <= now),
+            }
+        )
     return out
 
 
@@ -502,6 +533,7 @@ def _app_password_user(self, request, url: str) -> tuple:
     * Success: the account with `is_admin` cleared (an app password never carries admin rights, like an
       automation key), `_via = "app_password"`."""
     from urllib.parse import urlsplit
+
     creds = _ap.parse_basic(request.headers.get("authorization", ""))
     if creds is None:
         return None, ""
@@ -540,16 +572,23 @@ def _app_password_user(self, request, url: str) -> tuple:
             now = _manager._now()
             active = self._pepper_keyring.active
             moved = used_key is not None and used_key.kid != active.kid
-            if moved or not row["last_used"] or now - int(row["last_used"]) >= self._APP_PASSWORD_TOUCH_SEC \
-                    or row["last_ip"] != ip:
+            if (
+                moved
+                or not row["last_used"]
+                or now - int(row["last_used"]) >= self._APP_PASSWORD_TOUCH_SEC
+                or row["last_ip"] != ip
+            ):
                 self.store.app_password_used(
-                    int(row["id"]), ip, now,
+                    int(row["id"]),
+                    ip,
+                    now,
                     digest=_ap.digest(active.material, cast(str, normalized)) if moved else None,
-                    kid=active.kid if moved else None)
+                    kid=active.kid if moved else None,
+                )
             self._app_password_log(row, account, ip, None, host)
             d: dict = dict(self._as_dict(self.store.get_user(int(account["id"]))) or {})
             d["is_admin"] = 0
-            self._strip_delegate_roles(d)       # nor a delegate role (T-74)
+            self._strip_delegate_roles(d)  # nor a delegate role (T-74)
             d["_via"] = "app_password"
             d["_app_password_id"] = int(row["id"])
             return d, "ok"
@@ -588,8 +627,9 @@ def _app_password_log(self, row, account, ip, reason: Optional[str], host: str) 
     if reason is None:
         self.store.audit_log("app_password_use", owner, ip, f"id={pid}{where}")
         return
-    self.store.audit_log("app_password_denied", owner, ip,
-                         (f"id={pid} " if pid is not None else "") + f"reason={reason}{where}")
+    self.store.audit_log(
+        "app_password_denied", owner, ip, (f"id={pid} " if pid is not None else "") + f"reason={reason}{where}"
+    )
 
 
 def set_password(self, user_id, password, *, by_operator: bool = False):
@@ -606,7 +646,7 @@ def set_password(self, user_id, password, *, by_operator: bool = False):
     `by_operator` (the owner gets a mail with `notify_new_access`). Every other call is the
     holder's own password and clears that mark."""
     self.store.set_password_hash(user_id, hash_password(password))
-    self.store.end_trust(user_id)        # T-209: a new password ends every trusted browser
+    self.store.end_trust(user_id)  # T-209: a new password ends every trusted browser
     self.store.set_password_must_change(user_id, bool(by_operator and self.cfg.admin_password_must_change))
     self._security_event("password_changed", user_id, by_operator=bool(by_operator))
 
@@ -626,14 +666,17 @@ def password_policy_error(self, password, *, username=None, email=None, api: boo
     context = [self.cfg.rp_name, username or ""]
     if email:
         context.append(str(email).split("@", 1)[0])
-    finding = _pw.password_defect(password or "", self._password_min_length(),
-                                 context=context, blocklist=self._blocklist)
+    finding = _pw.password_defect(
+        password or "", self._password_min_length(), context=context, blocklist=self._blocklist
+    )
     if finding is None:
         return None
     reason, values = finding
-    key_name = {"short": ("api.password_short", "err.pw_short"),
-                  "long": ("api.password_long", "err.pw_long"),
-                  "weak": ("api.password_weak", "err.pw_weak")}[reason]
+    key_name = {
+        "short": ("api.password_short", "err.pw_short"),
+        "long": ("api.password_long", "err.pw_long"),
+        "weak": ("api.password_weak", "err.pw_weak"),
+    }[reason]
     return self.t(key_name[0] if api else key_name[1], **values)
 
 

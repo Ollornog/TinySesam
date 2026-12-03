@@ -36,6 +36,7 @@ A limiter of its own (T-186), like the permission API's: `PER_ADDRESS_MINUTE` re
 values sets `tenants.hoster_api_per_address_minute` and `tenants.hoster_api_per_key_minute` (T-207); both are read per
 request, the constants are the defaults.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -54,8 +55,15 @@ PER_ADDRESS_MINUTE = 300
 PER_KEY_MINUTE = 120
 
 #: HTTP status of a refused change by its code.
-STATUS = {"invalid": 400, "taken": 409, "reserved": 409, "not_archived": 409, "confirm": 409, "in_use": 409,
-          "not_allowed": 409}
+STATUS = {
+    "invalid": 400,
+    "taken": 409,
+    "reserved": 409,
+    "not_archived": 409,
+    "confirm": 409,
+    "in_use": 409,
+    "not_allowed": 409,
+}
 
 
 class HosterApiError(Exception):
@@ -90,8 +98,9 @@ def build(tenants, auth) -> Any:
         body = {"error": e.code}
         if e.detail:
             body["error_description"] = e.detail
-        return JSONResponse(body, status_code=e.status,
-                            headers={**no_store, **({"Retry-After": "60"} if e.status == 429 else {})})
+        return JSONResponse(
+            body, status_code=e.status, headers={**no_store, **({"Retry-After": "60"} if e.status == 429 else {})}
+        )
 
     def budget(name: str, default: int) -> int:
         """A budget of `tenants` (T-207, checked by config_check), else the module's default — read per request."""
@@ -102,11 +111,17 @@ def build(tenants, auth) -> Any:
         """429 beyond the budget of the address (`key` None) or of the key (T-186). The limiter keeps the key's stored
         digest (HMAC with the pepper, `Store.token_digest`), never the key."""
         if key is None:
-            bucket, most, per = f"hoster_api_address:{security.ip_bucket(auth.client_ip(request))}", \
-                budget("hoster_api_per_address_minute", PER_ADDRESS_MINUTE), "address"
+            bucket, most, per = (
+                f"hoster_api_address:{security.ip_bucket(auth.client_ip(request))}",
+                budget("hoster_api_per_address_minute", PER_ADDRESS_MINUTE),
+                "address",
+            )
         else:
-            bucket, most, per = f"hoster_api_key:{auth.store.token_digest(key, 'apikey')}", \
-                budget("hoster_api_per_key_minute", PER_KEY_MINUTE), "key"
+            bucket, most, per = (
+                f"hoster_api_key:{auth.store.token_digest(key, 'apikey')}",
+                budget("hoster_api_per_key_minute", PER_KEY_MINUTE),
+                "key",
+            )
         if not auth.rl.allow(bucket, most, 60):
             raise HosterApiError("too_many", 429, f"at most {most} requests per minute and {per}")
 
@@ -141,14 +156,19 @@ def build(tenants, auth) -> Any:
     async def hoster_tenants(request: Request):
         async def work(actor):
             return {"tenants": await asyncio.to_thread(tenants.list_tenants)}
+
         return await run(request, work)
 
     @app.post(prefix + "/tenants")
     async def hoster_create(request: Request):
         async def work(actor):
             b = await body_of(request)
-            return await asyncio.to_thread(lambda: tenants.create_tenant(
-                b.get("id"), b.get("hosts"), name=b.get("name") or "", quotas=b.get("quotas"), actor=actor))
+            return await asyncio.to_thread(
+                lambda: tenants.create_tenant(
+                    b.get("id"), b.get("hosts"), name=b.get("name") or "", quotas=b.get("quotas"), actor=actor
+                )
+            )
+
         return await run(request, work)
 
     @app.get(prefix + "/tenants/{tenant_id}")
@@ -158,6 +178,7 @@ def build(tenants, auth) -> Any:
             if info is None:
                 raise KeyError(tenant_id)
             return info
+
         return await run(request, work)
 
     def setter(field: str, method):
@@ -167,7 +188,9 @@ def build(tenants, auth) -> Any:
                 if field not in b:
                     raise HosterApiError("invalid", 400, f"a JSON object with {field!r}")
                 return await asyncio.to_thread(lambda: method(tenant_id, b[field], actor=actor))
+
             return await run(request, work)
+
         route.__name__ = f"hoster_set_{field}"
         return route
 
@@ -175,13 +198,15 @@ def build(tenants, auth) -> Any:
     app.put(prefix + "/tenants/{tenant_id}/state")(setter("state", tenants.set_tenant_state))
     app.put(prefix + "/tenants/{tenant_id}/hosts")(setter("hosts", tenants.set_tenant_hosts))
     app.put(prefix + "/tenants/{tenant_id}/quotas")(setter("quotas", tenants.set_tenant_quotas))
-    app.put(prefix + "/tenants/{tenant_id}/sign_in_methods")(setter("sign_in_methods",
-                                                                     tenants.set_tenant_sign_in_methods))
+    app.put(prefix + "/tenants/{tenant_id}/sign_in_methods")(
+        setter("sign_in_methods", tenants.set_tenant_sign_in_methods)
+    )
 
     @app.get(prefix + "/tenants/{tenant_id}/sign_in")
     async def hoster_sign_in(request: Request, tenant_id: str):
         async def work(actor):
             return await asyncio.to_thread(tenants.get_tenant_sign_in, tenant_id)
+
         return await run(request, work)
 
     @app.put(prefix + "/tenants/{tenant_id}/sign_in")
@@ -190,14 +215,19 @@ def build(tenants, auth) -> Any:
             b = await body_of(request)
             if "methods" not in b:
                 raise HosterApiError("invalid", 400, "a JSON object with 'methods'")
-            return await asyncio.to_thread(lambda: tenants.set_tenant_sign_in(
-                tenant_id, b["methods"], oidc=b.get("oidc"), ldap=b.get("ldap"), actor=actor))
+            return await asyncio.to_thread(
+                lambda: tenants.set_tenant_sign_in(
+                    tenant_id, b["methods"], oidc=b.get("oidc"), ldap=b.get("ldap"), actor=actor
+                )
+            )
+
         return await run(request, work)
 
     @app.post(prefix + "/tenants/{tenant_id}/key/rotate")
     async def hoster_rotate_key(request: Request, tenant_id: str):
         async def work(actor):
             return await asyncio.to_thread(lambda: tenants.rotate_tenant_key(tenant_id, actor=actor))
+
         return await run(request, work)
 
     @app.delete(prefix + "/tenants/{tenant_id}")
@@ -206,6 +236,7 @@ def build(tenants, auth) -> Any:
             confirm = request.query_params.get("confirm", "")
             await asyncio.to_thread(lambda: tenants.delete_tenant(tenant_id, confirm=confirm, actor=actor))
             return {"deleted": tenant_id}
+
         return await run(request, work)
 
     @app.get(prefix + "/events")
@@ -217,6 +248,7 @@ def build(tenants, auth) -> Any:
             except ValueError:
                 raise Refused("invalid", "after and limit: whole numbers") from None
             return {"events": await asyncio.to_thread(tenants.tenant_events, after, limit)}
+
         return await run(request, work)
 
     return app

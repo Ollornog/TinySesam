@@ -15,6 +15,7 @@ referrals** — otherwise ldap3 would bind on the referred host with the same cr
 (`_report_reference`) so that operations can see the reason for the rejection and not just
 "wrong password" for every user.
 """
+
 from __future__ import annotations
 
 import threading
@@ -31,8 +32,9 @@ def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":
     up to 0.18.0, a `ModuleNotFoundError: ldap3` in the middle of the sign-in — for the operator
     a defect, although only one line was missing from the install command."""
     return errors.MissingExtra(
-        "The extra [ldap] is not installed (pip install 'tinysesam[ldap]') — "
-        f"missing: {e.name or 'ldap3'}.", extra="ldap")
+        f"The extra [ldap] is not installed (pip install 'tinysesam[ldap]') — missing: {e.name or 'ldap3'}.",
+        extra="ldap",
+    )
 
 
 #: Do NOT follow referrals — on EVERY connection this module opens.
@@ -71,7 +73,7 @@ def _report_reference(conn, was: str, username: str) -> None:
         result = getattr(conn, "result", None) or {}
         references = result.get("referrals") or []
         code = result.get("result")
-    except Exception:            # foreign/unexpected connection object — never disturb the login
+    except Exception:  # foreign/unexpected connection object — never disturb the login
         return
     if not references and code != 10:
         return
@@ -81,8 +83,10 @@ def _report_reference(conn, was: str, username: str) -> None:
         "sign-in therefore fails although the account may exist. Whoever searches across several "
         "AD domains queries the Global Catalog (port 3268/3269) and sets "
         "ldap_user_base to the root.",
-        was, for_log(username),
-        ", ".join(for_log(v) for v in references[:3]) or "(host not named)")
+        was,
+        for_log(username),
+        ", ".join(for_log(v) for v in references[:3]) or "(host not named)",
+    )
 
 
 class DirectoryNotReachable(errors.TinySesamError, RuntimeError):
@@ -148,8 +152,8 @@ LDAP_PASSWORD_MAX = 1024
 def input_too_long(username, password) -> bool:
     """Is the username or password longer than any real sign-in (`LDAP_NAME_MAX`,
     `LDAP_PASSWORD_MAX`)? Then do not send it to the directory — see `RequestAborted`."""
-    return (len(str(username or "")) > LDAP_NAME_MAX
-            or len(str(password or "")) > LDAP_PASSWORD_MAX)
+    return len(str(username or "")) > LDAP_NAME_MAX or len(str(password or "")) > LDAP_PASSWORD_MAX
+
 
 #: How long after an outage the directory is not queried at all (seconds, see
 #: `FailureMarker`). As long as the Redis pause: shorter would mean more hanging probes, longer
@@ -217,13 +221,11 @@ class FailureMarker:
             rest = self._pause_until - self._clock()
             if rest > 0 or self._probe:
                 reason = self._reason
-                why = (f"next attempt in {rest:.0f} s" if rest > 0
-                         else "another sign-in is asking right now")
+                why = f"next attempt in {rest:.0f} s" if rest > 0 else "another sign-in is asking right now"
             else:
                 self._probe = True
                 return True
-        raise DirectoryNotReachable(
-            f"LDAP directory is considered unreachable after a failure ({why}): {reason}")
+        raise DirectoryNotReachable(f"LDAP directory is considered unreachable after a failure ({why}): {reason}")
 
     def failed(self, error, was_probe: bool = False) -> None:
         """The question failed: start the pause (again), report the transition once.
@@ -238,9 +240,13 @@ class FailureMarker:
             new = not self._disturbed
             self._disturbed = True
         if new:
-            seclog.warning("LDAP directory unreachable (%s) — sign-ins via the "
-                           "directory get 503 immediately for %d s, afterwards a single "
-                           "sign-in asks again.", for_log(str(error)), int(self.pause_sec))
+            seclog.warning(
+                "LDAP directory unreachable (%s) — sign-ins via the "
+                "directory get 503 immediately for %d s, afterwards a single "
+                "sign-in asks again.",
+                for_log(str(error)),
+                int(self.pause_sec),
+            )
 
     def reached(self) -> None:
         """The directory has answered (even with "wrong password"): free again."""
@@ -263,8 +269,7 @@ def _wait_points(cfg) -> int:
     """How many times a connection waits at most for a directory response: setup, with
     `ldaps://` the TLS handshake, with StartTLS its response and handshake, bind, search. Each
     point has its own limit (`connect_timeout` resp. `receive_timeout` of ldap3)."""
-    return (3 + (1 if str(cfg.ldap_url or "").lower().startswith("ldaps://") else 0)
-            + (2 if cfg.ldap_start_tls else 0))
+    return 3 + (1 if str(cfg.ldap_url or "").lower().startswith("ldaps://") else 0) + (2 if cfg.ldap_start_tls else 0)
 
 
 class _Deadline:
@@ -288,7 +293,8 @@ class _Deadline:
         if deadline < 1:
             raise DirectoryNotReachable(
                 f"LDAP: total deadline of {TOTAL_DEADLINE_SEC} s for one sign-in used up "
-                f"({max(0.0, rest):.1f} s left for {wait_points} responses)")
+                f"({max(0.0, rest):.1f} s left for {wait_points} responses)"
+            )
         return deadline
 
 
@@ -299,10 +305,15 @@ def _failure_kinds() -> tuple:
     operator configuration, not the error of the person signing in."""
     try:
         from ldap3.core import exceptions as lx
-    except ImportError:          # substituted ldap3 without an exceptions module (test dummy)
+    except ImportError:  # substituted ldap3 without an exceptions module (test dummy)
         return ()
-    return (lx.LDAPCommunicationError, lx.LDAPStartTLSError, lx.LDAPBindError,
-            lx.LDAPMaximumRetriesError, lx.LDAPSSLConfigurationError)
+    return (
+        lx.LDAPCommunicationError,
+        lx.LDAPStartTLSError,
+        lx.LDAPBindError,
+        lx.LDAPMaximumRetriesError,
+        lx.LDAPSSLConfigurationError,
+    )
 
 
 def _content_free_kinds() -> tuple:
@@ -314,8 +325,7 @@ def _content_free_kinds() -> tuple:
         from ldap3.core import exceptions as lx
     except ImportError:
         return ()
-    return (lx.LDAPSocketOpenError, lx.LDAPStartTLSError, lx.LDAPBindError,
-            lx.LDAPSSLConfigurationError)
+    return (lx.LDAPSocketOpenError, lx.LDAPStartTLSError, lx.LDAPBindError, lx.LDAPSSLConfigurationError)
 
 
 class LDAPClient:
@@ -332,8 +342,13 @@ class LDAPClient:
         # `_WITHOUT_REFERRALS`): ldap3 assigns `[('*', True)]` here by default — "any host, and
         # with credentials at that". Even if someone ever creates a connection without
         # `auto_referrals=False`, ldap3 then finds no permitted referral host any more.
-        return ldap3.Server(self.cfg.ldap_url, get_info=ldap3.NONE, allowed_referral_hosts=[],
-                            tls=self._tls(ldap3), connect_timeout=deadline or CONNECTION_TIMEOUT)
+        return ldap3.Server(
+            self.cfg.ldap_url,
+            get_info=ldap3.NONE,
+            allowed_referral_hosts=[],
+            tls=self._tls(ldap3),
+            connect_timeout=deadline or CONNECTION_TIMEOUT,
+        )
 
     def _tls(self, ldap3):
         """The TLS settings for `ldaps://` and StartTLS (F-12).
@@ -349,16 +364,16 @@ class LDAPClient:
         and no CA file of its own), but announces itself when the connection is set up.
         """
         import ssl
+
         if not self.cfg.ldap_tls_verify:
             return ldap3.Tls(validate=ssl.CERT_NONE)
-        return ldap3.Tls(validate=ssl.CERT_REQUIRED,
-                         ca_certs_file=(self.cfg.ldap_tls_ca_file or None))
+        return ldap3.Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=(self.cfg.ldap_tls_ca_file or None))
 
     def authenticate(self, username: str, password: str):
         if not username or not password:
             return None
         if input_too_long(username, password):
-            return None      # not a sign-in, but the lever from `RequestAborted`
+            return None  # not a sign-in, but the lever from `RequestAborted`
         try:
             import ldap3
             from ldap3.utils.conv import escape_filter_chars
@@ -394,14 +409,16 @@ class LDAPClient:
                 # the user connection below did it right from the start.
                 per = deadline.per_wait_point(2 * places)
                 svc = ldap3.Connection(
-                    self._server(per), user=cfg.ldap_bind_dn or None,
+                    self._server(per),
+                    user=cfg.ldap_bind_dn or None,
                     password=cfg.ldap_bind_password or None,
-                    auto_bind=(ldap3.AUTO_BIND_TLS_BEFORE_BIND if cfg.ldap_start_tls
-                               else ldap3.AUTO_BIND_NO_TLS),
-                    receive_timeout=per, **_WITHOUT_REFERRALS)
+                    auto_bind=(ldap3.AUTO_BIND_TLS_BEFORE_BIND if cfg.ldap_start_tls else ldap3.AUTO_BIND_NO_TLS),
+                    receive_timeout=per,
+                    **_WITHOUT_REFERRALS,
+                )
                 flt = cfg.ldap_user_filter.format(username=escape_filter_chars(username))
                 attrs = _attribute_list(cfg)
-                input_text, since = True, time.monotonic()        # the filter carries the username
+                input_text, since = True, time.monotonic()  # the filter carries the username
                 svc.search(cfg.ldap_user_base, flt, attributes=attrs)
                 if not svc.entries:
                     _report_reference(svc, "the user search", username)
@@ -411,15 +428,16 @@ class LDAPClient:
                 svc.unbind()
             # Re-bind with the user DN + password → verifies the password
             per = deadline.per_wait_point(places)
-            conn = ldap3.Connection(self._server(per), user=user_dn, password=password,
-                                    receive_timeout=per, **_WITHOUT_REFERRALS)
+            conn = ldap3.Connection(
+                self._server(per), user=user_dn, password=password, receive_timeout=per, **_WITHOUT_REFERRALS
+            )
             # Connection and TLS explicitly BEFORE the bind: if they fail, nothing from the person signing in
             # has been sent yet — an outage of the directory, no matter how long it took.
             input_text, since = False, time.monotonic()
             conn.open()
             if cfg.ldap_start_tls:
                 conn.start_tls()
-            input_text, since = True, time.monotonic()            # bind: user DN and password
+            input_text, since = True, time.monotonic()  # bind: user DN and password
             if not conn.bind():
                 return None
             attrs = _attribute_list(cfg)
@@ -441,20 +459,17 @@ class LDAPClient:
             # was QUICK. A directory that hangs responds only after the timeout — that is
             # an outage, even if it hangs only at the user bind (backend blocked).
             duration = time.monotonic() - since
-            only_this = (input_text and duration < HANGER_SEC
-                         and not isinstance(e, _content_free_kinds()))
+            only_this = input_text and duration < HANGER_SEC and not isinstance(e, _content_free_kinds())
             # The tag comes FIRST: route and audit truncate the reason (`for_log`, 64 characters).
             if only_this:
                 raise RequestAborted(
-                    f"LDAP: only this request aborted — {type(e).__name__}: {e} "
-                    f"({cfg.ldap_url})") from e
-            raise DirectoryNotReachable(
-                f"LDAP directory {cfg.ldap_url} unusable: {type(e).__name__}: {e}") from e
+                    f"LDAP: only this request aborted — {type(e).__name__}: {e} ({cfg.ldap_url})"
+                ) from e
+            raise DirectoryNotReachable(f"LDAP directory {cfg.ldap_url} unusable: {type(e).__name__}: {e}") from e
         except DirectoryNotReachable:
-            raise                # the total limit (`_Deadline`) — not "wrong password"
+            raise  # the total limit (`_Deadline`) — not "wrong password"
         except Exception:
             return None
-
 
     def entry_search(self, username: str) -> list:
         """Look up the directory entry for a username — without its password (G1).
@@ -489,9 +504,13 @@ class LDAPClient:
         cfg = self.cfg
         server = self._server()
         try:
-            conn = ldap3.Connection(server, user=cfg.ldap_bind_dn or None,
-                                    password=cfg.ldap_bind_password or None,
-                                    receive_timeout=CONNECTION_TIMEOUT, **_WITHOUT_REFERRALS)
+            conn = ldap3.Connection(
+                server,
+                user=cfg.ldap_bind_dn or None,
+                password=cfg.ldap_bind_password or None,
+                receive_timeout=CONNECTION_TIMEOUT,
+                **_WITHOUT_REFERRALS,
+            )
             # TLS BEFORE the bind — as with the service account of the sign-in (F-12).
             conn.open()
             if cfg.ldap_start_tls:
@@ -499,7 +518,8 @@ class LDAPClient:
             if not conn.bind():
                 raise DirectoryNotReachable(
                     f"LDAP {cfg.ldap_url}: service account or anonymous search rejected "
-                    f"({(conn.result or {}).get('description') or '?'})")
+                    f"({(conn.result or {}).get('description') or '?'})"
+                )
             attrs = _attribute_list(cfg)
             if cfg.ldap_user_dn_template:
                 dn = cfg.ldap_user_dn_template.format(username=escape_rdn(username))
@@ -514,22 +534,20 @@ class LDAPClient:
             elif code not in (0, 4, 32):
                 # 0 hits or end, 4 more than two hits (size_limit), 32 no such DN.
                 raise DirectoryNotReachable(
-                    f"LDAP {cfg.ldap_url}: search rejected "
-                    f"({(conn.result or {}).get('description') or code})")
+                    f"LDAP {cfg.ldap_url}: search rejected ({(conn.result or {}).get('description') or code})"
+                )
             conn.unbind()
             return [_info_from_entry(e, username, cfg) for e in entries]
         except DirectoryNotReachable:
             raise
         except (lx.LDAPException, OSError) as e:
-            raise DirectoryNotReachable(
-                f"LDAP directory {cfg.ldap_url} unusable: {type(e).__name__}: {e}") from e
+            raise DirectoryNotReachable(f"LDAP directory {cfg.ldap_url} unusable: {type(e).__name__}: {e}") from e
 
 
 def _info_from_entry(entry, username: str, cfg) -> dict:
     """From a directory entry, what `authenticate` and `entry_search` return.
     `entry=None` (the attribute search came back empty): only the name, no identifier."""
-    info: dict = {"username": username, "email": None, "name": username, "groups": [],
-                  "id": None}
+    info: dict = {"username": username, "email": None, "name": username, "groups": [], "id": None}
     if entry is not None:
         info["email"] = _first(entry, cfg.ldap_attr_email)
         info["name"] = _first(entry, cfg.ldap_attr_name) or username

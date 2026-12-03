@@ -5,6 +5,7 @@ iss/aud/exp). state, nonce and the PKCE verifier (S256) are kept short-lived in 
 not in the client → CSRF/replay-proof, an intercepted code cannot be redeemed without the verifier.
 Both libs are the optional extra `[oidc]`.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -35,8 +36,9 @@ def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":
     until 0.18.0, a `ModuleNotFoundError` in the middle of the sign-in process — for the
     operator a defect, although only one line was missing in the install command."""
     return errors.MissingExtra(
-        "The extra [oidc] is not installed (pip install 'tinysesam[oidc]') — "
-        f"missing: {e.name or 'joserfc'}.", extra="oidc")
+        f"The extra [oidc] is not installed (pip install 'tinysesam[oidc]') — missing: {e.name or 'joserfc'}.",
+        extra="oidc",
+    )
 
 
 def _import_jwks(doc, where: str):
@@ -56,27 +58,35 @@ def _import_jwks(doc, where: str):
     except Exception:  # noqa: BLE001 — whatever one entry breaks, the entries are tried one by one below
         entries = doc.get("keys") if isinstance(doc, dict) else None
         if not isinstance(entries, list):
-            raise errors.ConfigError(f"OIDC: JWKS at {where} is not a key set (no `keys` list) — nothing cached, "
-                                     "the next login asks again.") from None
+            raise errors.ConfigError(
+                f"OIDC: JWKS at {where} is not a key set (no `keys` list) — nothing cached, the next login asks again."
+            ) from None
         usable = []
         for entry in entries:
             try:
                 usable.extend(KeySet.import_key_set({"keys": [entry]}).keys)
             except Exception as e:  # noqa: BLE001 — skip exactly this entry, whatever joserfc refuses in it
                 about = entry if isinstance(entry, dict) else {}
-                _log.warning("OIDC: JWKS at %s: entry skipped (kid=%s kty=%s crv=%s): %s", security.for_log(where),
-                             security.for_log(str(about.get("kid", "-"))), security.for_log(str(about.get("kty", "-"))),
-                             security.for_log(str(about.get("crv", "-"))), type(e).__name__)
+                _log.warning(
+                    "OIDC: JWKS at %s: entry skipped (kid=%s kty=%s crv=%s): %s",
+                    security.for_log(where),
+                    security.for_log(str(about.get("kid", "-"))),
+                    security.for_log(str(about.get("kty", "-"))),
+                    security.for_log(str(about.get("crv", "-"))),
+                    type(e).__name__,
+                )
         found = KeySet(usable)
     if isinstance(found, KeySet) and not found.keys:
-        raise errors.ConfigError(f"OIDC: JWKS at {where} holds no key TinySesam can use — nothing cached, the next "
-                                 "login asks again.")
+        raise errors.ConfigError(
+            f"OIDC: JWKS at {where} holds no key TinySesam can use — nothing cached, the next login asks again."
+        )
     return found
 
 
 def _hash(value: str) -> str:
     """Flow secrets are kept in memory only as a hash — like session tokens."""
     import hashlib
+
     return hashlib.sha256((value or "").encode()).hexdigest()
 
 
@@ -91,6 +101,7 @@ def pkce_pair() -> tuple[str, str]:
     foreign flow. 48 random bytes yield 64 characters, RFC 7636 requires 43 to 128."""
     import base64
     import hashlib
+
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
     return verifier, challenge.rstrip(b"=").decode("ascii")
@@ -177,8 +188,7 @@ class OIDCClient:
     #: key from the JWKS as the HMAC secret and writes whatever `sub` they want.
     #: Whoever extends the list must stay with asymmetric algorithms — `_registry()` rejects
     #: everything else.
-    ID_TOKEN_ALGS = ("RS256", "RS384", "RS512", "PS256", "PS384", "PS512",
-                     "ES256", "ES384", "ES512", "EdDSA")
+    ID_TOKEN_ALGS = ("RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA")
 
     def meta(self, enforce: bool = False):
         # `self._meta_when and …`: whoever sets the metadata from outside (tests without network, or a
@@ -194,13 +204,13 @@ class OIDCClient:
             # No redirect: a 3xx on the well-known path would fetch the document from elsewhere —
             # and this document supplies token_endpoint, jwks_uri and the issuer against which every
             # ID token is checked. Whoever can redirect the path would thereby own the whole login.
-            response = httpx.get(self.issuer + "/.well-known/openid-configuration",
-                                timeout=10, follow_redirects=False)
+            response = httpx.get(self.issuer + "/.well-known/openid-configuration", timeout=10, follow_redirects=False)
             if response.status_code != 200:
                 raise errors.ConfigError(
                     f"OIDC discovery at {self.issuer}/.well-known/openid-configuration answers with "
                     f"{response.status_code} instead of 200 (redirects are not followed — oidc_issuer must be "
-                    "the final address, e.g. https instead of http, without a path redirect).")
+                    "the final address, e.g. https instead of http, without a path redirect)."
+                )
             meta = response.json()
             self._check_issuer(meta)
             self._meta = meta
@@ -217,7 +227,8 @@ class OIDCClient:
             raise errors.ConfigError(
                 f"OIDC discovery: the document names issuer={found or '?'}, configured is "
                 f"oidc_issuer={self.issuer}. The two must match — otherwise TinySesam checks tokens "
-                "against a provider nobody configured.")
+                "against a provider nobody configured."
+            )
 
     def _jwkset(self, enforce: bool = False):
         old_enough = self._jwks_when and (time.time() - self._jwks_when) > self.JWKS_TTL
@@ -235,7 +246,8 @@ class OIDCClient:
             if status != 200:
                 raise errors.ConfigError(
                     f"OIDC: JWKS at {self.meta()['jwks_uri']} answers with {status} instead of 200 "
-                    "— nothing cached, the next login asks again.")
+                    "— nothing cached, the next login asks again."
+                )
             self._jwks = _import_jwks(response.json(), self.meta()["jwks_uri"])
             self._jwks_when = time.time()
         return self._jwks
@@ -262,7 +274,8 @@ class OIDCClient:
             raise errors.ConfigError(
                 f"OIDC: ID_TOKEN_ALGS names {foreign or 'nothing'}. The ID token is checked against the provider's "
                 "public JWKS — an HMAC algorithm (HS*) or 'none' would thereby turn the "
-                "public key into the signing secret. Asymmetric algorithms only.")
+                "public key into the signing secret. Asymmetric algorithms only."
+            )
         return JWSRegistry(algorithms=list(self.ID_TOKEN_ALGS), strict_check_header=False)
 
     def _verify(self, id_token: str, keys, registry=None) -> dict:
@@ -281,10 +294,12 @@ class OIDCClient:
             # joserfc warns on `EdDSA` (deprecated by RFC 9864) — accepted on purpose for older providers.
             warnings.filterwarnings("ignore", message="EdDSA is deprecated", category=SecurityWarning)
             token = jwt.decode(id_token, keys, registry=registry or self._registry())
-        jwt.JWTClaimsRegistry(leeway=self.CLOCK_TOLERANCE,
-                              iss={"essential": True, "value": self.meta()["issuer"]},
-                              aud={"essential": True, "value": self.client_id},
-                              exp={"essential": True}).validate(token.claims)
+        jwt.JWTClaimsRegistry(
+            leeway=self.CLOCK_TOLERANCE,
+            iss={"essential": True, "value": self.meta()["issuer"]},
+            aud={"essential": True, "value": self.client_id},
+            exp={"essential": True},
+        ).validate(token.claims)
         return token.claims
 
     def _jwks_refreshable(self) -> bool:
@@ -306,8 +321,14 @@ class OIDCClient:
         `reauth` (T-49) asks the provider for an ACTIVE sign-in instead of its running session: `prompt=login`
         and `max_age=0` (OIDC Core §3.1.2.1 — with `max_age` the ID token MUST carry `auth_time`, which the
         callback then checks)."""
-        fields = {"response_type": "code", "client_id": self.client_id, "redirect_uri": redirect_uri,
-                  "scope": self.scopes, "state": state, "nonce": nonce}
+        fields = {
+            "response_type": "code",
+            "client_id": self.client_id,
+            "redirect_uri": redirect_uri,
+            "scope": self.scopes,
+            "state": state,
+            "nonce": nonce,
+        }
         if code_challenge:
             fields.update(code_challenge=code_challenge, code_challenge_method="S256")
         if reauth:
@@ -330,8 +351,13 @@ class OIDCClient:
         except ModuleNotFoundError as e:
             raise _missing_extra(e) from e
         registry = self._registry()
-        data = {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri,
-                 "client_id": self.client_id, "client_secret": self.client_secret}
+        data = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "client_id": self.client_id,
+            "client_secret": self.client_secret,
+        }
         if code_verifier:
             data["code_verifier"] = code_verifier
         tok = httpx.post(self.meta()["token_endpoint"], timeout=15, data=data).json()
@@ -346,8 +372,7 @@ class OIDCClient:
             # does not load the provider via us. If it fails again, the error stands.
             if not self._jwks_refreshable():
                 raise
-            security.seclog.warning(
-                "OIDC: ID token not verifiable — fetching JWKS again (key rotation?).")
+            security.seclog.warning("OIDC: ID token not verifiable — fetching JWKS again (key rotation?).")
             claims = self._verify(tok["id_token"], self._jwkset(enforce=True), registry)
         self._check_audience(claims, t)
         if nonce and claims.get("nonce") != nonce:
@@ -366,12 +391,16 @@ class OIDCClient:
             import httpx
         except ModuleNotFoundError as e:
             raise _missing_extra(e) from e
-        data = {"grant_type": "refresh_token", "refresh_token": refresh_token,
-                 "client_id": self.client_id, "client_secret": self.client_secret}
+        data = {
+            "grant_type": "refresh_token",
+            "refresh_token": refresh_token,
+            "client_id": self.client_id,
+            "client_secret": self.client_secret,
+        }
         try:
             response = httpx.post(self.meta()["token_endpoint"], timeout=10, data=data)
             tok = response.json()
-        except Exception as e:   # noqa: BLE001 — network, JSON: the provider does not answer usably
+        except Exception as e:  # noqa: BLE001 — network, JSON: the provider does not answer usably
             return "error", {}, {"error": type(e).__name__}
         if not isinstance(tok, dict):
             return "error", {}, {"error": "response"}
@@ -384,8 +413,11 @@ class OIDCClient:
         # or expired one as `400 invalid_request` (counter-check of the fixes), others send
         # no code at all. A list of the no-codes would let every such provider through.
         error_code = str(tok.get("error") or "")
-        if response.status_code >= 500 or response.status_code == 401 or error_code in (
-                "invalid_client", "unauthorized_client", "unsupported_grant_type"):
+        if (
+            response.status_code >= 500
+            or response.status_code == 401
+            or error_code in ("invalid_client", "unauthorized_client", "unsupported_grant_type")
+        ):
             return "error", {}, {**tok, "error": error_code or f"http_{response.status_code}"}
         if 400 <= response.status_code < 500:
             return "rejected", {}, {**tok, "error": error_code or f"http_{response.status_code}"}
@@ -396,7 +428,7 @@ class OIDCClient:
             try:
                 checked = self._verify(tok["id_token"], self._jwkset())
                 self._check_audience(checked, lambda key_name, **fmt: key_name)
-            except Exception:   # noqa: BLE001 — a token we cannot verify does not count
+            except Exception:  # noqa: BLE001 — a token we cannot verify does not count
                 return "error", {}, {"error": "id_token"}
             claims = dict(checked)
             if str(claims.get("sub") or "") != str(expected_sub):
@@ -406,7 +438,7 @@ class OIDCClient:
         if tok.get("access_token"):
             try:
                 info = self.userinfo(tok["access_token"], expected_sub=expected_sub) or {}
-            except Exception:   # noqa: BLE001 — without UserInfo the ID token alone counts
+            except Exception:  # noqa: BLE001 — without UserInfo the ID token alone counts
                 info = {}
         return "ok", {**info, **claims}, tok
 
@@ -432,19 +464,25 @@ class OIDCClient:
         audience = [str(a) for a in (aud if isinstance(aud, (list, tuple)) else [aud] if aud else [])]
         azp = claims.get("azp")
         if self.client_id not in audience:
-            security.seclog.warning("OIDC: ID token names aud=%s, expected %s",
-                                    security.for_log(",".join(audience)),
-                                    security.for_log(self.client_id))
+            security.seclog.warning(
+                "OIDC: ID token names aud=%s, expected %s",
+                security.for_log(",".join(audience)),
+                security.for_log(self.client_id),
+            )
             raise HTTPException(400, t("api.oidc_audience"))
         if len(audience) > 1 and not azp:
             security.seclog.warning(
                 "OIDC: ID token names %d audiences but no azp — cannot be decided for whom "
-                "it was issued (OIDC Core 3.1.3.7).", len(audience))
+                "it was issued (OIDC Core 3.1.3.7).",
+                len(audience),
+            )
             raise HTTPException(400, t("api.oidc_audience"))
         if azp and str(azp) != self.client_id:
             security.seclog.warning(
                 "OIDC: ID token was issued for azp=%s, not for %s — rejected.",
-                security.for_log(str(azp)), security.for_log(self.client_id))
+                security.for_log(str(azp)),
+                security.for_log(self.client_id),
+            )
             raise HTTPException(400, t("api.oidc_audience"))
 
     def end_session_url(self, post_logout_redirect_uri=None, id_token_hint=None):
@@ -486,11 +524,11 @@ class OIDCClient:
         """
         try:
             import httpx
+
             ep = self.meta().get("userinfo_endpoint")
             if not ep or not access_token:
                 return {}
-            response = httpx.get(ep, headers={"Authorization": f"Bearer {access_token}"},
-                                timeout=10).json()
+            response = httpx.get(ep, headers={"Authorization": f"Bearer {access_token}"}, timeout=10).json()
         except Exception:
             return {}
         return self.check_userinfo(response, expected_sub)
@@ -508,7 +546,9 @@ class OIDCClient:
                 "OIDC: UserInfo reports sub=%s, the ID token names sub=%s — response discarded "
                 "(OIDC Core 5.3.2). Groups, e-mail and admin flag thus come solely from the "
                 "signed token.",
-                security.for_log(reported or "<empty>"), security.for_log(str(expected_sub or "<empty>")))
+                security.for_log(reported or "<empty>"),
+                security.for_log(str(expected_sub or "<empty>")),
+            )
             return {}
         return response
 
@@ -535,13 +575,13 @@ class OIDCClients:
     def __init__(self, cfg):
         self.cfg = cfg
         self._clients: dict = {}
-        default = OIDCClient(cfg.oidc_issuer, cfg.oidc_client_id, cfg.oidc_client_secret,
-                             cfg.oidc_scopes)
+        default = OIDCClient(cfg.oidc_issuer, cfg.oidc_client_id, cfg.oidc_client_secret, cfg.oidc_scopes)
         self._clients[DEFAULT_CLIENT] = default
         for host, entry in (cfg.oidc_clients or {}).items():
             e = dict(entry or {})
-            c = OIDCClient(cfg.oidc_issuer, e.get("client_id", ""), e.get("client_secret", ""),
-                           e.get("scopes") or cfg.oidc_scopes)
+            c = OIDCClient(
+                cfg.oidc_issuer, e.get("client_id", ""), e.get("client_secret", ""), e.get("scopes") or cfg.oidc_scopes
+            )
             # Metadata and JWKS come from the same provider — fetching once is enough. Without that
             # every client asked separately for the same document, i.e. three times with three applications,
             # and a key rotation would have to be noticed three times instead of once.
@@ -576,7 +616,7 @@ class OIDCClients:
         """
         h = str(host or "").strip().lower()
         if h and ":" in h and not h.startswith("["):
-            h = h.split(":", 1)[0]          # the port is not part of the application's name
+            h = h.split(":", 1)[0]  # the port is not part of the application's name
         return h if h in self._clients else DEFAULT_CLIENT
 
     def __getitem__(self, key_name: str) -> OIDCClient:
@@ -651,8 +691,9 @@ def register_oidc_routes(router, auth):
         auth._set_flow_cookie(resp, _OIDCFLOW, value, max_age=600)
 
     @router.get("/auth/oidc/start")
-    def oidc_start(request: Request, next: str = "", app: str = "", reauth: str = "", approval: str = "",
-                   act: str = ""):
+    def oidc_start(
+        request: Request, next: str = "", app: str = "", reauth: str = "", approval: str = "", act: str = ""
+    ):
         # Every call leaves a `flow` row (600 s), which is deleted only on the
         # successful return path or by `gc`. In gateway operation this is exactly the entry point
         # to which the proxy sends every non-signed-in visitor — every abort, every
@@ -671,6 +712,7 @@ def register_oidc_routes(router, auth):
         # approval for the application it returns to would never come about.
         if not app and "://" in str(next or ""):
             from urllib.parse import urlsplit
+
             app = urlsplit(str(next)).hostname or ""
         destination = clients.key_name_for_host(app)
         client = clients[destination]
@@ -687,22 +729,38 @@ def register_oidc_routes(router, auth):
         # Approvals (stage A): the provider button of an approval page — always an active sign-in (`max_age=0`),
         # and its `auth_time` becomes the step-up of THAT approval only (the callback leaves a one-time grant).
         from .approvals import valid_id as _approval_id
-        bound = approval if (getattr(cfg, "approvals_enabled", False) and cfg.oidc_reauth_check
-                             and _approval_id(approval)) else ""
+
+        bound = (
+            approval
+            if (getattr(cfg, "approvals_enabled", False) and cfg.oidc_reauth_check and _approval_id(approval))
+            else ""
+        )
         # T-156: the provider button of an administration action page — the same, for THAT page's ticket only.
         act_bound = ""
         if act and cfg.oidc_reauth_check and cfg.admin_enabled:
             from ._admin_actions import bound as _act_bound
+
             act_bound = _act_bound(auth, request, act)
         if bound or act_bound:
             again = True
-        auth.store.put_flow("oidc:" + state,
-                            {"nonce": nonce, "next": next, "fk": _hash(flow_key), "app": destination,
-                             "pkce": verifier, "reauth": again, "asked": now(), "approval": bound,
-                             "act": act_bound},
-                            ttl=600)
-        resp = RedirectResponse(client.auth_url(_redirect_uri(request), state, nonce,
-                                                code_challenge=challenge, reauth=again), 303)
+        auth.store.put_flow(
+            "oidc:" + state,
+            {
+                "nonce": nonce,
+                "next": next,
+                "fk": _hash(flow_key),
+                "app": destination,
+                "pkce": verifier,
+                "reauth": again,
+                "asked": now(),
+                "approval": bound,
+                "act": act_bound,
+            },
+            ttl=600,
+        )
+        resp = RedirectResponse(
+            client.auth_url(_redirect_uri(request), state, nonce, code_challenge=challenge, reauth=again), 303
+        )
         _set_flow_cookie(resp, flow_key)
         return resp
 
@@ -725,12 +783,28 @@ def register_oidc_routes(router, auth):
         s = auth._session_from_request(request)
         state, nonce, flow_key = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(24)
         verifier, challenge = pkce_pair()
-        auth.store.put_flow("oidc:" + state,
-                            {"nonce": nonce, "next": "/auth/account", "fk": _hash(flow_key), "app": DEFAULT_CLIENT,
-                             "pkce": verifier, "reauth": True, "asked": now(), "approval": "",
-                             "link": int(u["id"]), "link_session": s["token_hash"] if s else ""}, ttl=600)
-        resp = RedirectResponse(clients[DEFAULT_CLIENT].auth_url(_redirect_uri(request), state, nonce,
-                                                                 code_challenge=challenge, reauth=True), 303)
+        auth.store.put_flow(
+            "oidc:" + state,
+            {
+                "nonce": nonce,
+                "next": "/auth/account",
+                "fk": _hash(flow_key),
+                "app": DEFAULT_CLIENT,
+                "pkce": verifier,
+                "reauth": True,
+                "asked": now(),
+                "approval": "",
+                "link": int(u["id"]),
+                "link_session": s["token_hash"] if s else "",
+            },
+            ttl=600,
+        )
+        resp = RedirectResponse(
+            clients[DEFAULT_CLIENT].auth_url(
+                _redirect_uri(request), state, nonce, code_challenge=challenge, reauth=True
+            ),
+            303,
+        )
         _set_flow_cookie(resp, flow_key)
         return resp
 
@@ -743,14 +817,20 @@ def register_oidc_routes(router, auth):
         s = auth._session_from_request(request)
         account = auth.store.get_user(uid)
         name = str(account["username"]) if account else "?"
-        if (not s or s["user_id"] != uid or not s["mfa_ok"] or not flow.get("link_session")
-                or not secrets.compare_digest(str(s["token_hash"]), str(flow["link_session"]))):
+        if (
+            not s
+            or s["user_id"] != uid
+            or not s["mfa_ok"]
+            or not flow.get("link_session")
+            or not secrets.compare_digest(str(s["token_hash"]), str(flow["link_session"]))
+        ):
             auth.audit("oidc_link_refused", name, ip, "reason=session")
             raise HTTPException(403, auth.t("api.oidc_link_session"))
         authenticated = _auth_time(claims)
         if authenticated is None or authenticated < int(flow.get("asked") or 0) - OIDCClient.CLOCK_TOLERANCE:
-            auth.audit("oidc_link_refused", name, ip,
-                       f"reason=stale auth_time={'missing' if authenticated is None else 'old'}")
+            auth.audit(
+                "oidc_link_refused", name, ip, f"reason=stale auth_time={'missing' if authenticated is None else 'old'}"
+            )
             raise HTTPException(401, auth.t("err.oidc_reauth_stale"))
         owner = auth.store.get_oidc_user(issuer, sub)
         if owner and int(owner) != uid:
@@ -783,9 +863,10 @@ def register_oidc_routes(router, auth):
         # a different secret — the exchange then fails at the provider, rightly so.
         destination = str(flow.get("app") or DEFAULT_CLIENT)
         client = clients[destination]
-        _asked = now()          # finding 8: a no that comes afterwards stays
-        claims, tok = client.exchange(code, _redirect_uri(request), flow["nonce"], t=auth.t,
-                                      code_verifier=str(flow.get("pkce") or ""))
+        _asked = now()  # finding 8: a no that comes afterwards stays
+        claims, tok = client.exchange(
+            code, _redirect_uri(request), flow["nonce"], t=auth.t, code_verifier=str(flow.get("pkce") or "")
+        )
         # The `sub` from the **signed** token is the yardstick for the UserInfo response, which
         # itself is not signed (F-18). That is why it stands before the fetch, not after.
         sub_in_token = str(claims.get("sub") or "")
@@ -805,9 +886,12 @@ def register_oidc_routes(router, auth):
                 # support case in gateway operation, and without this line it left
                 # nothing at all on the server side. The pattern already exists in the project
                 # (`forward_role_denied` in router.py).
-                auth.audit("oidc_group_denied", str(info.get("email") or info.get("sub") or "?"),
-                           auth.client_ip(request),
-                           f"app={destination} required={sorted(allowed)}")
+                auth.audit(
+                    "oidc_group_denied",
+                    str(info.get("email") or info.get("sub") or "?"),
+                    auth.client_ip(request),
+                    f"app={destination} required={sorted(allowed)}",
+                )
                 raise HTTPException(403, auth.t("api.oidc_group"))
 
         issuer, sub = client.meta()["issuer"], claims["sub"]
@@ -818,8 +902,7 @@ def register_oidc_routes(router, auth):
         # at an IdP with self-registration would otherwise become first admin with
         # it. Address and evidence are therefore kept as a pair: the address as
         # before into the account and into `Remote-Email`, the evidence as a note next to it.
-        mail, mail_confirmed, proof_explicit = _email_with_proof(
-            claims, userinfo, cfg.oidc_email_verified_default)
+        mail, mail_confirmed, proof_explicit = _email_with_proof(claims, userinfo, cfg.oidc_email_verified_default)
         if mail and not mail_confirmed:
             # An address WITHOUT evidence is not used (H-3, PO decision 2026-09-24): no
             # account name from it, no address in the new account, hence also no `Remote-Email` to the
@@ -836,9 +919,10 @@ def register_oidc_routes(router, auth):
                 "OIDC: The provider reports %s without proof (email_verified missing or not "
                 "true) — the address is NOT used (no account name, no Remote-Email). "
                 "If this provider verifies every address but does not send the claim: "
-                "oidc_email_verified_default=True.", security.for_log(mail))
-            auth.audit("oidc_email_unverified", str(mail), auth.client_ip(request),
-                       "used=0")
+                "oidc_email_verified_default=True.",
+                security.for_log(mail),
+            )
+            auth.audit("oidc_email_unverified", str(mail), auth.client_ip(request), "used=0")
 
         if flow.get("link"):
             return _finish_link(request, flow, issuer, str(sub), claims)
@@ -854,8 +938,12 @@ def register_oidc_routes(router, auth):
                 uid = int(pre["id"])
         if not uid:
             if not cfg.oidc_auto_create:
-                auth.audit("oidc_no_account", str(info.get("email") or sub or "?"),
-                           auth.client_ip(request), "oidc_auto_create=False")
+                auth.audit(
+                    "oidc_no_account",
+                    str(info.get("email") or sub or "?"),
+                    auth.client_ip(request),
+                    "oidc_auto_create=False",
+                )
                 raise HTTPException(403, auth.t("api.oidc_nolink"))
             # Fallback name if need be from the address — but only from one with evidence (H-3). Until
             # 2026-09-24 also from an unconfirmed one ("a name is not an authorization"); but an
@@ -872,9 +960,8 @@ def register_oidc_routes(router, auth):
             # and occupied the address after all (attack on the fixes, R2-1).
             wish = str(info.get("preferred_username") or "").strip()
             if name_invalid(wish):
-                wish = ""          # control characters: a different name in `Remote-User`
-            if "@" in norm_identifier(wish) and not (
-                    proven_mail and norm_email(wish) == norm_email(proven_mail)):
+                wish = ""  # control characters: a different name in `Remote-User`
+            if "@" in norm_identifier(wish) and not (proven_mail and norm_email(wish) == norm_email(proven_mail)):
                 wish = ""
             username = wish or proven_mail or ("oidc-" + sub[:8])
             if name_invalid(username):
@@ -891,14 +978,17 @@ def register_oidc_routes(router, auth):
                 # account signs in the next time.
                 # The name comes from the provider (`name_source`): a sign-in via LDAP/SAML never binds
                 # this account via it (attack round 2026-09-26, `_create_account`).
-                uid = auth._create_account(username, display_name=info.get("name") or username,
-                                          email=proven_mail, email_verified=bool(proven_mail),
-                                          name_source="oidc")
+                uid = auth._create_account(
+                    username,
+                    display_name=info.get("name") or username,
+                    email=proven_mail,
+                    email_verified=bool(proven_mail),
+                    name_source="oidc",
+                )
             except errors.ConfigError:
                 # The identifier of the identity already belongs to someone locally. Fail-closed: no account
                 # that overwrites a foreign identifier — the operator links by hand.
-                auth.audit("oidc_ident_taken", str(mail or username or sub or "?"),
-                           auth.client_ip(request))
+                auth.audit("oidc_ident_taken", str(mail or username or sub or "?"), auth.client_ip(request))
                 raise HTTPException(409, auth.t("api.idp_ident_taken"))
             auth.store.link_oidc(issuer, sub, uid)
         elif mail and proof_explicit:
@@ -919,20 +1009,22 @@ def register_oidc_routes(router, auth):
                 # If it already belongs to another account, the account stays without (fail-closed, as with
                 # creation); the operator sees the line.
                 if auth.identifier_taken(mail, exclude_id=uid):
-                    auth.audit("oidc_email_taken", str(account["username"]), auth.client_ip(request),
-                               "backfilled=0")
+                    auth.audit("oidc_email_taken", str(account["username"]), auth.client_ip(request), "backfilled=0")
                 else:
                     try:
                         auth.store.set_email(uid, mail, verified=True)
-                        auth.audit("oidc_email_added", str(account["username"]), auth.client_ip(request),
-                                   "proof=1")
+                        auth.audit("oidc_email_added", str(account["username"]), auth.client_ip(request), "proof=1")
                     except sqlite3.IntegrityError:
                         # Race (G12c): assigned between check and write — the database
                         # decides, the account stays without an address as above.
-                        auth.audit("oidc_email_taken", str(account["username"]), auth.client_ip(request),
-                                   "backfilled=0 race=1")
-            elif account and str(account["email"] or "").lower() == str(mail).strip().lower() \
-                    and bool(account["email_verified"]) is not bool(mail_confirmed):
+                        auth.audit(
+                            "oidc_email_taken", str(account["username"]), auth.client_ip(request), "backfilled=0 race=1"
+                        )
+            elif (
+                account
+                and str(account["email"] or "").lower() == str(mail).strip().lower()
+                and bool(account["email_verified"]) is not bool(mail_confirmed)
+            ):
                 auth.store.set_email_verified(uid, mail_confirmed)
 
         # A blocked account gets nothing at all here any more (F-17). Until 0.18.x the
@@ -948,12 +1040,18 @@ def register_oidc_routes(router, auth):
         # the gap.
         _account = auth.store.get_user(uid)
         if _account and _account["disabled"]:
-            auth.audit("oidc_disabled", str(_account["username"]), auth.client_ip(request),
-                       f"app={destination} sub={security.for_log(sub)}")
-            security.seclog.warning("%s user=%s ip=%s method=oidc reason=account_locked",
-                                    security.log_event("oidc"),
-                                    security.for_log(str(_account["username"])),
-                                    security.for_log(auth.client_ip(request)))
+            auth.audit(
+                "oidc_disabled",
+                str(_account["username"]),
+                auth.client_ip(request),
+                f"app={destination} sub={security.for_log(sub)}",
+            )
+            security.seclog.warning(
+                "%s user=%s ip=%s method=oidc reason=account_locked",
+                security.log_event("oidc"),
+                security.for_log(str(_account["username"])),
+                security.for_log(auth.client_ip(request)),
+            )
             raise HTTPException(403, auth.t("api.oidc_disabled"))
         # The provider has just confirmed the account — that wakes dormant API keys (finding 8). Only
         # here, after all rejections (group gate, identifier taken, blocked): a login that
@@ -967,15 +1065,18 @@ def register_oidc_routes(router, auth):
         # userinfo endpoint without it) says nothing about the groups, and reading it as "no groups" withdrew every
         # mapped role and the provider's admin flag at each sign-in. Only a claim that is there — also an empty one —
         # synchronises; the periodic re-check (`_oidc_swap`) follows the same rule.
-        _groups = []          # also the groups noted on this session's approval below: none named, none noted
+        _groups = []  # also the groups noted on this session's approval below: none named, none noted
         if cfg.oidc_group_claim in info:
             _grp = info.get(cfg.oidc_group_claim) or []
             _groups = _grp if isinstance(_grp, list) else [_grp]
             auth.apply_idp_groups(uid, _groups, entry["group_role_map"])
         elif entry["group_role_map"]:
-            security.seclog.warning("OIDC sign-in without the group claim %s (user_id=%s): the mapped roles stay as "
-                                    "they were — ask the provider for it (oidc_scopes, e.g. \"groups\")",
-                                    security.for_log(cfg.oidc_group_claim), uid)
+            security.seclog.warning(
+                "OIDC sign-in without the group claim %s (user_id=%s): the mapped roles stay as "
+                'they were — ask the provider for it (oidc_scopes, e.g. "groups")',
+                security.for_log(cfg.oidc_group_claim),
+                uid,
+            )
         # The group import (T-102) follows the same rule: a missing claim (None) changes nothing.
         if cfg.oidc_group_import:
             auth._import_idp_groups(uid, "oidc", _groups if cfg.oidc_group_claim in info else None)
@@ -996,16 +1097,25 @@ def register_oidc_routes(router, auth):
             if flow.get("approval"):
                 # The approval page asked for a sign-in and the provider did not do one: no grant — back to the page,
                 # which says so. Fail-closed also without `auth_time`.
-                auth.audit("oidc_reauth_stale", account_name, ip,
-                           f"approval={flow['approval']} auth_time={'missing' if authenticated is None else asked - authenticated}")
-                resp = RedirectResponse(auth.browser_path(request, f"/auth/approvals/{flow['approval']}") +
-                                        "?stepup=stale", 303)
+                auth.audit(
+                    "oidc_reauth_stale",
+                    account_name,
+                    ip,
+                    f"approval={flow['approval']} auth_time={'missing' if authenticated is None else asked - authenticated}",
+                )
+                resp = RedirectResponse(
+                    auth.browser_path(request, f"/auth/approvals/{flow['approval']}") + "?stepup=stale", 303
+                )
                 auth._delete_flow_cookie(resp, _OIDCFLOW)
                 return resp
             if flow.get("act"):
                 # The same for an administration action page (T-156): back to it, with its ticket, saying so.
-                auth.audit("oidc_reauth_stale", account_name, ip,
-                           f"act=1 auth_time={'missing' if authenticated is None else asked - authenticated}")
+                auth.audit(
+                    "oidc_reauth_stale",
+                    account_name,
+                    ip,
+                    f"act=1 auth_time={'missing' if authenticated is None else asked - authenticated}",
+                )
                 back = auth.safe_next(flow.get("next") or "", request)
                 resp = RedirectResponse(back + ("&" if "?" in back else "?") + "stepup=stale", 303)
                 auth._delete_flow_cookie(resp, _OIDCFLOW)
@@ -1013,14 +1123,23 @@ def register_oidc_routes(router, auth):
             if flow.get("reauth"):
                 # The confirmation page asked for a sign-in and the provider did not do one (it ignores
                 # `prompt=login`, or sends no `auth_time`): no step-up — the page says so instead of a silent success.
-                auth.audit("oidc_reauth_stale", account_name, ip,
-                           f"app={destination} auth_time={'missing' if authenticated is None else asked - authenticated}")
+                auth.audit(
+                    "oidc_reauth_stale",
+                    account_name,
+                    ip,
+                    f"app={destination} auth_time={'missing' if authenticated is None else asked - authenticated}",
+                )
                 me = auth.session_user(request)
-                resp = auth.render_page("reauth", status=401, request=request,
-                                        next=auth.safe_next(flow.get("next") or "", request),
-                                        username=me["username"] if me else "",
-                                        methods=auth.stepup_options(me) if me else [],
-                                        reauth_oidc=False, error=auth.t("err.oidc_reauth_stale"))
+                resp = auth.render_page(
+                    "reauth",
+                    status=401,
+                    request=request,
+                    next=auth.safe_next(flow.get("next") or "", request),
+                    username=me["username"] if me else "",
+                    methods=auth.stepup_options(me) if me else [],
+                    reauth_oidc=False,
+                    error=auth.t("err.oidc_reauth_stale"),
+                )
                 auth._delete_flow_cookie(resp, _OIDCFLOW)
                 return resp
             # Any other round on a full session (the approval for another application, T-14): it runs on, but it
@@ -1028,19 +1147,20 @@ def register_oidc_routes(router, auth):
             auth.audit("stepup_not_counted", account_name, ip, "factor=oidc reason=no_fresh_auth_time")
             token, ok, is_new = request.cookies.get(auth.session_cookie_name), True, False
         else:
-            token, ok, is_new = auth.apply_factor(request, uid, "oidc", ip, ua,
-                                                  email_verified=mail_confirmed)
+            token, ok, is_new = auth.apply_factor(request, uid, "oidc", ip, ua, email_verified=mail_confirmed)
             if is_new and authenticated is not None and not (before and before["user_id"] == uid):
                 # A NEW session: its confirmation dates from the provider's sign-in, not from this round — a
                 # silent sign-in an hour after the last password is an hour old (`stepup_fresh`, `login_fresh`).
                 auth.store.backdate_confirmation(token, authenticated)
         if flow.get("approval") and stepping_up and provider_fresh and authenticated is not None:
             # The step-up of one approval (stage A): consumed once by `POST /auth/approvals/{id}` of this account.
-            auth.store.put_flow("apvoidc:" + str(flow["approval"]), {"user_id": int(uid), "auth_time": int(authenticated)},
-                                ttl=300)
+            auth.store.put_flow(
+                "apvoidc:" + str(flow["approval"]), {"user_id": int(uid), "auth_time": int(authenticated)}, ttl=300
+            )
         if flow.get("act") and stepping_up and provider_fresh and authenticated is not None:
             # The confirmation of one administration action (T-156): consumed once by the POST of its ticket.
             from ._admin_actions import grant as _act_grant
+
             _act_grant(auth, "oidc", str(flow["act"]), uid, authenticated)
         # 4a: remember the refresh token — with it TinySesam regularly asks the provider whether the
         # person is still allowed (`oidc_session_refresh_minutes`). Without a refresh token this does not work.
@@ -1054,8 +1174,7 @@ def register_oidc_routes(router, auth):
         # For every other application this note says nothing; there `/auth/forward` asks
         # again. Exactly that is the difference to "signed in yes/no" (T-14).
         auth._record_oidc_approval(token, destination, roles=_groups)
-        target = auth._login_redirect_after(request, token, uid,
-                                            auth.safe_next(flow.get("next") or "", request))
+        target = auth._login_redirect_after(request, token, uid, auth.safe_next(flow.get("next") or "", request))
         resp = RedirectResponse(target, 303)
         if is_new:
             auth.set_cookie(resp, token)

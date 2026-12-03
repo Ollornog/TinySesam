@@ -3,6 +3,7 @@
 Extend/override: add your own language via auth.add_messages(lang, {...}), or replace the
 whole frontend via auth.set_template(...). Placeholders use the {name} style (str.format).
 """
+
 from __future__ import annotations
 
 from typing import Optional
@@ -12,21 +13,21 @@ MESSAGES = {
         # --- Replies to machines (HTTPException detail). Kept separate from `err.*`,
         # which the UI pages carry: these go into JSON replies and to proxies,
         # and up to 0.18.0 they were German throughout — even with lang="en".
-        "api.passkey_reg_expired": 'Registration expired',
-        "api.passkey_reg_failed": 'The passkey was not accepted — the authenticator has to verify you (PIN, fingerprint or face).',
-        "api.passkey_login_expired": 'Sign-in expired',
-        "api.passkey_unknown": 'Unknown passkey',
-        "api.key_needs_session": 'API keys are issued from an interactive session, not with an API key',
-        "api.oidc_token": 'OIDC token error: {reason}',
-        "api.oidc_nonce": 'OIDC nonce mismatch',
-        "api.oidc_audience": 'This ID token was not issued for this application',
-        "api.oidc_disabled": 'This account is disabled',
-        "api.account_disabled": 'This account is disabled',
-        "api.oidc_error": 'OIDC error: {reason}',
-        "api.oidc_state": 'OIDC state invalid or expired',
-        "api.oidc_browser": 'This sign-in was not started in this browser',
-        "api.oidc_group": 'No access — required group missing',
-        "api.oidc_nolink": 'No account linked to this SSO identity',
+        "api.passkey_reg_expired": "Registration expired",
+        "api.passkey_reg_failed": "The passkey was not accepted — the authenticator has to verify you (PIN, fingerprint or face).",
+        "api.passkey_login_expired": "Sign-in expired",
+        "api.passkey_unknown": "Unknown passkey",
+        "api.key_needs_session": "API keys are issued from an interactive session, not with an API key",
+        "api.oidc_token": "OIDC token error: {reason}",
+        "api.oidc_nonce": "OIDC nonce mismatch",
+        "api.oidc_audience": "This ID token was not issued for this application",
+        "api.oidc_disabled": "This account is disabled",
+        "api.account_disabled": "This account is disabled",
+        "api.oidc_error": "OIDC error: {reason}",
+        "api.oidc_state": "OIDC state invalid or expired",
+        "api.oidc_browser": "This sign-in was not started in this browser",
+        "api.oidc_group": "No access — required group missing",
+        "api.oidc_nolink": "No account linked to this SSO identity",
         "api.oidc_link_exists": "This account is already linked with an identity at the provider.",
         "api.oidc_link_taken": "This identity at the provider already belongs to another account.",
         "api.oidc_link_session": "Start the link again from your account page, in the same browser.",
@@ -34,16 +35,16 @@ MESSAGES = {
         "api.link_none": "This account is not linked with that provider.",
         "api.link_last": "This is the account's last way to sign in; set up another one first.",
         "api.link_identifier": "The provider sent no usable identifier for this identity.",
-        "api.idp_ident_taken": 'Username or email of this identity is already in use locally',
-        "api.email_invalid": 'Invalid email address',
-        "api.email_taken": 'Email already registered',
-        "api.username_req": 'username required',
-        "api.user_exists": 'Account already exists',
-        "api.no_self_lock": 'You cannot lock your own account',
-        "api.delegate_roles": 'Only the roles {roles} can be managed here',
-        "api.delegate_action": 'This action is not part of your delegated role',
-        "api.no_self_delete": 'You cannot delete your own account here',
-        "api.not_found": 'Not found',
+        "api.idp_ident_taken": "Username or email of this identity is already in use locally",
+        "api.email_invalid": "Invalid email address",
+        "api.email_taken": "Email already registered",
+        "api.username_req": "username required",
+        "api.user_exists": "Account already exists",
+        "api.no_self_lock": "You cannot lock your own account",
+        "api.delegate_roles": "Only the roles {roles} can be managed here",
+        "api.delegate_action": "This action is not part of your delegated role",
+        "api.no_self_delete": "You cannot delete your own account here",
+        "api.not_found": "Not found",
         "api.adopt_refused": "The account cannot be handed to this application: {reason}.",
         "api.adopt_why.not_found": "it does not exist",
         "api.adopt_why.managed": "an application manages it already",
@@ -55,69 +56,68 @@ MESSAGES = {
         "api.adopt_why.foreign_roles": "it holds roles outside the application's allowlist",
         "api.not_managed": "No application manages this account.",
         "api.not_deleting": "The account is not being deleted.",
-        "api.no_mail": 'Email is not set up here — this cannot be changed without it',
-        "api.username_follows_email": 'Here the username is the email address and follows it',
-        "api.username_from_directory": 'Usernames come from the directory here — only the operator can rename an account',
-        "api.username_is_address": 'A username may not be an email address other than your own confirmed one',
-        "api.last_admin_delete": 'The last administrator cannot be deleted',
-        "api.password_req": 'password required',
-        "api.name_secret_req": 'name and secret required',
-        "api.json_invalid": 'Invalid JSON body',
-        "api.json_object": 'JSON object expected',
-        "api.csrf": 'CSRF token invalid',
-        "api.not_signed_in": 'Not signed in',
-        "api.stepup": 'Step-up confirmation required',
-        "api.factor": 'Another factor required',
-        "api.admin": 'Admin rights required',
-        "api.role": 'Role {roles} required',
+        "api.no_mail": "Email is not set up here — this cannot be changed without it",
+        "api.username_follows_email": "Here the username is the email address and follows it",
+        "api.username_from_directory": "Usernames come from the directory here — only the operator can rename an account",
+        "api.username_is_address": "A username may not be an email address other than your own confirmed one",
+        "api.last_admin_delete": "The last administrator cannot be deleted",
+        "api.password_req": "password required",
+        "api.name_secret_req": "name and secret required",
+        "api.json_invalid": "Invalid JSON body",
+        "api.json_object": "JSON object expected",
+        "api.csrf": "CSRF token invalid",
+        "api.not_signed_in": "Not signed in",
+        "api.stepup": "Step-up confirmation required",
+        "api.factor": "Another factor required",
+        "api.admin": "Admin rights required",
+        "api.role": "Role {roles} required",
         "api.permission": "Permission {permission} required",
-        "api.stepup_session": 'Step-up MFA requires an interactive session',
-        "api.needs_session": 'Setting up a login factor needs an interactive session — an API key is not enough',
-        "api.password_needs_session": 'Changing a password needs an interactive session — an API key is not enough',
-        "api.stepup_relogin": 'Your sign-in is too old. This account has no factor it could confirm with — sign in again, then set the first one right away.',
-        "api.resource_locked": 'Resource locked',
-        "api.owner_only": 'Only an owner may change an owner account or hand out the owner role',
-        "api.no_totp": 'This account has no authenticator app set up',
-        "api.owner_settings": 'Only an owner may change the hardening values',
-        "api.name_invalid": 'This account name cannot be passed on — the operator has to rename the account',
-        "api.role_invalid": 'A role of this account cannot be passed on — an administrator has to remove it',
-        "api.permissions_too_large": 'This account holds too many permissions for this application to pass them on — an administrator has to assign fewer',
-        "api.role_name": 'Role name not allowed: {role} — no comma, no control character, no surrounding spaces',
-        "api.catalog_invalid": 'Role name not allowed: {role} — no comma, no control or invisible character, no '
-                               'surrounding spaces, at most 64 characters, no clash with a role level entry',
-        "api.catalog_exists": 'The role {role} exists already',
-        "api.catalog_in_config": 'The configuration names {role} — it is not a catalog role',
-        "api.catalog_in_use": 'The role {role} is still in use ({where}) — remove it there first',
-        "api.catalog_in_ladder": 'The role {role} is one level of a role level entry — delete the whole entry',
-        "api.catalog_not_found": 'Not in the role catalog: {role}',
-        "api.catalog_full": 'The role catalog holds {limit} roles — delete unused ones first',
-        "api.catalog_forbidden": 'Only an administrator changes the role catalog',
-        "api.kind_invalid": 'The kind of this account cannot be passed on — the operator has to check the account',
-        "api.owner_protected": 'An owner cannot be deleted, disabled or stripped of admin — hand over the owner role first',
-        "api.last_owner": 'This is the last owner — make someone else owner first',
-        "api.owner_inactive": 'Only an active, interactive account can become owner',
-        "api.password_off": 'Password sign-in disabled',
-        "api.totp_first": 'Set up 2FA first',
-        "api.totp_active": '2FA is already set up — turn it off first, then set it up again',
-        "api.resource_unknown": 'Unknown resource',
-        "api.password_wrong": 'Current password is wrong',
-        "api.password_exists": 'This account already has a password — change it with the current one',
-        "api.password_directory": 'Passwords of this installation are managed by the directory — set it there',
-        "api.too_many": 'Too many attempts — please wait.',
-        "api.password_short": 'Password too short (min. {n})',
-        "api.password_long": 'Password too long (max. {n})',
-        "api.password_weak": 'Password too easy to guess (known, trivial or derived from the account name)',
-        "api.saml_denied": 'SAML: no access',
-        "api.last_admin": 'This is the last active admin — appoint another admin first',
-        "api.service_admin": 'A service account cannot be an admin: it has no interactive sign-in, and its keys never carry admin rights',
-        "api.invalid": 'Invalid value: {reason}',
-        "api.signin_link_ttl": 'Validity: 1 to {max} minutes.',
-        "api.base_missing": 'This function is not configured on this server (public address missing). Please inform the operator.',
-        "api.qr_needs_session": 'Approving a sign-in needs a signed-in session on this device — an API key is not enough',
-        "api.link_needs_session": 'Sign-in links are issued from an interactive session, not with an API key',
-        "api.signin_link_service": 'A service account has no interactive sign-in',
-        "api.signin_link_first_only": 'Sign-in links are only for the first sign-in here — this account is set up and signs in with its factors',
-
+        "api.stepup_session": "Step-up MFA requires an interactive session",
+        "api.needs_session": "Setting up a login factor needs an interactive session — an API key is not enough",
+        "api.password_needs_session": "Changing a password needs an interactive session — an API key is not enough",
+        "api.stepup_relogin": "Your sign-in is too old. This account has no factor it could confirm with — sign in again, then set the first one right away.",
+        "api.resource_locked": "Resource locked",
+        "api.owner_only": "Only an owner may change an owner account or hand out the owner role",
+        "api.no_totp": "This account has no authenticator app set up",
+        "api.owner_settings": "Only an owner may change the hardening values",
+        "api.name_invalid": "This account name cannot be passed on — the operator has to rename the account",
+        "api.role_invalid": "A role of this account cannot be passed on — an administrator has to remove it",
+        "api.permissions_too_large": "This account holds too many permissions for this application to pass them on — an administrator has to assign fewer",
+        "api.role_name": "Role name not allowed: {role} — no comma, no control character, no surrounding spaces",
+        "api.catalog_invalid": "Role name not allowed: {role} — no comma, no control or invisible character, no "
+        "surrounding spaces, at most 64 characters, no clash with a role level entry",
+        "api.catalog_exists": "The role {role} exists already",
+        "api.catalog_in_config": "The configuration names {role} — it is not a catalog role",
+        "api.catalog_in_use": "The role {role} is still in use ({where}) — remove it there first",
+        "api.catalog_in_ladder": "The role {role} is one level of a role level entry — delete the whole entry",
+        "api.catalog_not_found": "Not in the role catalog: {role}",
+        "api.catalog_full": "The role catalog holds {limit} roles — delete unused ones first",
+        "api.catalog_forbidden": "Only an administrator changes the role catalog",
+        "api.kind_invalid": "The kind of this account cannot be passed on — the operator has to check the account",
+        "api.owner_protected": "An owner cannot be deleted, disabled or stripped of admin — hand over the owner role first",
+        "api.last_owner": "This is the last owner — make someone else owner first",
+        "api.owner_inactive": "Only an active, interactive account can become owner",
+        "api.password_off": "Password sign-in disabled",
+        "api.totp_first": "Set up 2FA first",
+        "api.totp_active": "2FA is already set up — turn it off first, then set it up again",
+        "api.resource_unknown": "Unknown resource",
+        "api.password_wrong": "Current password is wrong",
+        "api.password_exists": "This account already has a password — change it with the current one",
+        "api.password_directory": "Passwords of this installation are managed by the directory — set it there",
+        "api.too_many": "Too many attempts — please wait.",
+        "api.password_short": "Password too short (min. {n})",
+        "api.password_long": "Password too long (max. {n})",
+        "api.password_weak": "Password too easy to guess (known, trivial or derived from the account name)",
+        "api.saml_denied": "SAML: no access",
+        "api.last_admin": "This is the last active admin — appoint another admin first",
+        "api.service_admin": "A service account cannot be an admin: it has no interactive sign-in, and its keys never carry admin rights",
+        "api.invalid": "Invalid value: {reason}",
+        "api.signin_link_ttl": "Validity: 1 to {max} minutes.",
+        "api.base_missing": "This function is not configured on this server (public address missing). Please inform the operator.",
+        "api.qr_needs_session": "Approving a sign-in needs a signed-in session on this device — an API key is not enough",
+        "api.link_needs_session": "Sign-in links are issued from an interactive session, not with an API key",
+        "api.signin_link_service": "A service account has no interactive sign-in",
+        "api.signin_link_first_only": "Sign-in links are only for the first sign-in here — this account is set up and signs in with its factors",
         # --- generic / errors ---
         "or": "or",
         "back": "Back",
@@ -142,8 +142,8 @@ MESSAGES = {
         "err.rate": "Too many requests — please wait a moment.",
         "err.locked": "Too many failed attempts — temporarily locked.",
         "err.locked_series": "Too many failed attempts in a row — sign-in is locked. Ask the operator "
-                            "to unlock it; if the failed attempts were password attempts, resetting "
-                            "your password also works.",
+        "to unlock it; if the failed attempts were password attempts, resetting "
+        "your password also works.",
         "err.retry": "Too many attempts — please wait.",
         "err.code": "Wrong code",
         "err.reauth": "Confirmation failed",
@@ -166,7 +166,7 @@ MESSAGES = {
         "demo.creds": "Sign in as {user} or {admin} — password <b>{pw}</b>. Click a name to fill the form.",
         "demo.pin": "Demo PIN: <b>{pin}</b>",
         "demo.warn": "Switch <code>demo_mode</code> off before going live — the demo accounts are "
-                     "deleted on the next start.",
+        "deleted on the next start.",
         "err.invite_required": "Registration only with a valid invitation.",
         # --- login ---
         "login.user": "Username",
@@ -221,7 +221,7 @@ MESSAGES = {
         # --- totp setup ---
         "setup.title": "Set up 2FA",
         "setup.start_hint": "A new key is created only when you ask for it — that way a link "
-                            "from elsewhere cannot invalidate a setup you already started.",
+        "from elsewhere cannot invalidate a setup you already started.",
         "setup.start": "Start setup",
         "setup.scan": "Scan the QR code with your authenticator app, then enter a code.",
         "setup.manual": "or enter the key manually:",
@@ -229,7 +229,7 @@ MESSAGES = {
         "setup.activate": "Activate",
         "setup.ok": "✓ 2FA active",
         "setup.recovery_note": "Your recovery codes. Each one signs you in once if you lose your "
-                               "authenticator. Write them down now — they are shown only this once.",
+        "authenticator. Write them down now — they are shown only this once.",
         "setup.recovery_done": "I have written them down — continue",
         # --- resource unlock ---
         "res.hint": "This area is protected. Please enter the {kind}.",
@@ -302,7 +302,7 @@ MESSAGES = {
         "acc.devices_hint": "Programs you allowed to act for you in an application (e.g. Claude Code). Disconnecting takes effect immediately.",
         "acc.devices_none": "none",
         "acc.trusted": "Trusted browsers",
-        "acc.trusted_hint": "These browsers skip the authenticator code at sign-in for up to {days} days; the password is still asked. A new password, a reset of the authenticator app or \"sign out everywhere\" ends every trust.",
+        "acc.trusted_hint": 'These browsers skip the authenticator code at sign-in for up to {days} days; the password is still asked. A new password, a reset of the authenticator app or "sign out everywhere" ends every trust.',
         "acc.trusted_here": "this browser",
         "acc.trusted_since": "trusted since",
         "acc.trusted_until": "until",
@@ -409,8 +409,8 @@ MESSAGES = {
         "acc.key_create": "Create key",
         "acc.app_passwords": "App passwords",
         "acc.app_passwords_hint": "For programs that cannot show a sign-in page — files (WebDAV), calendar and "
-                                  "contacts (CalDAV/CardDAV), Git. Each one works only for the applications you "
-                                  "choose — never for signing in here and never with admin rights.",
+        "contacts (CalDAV/CardDAV), Git. Each one works only for the applications you "
+        "choose — never for signing in here and never with admin rights.",
         "acc.ap_name": "Name, e.g. phone calendar",
         "acc.ap_for": "Valid for",
         "acc.ap_expires": "Expires after",
@@ -688,7 +688,7 @@ MESSAGES = {
         "admin.show_all": "Show all",
         "admin.roles_title": "Roles",
         "admin.roles_hint": "Roles added here are offered in the role picker like those of the configuration. Adding "
-                            "a role grants nothing; only an unused role of the catalog can be deleted.",
+        "a role grants nothing; only an unused role of the catalog can be deleted.",
         "admin.new_role": "New role",
         "admin.role_add": "Add",
         "admin.catalog_count": "{n} of at most {limit} in the catalog",
@@ -720,7 +720,7 @@ MESSAGES = {
         "admin.idp_mark": "⇄ from IdP",
         "admin.import_title": "Group import",
         "admin.import_hint": "Groups an identity provider delivered at sign-in but that were not imported, and "
-                             "sign-ins that changed nothing. A hint goes once a later sign-in resolves it.",
+        "sign-ins that changed nothing. A hint goes once a later sign-in resolves it.",
         "admin.import_skipped": "⚠ Not imported: {name} ({source}) — {why}, since {date}",
         "admin.skip_config": "a role of the configuration has this name",
         "admin.skip_catalog": "a local catalog role has this name",
@@ -730,9 +730,9 @@ MESSAGES = {
         "admin.skip_invalid": "not usable as a role name",
         "admin.skip_full": "the role catalog is full",
         "admin.import_missing": "⚠ {source}: the last sign-in carried no group claim — the imported roles stayed as they "
-                                "were ({date})",
+        "were ({date})",
         "admin.import_over": "⚠ {source}: a sign-in delivered {count} groups, more than 100 without a filter — nothing "
-                             "imported, nothing withdrawn ({date})",
+        "imported, nothing withdrawn ({date})",
         "admin.perms_btn": "Permissions",
         "admin.perms_title": "Permissions per application",
         "admin.perms_hint": "What each application declares it can do, and which role may. Declaring grants nothing; a tick here does. A dangerous permission asks for a fresh confirmation; an orphaned one grants nothing.",
@@ -776,9 +776,9 @@ MESSAGES = {
         "admin.app_section": "Application",
         "admin.adopt": "Take over for",
         "admin.adopt_hint": "The application may then change its roles, lock and delete it by key. Only an account "
-                            "whose roles all belong to the application.",
+        "whose roles all belong to the application.",
         "admin.no_app_fits": "No application can take over this account: it needs roles from the account-API "
-                             "allowlist of one application, and only those.",
+        "allowlist of one application, and only those.",
         "admin.release": "Release",
         "admin.release_hint": "The application no longer reaches this account; a pending deletion by it ends.",
         "admin.confirm.release": "Release this account from its application?",
@@ -786,74 +786,72 @@ MESSAGES = {
         "admin.deleting_until": "deleted on {date}",
         "admin.restore": "Cancel deletion",
         "admin.restore_hint": "The application asked to delete this account. Cancelling keeps it and lifts the "
-                              "application's lock.",
+        "application's lock.",
         "admin.hardening": "Hardening (brute force / rate limit)",
         "admin.hardening_owner": "Only owners can save these values — a stricter lockout could otherwise lock the owner out.",
         "admin.version": "Version",
         "admin.installed": "Installed:",
         "admin.update_note": "TinySesam does not update itself. For a new version: move the pinned "
-                             "tag up, reinstall, restart the service.",
-
+        "tag up, reinstall, restart the service.",
         # --- Mails (sent by the library; language = config.lang). The *.html variants
         # carry the same sentences as the plain text; {url}/{login} go into an href unchanged,
         # {name_html} is already HTML-escaped.
         "mail.reset.subject": "Reset your password",
         "mail.reset.text": "Open this link to reset your password (valid {mins} minutes):\n\n{url}\n\n"
-                           "If you did not request this, ignore this email.",
-        "mail.reset.html": '<p>Reset your password (valid {mins} minutes):</p>'
-                           '<p><a href="{url}">Set a new password</a></p>',
+        "If you did not request this, ignore this email.",
+        "mail.reset.html": "<p>Reset your password (valid {mins} minutes):</p>"
+        '<p><a href="{url}">Set a new password</a></p>',
         "mail.invite.subject": "Your invitation",
         "mail.minute": "1 minute",
         "mail.minutes": "{n} minutes",
         "mail.hour": "1 hour",
         "mail.hours": "{n} hours",
         "mail.invite.text": "You have been invited to create an account (the link is valid for {valid}):\n\n{url}\n",
-        "mail.invite.html": '<p>You have been invited to create an account (the link is valid for {valid}):</p>'
-                            '<p><a href="{url}">Create account</a></p>',
+        "mail.invite.html": "<p>You have been invited to create an account (the link is valid for {valid}):</p>"
+        '<p><a href="{url}">Create account</a></p>',
         "mail.verify.subject": "Confirm your email address",
         "mail.verify.text": "Please confirm your email address:\n\n{url}\n",
-        "mail.verify.html": '<p>Please confirm your email address:</p>'
-                            '<p><a href="{url}">Confirm</a></p>',
+        "mail.verify.html": '<p>Please confirm your email address:</p><p><a href="{url}">Confirm</a></p>',
         "mail.email_change.subject": "Confirm your new email address",
         "mail.email_change.text": "Please confirm that this should become the email address of your account "
-                                  "“{name}”:\n\n{url}\n\n"
-                                  "If this is not your account or you did not request it, ignore this email "
-                                  "— nothing will change.",
-        "mail.email_change.html": '<p>Please confirm that this should become the email address of your account '
-                                  '“{name_html}”:</p>'
-                                  '<p><a href="{url}">Confirm address</a></p>'
-                                  '<p>If this is not your account or you did not request it, ignore this '
-                                  'email — nothing will change.</p>',
+        "“{name}”:\n\n{url}\n\n"
+        "If this is not your account or you did not request it, ignore this email "
+        "— nothing will change.",
+        "mail.email_change.html": "<p>Please confirm that this should become the email address of your account "
+        "“{name_html}”:</p>"
+        '<p><a href="{url}">Confirm address</a></p>'
+        "<p>If this is not your account or you did not request it, ignore this "
+        "email — nothing will change.</p>",
         "mail.email_change_notice.subject": "Email address change requested",
         "mail.email_change_notice.text": "A change of the email address of your account “{name}” to {new} "
-                                         "was requested. It only takes effect once the link sent to the new "
-                                         "address has been clicked.\n\n"
-                                         "If this was not you, change your password right away or end all "
-                                         "sessions — that voids the request.",
+        "was requested. It only takes effect once the link sent to the new "
+        "address has been clicked.\n\n"
+        "If this was not you, change your password right away or end all "
+        "sessions — that voids the request.",
         "mail.email_changed.subject": "Your email address was changed",
         "mail.email_changed.text": "The email address of your account is now {mail}.\n\n"
-                                   "If this was not you, contact the operator right away — and change your password.",
+        "If this was not you, contact the operator right away — and change your password.",
         "mail.signup_notice.subject": "Registration with your address",
         "mail.signup_notice.text": "Someone tried to create a new account with this address. There already is one.\n\n"
-                                   "If that was you, sign in here:\n{login}\n\n"
-                                   "If not, you can ignore this email.",
-        "mail.signup_notice.html": '<p>Someone tried to create a new account with this address. There already is one.</p>'
-                                   '<p><a href="{login}">Go to sign-in</a></p>'
-                                   '<p>If this was not you, you can ignore this email.</p>',
+        "If that was you, sign in here:\n{login}\n\n"
+        "If not, you can ignore this email.",
+        "mail.signup_notice.html": "<p>Someone tried to create a new account with this address. There already is one.</p>"
+        '<p><a href="{login}">Go to sign-in</a></p>'
+        "<p>If this was not you, you can ignore this email.</p>",
         "mail.login_link.subject": "Your sign-in link",
         "mail.login_link.text": "Open this link to sign in (valid {mins} minutes):\n\n{url}\n\n"
-                                "If you did not request this, ignore this email.",
-        "mail.login_link.html": '<p>Open this link to sign in (valid {mins} minutes):</p>'
-                                '<p><a href="{url}">Sign in now</a></p>'
-                                '<p style="color:#888">If you did not request this, ignore this email.</p>',
+        "If you did not request this, ignore this email.",
+        "mail.login_link.html": "<p>Open this link to sign in (valid {mins} minutes):</p>"
+        '<p><a href="{url}">Sign in now</a></p>'
+        '<p style="color:#888">If you did not request this, ignore this email.</p>',
         "mail.lockout.subject": "Blocked sign-in on your account",
         "mail.lockout.until_reset": " — until you reset your password or the operator releases it",
         "mail.lockout.until_operator": " — until the operator releases it. A password reset does not lift this "
-                                       "lock: the failed attempts were against the step after the password",
+        "lock: the failed attempts were against the step after the password",
         "mail.lockout.text": "There were several failed sign-in attempts on your account “{name}”; "
-                             "sign-in is therefore temporarily blocked{until}.\n\n"
-                             "Time: {time}\nAddress of the attempts: {ip}\n\n"
-                             "If this was not you, change your password and set up a second factor.",
+        "sign-in is therefore temporarily blocked{until}.\n\n"
+        "Time: {time}\nAddress of the attempts: {ip}\n\n"
+        "If this was not you, change your password and set up a second factor.",
         "mail.unknown": "unknown",
         "api.password_same": "Choose a password of your own — not the one the administrator gave you",
         "err.stepup_relogin": "Your sign-in is too old for this area, and this account has nothing it could confirm with here. Sign out and sign in again, then come back.",
@@ -969,21 +967,21 @@ MESSAGES = {
         # --- Replies to machines (HTTPException detail). Kept separate from `err.*`,
         # which the UI pages carry: these go into JSON replies and to proxies,
         # and up to 0.18.0 they were German throughout — even with lang="en".
-        "api.passkey_reg_expired": 'Registrierung abgelaufen',
-        "api.passkey_reg_failed": 'Der Passkey wurde nicht angenommen — der Authenticator muss dich prüfen (PIN, Fingerabdruck oder Gesicht).',
-        "api.passkey_login_expired": 'Login abgelaufen',
-        "api.passkey_unknown": 'Unbekannter Passkey',
-        "api.key_needs_session": 'API-Keys werden aus einer angemeldeten Sitzung ausgestellt, nicht mit einem API-Key',
-        "api.oidc_token": 'OIDC-Token-Fehler: {reason}',
-        "api.oidc_nonce": 'OIDC-Nonce passt nicht',
-        "api.oidc_audience": 'Dieses ID-Token wurde nicht für diese Anwendung ausgestellt',
-        "api.oidc_disabled": 'Dieses Konto ist gesperrt',
-        "api.account_disabled": 'Dieses Konto ist gesperrt',
-        "api.oidc_error": 'OIDC-Fehler: {reason}',
-        "api.oidc_state": 'OIDC-state ungültig oder abgelaufen',
-        "api.oidc_browser": 'OIDC-Anmeldung wurde nicht in diesem Browser begonnen',
-        "api.oidc_group": 'Kein Zugriff — erforderliche Gruppe fehlt',
-        "api.oidc_nolink": 'Kein mit diesem SSO-Konto verknüpfter Account',
+        "api.passkey_reg_expired": "Registrierung abgelaufen",
+        "api.passkey_reg_failed": "Der Passkey wurde nicht angenommen — der Authenticator muss dich prüfen (PIN, Fingerabdruck oder Gesicht).",
+        "api.passkey_login_expired": "Login abgelaufen",
+        "api.passkey_unknown": "Unbekannter Passkey",
+        "api.key_needs_session": "API-Keys werden aus einer angemeldeten Sitzung ausgestellt, nicht mit einem API-Key",
+        "api.oidc_token": "OIDC-Token-Fehler: {reason}",
+        "api.oidc_nonce": "OIDC-Nonce passt nicht",
+        "api.oidc_audience": "Dieses ID-Token wurde nicht für diese Anwendung ausgestellt",
+        "api.oidc_disabled": "Dieses Konto ist gesperrt",
+        "api.account_disabled": "Dieses Konto ist gesperrt",
+        "api.oidc_error": "OIDC-Fehler: {reason}",
+        "api.oidc_state": "OIDC-state ungültig oder abgelaufen",
+        "api.oidc_browser": "OIDC-Anmeldung wurde nicht in diesem Browser begonnen",
+        "api.oidc_group": "Kein Zugriff — erforderliche Gruppe fehlt",
+        "api.oidc_nolink": "Kein mit diesem SSO-Konto verknüpfter Account",
         "api.oidc_link_exists": "Dieses Konto ist schon mit einer Identität beim Anbieter verknüpft.",
         "api.oidc_link_taken": "Diese Identität beim Anbieter gehört schon einem anderen Konto.",
         "api.oidc_link_session": "Starte die Verknüpfung erneut von deiner Kontoseite aus, im selben Browser.",
@@ -991,16 +989,16 @@ MESSAGES = {
         "api.link_none": "Dieses Konto ist mit diesem Anbieter nicht verknüpft.",
         "api.link_last": "Das ist die letzte Anmeldung dieses Kontos; richte zuerst eine andere ein.",
         "api.link_identifier": "Der Anbieter hat keine brauchbare Kennung für diese Identität geschickt.",
-        "api.idp_ident_taken": 'Benutzername oder E-Mail dieser Identität ist lokal schon vergeben',
-        "api.email_invalid": 'E-Mail ungültig',
-        "api.email_taken": 'E-Mail bereits vergeben',
-        "api.username_req": 'username nötig',
-        "api.user_exists": 'existiert schon',
-        "api.no_self_lock": 'sich selbst nicht sperren',
-        "api.delegate_roles": 'Hier lassen sich nur die Rollen {roles} verwalten',
-        "api.delegate_action": 'Diese Aktion gehört nicht zu deiner Delegiertenrolle',
-        "api.no_self_delete": 'das eigene Konto nicht hier löschen',
-        "api.not_found": 'nicht gefunden',
+        "api.idp_ident_taken": "Benutzername oder E-Mail dieser Identität ist lokal schon vergeben",
+        "api.email_invalid": "E-Mail ungültig",
+        "api.email_taken": "E-Mail bereits vergeben",
+        "api.username_req": "username nötig",
+        "api.user_exists": "existiert schon",
+        "api.no_self_lock": "sich selbst nicht sperren",
+        "api.delegate_roles": "Hier lassen sich nur die Rollen {roles} verwalten",
+        "api.delegate_action": "Diese Aktion gehört nicht zu deiner Delegiertenrolle",
+        "api.no_self_delete": "das eigene Konto nicht hier löschen",
+        "api.not_found": "nicht gefunden",
         "api.adopt_refused": "Das Konto kann dieser Anwendung nicht übergeben werden: {reason}.",
         "api.adopt_why.not_found": "es existiert nicht",
         "api.adopt_why.managed": "eine Anwendung verwaltet es schon",
@@ -1012,69 +1010,68 @@ MESSAGES = {
         "api.adopt_why.foreign_roles": "es hat Rollen außerhalb der Allowlist der Anwendung",
         "api.not_managed": "Keine Anwendung verwaltet dieses Konto.",
         "api.not_deleting": "Das Konto wird nicht gelöscht.",
-        "api.no_mail": 'Hier ist kein Mailversand eingerichtet — ohne ihn geht das nicht',
-        "api.username_follows_email": 'Hier ist der Benutzername die E-Mail-Adresse und folgt ihr',
-        "api.username_from_directory": 'Benutzernamen kommen hier aus dem Verzeichnis — umbenennen kann nur der Betreiber',
-        "api.username_is_address": 'Ein Benutzername darf keine E-Mail-Adresse sein, ausser der eigenen bestätigten',
-        "api.last_admin_delete": 'Der letzte Admin kann nicht gelöscht werden',
-        "api.password_req": 'password nötig',
-        "api.name_secret_req": 'name + secret nötig',
-        "api.json_invalid": 'ungültiger JSON-Body',
-        "api.json_object": 'JSON-Objekt erwartet',
-        "api.csrf": 'CSRF-Token ungültig',
-        "api.not_signed_in": 'nicht eingeloggt',
-        "api.stepup": 'Step-up-Bestätigung nötig',
-        "api.factor": 'weiterer Faktor nötig',
-        "api.admin": 'Adminrechte nötig',
-        "api.role": 'Rolle {roles} nötig',
+        "api.no_mail": "Hier ist kein Mailversand eingerichtet — ohne ihn geht das nicht",
+        "api.username_follows_email": "Hier ist der Benutzername die E-Mail-Adresse und folgt ihr",
+        "api.username_from_directory": "Benutzernamen kommen hier aus dem Verzeichnis — umbenennen kann nur der Betreiber",
+        "api.username_is_address": "Ein Benutzername darf keine E-Mail-Adresse sein, ausser der eigenen bestätigten",
+        "api.last_admin_delete": "Der letzte Admin kann nicht gelöscht werden",
+        "api.password_req": "password nötig",
+        "api.name_secret_req": "name + secret nötig",
+        "api.json_invalid": "ungültiger JSON-Body",
+        "api.json_object": "JSON-Objekt erwartet",
+        "api.csrf": "CSRF-Token ungültig",
+        "api.not_signed_in": "nicht eingeloggt",
+        "api.stepup": "Step-up-Bestätigung nötig",
+        "api.factor": "weiterer Faktor nötig",
+        "api.admin": "Adminrechte nötig",
+        "api.role": "Rolle {roles} nötig",
         "api.permission": "Berechtigung {permission} nötig",
-        "api.stepup_session": 'Step-up-MFA nötig — nur per interaktiver Sitzung',
-        "api.needs_session": 'Einen Anmeldefaktor richtet ein Mensch ein: angemeldete Sitzung nötig, ein API-Key genügt hier nicht',
-        "api.password_needs_session": 'Ein Passwort ändert ein Mensch: angemeldete Sitzung nötig, ein API-Key genügt hier nicht',
-        "api.stepup_relogin": 'Die Anmeldung liegt zu lange zurück. Dieses Konto hat keinen Faktor, mit dem es bestätigen könnte — melde dich neu an und richte den ersten dann gleich ein.',
-        "api.resource_locked": 'Ressource gesperrt',
-        "api.owner_only": 'Ein Owner-Konto ändert nur ein Owner, und nur ein Owner vergibt die Rolle',
-        "api.no_totp": 'Für dieses Konto ist keine Authenticator-App eingerichtet',
-        "api.owner_settings": 'Die Härtungswerte ändert nur ein Owner',
-        "api.name_invalid": 'Dieser Kontoname lässt sich nicht weitergeben — der Betreiber muss das Konto umbenennen',
-        "api.role_invalid": 'Eine Rolle dieses Kontos lässt sich nicht weitergeben — ein Administrator muss sie entfernen',
-        "api.permissions_too_large": 'Dieses Konto hat für diese Anwendung zu viele Berechtigungen, um sie weiterzugeben — ein Administrator muss weniger vergeben',
-        "api.role_name": 'Rollenname nicht erlaubt: {role} — kein Komma, kein Steuerzeichen, keine Leerzeichen am Rand',
-        "api.catalog_invalid": 'Rollenname nicht erlaubt: {role} — kein Komma, kein Steuer- oder unsichtbares Zeichen, '
-                               'keine Leerzeichen am Rand, höchstens 64 Zeichen, kein Konflikt mit einer Rollenstufe',
-        "api.catalog_exists": 'Die Rolle {role} gibt es schon',
-        "api.catalog_in_config": 'Die Konfiguration nennt {role} — das ist keine Katalogrolle',
-        "api.catalog_in_use": 'Die Rolle {role} wird noch genutzt ({where}) — dort zuerst entfernen',
-        "api.catalog_in_ladder": 'Die Rolle {role} ist eine Stufe eines Rollenstufen-Eintrags — den ganzen Eintrag löschen',
-        "api.catalog_not_found": 'Nicht im Rollenkatalog: {role}',
-        "api.catalog_full": 'Der Rollenkatalog enthält {limit} Rollen — zuerst ungenutzte löschen',
-        "api.catalog_forbidden": 'Nur ein Administrator ändert den Rollenkatalog',
-        "api.kind_invalid": 'Die Art dieses Kontos lässt sich nicht weitergeben — der Betreiber muss das Konto prüfen',
-        "api.owner_protected": 'Ein Owner lässt sich nicht löschen, sperren oder entmachten — erst die Owner-Rolle abgeben',
-        "api.last_owner": 'Das ist der letzte Owner — erst einen anderen zum Owner machen',
-        "api.owner_inactive": 'Owner kann nur ein aktives, interaktives Konto werden',
-        "api.password_off": 'Passwort-Login deaktiviert',
-        "api.totp_first": 'erst 2FA einrichten',
-        "api.totp_active": '2FA ist bereits eingerichtet — erst abschalten, dann neu einrichten',
-        "api.resource_unknown": 'unbekannte Ressource',
-        "api.password_wrong": 'aktuelles Passwort falsch',
-        "api.password_exists": 'Dieses Konto hat schon ein Passwort — ändere es mit dem aktuellen',
-        "api.password_directory": 'Passwörter dieser Installation verwaltet das Verzeichnis — dort setzen',
-        "api.too_many": 'zu viele Versuche — bitte warten',
-        "api.password_short": 'Passwort zu kurz (min. {n})',
-        "api.password_long": 'Passwort zu lang (max. {n})',
-        "api.password_weak": 'Passwort zu leicht zu erraten (bekannt, trivial oder aus dem Kontonamen)',
-        "api.saml_denied": 'SAML: kein Zugriff',
-        "api.last_admin": 'Das ist der letzte aktive Admin — erst einen weiteren Admin ernennen',
-        "api.service_admin": 'Ein Service-Konto kann kein Admin sein: Es hat keine interaktive Anmeldung, und seine Keys tragen nie Adminrechte',
-        "api.invalid": 'Ungültiger Wert: {reason}',
-        "api.signin_link_ttl": 'Gültigkeit: 1 bis {max} Minuten.',
-        "api.base_missing": 'Diese Funktion ist auf diesem Server nicht eingerichtet (öffentliche Adresse fehlt). Bitte den Betreiber informieren.',
-        "api.qr_needs_session": 'Eine Anmeldung bestätigt eine angemeldete Sitzung auf diesem Gerät — ein API-Key genügt nicht',
-        "api.link_needs_session": 'Anmeldelinks stellt ein Mensch in einer Sitzung aus, nicht ein API-Key',
-        "api.signin_link_service": 'Ein Dienstkonto meldet sich nicht interaktiv an',
-        "api.signin_link_first_only": 'Anmeldelinks gelten hier nur für die erste Anmeldung — dieses Konto ist eingerichtet und meldet sich mit seinen Faktoren an',
-
+        "api.stepup_session": "Step-up-MFA nötig — nur per interaktiver Sitzung",
+        "api.needs_session": "Einen Anmeldefaktor richtet ein Mensch ein: angemeldete Sitzung nötig, ein API-Key genügt hier nicht",
+        "api.password_needs_session": "Ein Passwort ändert ein Mensch: angemeldete Sitzung nötig, ein API-Key genügt hier nicht",
+        "api.stepup_relogin": "Die Anmeldung liegt zu lange zurück. Dieses Konto hat keinen Faktor, mit dem es bestätigen könnte — melde dich neu an und richte den ersten dann gleich ein.",
+        "api.resource_locked": "Ressource gesperrt",
+        "api.owner_only": "Ein Owner-Konto ändert nur ein Owner, und nur ein Owner vergibt die Rolle",
+        "api.no_totp": "Für dieses Konto ist keine Authenticator-App eingerichtet",
+        "api.owner_settings": "Die Härtungswerte ändert nur ein Owner",
+        "api.name_invalid": "Dieser Kontoname lässt sich nicht weitergeben — der Betreiber muss das Konto umbenennen",
+        "api.role_invalid": "Eine Rolle dieses Kontos lässt sich nicht weitergeben — ein Administrator muss sie entfernen",
+        "api.permissions_too_large": "Dieses Konto hat für diese Anwendung zu viele Berechtigungen, um sie weiterzugeben — ein Administrator muss weniger vergeben",
+        "api.role_name": "Rollenname nicht erlaubt: {role} — kein Komma, kein Steuerzeichen, keine Leerzeichen am Rand",
+        "api.catalog_invalid": "Rollenname nicht erlaubt: {role} — kein Komma, kein Steuer- oder unsichtbares Zeichen, "
+        "keine Leerzeichen am Rand, höchstens 64 Zeichen, kein Konflikt mit einer Rollenstufe",
+        "api.catalog_exists": "Die Rolle {role} gibt es schon",
+        "api.catalog_in_config": "Die Konfiguration nennt {role} — das ist keine Katalogrolle",
+        "api.catalog_in_use": "Die Rolle {role} wird noch genutzt ({where}) — dort zuerst entfernen",
+        "api.catalog_in_ladder": "Die Rolle {role} ist eine Stufe eines Rollenstufen-Eintrags — den ganzen Eintrag löschen",
+        "api.catalog_not_found": "Nicht im Rollenkatalog: {role}",
+        "api.catalog_full": "Der Rollenkatalog enthält {limit} Rollen — zuerst ungenutzte löschen",
+        "api.catalog_forbidden": "Nur ein Administrator ändert den Rollenkatalog",
+        "api.kind_invalid": "Die Art dieses Kontos lässt sich nicht weitergeben — der Betreiber muss das Konto prüfen",
+        "api.owner_protected": "Ein Owner lässt sich nicht löschen, sperren oder entmachten — erst die Owner-Rolle abgeben",
+        "api.last_owner": "Das ist der letzte Owner — erst einen anderen zum Owner machen",
+        "api.owner_inactive": "Owner kann nur ein aktives, interaktives Konto werden",
+        "api.password_off": "Passwort-Login deaktiviert",
+        "api.totp_first": "erst 2FA einrichten",
+        "api.totp_active": "2FA ist bereits eingerichtet — erst abschalten, dann neu einrichten",
+        "api.resource_unknown": "unbekannte Ressource",
+        "api.password_wrong": "aktuelles Passwort falsch",
+        "api.password_exists": "Dieses Konto hat schon ein Passwort — ändere es mit dem aktuellen",
+        "api.password_directory": "Passwörter dieser Installation verwaltet das Verzeichnis — dort setzen",
+        "api.too_many": "zu viele Versuche — bitte warten",
+        "api.password_short": "Passwort zu kurz (min. {n})",
+        "api.password_long": "Passwort zu lang (max. {n})",
+        "api.password_weak": "Passwort zu leicht zu erraten (bekannt, trivial oder aus dem Kontonamen)",
+        "api.saml_denied": "SAML: kein Zugriff",
+        "api.last_admin": "Das ist der letzte aktive Admin — erst einen weiteren Admin ernennen",
+        "api.service_admin": "Ein Service-Konto kann kein Admin sein: Es hat keine interaktive Anmeldung, und seine Keys tragen nie Adminrechte",
+        "api.invalid": "Ungültiger Wert: {reason}",
+        "api.signin_link_ttl": "Gültigkeit: 1 bis {max} Minuten.",
+        "api.base_missing": "Diese Funktion ist auf diesem Server nicht eingerichtet (öffentliche Adresse fehlt). Bitte den Betreiber informieren.",
+        "api.qr_needs_session": "Eine Anmeldung bestätigt eine angemeldete Sitzung auf diesem Gerät — ein API-Key genügt nicht",
+        "api.link_needs_session": "Anmeldelinks stellt ein Mensch in einer Sitzung aus, nicht ein API-Key",
+        "api.signin_link_service": "Ein Dienstkonto meldet sich nicht interaktiv an",
+        "api.signin_link_first_only": "Anmeldelinks gelten hier nur für die erste Anmeldung — dieses Konto ist eingerichtet und meldet sich mit seinen Faktoren an",
         "or": "oder",
         "back": "Zurück",
         "error.home": "Zur Startseite",
@@ -1097,8 +1094,8 @@ MESSAGES = {
         "err.rate": "Zu viele Anfragen — bitte kurz warten.",
         "err.locked": "Zu viele Fehlversuche — vorübergehend gesperrt.",
         "err.locked_series": "Zu viele Fehlversuche in Folge — die Anmeldung ist gesperrt. Den "
-                            "Betreiber um Freigabe bitten; galten die Fehlversuche dem Passwort, hilft "
-                            "auch ein Passwort-Reset.",
+        "Betreiber um Freigabe bitten; galten die Fehlversuche dem Passwort, hilft "
+        "auch ein Passwort-Reset.",
         "err.retry": "Zu viele Versuche — bitte warten.",
         "err.code": "Code falsch",
         "err.reauth": "Bestätigung fehlgeschlagen",
@@ -1121,7 +1118,7 @@ MESSAGES = {
         "demo.creds": "Anmelden als {user} oder {admin} — Passwort <b>{pw}</b>. Klick auf einen Namen füllt das Formular.",
         "demo.pin": "Demo-PIN: <b>{pin}</b>",
         "demo.warn": "Vor dem Produktivbetrieb <code>demo_mode</code> abschalten — die Demo-Konten "
-                     "werden beim nächsten Start gelöscht.",
+        "werden beim nächsten Start gelöscht.",
         "err.invite_required": "Registrierung nur mit gültiger Einladung.",
         "login.user": "Benutzer",
         "login.email": "E-Mail",
@@ -1172,7 +1169,7 @@ MESSAGES = {
         "err.oidc_reauth_stale": "Der Anbieter hat nicht erneut nach deiner Anmeldung gefragt, deshalb zählt das nicht als Bestätigung. Melde dich dort neu an, oder melde dich hier ab und wieder an.",
         "setup.title": "2FA einrichten",
         "setup.start_hint": "Ein neues Geheimnis entsteht erst auf deinen Klick — so kann ein "
-                            "fremder Link keinen laufenden Einrichtungsversuch entwerten.",
+        "fremder Link keinen laufenden Einrichtungsversuch entwerten.",
         "setup.start": "Einrichtung starten",
         "setup.scan": "Scanne den QR-Code mit deiner Authenticator-App und gib dann einen Code ein.",
         "setup.manual": "oder Schlüssel manuell:",
@@ -1180,7 +1177,7 @@ MESSAGES = {
         "setup.activate": "Aktivieren",
         "setup.ok": "✓ 2FA aktiv",
         "setup.recovery_note": "Deine Recovery-Codes. Jeder meldet dich einmal an, falls die Authenticator-App "
-                               "verloren geht. Jetzt notieren — sie werden nur dieses eine Mal angezeigt.",
+        "verloren geht. Jetzt notieren — sie werden nur dieses eine Mal angezeigt.",
         "setup.recovery_done": "Notiert — weiter",
         "res.hint": "Dieser Bereich ist geschützt. Bitte {kind} eingeben.",
         "res.pin": "PIN",
@@ -1355,8 +1352,8 @@ MESSAGES = {
         "acc.key_create": "Key erzeugen",
         "acc.app_passwords": "App-Passwörter",
         "acc.app_passwords_hint": "Für Programme, die keine Anmeldeseite zeigen können — Dateien (WebDAV), Kalender "
-                                  "und Kontakte (CalDAV/CardDAV), Git. Jedes gilt nur für die gewählten Anwendungen "
-                                  "— nie für die Anmeldung hier und nie mit Admin-Rechten.",
+        "und Kontakte (CalDAV/CardDAV), Git. Jedes gilt nur für die gewählten Anwendungen "
+        "— nie für die Anmeldung hier und nie mit Admin-Rechten.",
         "acc.ap_name": "Name, z. B. Kalender Handy",
         "acc.ap_for": "Gilt für",
         "acc.ap_expires": "Läuft ab nach",
@@ -1632,7 +1629,7 @@ MESSAGES = {
         "admin.show_all": "Alle zeigen",
         "admin.roles_title": "Rollen",
         "admin.roles_hint": "Hier angelegte Rollen bietet die Rollenauswahl an wie die aus der Konfiguration. Anlegen "
-                            "gewährt nichts; löschen lässt sich nur eine ungenutzte Rolle aus dem Katalog.",
+        "gewährt nichts; löschen lässt sich nur eine ungenutzte Rolle aus dem Katalog.",
         "admin.new_role": "Neue Rolle",
         "admin.role_add": "Anlegen",
         "admin.catalog_count": "{n} von höchstens {limit} im Katalog",
@@ -1664,8 +1661,8 @@ MESSAGES = {
         "admin.idp_mark": "⇄ vom IdP",
         "admin.import_title": "Gruppenimport",
         "admin.import_hint": "Gruppen, die ein Identitätsprovider bei der Anmeldung geliefert hat, die aber nicht "
-                             "importiert wurden, und Anmeldungen, die nichts geändert haben. Ein Hinweis geht, sobald "
-                             "eine spätere Anmeldung ihn auflöst.",
+        "importiert wurden, und Anmeldungen, die nichts geändert haben. Ein Hinweis geht, sobald "
+        "eine spätere Anmeldung ihn auflöst.",
         "admin.import_skipped": "⚠ Nicht importiert: {name} ({source}) — {why}, seit {date}",
         "admin.skip_config": "eine Rolle der Konfiguration heißt so",
         "admin.skip_catalog": "eine lokale Katalogrolle heißt so",
@@ -1675,9 +1672,9 @@ MESSAGES = {
         "admin.skip_invalid": "als Rollenname nicht verwendbar",
         "admin.skip_full": "der Rollenkatalog ist voll",
         "admin.import_missing": "⚠ {source}: Die letzte Anmeldung brachte keinen Gruppen-Claim — die importierten Rollen "
-                                "blieben, wie sie waren ({date})",
+        "blieben, wie sie waren ({date})",
         "admin.import_over": "⚠ {source}: Eine Anmeldung lieferte {count} Gruppen, mehr als 100 ohne Filter — nichts "
-                             "importiert, nichts entzogen ({date})",
+        "importiert, nichts entzogen ({date})",
         "admin.perms_btn": "Berechtigungen",
         "admin.perms_title": "Berechtigungen je Anwendung",
         "admin.perms_hint": "Was jede Anwendung anmeldet, das sie kann, und welche Rolle es darf. Anmelden vergibt nichts; ein Haken hier schon. Eine gefährliche Berechtigung verlangt eine frische Bestätigung; eine verwaiste vergibt nichts.",
@@ -1721,9 +1718,9 @@ MESSAGES = {
         "admin.app_section": "Anwendung",
         "admin.adopt": "Übernehmen für",
         "admin.adopt_hint": "Die Anwendung darf dann per Schlüssel Rollen ändern, sperren und löschen. Nur ein Konto, "
-                            "dessen Rollen alle der Anwendung gehören.",
+        "dessen Rollen alle der Anwendung gehören.",
         "admin.no_app_fits": "Keine Anwendung kann dieses Konto übernehmen: es braucht Rollen aus der "
-                             "Konten-API-Allowlist einer Anwendung, und nur solche.",
+        "Konten-API-Allowlist einer Anwendung, und nur solche.",
         "admin.release": "Freigeben",
         "admin.release_hint": "Die Anwendung erreicht dieses Konto nicht mehr; eine offene Löschung durch sie endet.",
         "admin.confirm.release": "Dieses Konto von seiner Anwendung freigeben?",
@@ -1731,71 +1728,69 @@ MESSAGES = {
         "admin.deleting_until": "wird am {date} gelöscht",
         "admin.restore": "Löschung abbrechen",
         "admin.restore_hint": "Die Anwendung hat dieses Konto zum Löschen vorgemerkt. Abbrechen behält es und hebt "
-                              "die Sperre der Anwendung auf.",
+        "die Sperre der Anwendung auf.",
         "admin.hardening": "Härtung (Brute-Force / Rate-Limit)",
         "admin.hardening_owner": "Speichern können nur Owner — eine verschärfte Sperre könnte sonst den Owner aussperren.",
         "admin.version": "Version",
         "admin.installed": "Installiert:",
         "admin.update_note": "TinySesam aktualisiert sich nicht selbst. Neue Version: gepinnten Tag "
-                             "hochziehen, neu installieren, Dienst neu starten.",
-
+        "hochziehen, neu installieren, Dienst neu starten.",
         # --- Mails (sent by the library; language = config.lang), same layout as in the block "en".
         "mail.reset.subject": "Passwort zurücksetzen",
         "mail.reset.text": "Zum Zurücksetzen deines Passworts diesen Link öffnen (gültig {mins} Minuten):\n\n{url}\n\n"
-                           "Wenn du das nicht angefordert hast, ignoriere diese E-Mail.",
-        "mail.reset.html": '<p>Passwort zurücksetzen (gültig {mins} Minuten):</p>'
-                           '<p><a href="{url}">Neues Passwort setzen</a></p>',
+        "Wenn du das nicht angefordert hast, ignoriere diese E-Mail.",
+        "mail.reset.html": "<p>Passwort zurücksetzen (gültig {mins} Minuten):</p>"
+        '<p><a href="{url}">Neues Passwort setzen</a></p>',
         "mail.invite.subject": "Deine Einladung",
         "mail.minute": "1 Minute",
         "mail.minutes": "{n} Minuten",
         "mail.hour": "1 Stunde",
         "mail.hours": "{n} Stunden",
         "mail.invite.text": "Du wurdest eingeladen, ein Konto anzulegen (der Link gilt {valid}):\n\n{url}\n",
-        "mail.invite.html": '<p>Du wurdest eingeladen, ein Konto anzulegen (der Link gilt {valid}):</p>'
-                            '<p><a href="{url}">Konto erstellen</a></p>',
+        "mail.invite.html": "<p>Du wurdest eingeladen, ein Konto anzulegen (der Link gilt {valid}):</p>"
+        '<p><a href="{url}">Konto erstellen</a></p>',
         "mail.verify.subject": "E-Mail bestätigen",
         "mail.verify.text": "Bitte bestätige deine E-Mail-Adresse:\n\n{url}\n",
-        "mail.verify.html": '<p>Bitte bestätige deine E-Mail-Adresse:</p>'
-                            '<p><a href="{url}">Bestätigen</a></p>',
+        "mail.verify.html": '<p>Bitte bestätige deine E-Mail-Adresse:</p><p><a href="{url}">Bestätigen</a></p>',
         "mail.email_change.subject": "Neue E-Mail-Adresse bestätigen",
         "mail.email_change.text": "Bitte bestätige, dass dies die E-Mail-Adresse deines Kontos „{name}“ "
-                                  "werden soll:\n\n{url}\n\n"
-                                  "Ist das nicht dein Konto oder warst du das nicht, ignoriere diese E-Mail — "
-                                  "es ändert sich nichts.",
-        "mail.email_change.html": '<p>Bitte bestätige, dass dies die E-Mail-Adresse deines Kontos '
-                                  '„{name_html}“ werden soll:</p>'
-                                  '<p><a href="{url}">Adresse bestätigen</a></p>'
-                                  '<p>Ist das nicht dein Konto oder warst du das nicht, ignoriere diese '
-                                  'E-Mail — es ändert sich nichts.</p>',
+        "werden soll:\n\n{url}\n\n"
+        "Ist das nicht dein Konto oder warst du das nicht, ignoriere diese E-Mail — "
+        "es ändert sich nichts.",
+        "mail.email_change.html": "<p>Bitte bestätige, dass dies die E-Mail-Adresse deines Kontos "
+        "„{name_html}“ werden soll:</p>"
+        '<p><a href="{url}">Adresse bestätigen</a></p>'
+        "<p>Ist das nicht dein Konto oder warst du das nicht, ignoriere diese "
+        "E-Mail — es ändert sich nichts.</p>",
         "mail.email_change_notice.subject": "Änderung deiner E-Mail-Adresse beantragt",
         "mail.email_change_notice.text": "Für dein Konto „{name}“ wurde beantragt, die E-Mail-Adresse auf {new} "
-                                         "zu ändern. Sie gilt erst, wenn der Link an die neue Adresse geklickt ist.\n\n"
-                                         "Warst du das nicht, ändere sofort dein Passwort oder beende alle Sitzungen — "
-                                         "das verwirft den Antrag.",
+        "zu ändern. Sie gilt erst, wenn der Link an die neue Adresse geklickt ist.\n\n"
+        "Warst du das nicht, ändere sofort dein Passwort oder beende alle Sitzungen — "
+        "das verwirft den Antrag.",
         "mail.email_changed.subject": "Deine E-Mail-Adresse wurde geändert",
         "mail.email_changed.text": "Die E-Mail-Adresse deines Kontos ist jetzt {mail}.\n\n"
-                                   "Warst du das nicht, melde dich sofort beim Betreiber — und ändere dein Passwort.",
+        "Warst du das nicht, melde dich sofort beim Betreiber — und ändere dein Passwort.",
         "mail.signup_notice.subject": "Registrierung mit deiner Adresse",
         "mail.signup_notice.text": "Jemand wollte mit dieser Adresse ein neues Konto anlegen. Es gibt aber schon eines.\n\n"
-                                   "Warst du das, melde dich hier an:\n{login}\n\n"
-                                   "Wenn nicht, kannst du diese E-Mail ignorieren.",
-        "mail.signup_notice.html": '<p>Jemand wollte mit dieser Adresse ein neues Konto anlegen. Es gibt aber schon eines.</p>'
-                                   '<p><a href="{login}">Zur Anmeldung</a></p>'
-                                   '<p>Wenn du das nicht warst, kannst du diese E-Mail ignorieren.</p>',
+        "Warst du das, melde dich hier an:\n{login}\n\n"
+        "Wenn nicht, kannst du diese E-Mail ignorieren.",
+        "mail.signup_notice.html": "<p>Jemand wollte mit dieser Adresse ein neues Konto anlegen. Es gibt aber schon eines.</p>"
+        '<p><a href="{login}">Zur Anmeldung</a></p>'
+        "<p>Wenn du das nicht warst, kannst du diese E-Mail ignorieren.</p>",
         "mail.login_link.subject": "Dein Anmelde-Link",
         "mail.login_link.text": "Zum Anmelden diesen Link öffnen (gültig {mins} Minuten):\n\n{url}\n\n"
-                                "Wenn du das nicht angefordert hast, ignoriere diese E-Mail.",
-        "mail.login_link.html": '<p>Zum Anmelden diesen Link öffnen (gültig {mins} Minuten):</p>'
-                                '<p><a href="{url}">Jetzt anmelden</a></p>'
-                                '<p style="color:#888">Wenn du das nicht angefordert hast, ignoriere diese E-Mail.</p>',
+        "Wenn du das nicht angefordert hast, ignoriere diese E-Mail.",
+        "mail.login_link.html": "<p>Zum Anmelden diesen Link öffnen (gültig {mins} Minuten):</p>"
+        '<p><a href="{url}">Jetzt anmelden</a></p>'
+        '<p style="color:#888">Wenn du das nicht angefordert hast, ignoriere diese E-Mail.</p>',
         "mail.lockout.subject": "Gesperrte Anmeldung bei deinem Konto",
         "mail.lockout.until_reset": " — bis du dein Passwort zurücksetzt oder der Betreiber sie freigibt",
         "mail.lockout.until_operator": " — bis der Betreiber sie freigibt. Ein Passwort-Reset hebt diese Sperre nicht "
-                                       "auf: Die Fehlversuche galten dem Schritt nach dem Passwort",
+        "auf: Die Fehlversuche galten dem Schritt nach dem Passwort",
         "mail.lockout.text": "Für dein Konto „{name}“ gab es mehrere fehlgeschlagene Anmeldeversuche; "
-                             "die Anmeldung ist deshalb vorübergehend gesperrt{until}.\n\n"
-                             "Zeitpunkt: {time}\nAdresse der Versuche: {ip}\n\n"
-                             "Warst du das nicht, ändere dein Passwort und richte einen zweiten Faktor ein.",
+        "die Anmeldung ist deshalb vorübergehend gesperrt{until}.\n\n"
+        "Zeitpunkt: {time}\nAdresse der Versuche: {ip}\n\n"
+        "Warst du das nicht, ändere dein Passwort und richte einen zweiten Faktor ein.",
         "mail.unknown": "unbekannt",
         "api.password_same": "Wähle ein eigenes Passwort — nicht das, das du vom Administrator bekommen hast",
         "err.stepup_relogin": "Deine Anmeldung ist für diesen Bereich zu alt, und dieses Konto hat hier nichts, womit es bestätigen könnte. Melde dich ab und neu an, dann komm zurück.",
