@@ -1335,7 +1335,16 @@ def values_of_constants(file: dict) -> list:
 
 
 #: Modules with routes: What is returned there is a JSON response.
-ROUTES_MODULE = ("router.py", "_routes_forward.py", "admin.py", "webauthn_.py", "oidc.py", "saml_.py", "gateway.py")
+ROUTES_MODULE = (
+    "router.py",
+    "_routes_forward.py",
+    "_routes_saml.py",
+    "admin.py",
+    "webauthn_.py",
+    "oidc.py",
+    "saml_.py",
+    "gateway.py",
+)
 
 
 def values_in_code(sources: dict) -> list:

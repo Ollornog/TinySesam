@@ -278,6 +278,17 @@ APPROVAL_INPUTS = st.one_of(
         st.just(APV_HEAD),
         _fuzz.tweak_object(APV_CLAIMS, keys=("nonce",), min_changes=1, max_changes=1),
     ),
+    # Only the digest replaced by other text, signed by the active key: the binding of the confirmation to exactly this
+    # entry, on its own. T-237: without this branch the self-probe (no digest check) was caught only by chance —
+    # Hypothesis draws strings from the constants of the loaded package modules, so moving a module flipped it.
+    st.tuples(
+        st.just("resigned"),
+        st.just("P"),
+        st.just(APV_HEAD),
+        _fuzz.text(60)
+        .filter(lambda d: d != APV_CLAIMS["ts_payload_sha256"])
+        .map(lambda d: {**APV_CLAIMS, "ts_payload_sha256": d}),
+    ),
     st.tuples(st.just("text"), _fuzz.text(60)),
 )
 

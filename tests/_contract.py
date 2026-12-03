@@ -46,6 +46,7 @@ ROUTE_MODULES = {
     "_routes_area.py": "",
     "_routes_actions.py": "",
     "_routes_data.py": "",
+    "_routes_saml.py": "",
 }
 #: Names a router or app has in those modules (`r = APIRouter(...)`, `ar = ...`, `@router.get`, `@app.get`).
 ROUTE_RECEIVERS = {"r", "router", "ar", "app"}

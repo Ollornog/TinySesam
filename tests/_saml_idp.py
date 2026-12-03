@@ -28,7 +28,7 @@ from lxml import etree  # noqa: E402
 from onelogin.saml2.constants import OneLogin_Saml2_Constants as K  # noqa: E402
 from onelogin.saml2.utils import OneLogin_Saml2_Utils as Utils  # noqa: E402
 
-#: The name of the browser cookie that carries the AuthnRequest ID to the ACS (`router.py`).
+#: The name of the browser cookie that carries the AuthnRequest ID to the ACS (`_routes_saml.py`).
 FLOW = "tinysesam_saml_flow"
 
 

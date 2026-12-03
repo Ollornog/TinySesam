@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Split the modules that the format pass pushed over the old size limits
-status: offen
+status: erledigt
 id: T-237
 points: 5
 milestone: M-7

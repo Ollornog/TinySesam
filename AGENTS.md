@@ -11,19 +11,19 @@ with their front door: keep the surface small, every feature optional, and prove
 
 | Path | What |
 |---|---|
-| `tinysesam/manager.py`, `_manager_<part>.py`, `_features.py` | the `TinySesam` class: constructor, class attributes and the index `_PART_METHODS`; its methods by feature in building blocks loaded on first use; the feature registry (switch, building blocks, routes per feature) |
+| `tinysesam/manager.py`, `_manager_<part>.py`, `_features.py` | the `TinySesam` class: constructor, class attributes and the index `_PART_METHODS` (in `_parts_manager.py`); its methods by feature in building blocks loaded on first use; the feature registry (switch, building blocks, routes per feature) |
 | `tinysesam/config.py` | `TinySesamConfig` dataclass and presets (`local_accounts`, `oidc_gateway`, `active_directory`, `entra_id`) |
 | `tinysesam/config_check.py` | every contradiction of a configuration at construction (errors abort, warnings log); rules by feature in `_config_check_roles.py`, `_config_check_apps.py`, the German findings in `_config_check_de.py` (re-exported) |
-| `tinysesam/router.py`, `_routes_forward.py` | `/auth/*` routes of the built-in pages and JSON endpoints; the forward-auth and gate routes as a building block registered only with `forward_auth_enabled` |
+| `tinysesam/router.py`, `_routes_<feature>.py` | `/auth/*` routes of the built-in pages and JSON endpoints; a feature's routes (forward auth and gate, SAML, trusted browsers, …) as a building block registered only when the feature is on |
 | `tinysesam/admin.py` | the admin panel as a mountable router (`/auth/admin`, JSON under `<mount>/api/*`) |
 | `tinysesam/_role_levels.py` | role levels (`role_levels`): pure functions the panel and `config_check` share |
-| `tinysesam/store.py` | SQLite store core: connection, schema stamp (`Store.SCHEMA_VERSION`, baseline 26), flow state, settings; the index `_PART_METHODS` |
+| `tinysesam/store.py` | SQLite store core: connection, schema stamp (`Store.SCHEMA_VERSION`, baseline 26), flow state, settings; the index `_PART_METHODS` (in `_parts_store.py`) |
 | `tinysesam/_store_<part>.py`, `_store_schema.py` | the other store methods by feature (users, factors, sessions, OAuth, …), loaded on first use (T-112; `tests/test_store_parts.py`); the schema text |
 | `tinysesam/security.py` | client IP behind proxies, rate limits, lockout thresholds, the `tinysesam.security` logger |
-| `tinysesam/templates.py`, `theme.py`, `topbar.py`, `_shell.py`, `dialog.py`, `c22.css` | built-in pages, design tokens (the only place with colour values), top bar (top or side), the shell component `<ts-shell>` (`shell.js`/`shell.css`), own dialogs, C22 adapter |
+| `tinysesam/templates.py`, `_account_page.py`, `theme.py`, `topbar.py`, `_shell.py`, `dialog.py`, `c22.css` | built-in pages, design tokens (the only place with colour values), top bar (top or side), the shell component `<ts-shell>` (`shell.js`/`shell.css`), own dialogs, C22 adapter |
 | `tinysesam/oidc.py`, `saml_.py`, `ldap_.py`, `webauthn_.py`, `totp.py`, `passwords.py` | sign-in methods; optional ones live behind extras |
 | `tinysesam/oauth.py` | OAuth 2.1 authorization server for MCP clients (ADR-11) |
-| `tinysesam/gate.py`, `gateway.py`, `gate_client.py` | gate token (ADR-9), the ready-to-run OIDC gateway, the gate client for WSGI/ASGI apps without FastAPI (T-86; every check a small function, relaxed one at a time by `tests/_gate_relax.py`) |
+| `tinysesam/gate.py`, `gateway.py`, `gate_client.py` | gate token (ADR-9), the ready-to-run OIDC gateway, the gate client for WSGI/ASGI apps without FastAPI (T-86; every check a small function, relaxed one at a time by `tests/_gate_relax.py`; the views of spec §8 in `_gate_views.py`, the permission registration in `_gate_permissions.py`) |
 | `tinysesam/vault.py` | encryption of reversible secrets at rest |
 | `tinysesam/messages.py` | UI texts, English plus German translation |
 | `tinysesam/__main__.py`, `_diagnose.py` | CLI `python -m tinysesam` (`passwd`, `backup`, `restore`, `owner`, `unlock`, `keys`, `gate-key`, `diagnose`, …) |
@@ -37,8 +37,8 @@ with their front door: keep the surface small, every feature optional, and prove
 | `clients/` | gate clients in other languages (Go, Rust, JS/TS, PHP), conventions in `clients/README.md` |
 
 Building blocks (T-112): a feature registers in `tinysesam/_features.py` (switch, building blocks, routes); a switched-off
-feature loads none of its modules or routes, no module in `tinysesam/` reaches 2,500 lines, `manager.py` and `store.py`
-stay below 2,000 (counted on the formatted layout) — `tests/test_store_parts.py` checks all of it. Module map: `CONTRIBUTING.md`.
+feature loads none of its modules or routes, no module in `tinysesam/` reaches 2,000 lines, `manager.py` and `store.py`
+stay below 1,500 (counted on the formatted layout) — `tests/test_store_parts.py` checks all of it. Module map: `CONTRIBUTING.md`.
 
 ## Test
 

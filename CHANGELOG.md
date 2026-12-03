@@ -4,6 +4,19 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **The modules over the old size limits are split** (T-237): the format pass (T-231) had pushed five modules over the
+  limits of M-1, which T-231 raised to 2,500 / 2,000 lines. Split along their seams, every module of `tinysesam/` is
+  back below 2,000 lines and `manager.py` and `store.py` below 1,500 (`tests/test_store_parts.py`): the account page
+  moved from `templates.py` to `_account_page.py`, the SAML routes from `router.py` to `_routes_saml.py` (a building
+  block of the feature `saml`), the indexes of the building blocks to `_parts_manager.py` and `_parts_store.py`, and the
+  gate client's views (top bar, account, administration, action pages) and permission registration to
+  `_gate_views.py` and `_gate_permissions.py`. `tinysesam.gate_client` re-exports every name and loads the two on the
+  first use of one of them — an application that only identifies requests loads neither (`tests/test_gate_client.py`).
+  The public surface is unchanged. The fuzz target `approval_token` (`tests/test_fuzz_tokens.py`) draws the digest
+  claim replaced by other text as a branch of its own: its self-probe (no digest check) had been caught only by chance
+  — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
+
 ### Added
 - **A German README for every example deployment** (T-169): `deploy/ex1`, `deploy/ex3` and `deploy/ex4` have a
   `README.de.md` beside the English one (the English stays the reference; both link to each other).
