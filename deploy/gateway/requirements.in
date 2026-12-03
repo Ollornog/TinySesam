@@ -6,11 +6,11 @@
 fastapi>=0.165.0
 starlette>=1.10.0
 cryptography>=50.0
-pyotp>=2.12.1
+pyotp>=2.12.2
 python-multipart>=0.0.34
-httpx>=0.27
+httpx>=0.29.0
 joserfc>=1.8.0
-uvicorn>=0.30
+uvicorn>=0.55.0
 # Build backend for `pip install --no-build-isolation .` in the image. Listed here and not in
 # pyproject: with build isolation pip fetched setuptools unchecked in the latest
 # version from the network — exactly the gap requirements.txt is meant to close.
