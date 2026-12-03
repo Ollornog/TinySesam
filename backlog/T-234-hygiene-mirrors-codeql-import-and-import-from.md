@@ -2,7 +2,7 @@
 id: T-234
 type: Task
 title: "Hygiene check mirrors CodeQL py/import-and-import-from"
-status: offen
+status: erledigt
 points: 1
 milestone: M-7
 tags: [tests, codeql]

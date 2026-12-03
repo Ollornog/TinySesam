@@ -60,7 +60,8 @@ python tests/run_all.py test_core.py     # one suite while you work
   the page (`until`), not for the clock.
 - `tests/test_repo.py` is the hygiene test: versions agree, no secrets, no private infrastructure, generated files
   current, every Python block of the READMEs, this file and the skill runs, every dotted name in the docs exists, no
-  call with a side effect inside an `assert` (CodeQL's `py/side-effect-in-assert`, mirrored to catch it before the push).
+  call with a side effect inside an `assert` (CodeQL's `py/side-effect-in-assert`), no module imported both as `import M`
+  and `from M import …` (`py/import-and-import-from`) — CodeQL rules mirrored to catch them before the push.
 - **Mutation proves a fix.** Break the code you fixed (or the guard you wrote), watch the suite go red, restore it
   from a saved copy. Guards carry self-probes: a check that cannot fail proves nothing.
 - Never bypass the gate: no `--no-verify`, no `|| true`, no retry over red.
