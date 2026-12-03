@@ -1,3 +1,6 @@
 # Commits that `git blame` skips (a pure format pass changes no behaviour):
 #   git config blame.ignoreRevsFile .git-blame-ignore-revs
 # GitHub reads this file by itself. One full SHA per line, a comment above it.
+
+# T-231: the ruff format pass (squashed together with the tests and the CI step it needed, #577)
+e7f5fe4263025404b0b0fd6f09ebf30018434b89
