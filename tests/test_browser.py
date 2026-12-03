@@ -32,7 +32,6 @@ braucht_modul("uvicorn")
 import uvicorn               # noqa: E402
 
 import _cdp                  # noqa: E402
-from _cdp import Chrome     # noqa: E402
 
 # `CHROME` (set by CI to setup-chrome's Chrome) wins over the name lookup, see `find_chrome` (B-13).
 CHROME = find_chrome()
@@ -238,7 +237,7 @@ else:
 # Chrome's output in a file and names, when Chrome does not answer, where it stands (`Chrome.state`).
 # --enable-logging=stderr: Chrome's own INFO lines go into the log as well — once (2026-11-20) Chrome hung at startup in
 # CI and its log was empty, so nothing said how far it had come.
-_chrome = Chrome(CHROME, ("--enable-logging=stderr",))
+_chrome = _cdp.Chrome(CHROME, ("--enable-logging=stderr",))
 _warm_binary, _warm_files, _warm_bytes, _warm_s = _chrome.warm
 print(f"  info Chrome {CHROME} -> {_warm_binary}: {_warm_files} files, {_warm_bytes / 1e6:.0f} MB read before the start "
       f"in {_warm_s:.1f} s (B-13)", flush=True)
