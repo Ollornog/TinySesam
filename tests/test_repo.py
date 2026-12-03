@@ -424,6 +424,62 @@ _dup_findings = [f"{f}:{line}: {name}" for f in _dup_scanned for line, name in d
 assert not _dup_findings, "a name imported twice at module level (ruff F811):\n  " + "\n  ".join(_dup_findings[:20])
 print(f"  no name imported twice at module level in {len(_dup_scanned)} Python files (T-155)")
 
+
+# ---------- No module imported with both `import` and `from … import` (CodeQL py/import-and-import-from, T-234) ----------
+# PR #569 went red only in the CodeQL sprint lane: tests/test_browser.py had `import _cdp` and `from _cdp import Chrome`.
+# ruff has no rule for it; this check mirrors CodeQL's `Imports/ImportandImportFrom.ql` before the push: the same module
+# imported both ways anywhere in one file (CodeQL compares the enclosing module, not the scope), relative imports
+# resolved. Like CodeQL it sees only modules it can resolve — this repository's modules and the standard library; a
+# third-party package is not in CodeQL's database (no dependency extraction), and `import setuptools` with
+# `from setuptools import build_meta` in tests/test_packaging.py is no CodeQL finding.
+def import_and_import_from(source: str, path: str) -> list:
+    """(line, module) of every `from M import …` in `path` whose module M the file also imports as `import M`."""
+    here = os.path.dirname(path)
+    package = here.replace("/", ".").split(".") if here else []
+
+    def absolute(node) -> str:
+        if not node.level:
+            return node.module or ""
+        base = package[: len(package) - node.level + 1]
+        return ".".join(base + ([node.module] if node.module else []))
+
+    def resolvable(module: str) -> bool:
+        top = module.split(".")[0]
+        if top in sys.stdlib_module_names:
+            return True
+        return any(
+            os.path.exists(os.path.join(ROOT, d, top + ".py")) or os.path.isdir(os.path.join(ROOT, d, top))
+            for d in {here, "", "tests", "scripts"}
+        )
+
+    tree = _ast.parse(source)
+    plain = {a.name for n in _ast.walk(tree) if isinstance(n, _ast.Import) for a in n.names}
+    found = []
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.ImportFrom):
+            module = absolute(node)
+            if module in plain and resolvable(module):
+                found.append((node.lineno, module))
+    return sorted(found)
+
+
+# Self-probe: the case of #569 is caught, inside a function too; a third-party package, two different modules, the
+# package and its submodule, and a relative import of another module are not.
+assert import_and_import_from("import _cdp\nfrom _cdp import Chrome\n", "tests/test_browser.py") == [(2, "_cdp")]
+assert import_and_import_from("import json\ndef f():\n    from json import dumps\n", "tests/x.py") == [(3, "json")]
+assert import_and_import_from("from . import store\nimport tinysesam\n", "tinysesam/x.py") == [(1, "tinysesam")]
+assert import_and_import_from("import setuptools\nfrom setuptools import build_meta\n", "tests/x.py") == []
+assert import_and_import_from("import os\nfrom json import dumps\n", "tests/x.py") == []
+assert import_and_import_from("import tinysesam.store\nfrom tinysesam import store\n", "tests/x.py") == []
+assert import_and_import_from("import tinysesam\nfrom .store import now\n", "tinysesam/x.py") == []
+_iaif_scanned = [f for f in FILES if f.endswith(".py") and os.path.isfile(os.path.join(ROOT, f))]
+_iaif_findings = [f"{f}:{line}: {m}" for f in _iaif_scanned for line, m in import_and_import_from(read(f), f)]
+assert not _iaif_findings, (
+    "a module imported with both `import` and `from … import` (CodeQL py/import-and-import-from) — keep one form:\n  "
+    + "\n  ".join(_iaif_findings[:20])
+)
+print(f"  no module imported both as `import` and `from … import` in {len(_iaif_scanned)} Python files (T-234)")
+
 # ---------- No obvious secrets ----------
 # The kit reads a `"password": "<value>"` line only at the START of a line (a config line begins with the name; code calls
 # it mid-line, `post(..., data={"password": "..."})`), so a test's password literal inside a call was never scanned. The
