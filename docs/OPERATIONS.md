@@ -1155,7 +1155,7 @@ signed, and keeps no host-to-tenant list of its own:
   forged `Remote-Tenant` never reaches the application.
 - **The application's gate client** checks the tenant against a mapping host → tenant ID (spec §3.5): a header or token
   of another tenant, or a host outside the mapping, is refused (class `tenant`). It needs the original `Host` — nginx:
-  `proxy_set_header Host $host;` in the application's location (commented in `nginx.conf`). In token mode issuer and
+  `proxy_set_header Host $host;` in the application's location (the default of `nginx.conf` since T-200). In token mode issuer and
   audience stay one per client (one client per tenant host), or the application uses header mode for many hosts.
 
 **Switching off** (remove the `[tenants]` table) works while `main` is the only customer tenant: the same file runs in

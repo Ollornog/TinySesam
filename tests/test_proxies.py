@@ -440,6 +440,8 @@ try:
     assert st == 200 and a and a.get("app"), (st, a)
     app_header_checks("nginx, session", lower(a["header"]), auth_kind="session")
     assert "tinysesam" not in (lower(a["header"]).get("cookie") or ""), a["header"]
+    # T-200: the application sees the host the browser asked for (a gate client with a tenant mapping needs it).
+    assert lower(a["header"]).get("host") == "app.example.com", ("Host at the application", a["header"])
     for head in ({"Authorization": f"Bearer {API_KEY}"}, {"X-Api-Key": API_KEY}):
         st, h, a = request(NG, "/key", "app.example.com", {**FORGED, **head, "Remote-Auth": "session"})
         assert st == 200 and a and a.get("app"), (st, a)
@@ -461,12 +463,30 @@ try:
     assert h.get("Cache-Control") == "no-store", dict(h)
     st, h, a = request(NG, "/.tinysesam/logout?scope=app", "app.example.com", cookies=throwaway_session())
     assert st in (200, 303) and not (a and a.get("app")), ("sign-out reached the application", st, a)
+    # The operator's acceptance script against the real template (T-200 probe): with the Host line on, the gate still
+    # answers as before from outside — anonymous, forged Remote-* headers, /.tinysesam/*, a session (ECHO: the
+    # application's view, never a forged Remote-Kind/-Permissions/-Tenant) and the sign-out of this application.
+    run = subprocess.run(
+        ["bash", str(ROOT / "deploy/forward-auth/acceptance.sh")],
+        env={
+            **os.environ,
+            "APP": f"http://app.example.com:{NG}",
+            "CURL_EXTRA": f"--resolve app.example.com:{NG}:127.0.0.1",
+            "SESSION": throwaway_session(),
+            "ECHO": "1",
+        },
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert run.returncode == 0 and "FAIL" not in run.stdout, ("acceptance.sh against nginx", run.stdout, run.stderr)
     log = logs_of(ng)
     assert API_KEY not in log and API_KEY[:12] not in log and TOKEN[:12] not in log, "a credential in nginx's log"
     ok(
         "nginx: anonymous → redirect to the sign-in; session and API key (Bearer, X-Api-Key) → TinySesam's Remote-* "
         "incl. Remote-Auth and Remote-Kind (a service key → service), no forgery (also X-Original-URL, X-Forwarded-Host, and where TinySesam sends no value), no "
-        "credential at the application or in the log; /.tinysesam/* reaches TinySesam"
+        "credential at the application or in the log; /.tinysesam/* reaches TinySesam; the application sees the "
+        "browser's Host (T-200) and acceptance.sh passes against it"
     )
 
     # ══ nginx with PHP (nginx-path.conf: one host, protected paths, FastCGI) ═════════════════════════════════════
