@@ -389,7 +389,7 @@ class JWKSKeys:
             )
         self.url = target
         self._cache = _gc._JWKSCache(
-            lambda: _gb._read_limited(target, {"Accept": "application/json"}, _gb._FETCH_TIMEOUT, _gb._MAX_JWKS_BYTES)
+            lambda: _gb._read_limited(target, {"Accept": "application/json"}, _gb.FETCH_TIMEOUT, _gb.MAX_JWKS_BYTES)
         )
 
     def at(self, now: int) -> "_FetchedLookup":

@@ -17,8 +17,8 @@ from typing import Any, Optional
 
 from .errors import ConfigError
 from ._gate_base import (
-    _FETCH_TIMEOUT,
-    _MAX_JWKS_BYTES,
+    FETCH_TIMEOUT as _FETCH_TIMEOUT,
+    MAX_JWKS_BYTES as _MAX_JWKS_BYTES,
     GateError,
     _check_fetch_url,
     _has_control,

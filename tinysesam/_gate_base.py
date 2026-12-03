@@ -21,8 +21,8 @@ from typing import Any, ClassVar, Optional
 from .errors import ConfigError
 
 _MAX_SAFE_INTEGER = 2**53 - 1
-_FETCH_TIMEOUT = 5.0  # seconds for one fetch in total: connect, TLS, headers, body
-_MAX_JWKS_BYTES = 64 * 1024
+FETCH_TIMEOUT = 5.0  # seconds for one fetch in total: connect, TLS, headers, body
+MAX_JWKS_BYTES = 64 * 1024
 _MAX_REDIRECTS = 3
 
 
