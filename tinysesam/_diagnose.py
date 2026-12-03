@@ -297,6 +297,7 @@ FIELDS: dict[str, Any] = {
     "rp_name": REDACT,
     "gate_brand": REDACT,
     "origin": REDACT,
+    "passkey_related_origins": REDACT,
     "base_url": REDACT,
     "login_path": REDACT,
     "totp_path": REDACT,

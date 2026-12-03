@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Related origin requests for alias hosts of a foreign domain
-status: offen
+status: erledigt
 id: T-191
 milestone: M-7
 tags: [on-demand]

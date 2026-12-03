@@ -593,6 +593,33 @@ _DE: dict[str, str] = {
         "base_url, und der Browser meldet genau diesen Origin — mit dem Wert hier scheitert "
         "jeder Passkey. Meist steht hier noch die Vorgabe für die Entwicklung."
     ),
+    'passkey_related_origins: a list of origins like "https://login.example.org"': (
+        'passkey_related_origins: eine Liste von Origins wie "https://login.example.org"'
+    ),
+    (
+        "passkey_related_origins: {origin!r} is no https origin — exactly scheme, host and optionally "
+        'port ("https://login.example.org"); the browser fetches the document and compares over https.'
+    ): (
+        "passkey_related_origins: {origin!r} ist kein https-Origin — genau Schema, Host und wahlweise Port "
+        '("https://login.example.org"); der Browser holt das Dokument und vergleicht über https.'
+    ),
+    (
+        "passkey_related_origins: {origin!r} lies under rp_id={rp!r} — such an origin belongs in origin, "
+        "a related origin is one of another domain."
+    ): (
+        "passkey_related_origins: {origin!r} liegt unter rp_id={rp!r} — so ein Origin gehört in origin, ein "
+        "verwandter Origin ist einer einer anderen Domain."
+    ),
+    "passkey_related_origins: {origin!r} twice (or also in origin)": (
+        "passkey_related_origins: {origin!r} doppelt (oder auch in origin)"
+    ),
+    (
+        "passkey_related_origins lists {n} origins: a browser takes at most {most} registrable domains "
+        "from /.well-known/webauthn and skips the origins beyond them — their passkey ceremony fails there."
+    ): (
+        "passkey_related_origins nennt {n} Origins: Ein Browser nimmt höchstens {most} registrierbare Domains aus "
+        "/.well-known/webauthn und überspringt die übrigen — deren Passkey-Zeremonie scheitert dort."
+    ),
     (
         "rp_id={rp!r} does not match origin={origin!r}: the rp_id must be the host of the "
         "origin or a domain above it. Every browser rejects the passkey ceremony that way."

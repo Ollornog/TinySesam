@@ -1028,8 +1028,12 @@ primary host name with the scheme, port and path of the configured `base_url`; i
 - **Session cookies are host-only** on each tenant host: a sign-in sets no `Domain`. A `cookie_domain` with tenants
   stops the start — one cookie for a whole domain would travel between the hosts of different tenants.
 - **Passkeys:** the RP ID is the tenant's primary host, on every one of its hosts. An alias under the primary host's
-  domain (`sso.acme.example.com` for `acme.example.com`) is a passkey origin too; an alias of another domain is not —
-  a browser refuses the RP ID there, so such an alias signs in by the tenant's other methods. A new primary host means
+  domain (`sso.acme.example.com` for `acme.example.com`) is a passkey origin too. An alias of another domain
+  (`login.acme-corp.example.org`) is a **related origin** (T-191, WebAuthn Level 3 "related origin requests", https
+  only): the tenant's primary host serves `GET /.well-known/webauthn` with `{"origins": [the aliases of other
+  domains]}`, and a browser that supports it (Chrome/Edge 128+, Safari 18+) lets the alias use the tenant's passkeys
+  with the primary host as RP ID. Another browser refuses the ceremony there, and the alias signs in by the tenant's
+  other methods; a browser takes at most five registrable domains from the document. A new primary host means
   passkeys registered on the old one no longer sign in (register them again).
 - **Limits:** failed attempts and lockouts are counted in the tenant's own file. In memory, every key of a tenant
   (account IDs, names, addresses of its throttles) lives in a namespace of its own; only the **sign-in budget per

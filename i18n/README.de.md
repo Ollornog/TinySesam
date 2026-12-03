@@ -476,6 +476,7 @@ Die Regeln des Einrichtungsdurchgangs:
 | `login_chain` · `stepup_strict` | `[]` · `False` | `["password","totp"]` **erzwingt** 2FA über die Faktor-Kette; Alternativen je Glied mit `\|` (`["password\|passkey"]`). Leer = klassisch: ein Erstfaktor, dazu TOTP, wo eingerichtet |
 | `session_ttl_hours` · `cookie_secure` · `cookie_samesite` | `168` · `True` · `lax` | Sessions/Cookie |
 | `rp_id` · `origin` | `localhost` · … | WebAuthn (echte Domain nötig, HTTPS) |
+| `passkey_related_origins` | `[]` | Origins einer anderen Domain, die die Passkeys von `rp_id` nutzen (WebAuthn Related Origin Requests, T-191): ausgeliefert unter `https://<rp_id>/.well-known/webauthn`, in der Zeremonie akzeptiert |
 | `oidc_issuer/_client_id/_client_secret/_scopes` | – | OIDC-Provider |
 | `oidc_auto_create` · `oidc_allowed_groups` · `oidc_group_claim` | `True` · `[]` · `groups` | Auto-Anlage + Gruppen-Gate |
 | `base_url` · `login_redirect` · `logout_redirect` | – · `/` · … | App-Integration (`base_url` bei Mail-Wegen/OIDC/SAML **Pflicht**) |
@@ -3741,7 +3742,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**200 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**201 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht
