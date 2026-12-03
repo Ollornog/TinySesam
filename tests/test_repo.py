@@ -444,7 +444,7 @@ assert not _deploy_translation, "example deployment without its German README, o
     "\n  ".join(_deploy_translation)
 # Self-probe: an example deployment without the German README, and one whose German README lacks a section.
 with tempfile.TemporaryDirectory() as _probe:
-    for _name, _de in (("ex8", None), ("ex9", "# Beispiel\n")):
+    for _name, _de in (("ex8", None), ("ex9", "# Ex9\n")):
         os.makedirs(os.path.join(_probe, "deploy", _name))
         with open(os.path.join(_probe, "deploy", _name, "README.md"), "w", encoding="utf-8") as _fh:
             _fh.write("# Example\n\n## Run it\n")

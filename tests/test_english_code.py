@@ -21,7 +21,8 @@ After the identifiers and the database names were renamed, this guard keeps it t
    `deploy/systemd/README.md`) — German words anywhere, also inside backticks and code blocks (a stale log text or
    an example with German names is exactly what this finds), except where the text talks about the past
    (`tests/_german_words.history_lines`: old → new pairs, version numbers, "German", "schema 15", the rollback
-   sections) — and the `tags:` of the backlog entries. `i18n/` is German on purpose and not read.
+   sections) — and the `tags:` of the backlog entries. `i18n/` is German on purpose and not read, and so is the
+   German README beside the English one of an example deployment (`deploy/ex*/README.de.md`, T-169).
 
 7. **String literals of the Python sources** (since the string-literal follow-up) — every string and bytes constant
    outside docstrings (f-string parts included): log, error, output and assert messages, test data (passwords,
@@ -609,12 +610,20 @@ def path_findings(paths: list) -> list:
     return out
 
 
+def is_deploy_translation(path: str, exists=lambda p: (ROOT / p).is_file()) -> bool:
+    """The German README beside the English one of an example deployment (`deploy/ex*/README.de.md`, T-169): German on
+    purpose, like `i18n/`. Only that name, only beside its English `README.md`."""
+    parts = Path(path).parts
+    return (len(parts) == 3 and parts[0] == "deploy" and parts[1].startswith("ex") and parts[2] == "README.de.md"
+            and exists(str(Path(*parts[:2], "README.md"))))
+
+
 def nonpython_all_findings() -> list:
     out = []
     files = nonpython_files()
     out += [("path", *f) for f in path_findings(files)]
     for path in files:
-        if is_kit(path):
+        if is_kit(path) or is_deploy_translation(path):
             continue
         text = (ROOT / path).read_text(encoding="utf-8")
         if path.endswith(".md"):
@@ -904,6 +913,12 @@ r.check("self-test docs: a German log text, a German example name and a German s
         "backticks and code blocks, and next to a history marker in another table row; English text, old → new pairs, "
         "a version marker on the next line, a rollback section, the language switch and an address example are not",
         all(bad_doc.values()) and not any(good_doc.values()), f"{bad_doc} {good_doc}")
+r.check("self-test translations: only deploy/ex*/README.de.md beside its README.md is skipped (T-169)",
+        is_deploy_translation("deploy/ex1/README.de.md", lambda p: p == "deploy/ex1/README.md")
+        and not is_deploy_translation("deploy/ex1/README.de.md", lambda p: False)
+        and not is_deploy_translation("deploy/ex1/notes.de.md", lambda p: True)
+        and not is_deploy_translation("deploy/systemd/README.de.md", lambda p: True)
+        and not is_deploy_translation("docs/README.de.md", lambda p: True))
 r.check("self-test backlog tags: a German tag is found, English tags and the kit's status values are not",
         bool(backlog_tag_findings("b.md", "---\ntags: [security, sicherheit]\nstatus: offen\n---\n"))
         and not backlog_tag_findings("b.md", "---\ntags: [security, ci]\nstatus: offen\n---\n"))
