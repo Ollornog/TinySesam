@@ -66,8 +66,10 @@ git config core.hooksPath .githooks    # once per clone; runs the suite before e
 
 `scripts/check.sh` also runs `ruff check` with the rule set of `pyproject.toml`, at the version the CI job `lint`
 installs (`.github/lint/requirements.txt`, pinned with hashes; kept in an environment of its own under
-`$XDG_CACHE_HOME/tinysesam-ruff/`). The code is not ruff-formatted yet; the format pass and `ruff format --check` follow in
-[T-231](backlog/T-231-the-ruff-format-pass-into-main.md).
+`$XDG_CACHE_HOME/tinysesam-ruff/`). The code is ruff-formatted (T-231, `ruff format .` at that version) and the script,
+like the CI job `lint`, runs `ruff format --check`; `.git-blame-ignore-revs` keeps `git blame` past the format commit
+(`git config blame.ignoreRevsFile .git-blame-ignore-revs`). A block that must keep its layout sits between `# fmt: off`
+and `# fmt: on` (the fields of `TinySesamConfig`). More in [T-231](backlog/T-231-the-ruff-format-pass-into-main.md).
 
 ## Docker suites next to other stacks
 
@@ -108,7 +110,8 @@ The core is split into building blocks, one per feature (T-112); a feature that 
   `_routes_forward.py` for forward auth), and heavy optional libraries are imported inside its functions.
 - `tinysesam/config_check.py`: every contradiction of a configuration; rules by feature in `_config_check_<part>.py`,
   shared helpers in `_config_check_base.py`.
-- Limits: no module in `tinysesam/` reaches 2,000 lines, `manager.py` and `store.py` stay below 1,500;
+- Limits: no module in `tinysesam/` reaches 2,500 lines, `manager.py` and `store.py` stay below 2,000 (counted on
+  the formatted layout, T-231; they were 2,000 and 1,500 before the format pass lengthened the files);
   `tests/test_store_parts.py` checks them, the indexes and that switched-off features load nothing.
 
 ## Style

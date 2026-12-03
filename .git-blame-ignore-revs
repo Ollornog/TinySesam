@@ -1,0 +1,3 @@
+# Commits that `git blame` skips (a pure format pass changes no behaviour):
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub reads this file by itself. One full SHA per line, a comment above it.

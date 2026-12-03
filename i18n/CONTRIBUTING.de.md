@@ -61,8 +61,11 @@ git config core.hooksPath .githooks    # einmal pro Klon; fährt die Suite vor j
 
 `scripts/check.sh` fährt auch `ruff check` mit den Regeln aus `pyproject.toml`, in der Version, die der CI-Job `lint`
 installiert (`.github/lint/requirements.txt`, mit Hashes gepinnt; in einer eigenen Umgebung unter
-`$XDG_CACHE_HOME/tinysesam-ruff/`). Der Code ist noch nicht mit ruff formatiert; der Format-Durchlauf und
-`ruff format --check` folgen in [T-231](../backlog/T-231-the-ruff-format-pass-into-main.md).
+`$XDG_CACHE_HOME/tinysesam-ruff/`). Der Code ist mit ruff formatiert (T-231, `ruff format .` in dieser Version), und das
+Skript führt wie der CI-Job `lint` auch `ruff format --check` aus; `.git-blame-ignore-revs` lässt `git blame` am
+Format-Commit vorbeilaufen (`git config blame.ignoreRevsFile .git-blame-ignore-revs`). Ein Block, der sein Zeilenbild
+behalten muss, steht zwischen `# fmt: off` und `# fmt: on` (die Felder von `TinySesamConfig`). Mehr in
+[T-231](../backlog/T-231-the-ruff-format-pass-into-main.md).
 
 ## Einen Commit vor dem Release testen
 
@@ -96,7 +99,8 @@ Der Kern ist in Bausteine geteilt, einen je Funktion (T-112); eine abgeschaltete
   (wie `_routes_forward.py` für Forward-Auth), und schwere optionale Bibliotheken werden in ihren Funktionen importiert.
 - `tinysesam/config_check.py`: jeder Widerspruch einer Konfiguration; Regeln je Funktion in `_config_check_<teil>.py`,
   gemeinsame Helfer in `_config_check_base.py`.
-- Grenzen: kein Modul in `tinysesam/` erreicht 2.000 Zeilen, `manager.py` und `store.py` bleiben unter 1.500;
+- Grenzen: kein Modul in `tinysesam/` erreicht 2.500 Zeilen, `manager.py` und `store.py` bleiben unter 2.000 (auf dem
+  formatierten Zeilenbild gezählt, T-231; vor dem Format-Durchlauf waren es 2.000 und 1.500);
   `tests/test_store_parts.py` prüft sie, die Indizes und dass abgeschaltete Funktionen nichts laden.
 
 ## Stil

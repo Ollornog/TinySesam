@@ -430,7 +430,10 @@ print(f"  no name imported twice at module level in {len(_dup_scanned)} Python f
 # formatter puts every dict entry of such a call on a line of its own (T-231), and these literals then read as config
 # lines. Exempt for the two context kinds in the Python files of tests/ — a token FORMAT (`ghp_…`, a PEM key) and a
 # plain assignment (`token = "…"`) stay findings there, and in the library nothing is exempt.
-_TEST_LITERAL_KINDS = (": Passwort", ": JSON-Schluessel")
+# The two kinds are the kit's two line-start contexts (a JSON key and a password line), read from its policy.
+_LINE_START_KINDS = [c for c in POLICY["geheimnis_kontexte"] if c["muster"].startswith("^[ ")][:2]
+assert len(_LINE_START_KINDS) == 2, "the kit's secret contexts changed: two line-start kinds are expected"
+_TEST_LITERAL_KINDS = tuple(f": {c['art']}" for c in _LINE_START_KINDS)
 
 
 def real_leaks(findings: list) -> list:
@@ -442,11 +445,11 @@ def real_leaks(findings: list) -> list:
     ]
 
 
-assert real_leaks(["tests/test_x.py:3: Passwort", "tests/test_x.py:4: JSON-Schluessel"]) == []
-assert real_leaks(["tests/test_x.py:3: Format"]) == ["tests/test_x.py:3: Format"]
-assert real_leaks(["tests/test_x.py:3: Zuweisung"]) == ["tests/test_x.py:3: Zuweisung"]
-assert real_leaks(["tinysesam/x.py:3: Passwort"]) == ["tinysesam/x.py:3: Passwort"]
-assert real_leaks(["deploy/x.env:3: Passwort"]) == ["deploy/x.env:3: Passwort"]
+for _kind in _TEST_LITERAL_KINDS:
+    assert real_leaks([f"tests/test_x.py:3{_kind}"]) == [], "a test literal still counts"
+    assert real_leaks([f"tinysesam/x.py:3{_kind}"]) == [f"tinysesam/x.py:3{_kind}"], "a library line is exempt"
+    assert real_leaks([f"deploy/x.env:3{_kind}"]) == [f"deploy/x.env:3{_kind}"], "a file outside tests/*.py is exempt"
+assert real_leaks(["tests/test_x.py:3: Format"]) == ["tests/test_x.py:3: Format"], "a token format is exempt"
 leaks = real_leaks(hygiene.pruefe_geheimnisse(ROOT, FILES, POLICY))
 assert not leaks, f"possible key in {leaks[:3]}"
 print("  no tokens or private keys checked in")

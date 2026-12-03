@@ -163,7 +163,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   two mutation anchors and the `ok(` pattern of the fuzz findings, and the secret scan reads a test's password literal,
   now alone on its line, as a test literal (token formats and plain assignments still count; nothing is exempt outside
   `tests/`). The fields of `TinySesamConfig` stay as written between `# fmt: off` and `# fmt: on`, because
-  `scripts/_config_docs.py` reads that class line by line. Reformatting changes the lines CodeQL fingerprints: the
+  `scripts/_config_docs.py` reads that class line by line. The formatted files are longer (the package by 14 per cent,
+  `manager.py` by 36), so the size limits of `tests/test_store_parts.py` moved from 2,000 / 1,500 lines to 2,500 / 2,000
+  (documented in `CONTRIBUTING.md` and `AGENTS.md`); no module was split or grown for it. Reformatting changes the lines CodeQL fingerprints: the
   eleven accepted Python alerts whose line changed were dismissed again with the reason of their predecessor
   (`.github/codeql/accepted.md`).
 - **Ex4 reads through the JS client's helpers** (T-168): the settings page of `clients/js/examples/ex4` imports
