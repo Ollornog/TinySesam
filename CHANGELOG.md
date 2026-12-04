@@ -36,6 +36,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **The hygiene test mirrors CodeQL's import-cycle and unused-global rules** (T-238): `tests/test_repo.py` (reading in
+  `tests/_codeql_mirror.py`) flags an import that begins a cycle CodeQL reports (`py/unsafe-cyclic-import`,
+  `py/cyclic-import`: imports that all run at load time, or an `if TYPE_CHECKING:` import of a module that imports back,
+  even from a function) and a module-level variable no statement of its module reads (`py/unused-global-variable`: a
+  private name not in `__all__`, or a public one bound only inside an `if`, a loop or a `try`). PR #580 was red three
+  times only in the CodeQL sprint lane for them; measured against its commits and `main`, with self-probes.
 - **Related origin requests for passkeys** (T-191, WebAuthn Level 3): `passkey_related_origins` (tier B) lists https
   origins of another domain that use the passkeys of `rp_id`; TinySesam serves them at `GET /.well-known/webauthn`
   (`{"origins": […]}`, 404 without any) and accepts them in every passkey ceremony. With tenants an alias host of

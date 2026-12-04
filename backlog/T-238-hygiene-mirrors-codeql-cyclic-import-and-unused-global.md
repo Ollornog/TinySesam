@@ -2,7 +2,7 @@
 id: T-238
 type: Task
 title: "Hygiene check mirrors CodeQL py/unsafe-cyclic-import and py/unused-global-variable"
-status: offen
+status: erledigt
 points: 2
 milestone: M-7
 tags: [tests, codeql]

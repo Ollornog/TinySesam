@@ -480,6 +480,105 @@ assert not _iaif_findings, (
 )
 print(f"  no module imported both as `import` and `from … import` in {len(_iaif_scanned)} Python files (T-234)")
 
+
+# ---------- No import cycle, no unused module variable (CodeQL py/*cyclic-import, py/unused-global-variable, T-238) ----------
+# PR #580 went red three times only in the CodeQL sprint lane: 31 `py/unsafe-cyclic-import` (the new modules imported
+# names of `gate_client` at the top while the client named theirs under `if TYPE_CHECKING:`), then `py/cyclic-import`
+# (the same cycle back through an import inside a function), and twice `py/unused-global-variable` (a private module
+# constant only the importing modules read: `_PART_METHODS`, `_FETCH_TIMEOUT`). The reading lives in
+# `tests/_codeql_mirror.py`, measured against those commits of #580, the October finding in
+# tests/test_fail2ban_reason.py and `main` (which has none). (Mutation probes: drop the `typing` kind from
+# `module_imports`, or the `nested` condition of the exports in `unused_globals` → the self-probes go red.)
+from _codeql_mirror import import_cycles, unused_globals  # noqa: E402
+
+# The cycles of #580: the TYPE_CHECKING import with names imported back at the top (both ends reported), the same
+# with the way back inside a function, and two plain top-level imports.
+_cyc_typing = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from ._gate_views import Topbar\n"
+assert import_cycles(
+    {"tinysesam/gate_client.py": _cyc_typing, "tinysesam/_gate_views.py": "from .gate_client import _has_control\n"}
+) == [
+    ("tinysesam/_gate_views.py", 1, "tinysesam/gate_client.py"),
+    ("tinysesam/gate_client.py", 3, "tinysesam/_gate_views.py"),
+]
+assert import_cycles(
+    {
+        "tinysesam/gate_client.py": _cyc_typing,
+        "tinysesam/_gate_views.py": "def _client():\n    from . import gate_client\n    return gate_client\n",
+    }
+) == [("tinysesam/gate_client.py", 3, "tinysesam/_gate_views.py")]
+assert import_cycles({"tinysesam/a.py": "from . import b\n", "tinysesam/b.py": "import tinysesam.a\n"}) == [
+    ("tinysesam/a.py", 1, "tinysesam/b.py"),
+    ("tinysesam/b.py", 1, "tinysesam/a.py"),
+]
+# Three modules in a ring at load time are one cycle as well.
+assert len(import_cycles({"x/a.py": "import b\n", "x/b.py": "import c\n", "x/c.py": "import a\n"})) == 3
+# No finding on `main` and none here: imports inside functions both ways (`templates` ↔ `_area`), one at the top and one
+# inside a function (`_account_page` ↔ `templates`), an import under `if __name__ == "__main__":`, the package itself.
+_cyc_lazy = "def page():\n    from . import templates\n"
+assert (
+    import_cycles({"tinysesam/templates.py": "def f():\n    from . import _area\n", "tinysesam/_area.py": _cyc_lazy})
+    == []
+)
+assert (
+    import_cycles(
+        {
+            "tinysesam/templates.py": "def f():\n    from . import _page\n",
+            "tinysesam/_page.py": "from .templates import _e\n",
+        }
+    )
+    == []
+)
+assert import_cycles({"x/a.py": "import b\n", "x/b.py": 'if __name__ == "__main__":\n    import a\n'}) == []
+assert (
+    import_cycles(
+        {"tinysesam/__init__.py": "from .config import C\n", "tinysesam/config.py": "from tinysesam import x\n"}
+    )
+    == []
+)
+
+# The variables of #580 and of October; a read later at module level, in a function, by `__all__`, in a loop, a
+# public name bound directly in the module body, a tuple with one name read, `_` and a computed `__all__` are none.
+assert unused_globals("_PART_METHODS = {'a': 'b'}\n") == [(1, "_PART_METHODS")]
+assert unused_globals("_FETCH_TIMEOUT = 5.0\n_MAX_JWKS_BYTES = 64\ndef f():\n    return _MAX_JWKS_BYTES\n") == [
+    (1, "_FETCH_TIMEOUT")
+]
+assert unused_globals("if ok():\n    lines = expect()\n") == [(2, "lines")]
+assert unused_globals("_x = 1\nprint(_x)\n_x = 2\n") == [(3, "_x")]
+assert unused_globals("print(_x)\n_x = 1\n") == [(2, "_x")]
+assert unused_globals("_x = 1\nprint(_x)\n") == []
+assert unused_globals("def f():\n    return _x\n_x = 1\n") == []
+assert unused_globals("__all__ = ['_x']\n_x = 1\n") == []
+assert unused_globals("for _i in range(3):\n    print(_i)\n") == []
+assert unused_globals("while go():\n    print(_n)\n    _n = 1\n") == []
+assert unused_globals("sm = make()\nwith rec():\n    sm = make()\n") == []
+assert unused_globals("_a, _b = 1, 2\nprint(_a)\n") == []
+assert unused_globals("_ = f()\n__x = 1\n_unused = 2\n") == []
+assert unused_globals("__all__ = ['a'] + more\n_x = 1\n") == []
+assert unused_globals("_t = 0\n_t += 1\n") == [(2, "_t")]
+assert unused_globals("with open(p) as _f:\n    _f.read()\n") == []
+
+_mirror_scanned = [f for f in FILES if f.endswith(".py") and os.path.isfile(os.path.join(ROOT, f))]
+_mirror_sources = {}
+for _path in _mirror_scanned:
+    try:
+        _mirror_sources[_path] = read(_path)
+        compile(_mirror_sources[_path], _path, "exec", flags=_ast.PyCF_ONLY_AST, dont_inherit=True)
+    except SyntaxError:
+        del _mirror_sources[_path]  # a fixture that is not Python 3 (CodeQL skips it the same way)
+_cycle_findings = [f"{p}:{line}: imports {t}" for p, line, t in import_cycles(_mirror_sources)]
+assert not _cycle_findings, (
+    "an import that begins a cycle (CodeQL py/unsafe-cyclic-import, py/cyclic-import) — import in one direction only, "
+    "move the shared names into a module both import, and no `if TYPE_CHECKING:` import of a module that imports this "
+    "one:\n  " + "\n  ".join(_cycle_findings[:20])
+)
+_unused_findings = [f"{p}:{line}: {name}" for p, s in _mirror_sources.items() for line, name in unused_globals(s)]
+assert not _unused_findings, (
+    "a module-level variable no statement of its module reads (CodeQL py/unused-global-variable) — drop it, or give a "
+    "name other modules import a public spelling:\n  " + "\n  ".join(_unused_findings[:20])
+)
+assert len(_mirror_sources) > 300, f"the CodeQL mirror saw only {len(_mirror_sources)} Python files"
+print(f"  no import cycle and no unused module variable in {len(_mirror_sources)} Python files (CodeQL rules, T-238)")
+
 # ---------- No obvious secrets ----------
 # The kit reads a `"password": "<value>"` line only at the START of a line (a config line begins with the name; code calls
 # it mid-line, `post(..., data={"password": "..."})`), so a test's password literal inside a call was never scanned. The
