@@ -2826,6 +2826,12 @@ def may_delete(token, collection, name, person_id, keys, jti_store, state=None):
                   jti_store=jti_store, expect_nonce=state)
 ```
 
+- **Melden** (optional, Backend): `POST /auth/api/approvals/{id}/executed` mit demselben Key, leerem Rumpf oder
+  `{"result": "ok"}` / `{"result": "failed"}`, nachdem die Aktion lief — `204`, eine Audit-Zeile `approval_reported`
+  neben der Bestätigung, damit der Betreiber den ganzen Weg von der Anfrage bis zur Wirkung sieht. Nur Audit: Die Zeile
+  der Freigabe ändert sich nicht, nichts wird zurückgenommen. Nur für eine ausgehändigte Bestätigung (sonst `409
+  conflict`); eine wiederholte Meldung antwortet `204` und schreibt nichts, ein erneuter Versuch ist also sicher.
+
 Der Vertrag für andere Sprachen, mit Vektoren: [`spec/approval-token.md`](https://github.com/Ollornog/TinySesam/blob/main/spec/approval-token.md). Warum die
 Bestätigung einen eigenen Schlüssel, Typ und Empfänger hat: [`SECURITY.de.md`, „Freigaben für Aktionen einer
 Anwendung“](https://github.com/Ollornog/TinySesam/blob/main/i18n/SECURITY.de.md).
@@ -2884,7 +2890,8 @@ TinySesam-On-Behalf-Of: 17
 - **Aufrufe gehen direkt an TinySesam**, mit einem Automation-Key des Dienstkontos (`X-Api-Key` oder
   `Authorization: Bearer tsk_…`). Ein Sitzungs-Cookie zählt nicht. Schreibaufrufe tragen `TinySesam-On-Behalf-Of`: die
   ID der Person, für die die Anwendung handelt, oder `-` für einen Job — das Audit hält sie als Behauptung neben dem
-  Dienstkonto fest.
+  Dienstkonto fest. Die Kontoseite der Inhaberin nennt die Anwendung unter „Letzte Ereignisse“ („durch Example“ für
+  einen Anmeldelink, den sie ausgestellt hat, statt „durch einen Administrator“).
 - **Ein Konto gehört der Anwendung,** wenn sie es angelegt hat (`managed_by`). Jedes andere Konto — und ein
   Administrator, Eigentümer, Dienstkonto oder Delegierter — antwortet mit `404` wie eines, das es nicht gibt. Hat der
   Betreiber einem Konto der Anwendung eine Rolle außerhalb der Allowlist gegeben, liest die Anwendung es weiter
@@ -3775,7 +3782,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**207 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**209 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht

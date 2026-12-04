@@ -113,6 +113,8 @@ _MAX_ROLE_LEN = 100
 MAX_WAIT_SEC = 25
 #: How long closed rows are kept when `audit_retention_days` sets no deadline.
 KEEP_DAYS = 30
+#: What an application may report with `POST /auth/api/approvals/{id}/executed` (T-250): done, or not done after all.
+EXECUTED_RESULTS = ("ok", "failed")
 #: How long a passkey challenge or a provider confirmation for one approval stays usable.
 STEPUP_TTL_SEC = 300
 #: Prefix of the passkey challenge: SHA-256("tinysesam-approval:" ‖ nonce ‖ id ‖ payload_hash).
@@ -941,6 +943,36 @@ class Approvals:
         )
         return self.status(self.store.get_approval(row["id"]))
 
+    def executed(self, request: Request, approval_id: str, body: Any) -> None:
+        """`POST /auth/api/approvals/{id}/executed` — the application reports that it carried out (or failed to carry
+        out) an action it was confirmed for (T-250). Audit only: the row and its state do not change, nothing is
+        granted or undone. Only the requester (`own`), only an application action (class b) whose confirmation was
+        handed out (`consumed` without `result`) — anything else is `409 conflict`. Recorded once per approval as
+        `approval_reported` — not `approval_executed`, which says that TinySesam itself carried out a class (a) action —
+        and a repeated report answers the same and writes nothing, so a retry is safe."""
+        row = self.own(request, approval_id)
+        if body is None:
+            body = {}
+        if not isinstance(body, dict):
+            raise ApprovalError("invalid_request", 400, "body")
+        extra = sorted(set(body) - {"result"})
+        if extra:
+            raise ApprovalError("invalid_request", 400, f"unknown member {str(extra[0])[:40]}")
+        result = body.get("result", "ok")
+        if result not in EXECUTED_RESULTS:
+            raise ApprovalError("invalid_request", 400, "result: " + " or ".join(EXECUTED_RESULTS))
+        if row["class"] != "app" or row["state"] != "consumed" or row["result"]:
+            raise ApprovalError("conflict", 409, "only a confirmation that was handed out")
+        days = int(self.cfg.audit_retention_days or 0) or KEEP_DAYS
+        if not self.store.claim_flow(f"apv:executed:{row['id']}", days * 86400):
+            return
+        self.auth.audit(
+            "approval_reported",
+            self.auth._account_name(row["subject_id"]),
+            self.auth.client_ip(request),
+            f"id={row['id']} type={row['type']} app={row['app_id']} result={result}",
+        )
+
     # ---------- the person (a browser session) ----------
     def pending_count(self, user) -> int:
         try:
@@ -1493,6 +1525,19 @@ def register_routes(r, auth) -> None:
     def approval_withdraw(request: Request, approval_id: str):
         try:
             return ok_json(svc.withdraw(request, approval_id))
+        except ApprovalError as e:
+            return error(e)
+
+    @r.post("/auth/api/approvals/{approval_id}/executed")
+    async def approval_executed(request: Request, approval_id: str):
+        try:
+            raw = await request.body()
+            try:
+                body = security.json_body(raw) if raw.strip() else None
+            except Exception:
+                body = ""
+            svc.executed(request, approval_id, body)
+            return Response(status_code=204, headers={"Cache-Control": "no-store"})
         except ApprovalError as e:
             return error(e)
 

@@ -64,6 +64,18 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **An application reports that it carried out a confirmed action** (T-250, from T-120): `POST
+  /auth/api/approvals/{id}/executed` with the requester's key, an empty body or `{"result": "ok" | "failed"}` → `204`
+  and one audit line `approval_reported` (id, type, app, result). Audit only — the approval does not change; only for an
+  application action whose confirmation was handed out (`409 conflict` otherwise), recorded once per approval, a repeated
+  report answers the same. No schema change. `spec/approval-token.md` §1 step 5 (optional), README en + de,
+  `SECURITY.md`, `docs/OPERATIONS.md`; `tests/test_approval_executed.py`.
+- **The holder's account page names the application** (T-249, from T-120): under "Recent activity" a line an application
+  wrote through the account API (today: the sign-in links it issued) says "by Example" — the operator's name in the
+  page's language, else the id — instead of "by an administrator". `own_events` gains the member `app`; `by_admin` and
+  the account data of the gate clients stay as they were. `tests/test_app_origin_events.py`. T-120 is closed; its other
+  leftovers are entries of their own (T-251 `Idempotency-Key`, T-252 to T-255 on demand), and T-256 records that a lock
+  or a role change never reaches the holder's page.
 - **Own providers in the panels** (T-245): the tab "Sign-in" of a tenant's admin panel has a form for its own OIDC
   provider (issuer, client ID, client secret) and LDAP directory (URL, StartTLS, bind DN, bind password, user base)
   once the hoster allows own providers (T-239) — a secret only as set / not set, left empty the stored one stays, a

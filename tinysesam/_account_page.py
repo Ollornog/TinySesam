@@ -213,8 +213,7 @@ def account_sections(auth, ctx) -> dict:
         lines = (
             "".join(
                 f"<li><code>{_e(_dt.datetime.fromtimestamp(int(ev['ts']), _dt.timezone.utc).strftime('%Y-%m-%d %H:%M'))}"
-                f" UTC</code> {_e(ev['event'])} <small>"
-                f"{_e(t('acc.events_by_admin') if ev.get('by_admin') else (ev.get('ip') or ''))}</small></li>"
+                f" UTC</code> {_e(ev['event'])} <small>{_e(_event_origin(auth, ev))}</small></li>"
                 for ev in events
             )
             or f"<li>{_e(t('acc.events_none'))}</li>"
@@ -303,6 +302,21 @@ def page(auth, ctx) -> str:
     )
     # Account uses full width (no card) + account CSS + branding
     return _page(auth, t("acc.title"), f"<style>{ACCOUNT_CSS}</style>{body}", card=False, ctx=ctx, current="account")
+
+
+def _event_origin(auth, ev: dict) -> str:
+    """Who an own event came from, for the small text after it: the application whose service account acted through
+    the account API ("by Example", T-249, its operator's name in the page's language, else its id), an administrator,
+    or — the holder's own line — its IP."""
+    if ev.get("app"):
+        from .provisioning import app_name
+
+        apps = getattr(auth.cfg, "apps", None)
+        entry = apps.get(ev["app"]) if isinstance(apps, dict) else None
+        return auth.t(
+            "acc.events_by_app", app=app_name(entry if isinstance(entry, dict) else None, ev["app"], auth.cfg.lang)
+        )
+    return auth.t("acc.events_by_admin") if ev.get("by_admin") else (ev.get("ip") or "")
 
 
 #: Texts of the account page's JavaScript (no keys in `messages.py` yet — they are chosen by

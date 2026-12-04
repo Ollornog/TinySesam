@@ -2,7 +2,7 @@
 id: T-120
 type: Task
 title: "On demand: leftovers of approvals, account API and app frame"
-status: offen
+status: erledigt
 points: 3
 milestone: M-7
 tags: [approvals, provisioning, frame, on-demand]
@@ -26,3 +26,13 @@ application asks for it.
   [T-105](T-105-stage-s9-headless-writing-action-pages-with-a-way-back.md) (session handle, stage S9).
 
 Each item becomes its own entry when it is picked up.
+
+**Closed (S7, 2026-12-04):** split into entries of their own. Built in S7 (the two smallest, 2 of 3 SP):
+[T-249](T-249-account-page-names-the-application-behind-an-own-ev.md) (the account page names the application) and
+[T-250](T-250-report-that-a-confirmed-application-action-was-carr.md) (`POST /auth/api/approvals/{id}/executed`).
+Open: [T-251](T-251-idempotency-key-for-approval-requests.md) (`Idempotency-Key`, 2 SP — did not fit beside the other
+two), [T-252](T-252-on-demand-current-for-the-app-frame-s-wrapper-path.md) (`current` in the app frame, spec change),
+[T-253](T-253-on-demand-require-approval-per-account-api-action-s.md) (`require_approval`, stage C),
+[T-254](T-254-on-demand-an-application-joins-existing-accounts-wi.md) (joining existing accounts),
+[T-255](T-255-on-demand-cli-import-of-an-application-s-approval-t.md) (CLI import of the type snippet). Found on the way:
+[T-256](T-256-the-holder-sees-locks-and-role-changes-made-to-the.md) (locks and role changes never reach the holder's page).
