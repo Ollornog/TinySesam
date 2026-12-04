@@ -4,7 +4,7 @@ T-240 made a single restore stop nowhere half done; nothing kept two restores ap
 the file and the same marker, so a second restore — another process, or the command line while the server's hoster
 API restored — overwrote the first one's copy, swapped its own file in and left the tenant with the keys of the other
 package: a file whose secrets no longer opened. A restore now holds an exclusive lock on `<file>.lock` across processes
-(`_tenant_files.restore_lock`); a second one is refused as `in_use` (409 over the hoster API, exit 1 on the command
+(`_tenant_files.tenant_lock`); a second one is refused as `in_use` (409 over the hoster API, exit 1 on the command
 line), and a start that finds a restore running leaves it to that process instead of rolling it back.
 
 What it proves, each with a restore held after a step (`_crash_point`) while the other one runs:
@@ -28,11 +28,11 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tinysesam import Tenants, TinySesamConfig  # noqa: E402
+from tinysesam import Tenants  # noqa: E402
 from tinysesam import _tenant_files as TF  # noqa: E402
 
-PW = "a long tenant password 4711"
-HOSTER = dict(hoster_host="hoster.example.com", hoster_api_transfer_per_key_hour=1000)
+from _tenant_packages import config, prepared, state  # noqa: E402
+
 WAIT = 90  # seconds at most for a held step or a child process
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REAL = TF._crash_point
@@ -45,19 +45,6 @@ def ok(name):
 for name in list(os.environ):
     if name.startswith("TINYSESAM_"):
         del os.environ[name]
-
-
-def config(folder):
-    return TinySesamConfig(
-        db_path=os.path.join(folder, "main.db"),
-        base_url="https://auth.example.com",
-        cookie_secure=False,
-        csrf_enabled=False,
-        passkey_enabled=False,
-        apikey_enabled=True,
-        lang="en",
-        tenants={"hoster_db": os.path.join(folder, "hoster.db"), **HOSTER},
-    )
 
 
 def held(step: str, signals: str):
@@ -118,50 +105,6 @@ def wait_for(path: str, proc=None) -> None:
             raise AssertionError(f"the held restore ended before its step: {finished(proc)}")
         assert time.monotonic() < deadline, f"{path} never appeared"
         time.sleep(0.02)
-
-
-def prepared(folder: str) -> dict:
-    """Three states of the tenant, each exported as files with its own key: `one` (alpha), a key rotation, `two`
-    (alpha, beta), a rotation, `three` (alpha, beta, gamma) — three stays in place, the restores go to one or two."""
-    t = Tenants(config(folder))
-    t.create_tenant("acme", ["acme.example.com"])
-    secrets, kids, files = {}, {}, {}
-    for state, user in (("one", "alpha"), ("two", "beta"), ("three", "gamma")):
-        if state != "one":
-            t.rotate_tenant_key("acme")
-        with t.open("acme") as a:
-            secrets[user] = a.totp_begin(a.create_user(user, password=PW))["secret"]
-        kids[state] = t._keyring("acme").kids()
-        files[state] = os.path.join(folder, "backup", f"{state}.db")
-        os.makedirs(os.path.dirname(files[state]), exist_ok=True)
-        t.export_tenant("acme", files[state])
-    t.close()
-    with open(os.path.join(folder, "server.toml"), "w", encoding="utf-8") as fh:
-        fh.write(
-            f'db_path = "{os.path.join(folder, "main.db")}"\nbase_url = "https://auth.example.com"\n'
-            f'[tenants]\nhoster_db = "{os.path.join(folder, "hoster.db")}"\n'
-        )
-    return {"secrets": secrets, "kids": kids, "files": files}
-
-
-USERS = {"one": {"alpha"}, "two": {"alpha", "beta"}, "three": {"alpha", "beta", "gamma"}}
-
-
-def state(folder: str, p: dict) -> str:
-    """A new start, then which package the tenant holds — readable, with exactly that package's keys, nothing left."""
-    with Tenants(config(folder)) as t:
-        kids = t._keyring("acme").kids()
-        with t.open("acme") as a:
-            users = {u for u in ("alpha", "beta", "gamma") if a.find_user(u) is not None}
-            for u in users:
-                assert a.store.get_totp(a.find_user(u)["id"])["secret"] == p["secrets"][u], f"{u}'s TOTP secret"
-    left = [f for f in os.listdir(os.path.join(folder, "tenants")) if ".restore" in f]
-    assert not left, f"left behind: {left}"
-    for name, expected in USERS.items():
-        if users == expected:
-            assert kids == p["kids"][name], f"the file of {name} with the keys {kids}, not {p['kids'][name]}"
-            return name
-    raise AssertionError(f"no package: users {sorted(users)}, keys {kids}")
 
 
 # ---------- two processes through the library: the second is refused while the first holds ----------

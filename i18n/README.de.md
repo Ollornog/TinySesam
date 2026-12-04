@@ -2024,7 +2024,8 @@ Mandanten einen neuen Schlüssel für seine gespeicherten Geheimnisse und zieht 
 `tinysesam keys rotate|reencrypt|retire --tenant`, T-185; für Hosting-Panels die Hoster-API `POST
 /auth/hoster/api/tenants/{id}/key/rotate`, T-206) — auch mit mehreren Prozessen auf einer Hoster-Datenbank, die
 sofort mit dem neuen Schlüssel schreiben (T-204) und einen Wert, der sich mit der Rotation überschnitten hat, neu
-schreiben (B-31). Die reservierten Mandanten `main` und `hoster`
+schreiben (B-31); Rotation, Wiederherstellung und Löschen desselben Mandanten überschneiden sich auch über Prozesse
+hinweg nie — der zweite Vorgang wird als `in_use` abgewiesen (T-242, T-244). Die reservierten Mandanten `main` und `hoster`
 lassen sich nicht löschen und bleiben aktiv. Jeder Mandant meldet auf seine Art an, im Rahmen dessen, was der Hoster
 erlaubt: `Tenants.set_tenant_sign_in_methods` (die Liste des Hosters), `Tenants.set_tenant_sign_in` (die Verfahren
 des Mandanten und sein eigener OIDC-Anbieter oder sein LDAP-Verzeichnis, das Geheimnis mit dem Schlüssel des
@@ -3745,7 +3746,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**205 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**206 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht

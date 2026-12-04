@@ -917,12 +917,16 @@ def _keys(argv) -> int:
             )
             return 1
         # T-185: the tenant's own key, kept wrapped in the hoster database.
+        from ._hoster_store import Refused
         from ._tenant_files import key_step
 
         try:
             done = key_step(a, store)
-        except V.ConfigError as e:
+        except (V.ConfigError, Refused) as e:  # Refused: `in_use`, another process changes the tenant (T-244)
             print(str(e), file=sys.stderr)
+            return 1
+        except KeyError:  # deleted by another process meanwhile (T-244)
+            print(f"No tenant {a.tenant!r} any more — deleted meanwhile.", file=sys.stderr)
             return 1
         if a.action == "rotate":
             print(

@@ -201,7 +201,7 @@ class Tenants:
         """A restore a stop left behind (T-240) is finished at start — before any tenant opens."""
         for tenant_id in self._hoster.tenant_ids():
             try:
-                with _files.restore_lock(self._path(tenant_id), tenant_id):
+                with _files.tenant_lock(self._path(tenant_id), tenant_id):
                     done = _files.recover(self._hoster, self._instance, self._path(tenant_id), tenant_id)
             except Refused:  # another process restores it right now (T-242): its copy and marker are not left behind
                 continue
@@ -894,7 +894,8 @@ class Tenants:
     def delete_tenant(self, tenant_id: str, *, confirm: str, actor: str = "") -> None:
         """Delete a tenant for good: its database and its key are destroyed, its host names and its ID become free.
         Only an `archived` tenant, only with its ID typed again as `confirm`, never a reserved one, never while a
-        request uses it. There is no way back but a backup of its file and the hoster database."""
+        request uses it, never while another process restores it or changes its key (`in_use`, T-244). There is no way
+        back but a backup of its file and the hoster database."""
         with self._manage:
             info = self._known(tenant_id)
             if tenant_id in RESERVED:
@@ -906,10 +907,17 @@ class Tenants:
             path = self._path(tenant_id)
             with self._opening:  # no request or `open` builds it again between the check and the removal
                 self._drop(tenant_id, in_use_ok=False)
-                self._hoster.remove_tenant(tenant_id)
-                for suffix in ("", "-wal", "-shm", ".key", ".claim", _files.RESTORE_LOCK):
-                    with contextlib.suppress(FileNotFoundError):
-                        os.remove(path + suffix)
+                # T-244: never beside a restore or key change of the tenant in another process — one that waited for
+                # the lock finds the tenant gone (`KeyError`) instead of writing its file and keys back.
+                with _files.tenant_lock(path, tenant_id):
+                    self._hoster.remove_tenant(tenant_id)
+                    for suffix in ("", "-wal", "-shm", ".key", ".claim", _files.RESTORE_COPY, _files.RESTORE_MARK):
+                        with contextlib.suppress(FileNotFoundError):
+                            os.remove(path + suffix)
+                # The lock file last, once released (Windows removes no file that is open); one another process holds
+                # right now stays as an empty file.
+                with contextlib.suppress(FileNotFoundError, PermissionError):
+                    os.remove(path + _files.RESTORE_LOCK)
             self._event("tenant.deleted", tenant_id, actor)
 
     def export_tenant(self, tenant_id: str, destination: str, *, actor: str = "") -> dict:
@@ -940,9 +948,9 @@ class Tenants:
             found = _files.check_backup(source, ring)
             with self._opening:  # no request or `open` builds it while its file and key change
                 self._drop(tenant_id, in_use_ok=False)
-                # T-240: a stop at any point leaves the old or the new state, both readable; T-242: never beside a
-                # restore of the same tenant in another process (the command line, another worker).
-                with _files.restore_lock(self._path(tenant_id), tenant_id):
+                # T-240: a stop at any point leaves the old or the new state, both readable; T-242/T-244: never beside
+                # a restore, key change or deletion of the same tenant in another process (the command line, a worker).
+                with _files.tenant_lock(self._path(tenant_id), tenant_id, self._hoster):
                     _files.restore_steps(self._hoster, self._instance, source, self._path(tenant_id), tenant_id, ring)
             self._event("tenant.restored", tenant_id, actor, **found)
         return found
@@ -968,7 +976,9 @@ class Tenants:
             self._known(tenant_id)
             with self._opening:  # no request or `open` builds it while its key and secrets change
                 self._drop(tenant_id, in_use_ok=False)
-                out = _files.rotate(self._hoster, self._instance, self._path(tenant_id), tenant_id, actor)
+                # T-244: never beside a restore, key change or deletion of the tenant in another process.
+                with _files.tenant_lock(self._path(tenant_id), tenant_id, self._hoster):
+                    out = _files.rotate(self._hoster, self._instance, self._path(tenant_id), tenant_id, actor)
             self._event("tenant.key_rotated", tenant_id, actor, kid=out["kid"], retired=out["retired"])
         return out
 

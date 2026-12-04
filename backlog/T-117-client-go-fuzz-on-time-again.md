@@ -28,3 +28,9 @@ deadline as a failure (golang/go#75804). Fixed upstream for Go 1.26.12 and 1.27.
 - Not released: the newest stable releases are go1.27.4 and go1.26.11 (go.dev/dl). `client-go.yml` fuzzes on
   `stable` and `oldstable`, `clients/go/go.mod` says `go 1.26.0`.
 - So nothing changes: the count (`-fuzztime=300000x`) stays until both 1.27.5 and 1.26.12 are out.
+
+## Status 2026-12-04 (M-7 S6): not yet
+
+- Still unreleased: go.dev/dl lists go1.27.4 and go1.26.11 as the newest stable releases, and the release history
+  (go.dev/doc/devel/release) ends at go1.27.4; the backports golang/go#82363 (Go1.27.5) and golang/go#82362 (Go1.26.12)
+  stay closed. The count (`-fuzztime=300000x`) stays.
