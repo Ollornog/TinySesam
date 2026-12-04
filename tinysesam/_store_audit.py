@@ -270,6 +270,10 @@ def recent_audit(
     since_id: int = 0,
     from_id: int | None = None,
     without_events=(),
+    about_uid: int | None = None,
+    about_events=(),
+    about_since: int | None = None,
+    about_since_id: int = 0,
 ):
     """The most recent audit entries, newest first.
 
@@ -282,20 +286,47 @@ def recent_audit(
     larger id — the watermark of an identifier (`identifier_limits`, G2). `without_events`
     leaves out these events, likewise in SQL: a display that discards rows only afterwards
     would show fewer than `limit` — and the gap would reveal that there had been one (G12b).
+
+    `about_uid` (with `username`, T-256): also the rows of `about_events` whose detail carries the token
+    `uid=<about_uid>` — what another account did TO this one (a lock, a role change), logged under the acting account.
+    They count from `about_since`/`about_since_id` (the account's creation); the name's limits above do not apply to
+    them. Each row then carries `own_name`: 1 when it stands under `username` itself.
     """
     conditions: list[str] = []
     values: list[object] = []
     if without_events:
         conditions.append(f"event NOT IN ({','.join('?' * len(without_events))})")
         values.extend(without_events)
+    own: list[str] = []
+    own_values: list[object] = []
     if username:
-        conditions.append("lower(username) = lower(?)")
-        values.append(username)
+        own.append("lower(username) = lower(?)")
+        own_values.append(username)
     if since:
-        conditions.append("(ts > ? OR (ts = ? AND id >= ?))")
-        values.extend((int(since), int(since), int(since_id or 0)))
+        own.append("(ts > ? OR (ts = ? AND id >= ?))")
+        own_values.extend((int(since), int(since), int(since_id or 0)))
     if from_id is not None:
-        conditions.append("id > ?")
-        values.append(int(from_id))
+        own.append("id > ?")
+        own_values.append(int(from_id))
+    columns = "*"
+    if about_uid is not None and username and about_events:
+        about = [
+            f"event IN ({','.join('?' * len(about_events))})",
+            "(' ' || detail || ' ') LIKE ?",
+            "(ts > ? OR (ts = ? AND id >= ?))",
+        ]
+        about_values = [
+            *about_events,
+            f"% uid={int(about_uid)} %",
+            *(int(about_since or 0),) * 2,
+            int(about_since_id or 0),
+        ]
+        conditions.append(f"(({' AND '.join(own)}) OR ({' AND '.join(about)}))")
+        values.extend((*own_values, *about_values))
+        columns = "*, (lower(username) IS lower(?)) AS own_name"
+        values.insert(0, username)
+    else:
+        conditions.extend(own)
+        values.extend(own_values)
     where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-    return self._all(f"SELECT * FROM audit{where} ORDER BY id DESC LIMIT ?", (*values, limit))
+    return self._all(f"SELECT {columns} FROM audit{where} ORDER BY id DESC LIMIT ?", (*values, limit))

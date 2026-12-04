@@ -1,8 +1,8 @@
 """The holder's account page names the application as the origin of what its service account did (T-249, draft
 "account API" §8): "by Example" under "Recent activity" for a line written under the holder's name through the account
 API — the sign-in links it issued — not "by an administrator", and never for a line the suffix does not end. (A lock or
-a role change is logged under the acting account with `uid=`, by the panel as by the application; the holder's page
-shows neither — T-256.)
+a role change is logged under the acting account with `uid=`, by the panel as by the application; since T-256 the
+holder's page shows those too — tests/test_holder_sees_account_actions.py.)
 
 Mutations run for the pull request (each turns this suite red):
 - `own_events` without the `app` member (`"app": None`)                         → the page says "by an administrator"

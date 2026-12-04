@@ -576,7 +576,10 @@ def account_overview(
         "permissions": permissions,
         # T-106: the own events of the account page (H-7) — time, event and whether another person caused it;
         # never the address the page shows (the answer carries none).
-        "events": [{"at": e["ts"], "event": e["event"], "by_admin": bool(e["by_admin"])} for e in self.own_events(uid)],
+        "events": [
+            {"at": e["ts"], "event": e["event"], "by_admin": bool(e["by_admin"])}
+            for e in self._own_events(uid, about_account=False)
+        ],
         "links": links,
     }
     # T-106: where the application's own administration page reads its data — only for a person who administers
