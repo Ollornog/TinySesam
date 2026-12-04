@@ -3646,7 +3646,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**203 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**204 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

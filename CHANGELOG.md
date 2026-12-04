@@ -45,6 +45,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **Related origin requests in a real browser** (T-241): `tests/test_related_origins_browser.py` drives Chrome over TLS
+  against a server with a certificate of a throwaway CA, which Chrome trusts by the hash of its public key alone
+  (`--ignore-certificate-errors-spki-list`, no certificate check switched off: a host with another CA's certificate
+  stays refused). A passkey of the RP ID in a virtual authenticator signs in on the listed alias of another domain
+  after Chrome fetched `/.well-known/webauthn`; on an alias the document does not list Chrome refuses
+  (`SecurityError` in the page's own dialog) and no signature reaches the server. Runs in the CI job `browser` (leg
+  `pages`).
 - **The hygiene test mirrors CodeQL's import-cycle and unused-global rules** (T-238): `tests/test_repo.py` (reading in
   `tests/_codeql_mirror.py`) flags an import that begins a cycle CodeQL reports (`py/unsafe-cyclic-import`,
   `py/cyclic-import`: imports that all run at load time, or an `if TYPE_CHECKING:` import of a module that imports back,
