@@ -5,15 +5,19 @@ administrators choose the methods their accounts sign in with — within what th
 A building block of the admin panel, registered only on a tenant's instance (`Tenants` hands it the tenant's own
 `get_tenant_sign_in` / `set_tenant_sign_in` as `auth._tenant_sign_in`); an instance without tenants loads none of it:
 
-    GET  <admin>/api/sign_in    {"allowed", "methods", "effective", "known", "providers"}
-    POST <admin>/api/sign_in    {"methods": [method, …] | null}
+    GET  <admin>/api/sign_in    {"allowed", "methods", "effective", "known", "providers", "own_providers", "oidc"?,
+                                 "ldap"?}
+    POST <admin>/api/sign_in    {"methods": [method, …] | null, "oidc"?: {…}, "ldap"?: {…}}
 
 Administrators only (a delegated admin gets 403), a fresh confirmation for every change (`_require_fresh`: the choice
 decides how every account gets in), CSRF and the step-up of `admin_require_mfa` as everywhere in the panel. The answer
 names whether the tenant has an own OIDC provider or LDAP directory, never its address or secret. **The tenant's own
 providers stay the hoster's** (`set_tenant_sign_in` with `oidc`/`ldap`, hoster API): a provider is a server the
 instance connects to, and a customer must not point the instance into the hoster's network. A body with `oidc` or
-`ldap` is refused; choosing `oidc` or `ldap` uses the provider the hoster set (or the instance's). `null` goes back to
+`ldap` is refused; choosing `oidc` or `ldap` uses the provider the hoster set (or the instance's). **Unless the hoster
+lets them** (`Tenants.set_tenant_own_providers`, T-239): then the body may carry the tenant's own `oidc` / `ldap`
+(the keys of `set_tenant_sign_in`), every connection to it passes the outbound guard (`_outbound`), and the answer
+shows their settings without the secret. `null` goes back to
 the sign-in the instance configures — refused (409) while the hoster has set an own provider, which it would drop. Every change is an event `tenant.sign_in` in the hoster database (actor
 `admin:<name>`) and `sign_in_changed` in the tenant's audit log.
 """
@@ -53,14 +57,20 @@ def available(auth) -> bool:
 
 
 def _view(info: dict) -> dict:
-    """What the panel shows: the providers only as yes/no."""
-    return {
+    """What the panel shows: the providers only as yes/no — and, when the hoster lets the tenant set its own
+    (`own_providers`, T-239), its providers' settings without their secrets (`client_secret_set`,
+    `bind_password_set`)."""
+    out = {
         "allowed": list(info["allowed"]) or list(SIGN_IN_METHODS),
         "methods": info["methods"],
         "effective": info["effective"],
         "known": list(SIGN_IN_METHODS),
         "providers": {kind: bool(info.get(kind)) for kind in ("oidc", "ldap")},
+        "own_providers": bool(info.get("own_providers")),
     }
+    if out["own_providers"]:
+        out.update({kind: info.get(kind) for kind in ("oidc", "ldap")})
+    return out
 
 
 def register(ar, auth, guard, json_body_of) -> None:
@@ -76,15 +86,21 @@ def register(ar, auth, guard, json_body_of) -> None:
     async def sign_in_set(request: Request):
         me = guard(request)
         b = await json_body_of(request)
-        if set(b) - {"methods"} or "methods" not in b:
+        if set(b) - {"methods", "oidc", "ldap"} or "methods" not in b:
+            raise HTTPException(400, auth.t("tsi.provider"))
+        view = _view(await asyncio.to_thread(get))
+        if ("oidc" in b or "ldap" in b) and not view["own_providers"]:
+            # Own providers stay the hoster's unless it lets the tenant set them (T-239).
             raise HTTPException(400, auth.t("tsi.provider"))
         auth._require_fresh(request, me)  # the choice decides how every account gets in
         methods = b["methods"]
-        if methods is None and any(_view(await asyncio.to_thread(get))["providers"].values()):
+        if methods is None and any(view["providers"].values()) and not view["own_providers"]:
             # Back to the configured sign-in would drop the provider the hoster set — the tenant cannot set it again.
             raise HTTPException(409, auth.t("tsi.keep"))
         try:
-            info = await asyncio.to_thread(choose, methods, actor=f"admin:{me['username']}")
+            info = await asyncio.to_thread(
+                choose, methods, actor=f"admin:{me['username']}", oidc=b.get("oidc"), ldap=b.get("ldap")
+            )
         except Refused as e:
             raise HTTPException(STATUS.get(e.code, 400), str(e)[:300]) from None
         shown = "configured" if methods is None else ",".join(info["methods"] or [])

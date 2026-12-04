@@ -146,6 +146,11 @@
       "sig": "(tenant_id: 'str', hosts: 'list', *, actor: 'str' = '') -> 'dict'",
       "tier": "B"
     },
+    "set_tenant_own_providers": {
+      "sig": "(tenant_id: 'str', allowed: 'bool', *, actor: 'str' = '') -> 'dict'",
+      "tier": "B",
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/own_providers"
+    },
     "set_tenant_quotas": {
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/quotas",
       "sig": "(tenant_id: 'str', quotas: 'dict', *, actor: 'str' = '') -> 'dict'",
@@ -1599,6 +1604,10 @@
       "field": "dict = {}",
       "tier": "A"
     },
+    "ldap_outbound_guard": {
+      "field": "bool = False",
+      "tier": "B"
+    },
     "ldap_start_tls": {
       "field": "bool = False",
       "tier": "A"
@@ -1819,6 +1828,10 @@
       "field": "str = 'SSO'",
       "tier": "A"
     },
+    "oidc_outbound_guard": {
+      "field": "bool = False",
+      "tier": "B"
+    },
     "oidc_reauth_check": {
       "field": "bool = True",
       "tier": "A"
@@ -1846,6 +1859,10 @@
     "origin": {
       "field": "str = 'http://localhost:8000'",
       "tier": "A"
+    },
+    "outbound_guard_hosts": {
+      "field": "list[str] = []",
+      "tier": "B"
     },
     "page_layout": {
       "field": "object = None",

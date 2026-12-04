@@ -14,6 +14,7 @@ key, a session cookie or a key of any other tenant is no caller):
     PUT    /auth/hoster/api/tenants/{id}/hosts          set_tenant_hosts   {"hosts"}
     PUT    /auth/hoster/api/tenants/{id}/quotas         set_tenant_quotas  {"quotas"}
     PUT    /auth/hoster/api/tenants/{id}/sign_in_methods set_tenant_sign_in_methods {"sign_in_methods"}
+    PUT    /auth/hoster/api/tenants/{id}/own_providers  set_tenant_own_providers {"own_providers"} (T-239)
     GET    /auth/hoster/api/tenants/{id}/sign_in        get_tenant_sign_in
     PUT    /auth/hoster/api/tenants/{id}/sign_in        set_tenant_sign_in {"methods", "oidc"?, "ldap"?}
     POST   /auth/hoster/api/tenants/{id}/key/rotate     rotate_tenant_key  (no body; T-206)
@@ -216,6 +217,7 @@ def build(tenants, auth) -> Any:
     app.put(prefix + "/tenants/{tenant_id}/sign_in_methods")(
         setter("sign_in_methods", tenants.set_tenant_sign_in_methods)
     )
+    app.put(prefix + "/tenants/{tenant_id}/own_providers")(setter("own_providers", tenants.set_tenant_own_providers))
 
     @app.get(prefix + "/tenants/{tenant_id}/sign_in")
     async def hoster_sign_in(request: Request, tenant_id: str):

@@ -45,6 +45,21 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **A tenant's administrators set their own OIDC provider or LDAP directory, under an outbound guard** (T-239): the
+  hoster lets a tenant with `Tenants.set_tenant_own_providers(id, True)` (hoster API
+  `PUT /auth/hoster/api/tenants/{id}/own_providers`; hoster schema 3, column `own_providers`, step from 1 and 2 at
+  the start); then `POST <admin>/api/sign_in` takes `oidc`/`ldap`. Every connection to a provider the tenant set
+  passes the guard (`tinysesam/_outbound.py`, new fields `oidc_outbound_guard`, `ldap_outbound_guard`,
+  `outbound_guard_hosts`, tier B): the host resolved once at the connection, every address public (loopback, private,
+  shared 100.64.0.0/10, link-local with the metadata address, ULA, unspecified, multicast, reserved refused — also
+  inside IPv6), the connection to exactly the checked address, TLS against the host name; OIDC over https only for
+  discovery, JWKS, token, refresh and userinfo, no redirect followed, no environment proxy; LDAP over `ldaps://` or
+  StartTLS with the certificate verified, for bind and search. `tenants.provider_hosts` is the hoster's allow list.
+  When saved: http, `ldap://` without StartTLS, a non-public literal and a host off the list are refused, and a new
+  address never keeps the stored secret. Every change of a provider is an event `tenant.provider` and
+  `provider_changed` in the tenant's audit log, without the secret. Providers the hoster sets stay unguarded.
+  `tests/test_outbound_guard.py` (DNS rebinding, `::ffff:127.0.0.1`, `[::1]`, a redirect to a private address, a
+  mutation per check).
 - **Related origin requests in a real browser** (T-241): `tests/test_related_origins_browser.py` drives Chrome over TLS
   against a server with a certificate of a throwaway CA, which Chrome trusts by the hash of its public key alone
   (`--ignore-certificate-errors-spki-list`, no certificate check switched off: a host with another CA's certificate

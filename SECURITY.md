@@ -666,6 +666,30 @@ and service scopes, open invitations and pairing codes, pending approvals — ch
 an assignment running at the same time lands before (the delete is refused) or after (the account keeps a role the
 catalog no longer lists, shown as "only on accounts"), never in between. Nothing cascades.
 
+## A tenant's own provider: the outbound guard
+
+A tenant's OIDC provider or LDAP directory is a server the instance connects to. When the hoster lets a tenant's
+administrators set it (`Tenants.set_tenant_own_providers`, T-239), a customer chooses that address — and could point
+the instance into the hoster's network (SSRF: a discovery fetch to a cloud metadata address, an LDAP bind to
+loopback). A check only when the address is saved leaves DNS rebinding open, so every connection to such a provider
+passes the outbound guard **when it is made** (`oidc_outbound_guard`, `ldap_outbound_guard`, set by `Tenants`):
+
+- the host name is resolved once; every address it resolves to must be public — loopback, the private ranges, the
+  shared address space (100.64.0.0/10, also a metadata range), link-local (169.254.0.0/16 with the metadata address,
+  fe80::/10), ULA (fc00::/7), unspecified, multicast and reserved addresses are refused, also when IPv6 embeds them
+  (`::ffff:127.0.0.1`, 6to4, NAT64, Teredo);
+- the connection goes to exactly the checked address, and TLS is verified against the host name (SNI and certificate);
+- OIDC only over https — discovery, JWKS, token, refresh and userinfo alike —, no redirect followed, no proxy or
+  certificate setting from the environment; LDAP only over `ldaps://` or StartTLS, the certificate always verified,
+  for the bind and every search;
+- `outbound_guard_hosts` (from `tenants.provider_hosts`) narrows the hosts to the hoster's list;
+- a refusal is an unreachable provider, never a wrong password, and a warning on `tinysesam.security`; every change of
+  a provider is an event `tenant.provider` and `provider_changed` in the tenant's audit log, without the secret; a new
+  address never inherits the stored secret.
+
+The hoster's own providers (`set_tenant_sign_in`, the hoster API) and the instance's are not guarded: the hoster
+trusts itself. An operator may switch the guard on for them too.
+
 ## Trust boundaries: library, server, application
 
 As a **library** TinySesam runs inside your application's process: one trust boundary. A flaw in any other code of the

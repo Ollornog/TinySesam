@@ -16,6 +16,7 @@ import contextlib
 import os
 import shutil
 import sqlite3
+import sys
 from typing import Iterator, Optional
 from urllib.parse import quote
 
@@ -252,7 +253,7 @@ def restore_lock(db: str, tenant_id: str) -> Iterator[None]:
     fd = os.open(db + RESTORE_LOCK, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         try:
-            if os.name == "nt":
+            if sys.platform == "win32":  # the platform test type checkers understand (B: mypy on Linux)
                 import msvcrt
 
                 msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)

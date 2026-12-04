@@ -102,6 +102,7 @@ for tid in ("main", "gamma"):
 assert tenants.get_tenant("gamma")["sign_in_methods"] == []
 assert tenants.get_tenant_sign_in("gamma") == {
     "allowed": [],
+    "own_providers": False,
     "methods": None,
     "oidc": None,
     "ldap": None,

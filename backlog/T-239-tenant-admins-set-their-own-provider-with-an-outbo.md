@@ -2,7 +2,7 @@
 id: T-239
 type: Task
 title: "Tenant admins set their own OIDC/LDAP provider, with an outbound guard"
-status: offen
+status: erledigt
 points: 5
 milestone: M-7
 tags: [tenants, security]

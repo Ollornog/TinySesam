@@ -19,6 +19,7 @@ TENANT_KEYS = (
     "hoster_api_per_key_minute",
     "hoster_api_transfer_per_key_hour",
     "hoster_api_restore_max_mib",
+    "provider_hosts",
 )
 #: The ranges of the hoster API's transfer limits (T-190): exports and restores per key and hour, the largest package.
 TRANSFER_LIMITS = {"hoster_api_transfer_per_key_hour": 1000, "hoster_api_restore_max_mib": 65536}
@@ -127,6 +128,17 @@ def tenant_findings(config) -> list:
                 "the address is counted first, so a key never gets more than its address",
                 k=budgets["hoster_api_per_key_minute"],
                 a=budgets["hoster_api_per_address_minute"],
+            )
+        )
+    provider_hosts = tenants.get("provider_hosts", [])
+    if not isinstance(provider_hosts, list) or not all(
+        isinstance(h, str) and h.strip() and "/" not in h and ":" not in h for h in provider_hosts
+    ):
+        error.append(
+            _t(
+                config,
+                'tenants.provider_hosts: the hosts a tenant\'s own provider may have, like "idp.example.com" or '
+                '"*.example.com" (T-239) — a list, empty for any public host',
             )
         )
     hoster_host = tenants.get("hoster_host", "")

@@ -593,6 +593,37 @@ _DE: dict[str, str] = {
         "base_url, und der Browser meldet genau diesen Origin — mit dem Wert hier scheitert "
         "jeder Passkey. Meist steht hier noch die Vorgabe für die Entwicklung."
     ),
+    (
+        'tenants.provider_hosts: the hosts a tenant\'s own provider may have, like "idp.example.com" or '
+        '"*.example.com" (T-239) — a list, empty for any public host'
+    ): (
+        "tenants.provider_hosts: die Hosts, die ein eigener Provider eines Mandanten haben darf, wie "
+        '"idp.example.com" oder "*.example.com" (T-239) — eine Liste, leer für jeden öffentlichen Host'
+    ),
+    'outbound_guard_hosts: a list of host names like "idp.example.com" or "*.example.com"': (
+        'outbound_guard_hosts: eine Liste von Hostnamen wie "idp.example.com" oder "*.example.com"'
+    ),
+    (
+        "oidc_outbound_guard: the issuer {issuer!r} is no https address with a host name — a guarded "
+        "provider is reached over https only."
+    ): (
+        "oidc_outbound_guard: der Issuer {issuer!r} ist keine https-Adresse mit Hostnamen — ein bewachter "
+        "Provider wird nur über https erreicht."
+    ),
+    (
+        "ldap_outbound_guard: the directory {url!r} is reached over ldaps:// or ldap:// with "
+        "ldap_start_tls only, with a host name."
+    ): (
+        "ldap_outbound_guard: das Verzeichnis {url!r} wird nur über ldaps:// oder ldap:// mit "
+        "ldap_start_tls erreicht, mit Hostnamen."
+    ),
+    (
+        "ldap_outbound_guard with ldap_tls_verify=False: the guard verifies the directory's certificate "
+        "against its host name — set ldap_tls_verify=True (and ldap_tls_ca_file for an own CA)."
+    ): (
+        "ldap_outbound_guard mit ldap_tls_verify=False: der Wächter prüft das Zertifikat des Verzeichnisses "
+        "gegen seinen Hostnamen — setze ldap_tls_verify=True (und ldap_tls_ca_file für eine eigene CA)."
+    ),
     'passkey_related_origins: a list of origins like "https://login.example.org"': (
         'passkey_related_origins: eine Liste von Origins wie "https://login.example.org"'
     ),
