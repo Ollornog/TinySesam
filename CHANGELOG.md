@@ -4,6 +4,22 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.35.0] — 2026-12-04
+
+**No breaking change.** A 0.34.0 database opens and is raised once at the start: the store to schema 31 (additive,
+DPoP bindings), with `[tenants]` the hoster database to schema 3 (own providers per tenant). Passwords, TOTP secrets,
+API keys and the tenants' keys keep working. An older version refuses the raised files — keep the backup of the update
+until you are sure you stay. One thing you may notice: the nginx templates now pass the browser's `Host` and
+`X-Forwarded-Method` to the gate; copy them again if you run your own copy.
+
+Milestone M-4 sprints 3 and 4 and three upkeep sprints: export and restore of a tenant as an encrypted package through
+the hoster API, restores, key rotations and deletions of one tenant that never overlap across processes, tenant
+administrators who choose their sign-in in their own panel — with their own OIDC provider or LDAP directory when the
+hoster allows it, behind an outbound guard —, DPoP for service tokens (RFC 9449), one token-mode gate client for many
+tenant hosts (`token_hosts`), related origin requests for passkeys, and the modules split below their size limits.
+Who needs it: anyone running tenants (export/restore, own providers), and services that want their token bound to
+their key. Everything new is off until you switch it on.
+
 ### Changed
 - **What to set when the provider's session is shorter than the release period** (T-31): the README section "A
   release follows the provider" (en + de) and `docs/OPERATIONS.md` ("Managing federated identities") name the ways
