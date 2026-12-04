@@ -1944,6 +1944,18 @@ Anwendungen ohne Refresh-Token, einen unerreichbaren Provider und einen Client m
 dessen Refresh-Antwort den Gruppen-Claim nicht enthält. Das zählt, wenn die eigene Sitzung des
 Providers kürzer ist als die Freigabefrist — sonst endete der Umweg in dessen Anmeldemaske.
 
+**Ist die Sitzung des Providers kürzer als die Freigabefrist**, endet jeder Umweg in dessen Anmeldemaske, einmal je
+`revalidate_minutes`. Die Auswege, in dieser Reihenfolge: Der Provider gibt Refresh-Tokens aus (manche nur mit dem
+Scope `offline_access`; ein Client mit `allowed_groups` braucht zudem den Gruppen-Claim in der Refresh-Antwort); oder
+die eigene Sitzungsdauer des Providers wird mindestens auf `session_ttl_hours` angehoben (PocketID: „Session
+Duration“, Vorgabe 60 Minuten); oder man nimmt die Maske einmal je Frist hin. Die Nachprüfung abzuschalten (`0`) ist
+kein Ausweg: Ein Entzug wartet dann bis zum Ende der Sitzung. Die längere Provider-Sitzung hat einen Preis: Sie ist
+die zentrale Anmeldesitzung, gilt also länger für **jeden** Client des Providers, auch für Anwendungen ohne das Gate
+davor, und ein gestohlenes Provider-Cookie lebt länger. Der Widerruf bleibt unberührt — der Provider entscheidet
+weiter bei jedem Umweg und jedem Refresh. TinySesam sieht die Sitzungsdauer des Providers nicht (OIDC veröffentlicht
+keine), die Konfigurationsprüfung kann also nicht warnen; Anzeichen und was zu setzen ist: `docs/OPERATIONS.md`,
+„Managing federated identities“.
+
 Als Umgebungsvariablen (Gateway-Container):
 
 ```

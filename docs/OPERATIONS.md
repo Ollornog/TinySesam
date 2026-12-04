@@ -764,6 +764,17 @@ side and does not change:
   provider gone —, it ends (`oidc_unconfirmed` in the audit log). That is not a no from the
   provider: the API keys do not rest because of it. Price: if the provider is away for longer than the limit,
   all OIDC sessions are signed out afterwards. `0` = no limit.
+- **Provider session shorter than `oidc_revalidate_minutes`** (T-31). Symptom: with several clients, people see the
+  provider's login form once per release period although their TinySesam session is alive (the re-check of an
+  application takes a trip through the provider, and its session is gone). TinySesam cannot detect this up front:
+  OIDC publishes no session lifetime (the ID token's `exp` is the token's, not the session's), so neither the
+  configuration check nor the start warns. What to set, in this order: (1) refresh tokens — a successful refresh
+  exchange renews the client's release, so the trip does not happen (scope `offline_access` where the provider needs
+  it; with `allowed_groups` the refresh answer must carry the groups claim); (2) the provider's session lifetime at
+  least `session_ttl_hours` (PocketID: "session duration", default 60 minutes) — price: longer for every client of
+  the provider, including applications without the gate, and a stolen provider cookie lives longer; revocation is
+  unaffected, the provider still decides on every trip and refresh; (3) otherwise accept the form once per period.
+  `oidc_revalidate_minutes=0` is no remedy: a withdrawn group then counts only when the session ends.
 - **API keys follow the provider (finding 8).** For accounts with an OIDC binding a key is valid only as long as
   the provider backs the account: if it says no at 4a (also: removed from the allowed group),
   the keys rest immediately (`api_keys_dormant` in the audit log, rejection `idp_no`). And without confirmation
