@@ -160,11 +160,18 @@ jobs:
   # request changes code (`classify-code`, T-246): the suites without the extras, `tests/test_types.py` (mypy over
   # tinysesam/, installed here for it) and the fuzz suites in their short run ([test]: Hypothesis) — the three kinds of
   # red that reached only the closing pull request of S6. `full` runs the type check again with every extra installed.
-  minimal:
+  # Three legs since T-247 (`tests/run_all.py --shard K/3`; one leg took 9 to 10 minutes, the longest of the sprint
+  # lane); the required check `minimal` is their aggregate below, like `browser`.
+  minimal-suite:
+    name: minimal (${{ matrix.shard }}/3)
     needs: classify-code
     if: ${{ !cancelled() && needs.classify-code.outputs.nur_text != 'ja' }}
     timeout-minutes: 10
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -181,7 +188,29 @@ jobs:
       - name: Install (core only + httpx for the TestClient tool + the test group + mypy)
         run: pip install -e '.[test]' httpx setuptools wheel mypy
       - name: Tests (core / scrypt fallback, types, fuzz short run; passkey/OIDC suites are skipped)
-        run: python tests/run_all.py
+        run: python tests/run_all.py --shard "$SHARD/3"
+        env:
+          SHARD: ${{ matrix.shard }}
+
+  # Aggregate for the branch protection: the required check `minimal` (one job before T-247). Every leg must have passed;
+  # a skipped leg is green only in the sprint or text lane (`classify-code`).
+  minimal:
+    name: minimal
+    if: ${{ always() }}
+    needs: [classify-code, minimal-suite]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every job it needs succeeded (skipped only in the sprint or text lane)
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          LANE_ANSWER: ${{ needs.classify-code.outputs.nur_text }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "classify-code: nur_text=${LANE_ANSWER:-<empty>}"
+          printf '%s\n' "$NEEDS" | jq -e --arg lane "$LANE_ANSWER" \
+            'del(.["classify-code"]) | all(.[]; .result == "success" or ($lane == "ja" and .result == "skipped"))' > /dev/null
 
   # The pages in a real browser: console errors, widths, language switch, dark mode, login.
   # Without this job a design regression is only noticed by the user.

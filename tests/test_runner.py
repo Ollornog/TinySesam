@@ -16,6 +16,8 @@ G  the PACKAGE has no switch that weakens hashes — no environment variable, no
 H  the gate (`scripts/check.sh`) builds the website into a throwaway directory, not into `_site/`.
 I  every failed check is under `FAIL`, even if the output of the suite is long;
 J  every suite has its own throwaway directory (TMPDIR, HOME, XDG_*), which is gone afterwards.
+L  `--shard K/N` (T-247): the legs together run every suite exactly once, the long ones spread over the legs; a
+   broken value is an error, never a silent full run.
 """
 
 from __future__ import annotations
@@ -697,5 +699,39 @@ r.check(
     direct_d.returncode == 0 and seen_direct == "job done before close returned: False; connection: Connection",
     f"{seen_direct!r} {direct_d.stderr[-300:]}",
 )
+
+# ── L: legs of a matrix (`--shard K/N`, T-247) ─────────────────────────────────────────────────────
+all_suites = sorted(str(p) for p in (ROOT / "tests").glob("test_*.py"))
+for n in (1, 2, 3, 4):
+    legs = [run_all.shard(all_suites, k, n) for k in range(1, n + 1)]
+    dealt = [f for leg in legs for f in leg]
+    r.check(
+        f"L: {n} leg(s) together run every suite exactly once, each leg in list order",
+        sorted(dealt) == all_suites and len(dealt) == len(set(dealt)) and all(leg == sorted(leg) for leg in legs),
+        f"{len(dealt)} dealt, {len(set(dealt))} distinct, {len(all_suites)} suites",
+    )
+    present = [n_ for n_ in run_all.LONG_FIRST if str(ROOT / "tests" / n_) in all_suites]
+    heads = [next(k for k, leg in enumerate(legs) if str(ROOT / "tests" / name) in leg) for name in present[:n]]
+    r.check(f"L: the {n} longest suites land in {n} different legs", sorted(heads) == list(range(n)), f"{heads}")
+for value, parsed in (("1/3", (1, 3)), ("3/3", (3, 3)), ("1/1", (1, 1))):
+    r.check(f"L: --shard {value} reads as {parsed}", run_all.shard_parse(value) == parsed)
+leg_dir = Path(tempfile.mkdtemp(prefix="collect-l-"))
+leg_suites = [suite(leg_dir, f"test_l{i}.py", f"print('leg suite {i}')\n") for i in range(5)]
+execution_l = collect_run([*leg_suites, "--shard", "2/2"], 2)
+ran = [z.split()[1] for z in lines(execution_l) if z.startswith("  ok ")]
+r.check(
+    "L: --shard 2/2 runs exactly that leg and says so",
+    execution_l.returncode == 0
+    and ran == [os.path.basename(f) for f in run_all.shard(leg_suites, 2, 2)] == ["test_l1.py", "test_l3.py"]
+    and "▸ Shard 2/2: 2 of 5 suites" in lines(execution_l),
+    f"Exit {execution_l.returncode}: {lines(execution_l)}",
+)
+for broken in (["--shard", "0/3"], ["--shard", "4/3"], ["--shard", "two"], ["--shard", "1/"], ["--shard"]):
+    execution_b = collect_run([leg_suites[0], *broken], 2)
+    r.check(
+        f"L: {' '.join(broken)} aborts instead of running everything",
+        execution_b.returncode == 2 and "--shard" in execution_b.stderr and " ok " not in execution_b.stdout,
+        f"Exit {execution_b.returncode}: {execution_b.stdout[-200:]} {execution_b.stderr[-200:]}",
+    )
 
 sys.exit(r.done())

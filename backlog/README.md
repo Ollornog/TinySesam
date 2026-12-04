@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 16/16 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 143/156 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 144/156 erledigt
 
 ## Aufgaben
 
@@ -259,7 +259,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-244](T-244-key-rotation-and-restore-of-one-tenant-never-overl.md)** Key rotation and restore of one tenant never overlap across processes · M-7
 * ☑ **[T-245](T-245-own-provider-form-in-the-tenant-s-sign-in-tab-and.md)** Own-provider form in the tenant's Sign-in tab and the switch in the hoster panel · M-7
 * ☑ **[T-246](T-246-sprint-lane-runs-mypy-the-minimal-install-and-the.md)** Sprint lane runs mypy, the minimal install and the fuzz suites · M-7
-* ☐ **[T-247](T-247-shard-the-minimal-job-so-the-sprint-lane-stays-fast.md)** Shard the minimal job so the sprint lane stays fast · M-7
+* ☑ **[T-247](T-247-shard-the-minimal-job-so-the-sprint-lane-stays-fast.md)** Shard the minimal job so the sprint lane stays fast · M-7
 * ☐ **[T-248](T-248-pre-push-runs-the-pinned-ruff-when-none-is-on-path.md)** Pre-push runs the pinned ruff when none is on PATH · M-7
 * ☑ **[T-249](T-249-account-page-names-the-application-behind-an-own-ev.md)** The holder's account page names the application behind an own event · M-7
 * ☑ **[T-250](T-250-report-that-a-confirmed-application-action-was-carr.md)** Report that a confirmed application action was carried out · M-7

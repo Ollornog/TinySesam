@@ -51,7 +51,8 @@ Spezifikation `spec/` oder den Workflow eines Clients ändert, fährt die Jobs d
 das Dockerfile eines Abbilds oder eine Docker-Suite ändert, fährt `gate-caddy` (Klassifizierer `classify-docker`, Bereich
 `docker`); und ein Sprint-Pull-Request, der mehr als Text ändert, fährt `minimal` (Klassifizierer `classify-code`,
 Bereich `code`, T-246): die Suiten ohne Extras, die Typprüfung `tests/test_types.py` (mypy) und die Fuzz-Suiten im
-Kurzlauf. `tests/test_ci_aggregate.py` hält jeden Workflow daran.
+Kurzlauf, in drei Teilläufen (`tests/run_all.py --shard K/3`, T-247) unter der einen Pflichtprüfung `minimal`.
+`tests/test_ci_aggregate.py` hält jeden Workflow daran.
 
 ```bash
 git switch -c meine-aenderung

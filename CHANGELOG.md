@@ -4,6 +4,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **The CI job `minimal` runs as three legs** (T-247): since T-246 it ran in the sprint lane of every pull request with
+  code and took 9 to 10 minutes, the lane's longest job. `tests/run_all.py --shard K/N` runs leg K of N — the suites
+  dealt out in turn, the long ones first (`LONG_FIRST`, measured again), so the legs together run every suite once;
+  a broken value is an error, never a full run. The required check `minimal` is now the legs' aggregate, like
+  `browser`; `tests/test_ci_aggregate.py` holds the matrix, the shard count and the aggregate's script to it.
+
 ### Fixed
 - **A fresh installation works again: `opentelemetry-api` 1.46.0 is excluded** (T-257): released on 2026-12-04, it
   takes one positional argument in `get_logger`, while FastAPI 0.165.x passes three — every request of every FastAPI

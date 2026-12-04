@@ -51,7 +51,8 @@ or a browser suite runs the browser job (its own classifier `classify-browser`, 
 `deploy/`, an image's Dockerfile or a Docker suite (`test_quickstart`, `test_proxies`, `test_saml_image`,
 `test_gate_caddy`) runs `gate-caddy` (classifier `classify-docker`, scope `docker`), any other leaves it skipped; and a
 sprint pull request that changes anything but text runs `minimal` (classifier `classify-code`, scope `code`, T-246): the
-suites without the extras, the type check `tests/test_types.py` (mypy) and the fuzz suites in their short run.
+suites without the extras, the type check `tests/test_types.py` (mypy) and the fuzz suites in their short run, as three
+legs (`tests/run_all.py --shard K/3`, T-247) under the one required check `minimal`.
 `tests/test_ci_aggregate.py` holds every workflow to it. CodeQL runs in the sprint lane too, for Python and
 JavaScript, without uploading: the job `sprint` of `codeql.yml` compares its findings with `main`'s analyses
 (`scripts/_codeql_sprint.py`) and is red on a finding the sprint adds, never on one already on `main`

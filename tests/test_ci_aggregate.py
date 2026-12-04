@@ -47,6 +47,9 @@ GATE = "${{ !cancelled() && needs.classify.outputs.nur_text != 'ja'"
 # The browser suites have a classifier of their own in ci.yml (scope `browser` of scripts/_client_scope.sh), and since
 # T-107 an aggregate of their own: the required check `browser` over the matrix `browser-suite`.
 BROWSER_AGG = {"ci.yml": "browser"}
+# T-247: the core install runs as three legs too (`minimal-suite`, `tests/run_all.py --shard K/3`); the required check
+# `minimal` is their aggregate, with the answer of `classify-code`.
+MINIMAL_AGG = {"ci.yml": "minimal"}
 BROWSER_GATE = "${{ !cancelled() && needs.classify-browser.outputs.nur_text != 'ja' }}"
 # The Docker suites (job `gate-caddy`) have a classifier of their own too (T-205, scope `docker`).
 DOCKER_GATE = "${{ !cancelled() && needs.classify-docker.outputs.nur_text != 'ja' }}"
@@ -157,6 +160,74 @@ assert (
 print("  ci.yml: `browser` aggregates the matrix browser-suite (classify-browser), runs always(), the same script")
 
 
+def minimal_problems(jobs) -> list:
+    """What keeps the required check `minimal` from standing for every suite of the core install (T-247) — [] when its
+    aggregate needs the legs and `classify-code`, runs always() with the same script, and the legs together run every
+    suite once: a matrix `shard: [1, …, N]` without fail-fast, each leg `tests/run_all.py --shard "$SHARD/N"`."""
+    problems = []
+    agg, legs = jobs.get("minimal", ""), jobs.get("minimal-suite", "")
+    if needs_of(agg) != ["classify-code", "minimal-suite"]:
+        problems.append(f"minimal: needs {needs_of(agg)}")
+    if not re.search(r"^    if: \$\{\{ always\(\) \}\}\s*$", agg, re.M):
+        problems.append("minimal: without always() a failed leg leaves it skipped")
+    if not re.search(r"^    name: minimal\s*$", agg, re.M) or "continue-on-error" in agg:
+        problems.append("minimal: the check name")
+    if "LANE_ANSWER: ${{ needs.classify-code.outputs.nur_text }}" not in agg:
+        problems.append("minimal: LANE_ANSWER of classify-code")
+    else:
+        got = step_script(agg, "Every job it needs succeeded")
+        want = (
+            script.replace("del(.classify)", 'del(.["classify-code"])')
+            .replace('echo "classify: nur_text', 'echo "classify-code: nur_text')
+            .rstrip()
+        )
+        if got[1] != env_names or got[0].rstrip() != want:
+            problems.append("minimal: the aggregate's step differs")
+    if "fail-fast: false" not in legs:
+        problems.append("minimal-suite: a matrix whose legs all run")
+    m = re.search(r"^        shard: \[([0-9, ]+)\]\s*$", legs, re.M)
+    shards = [int(x) for x in m.group(1).split(",")] if m else []
+    if not shards or shards != list(range(1, len(shards) + 1)):
+        problems.append(f"minimal-suite: the matrix `shard` must be 1 … N, is {shards}")
+    runs = re.findall(r"python tests/run_all\.py[^\n]*", without_comments(legs))
+    if runs != [f'python tests/run_all.py --shard "$SHARD/{len(shards)}"']:
+        problems.append(f"minimal-suite: each leg runs its shard of {len(shards)}: {runs}")
+    if "SHARD: ${{ matrix.shard }}" not in legs:
+        problems.append("minimal-suite: SHARD is not the leg's number")
+    return problems
+
+
+assert minimal_problems(_ci_jobs) == [], minimal_problems(_ci_jobs)
+for _what, _mutant in (
+    ("a leg left out of the aggregate", {**_ci_jobs, "minimal": _ci_jobs["minimal"].replace(", minimal-suite]", "]")}),
+    ("aggregate without always()", {**_ci_jobs, "minimal": _ci_jobs["minimal"].replace("always()", "success()")}),
+    (
+        "skipped counted green in every lane",
+        {**_ci_jobs, "minimal": _ci_jobs["minimal"].replace('($lane == "ja" and ', "(")},
+    ),
+    (
+        "a leg missing from the matrix",
+        {**_ci_jobs, "minimal-suite": _ci_jobs["minimal-suite"].replace("[1, 2, 3]", "[1, 2]")},
+    ),
+    (
+        "legs that stop each other",
+        {**_ci_jobs, "minimal-suite": _ci_jobs["minimal-suite"].replace("fail-fast: false", "fail-fast: true")},
+    ),
+    (
+        "every leg runs everything",
+        {**_ci_jobs, "minimal-suite": _ci_jobs["minimal-suite"].replace(' --shard "$SHARD/3"', "")},
+    ),
+    (
+        "a shard count that is not the matrix",
+        {**_ci_jobs, "minimal-suite": _ci_jobs["minimal-suite"].replace("$SHARD/3", "$SHARD/4")},
+    ),
+):
+    assert minimal_problems(_mutant), f"self-probe {_what}: passed"
+print(
+    "  ci.yml: `minimal` aggregates the legs minimal-suite (classify-code), each leg its shard; self-probes (7) caught"
+)
+
+
 def verdict(results, lane):
     needs = {k: {"result": v, "outputs": {}} for k, v in results.items()}
     run = subprocess.run(
@@ -203,7 +274,7 @@ for wf, exempt in LANE.items():
             browser_gated
         )
         assert docker_gated == {"gate-caddy"} and needs_of(jobs["gate-caddy"]) == ["classify-docker"], docker_gated
-        assert code_gated == {"minimal"} and needs_of(jobs["minimal"]) == ["classify-code"], code_gated
+        assert code_gated == {"minimal-suite"} and needs_of(jobs["minimal-suite"]) == ["classify-code"], code_gated
     else:
         assert not browser_gated and "classify-browser" not in jobs, f"{wf}: classify-browser belongs to ci.yml"
         assert not docker_gated and "classify-docker" not in jobs, f"{wf}: classify-docker belongs to ci.yml"
@@ -222,7 +293,7 @@ for wf, exempt in LANE.items():
         for j, t in jobs.items():
             if (
                 j in follows
-                or j in (*CLASSIFIERS, agg, BROWSER_AGG.get(wf))
+                or j in (*CLASSIFIERS, agg, BROWSER_AGG.get(wf), MINIMAL_AGG.get(wf))
                 or j in exempt
                 or j in browser_gated
                 or j in docker_gated
@@ -242,7 +313,7 @@ for wf, exempt in LANE.items():
     rest = sorted(
         set(jobs)
         - follows
-        - {*CLASSIFIERS, agg, BROWSER_AGG.get(wf)}
+        - {*CLASSIFIERS, agg, BROWSER_AGG.get(wf), MINIMAL_AGG.get(wf)}
         - set(exempt)
         - browser_gated
         - docker_gated
@@ -574,7 +645,9 @@ answer, log = classify("main", {"tinysesam/store.py": "x\n"})
 assert answer == "", f"code: code into main (the closing pull request) runs minimal: {answer!r} {log!r}"
 # What `minimal` runs in the lane is what its install brings: mypy for tests/test_types.py, the group [test] (Hypothesis)
 # for the fuzz suites — without either they skip, and a skip is no green.
-_minimal_install = [z for z in without_comments(jobs_of(texts["ci.yml"])["minimal"]).splitlines() if "pip install" in z]
+_minimal_install = [
+    z for z in without_comments(jobs_of(texts["ci.yml"])["minimal-suite"]).splitlines() if "pip install" in z
+]
 assert len(_minimal_install) == 1, f"minimal: {len(_minimal_install)} install lines, expected 1 — adjust guard"
 assert re.search(r"pip install -e '\.\[test\]'", _minimal_install[0]) and re.search(r"\bmypy\b", _minimal_install[0]), (
     f"minimal: must install the group [test] and mypy, or the fuzz suites and the type check skip: {_minimal_install[0]}"
