@@ -2110,9 +2110,10 @@ import tomllib as _toml  # noqa: E402
 
 _proj = _toml.loads(read("pyproject.toml"))["project"]
 _requires = list(_proj["dependencies"]) + list(_proj["optional-dependencies"]["gateway"])
-# A requirement is a lower bound, optionally with the exclusion of one broken release (`>=X,!=Y`, T-257: opentelemetry-api
-# 1.46.0 breaks FastAPI). Never an exclusion alone: without a floor the lowest resolution of the audit takes the oldest
-# release there is (opentelemetry-api 1.0.0, two CVEs — the closing PR of S8 was red on it). The image's pin keeps both.
+# A requirement is a lower bound, optionally with the exclusion of one broken release (`>=X,!=Y`; T-257 used it for
+# opentelemetry-api 1.46.0 until 1.46.1). Never an exclusion alone: without a floor the lowest resolution of the audit
+# takes the oldest release there is (opentelemetry-api 1.0.0, two CVEs — the closing PR of S8 was red on it). The image's
+# pin keeps both.
 _REQ = re.compile(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*>=\s*([0-9.]+)(?:\s*,\s*!=\s*([0-9.]+))?$")
 for _req in _requires:
     _m = _REQ.match(_req)
