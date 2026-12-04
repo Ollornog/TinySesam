@@ -14,6 +14,8 @@ comes by session cookie; a customer tenant `acme` holds accounts whose names mus
   P4 (T-243) acme's own sign-in choice in the panel's dialog — its methods and its directory, never the secret; Cancel
      changes nothing; with a confirmation gone stale OK leads to the confirmation page and nothing changes; fresh, OK sets
      acme back to the configured sign-in (event `tenant.sign_in` by `panel:hana`), and the dialog then says so.
+  P5 (T-245) the switch for acme's own providers: Cancel changes nothing, OK allows them (a word in the row, not a
+     colour), OK again takes them back; the events name the hoster administrator.
 
 Skipped without Chrome, `websockets` or `uvicorn`. `TINYSESAM_SCREENSHOTS=<dir>` keeps a screenshot of every state.
 """
@@ -176,6 +178,35 @@ async def choice_part(p: Page, console_before: int, failed_before: int) -> None:
     )
 
 
+async def own_part(p: Page, console_before: int, failed_before: int) -> None:
+    """P5 — T-245: the switch for acme's own providers."""
+    badge = f"{row('acme')}.querySelector('td.signin .badge.own')"
+    await p.go(HOSTER + "/auth/hoster", ROWS)
+    assert await p.js(f"!{badge}"), "own providers shown before they are allowed"
+    await click(p, "acme", "own")
+    await p.until(f"!!{DIALOG}", "no question for the own providers")
+    assert "public addresses" in await p.js(f"{DIALOG}.innerText")
+    await p.answer(ok=False)
+    assert tenants.get_tenant_sign_in("acme")["own_providers"] is False, "Cancel allowed them"
+    await click(p, "acme", "own")
+    await p.answer()
+    await p.until(f"{badge}?.textContent==='own providers'", "the row does not say own providers")
+    assert tenants.get_tenant_sign_in("acme")["own_providers"] is True
+    await click(p, "acme", "own")
+    await p.until(f"!!{DIALOG}&&{DIALOG}.innerText.includes('Take back')", "no question to take them back")
+    await p.answer()
+    await p.until(f"!{badge}", "still shown after taking them back")
+    assert tenants.get_tenant_sign_in("acme")["own_providers"] is False
+    actors = {e["actor"] for e in tenants.tenant_events(after=0, limit=1000) if e["event"] == "tenant.own_providers"}
+    assert actors == {"panel:hana"}, actors
+    assert await p.js("window.__sysdlg") == 0, "a system dialog was called"
+    await clean(p, "the panel after the switch", console_before, failed_before)
+    ok(
+        "P5 (T-245) acme's own providers: Cancel changes nothing, OK allows them (the row says so in words), OK again "
+        "takes them back; the events name panel:hana"
+    )
+
+
 async def main_part(p: Page) -> None:
     console_before, failed_before = len(p.console), len(p.failed)
     await p.switch_account(dict(name=COOKIE, value=TOKEN, domain="hoster.example.test", path="/"))
@@ -291,6 +322,7 @@ async def main_part(p: Page) -> None:
     )
 
     await choice_part(p, console_before, failed_before)
+    await own_part(p, console_before, failed_before)
 
     # P3 — the hoster session does not open a tenant
     await p.switch_account(dict(name=COOKIE, value=TOKEN, domain="acme.example.test", path="/"))

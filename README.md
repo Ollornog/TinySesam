@@ -1978,7 +1978,8 @@ own OIDC provider or LDAP directory, the secret encrypted with the tenant's key)
 (T-174); a tenant's administrators choose its methods in the tab "Sign-in" of its admin panel (T-187), and their own
 provider when the hoster lets them with `Tenants.set_tenant_own_providers` — every connection to it then passes the
 outbound guard: only public addresses, connected to exactly the checked one, TLS against the host name (T-239,
-`SECURITY.md`). With `hoster_host` the hoster's administrators — administrators of the tenant
+`SECURITY.md`); the tab has a form for that provider, its secret only as set or not set, and the hoster panel a switch
+per tenant (T-245). With `hoster_host` the hoster's administrators — administrators of the tenant
 `hoster`, the first one from `tinysesam tenants admin` — manage the tenants in the browser at `/auth/hoster` on that
 host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"); the
 panel also shows a tenant's own sign-in choice and, after a fresh confirmation, sets it back to the configured sign-in —

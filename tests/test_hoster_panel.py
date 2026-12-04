@@ -8,6 +8,8 @@ What it proves:
   accounts), counted right — never a username, address or audit row of a tenant;
 - create, rename, state, host names, quotas, the allowed sign-in methods (T-188, the hoster API's check) and delete
   through the panel, with their refusals; the events name the administrator (`panel:<name>`);
+- the switch for a tenant's own providers (T-245): allowing them wants a fresh confirmation, taking them back none;
+  only a boolean; event `tenant.own_providers` with `panel:<name>`; the list carries `own_providers`;
 - a tenant's own sign-in choice (T-243): shown (its provider without the secret) and set back to the configured sign-in
   only by a hoster administrator with CSRF and a fresh confirmation (a stale session: 403 with the way to the
   confirmation page, nothing changed); event `tenant.sign_in` with `panel:<name>`;
@@ -171,7 +173,8 @@ def panel_vectors(asgi, tenants, label, make=factory):
     assert listing.status_code == 200 and listing.headers["cache-control"] == "no-store"
     rows = {t["id"]: t for t in listing.json()["tenants"]}
     assert set(rows) == {"acme", "hoster", "main"} and listing.json()["total"] == 3, rows
-    assert all(set(t) == FIELDS | {"accounts", "services"} for t in rows.values()), rows
+    assert all(set(t) == FIELDS | {"accounts", "services", "own_providers"} for t in rows.values()), rows
+    assert rows["acme"]["own_providers"] is False, rows["acme"]
     assert (rows["acme"]["accounts"], rows["acme"]["services"]) == (2, 1), rows["acme"]
     assert (rows["hoster"]["accounts"], rows["hoster"]["services"]) == (2, 1), rows["hoster"]
     for secret in ("ann-secret", "bob-secret", "svc-secret", "probe_row_secret", "detail-secret", "nils"):
@@ -184,6 +187,7 @@ def panel_vectors(asgi, tenants, label, make=factory):
         API + "/{tenant_id}",
         API + "/{tenant_id}/hosts",
         API + "/{tenant_id}/name",
+        API + "/{tenant_id}/own_providers",
         API + "/{tenant_id}/quotas",
         API + "/{tenant_id}/sign_in",
         API + "/{tenant_id}/sign_in_methods",
@@ -293,6 +297,40 @@ def panel_vectors(asgi, tenants, label, make=factory):
         f"{label}: a tenant's own sign-in choice (T-243) — shown with its directory, set back to the configured "
         "sign-in only by the hoster administrator with CSRF and a fresh confirmation (stale: 403 to the confirmation "
         "page, nothing changed; a person, a key: 403); event tenant.sign_in by panel:hana"
+    )
+
+    # --- T-245: the switch for a tenant's own providers
+    own = API + "/acme/own_providers"
+    for body, status in (({"own_providers": "yes"}, 400), ({}, 400), ({"own_providers": True}, 200)):
+        r = hana.put(own, json=body, headers=csrf)
+        assert r.status_code == status, (label, body, r.status_code, r.text[:200])
+    assert r.json()["own_providers"] is True and tenants.get_tenant_sign_in("acme")["own_providers"] is True
+    assert hana.get(API).json()["tenants"][0]["own_providers"] is True
+    r = hana.put(API + "/nope/own_providers", json={"own_providers": False}, headers=csrf)
+    assert r.status_code == 404, (label, r.status_code)
+    r = nils.put(own, json={"own_providers": False}, headers={"X-CSRF-Token": csrf_of(nils, csrf_name)})
+    assert r.status_code == 403 and tenants.get_tenant_sign_in("acme")["own_providers"] is True, r.status_code
+    with tenants.open("hoster") as h:  # stale again: taking back needs no confirmation, allowing does
+        h.store._exec(
+            "UPDATE session SET mfa_at = mfa_at - 36000, created_at = created_at - 36000 WHERE user_id = ?",
+            (h.find_user("hana")["id"],),
+        )
+    r = hana.put(own, json={"own_providers": False}, headers=csrf)
+    if label.startswith("library"):  # no step-up in front of the panel there: only the switch's own bolt decides
+        assert r.status_code == 200 and r.json()["own_providers"] is False, (label, r.status_code, r.text[:200])
+        r = hana.put(own, json={"own_providers": True}, headers=csrf)
+        assert r.status_code == 403 and r.headers.get("x-tinysesam-reauth"), (label, r.status_code)
+        assert tenants.get_tenant_sign_in("acme")["own_providers"] is False, "allowed without a fresh confirmation"
+    hana = signed_in(asgi, "hoster.example.com", "hana")
+    hana.get(PANEL)
+    csrf = {"X-CSRF-Token": csrf_of(hana, csrf_name)}
+    r = hana.put(own, json={"own_providers": False}, headers=csrf)
+    assert r.status_code == 200 and r.json()["own_providers"] is False, (label, r.status_code)
+    switched = [e for e in tenants.tenant_events(after=0, limit=1000) if e["event"] == "tenant.own_providers"]
+    assert switched and {e["actor"] for e in switched} == {"panel:hana"}, switched
+    ok(
+        f"{label}: the switch for acme's own providers (T-245) — only a boolean, allowing wants a fresh confirmation, "
+        "taking back none, a person 403; listed as own_providers; events by panel:hana"
     )
 
     # --- a hoster session on every route of a tenant
