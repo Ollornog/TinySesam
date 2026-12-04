@@ -5,6 +5,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- **A key rotation and a restore of one tenant never overlap** (T-244): a key rotation (`rotate_tenant_key`, the
+  hoster API's `key/rotate`, `tinysesam keys rotate|retire --tenant`) held only the locks of its own process — beside a
+  restore in another process it could write its keys over the restore's and leave the tenant with keys its file was
+  not written with. Rotation, retirement and `delete_tenant` now take the restore's lock across processes (`<db>.lock`,
+  `_tenant_files.tenant_lock`); the second change is refused as `in_use` (409, exit 1). A restore or rotation that
+  waited behind a deletion finds no tenant (404, exit 1) instead of writing a copy, a marker or keys back; a deletion
+  also removes the copy and marker a stopped restore left. `tests/test_tenant_lock_concurrent.py` holds each change
+  in one process while the other runs in a second one, both ways round, and races a rotation against a restore.
 - **Two restores of one tenant never overlap** (T-242): two restores of the same tenant at once — two processes through
   `restore_tenant`, or `tinysesam tenants restore` while the hoster API restored — shared the copy beside the file and
   the marker of T-240: the second overwrote the first one's copy (or a starting process rolled a running restore back)

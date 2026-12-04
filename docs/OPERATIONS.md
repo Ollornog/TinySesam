@@ -1375,8 +1375,11 @@ next `tenants restore`) finishes what a stop left: before the rename back to the
 an exclusive lock on `<db>.lock` across processes (the operating system's file lock — a process that dies releases it;
 the empty file stays beside the database and goes with the tenant), so a second restore — another worker, or the
 command line while the hoster API restores — is refused as `in_use` (409 over the hoster API, exit 1 on the command
-line) and a start that finds a restore running leaves it to that process. On the command line, with the configuration
-of the service:
+line) and a start that finds a restore running leaves it to that process. **The same lock holds every other change of
+a tenant's file and keys** (T-244): a key rotation (`rotate_tenant_key`, the hoster API's `key/rotate`, `tinysesam keys
+rotate|retire --tenant`) and `delete_tenant` — whichever comes second is refused as `in_use`, so a rotation never writes
+its keys over a restore's. A restore or rotation that waited behind a deletion finds no tenant (404 over the hoster API,
+exit 1 on the command line) and writes nothing back. On the command line, with the configuration of the service:
 
 ```bash
 tinysesam tenants list    --config /etc/tinysesam/server.toml                      # ID, state, host names

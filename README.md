@@ -1970,7 +1970,8 @@ as a single-tenant backup, `Tenants.restore_tenant` takes it back into the same 
 (on the command line: `tinysesam tenants list|export|restore`). `Tenants.rotate_tenant_key` gives a tenant a new key
 for its secrets at rest and retires the old one (on the command line: `tinysesam keys rotate|reencrypt|retire
 --tenant`, T-185; for hosting panels the hoster API `POST /auth/hoster/api/tenants/{id}/key/rotate`, T-206) — also with several processes on one hoster database, which write with the new key at once (T-204)
-and write a value again that raced the rotation (B-31). The reserved tenants `main` and `hoster`
+and write a value again that raced the rotation (B-31); a rotation, a restore and a deletion of the same tenant never
+overlap across processes — the second is refused as `in_use` (T-242, T-244). The reserved tenants `main` and `hoster`
 cannot be deleted and stay active. Each tenant signs in its own way within what the hoster allows:
 `Tenants.set_tenant_sign_in_methods` (the hoster's list), `Tenants.set_tenant_sign_in` (the tenant's methods and its
 own OIDC provider or LDAP directory, the secret encrypted with the tenant's key) and `Tenants.get_tenant_sign_in`
@@ -3649,7 +3650,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**205 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**206 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

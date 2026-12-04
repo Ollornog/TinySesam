@@ -209,47 +209,58 @@ def key_step(a, store) -> dict:
     database — the command line prints the outcome. Rotate adds the new key (the old one stays previous): `{"kid",
     "previous"}`; retire removes the previous keys (`--kid`: only these) nothing needs: `{"unknown", "previous",
     "retired", "refusals"}`. The same steps as for the instance key, with a restart and `keys reencrypt --tenant` in
-    between; each is an audit line in the tenant's file, a rotation also an event of the hoster database."""
+    between; each is an audit line in the tenant's file, a rotation also an event of the hoster database. Refused as
+    `in_use` while another process restores, rotates or deletes the tenant (T-244)."""
     from ._hoster_store import HosterStore
 
     cfg = load_config(a.config)
     instance = instance_vault(cfg.db_path, cfg.secrets_key_file)
     hoster = HosterStore(settings(cfg)[0])
     try:
-        if a.action == "rotate":
-            ring = add_key(hoster, instance, a.tenant)
-            store.audit_log(
-                "key_rotated", None, None, f"purpose=vault kid={ring.active.kid} tenant={a.tenant} source=cli"
-            )
-            hoster.add_event("tenant.key_rotated", a.tenant, "cli", {"kid": ring.active.kid})
-            return {"kid": ring.active.kid, "previous": ring.previous[0].kid}
-        ring = ring_of(instance, a.tenant, hoster.wrapped_keys(a.tenant))
-        unknown = sorted(set(a.kid) - {k.kid for k in ring.previous})
-        if unknown or not ring.previous:
-            return {"unknown": unknown, "previous": bool(ring.previous), "retired": [], "refusals": []}
-        retired, refusals = retire_keys(hoster, instance, a.db, a.tenant, a.kid)
-        for kid in retired:
-            store.audit_log("key_retired", None, None, f"purpose=vault kid={kid} tenant={a.tenant} source=cli")
-        return {"unknown": [], "previous": True, "retired": retired, "refusals": refusals}
+        # T-244: never beside a restore, rotation or deletion of the tenant in another process.
+        with tenant_lock(a.db, a.tenant, hoster):
+            return _key_step(a, store, hoster, instance)
     finally:
         hoster.close()
+
+
+def _key_step(a, store, hoster, instance) -> dict:
+    """`key_step` under the tenant's lock."""
+    if a.action == "rotate":
+        ring = add_key(hoster, instance, a.tenant)
+        store.audit_log("key_rotated", None, None, f"purpose=vault kid={ring.active.kid} tenant={a.tenant} source=cli")
+        hoster.add_event("tenant.key_rotated", a.tenant, "cli", {"kid": ring.active.kid})
+        return {"kid": ring.active.kid, "previous": ring.previous[0].kid}
+    ring = ring_of(instance, a.tenant, hoster.wrapped_keys(a.tenant))
+    unknown = sorted(set(a.kid) - {k.kid for k in ring.previous})
+    if unknown or not ring.previous:
+        return {"unknown": unknown, "previous": bool(ring.previous), "retired": [], "refusals": []}
+    retired, refusals = retire_keys(hoster, instance, a.db, a.tenant, a.kid)
+    for kid in retired:
+        store.audit_log("key_retired", None, None, f"purpose=vault kid={kid} tenant={a.tenant} source=cli")
+    return {"unknown": [], "previous": True, "retired": retired, "refusals": refusals}
 
 
 #: The suffixes of a restore in progress beside a tenant's file (T-240): the copy waiting for its rename and the marker
 #: that names the keys before and after.
 RESTORE_COPY = ".restore-new"
 RESTORE_MARK = ".restore-mark"
-#: The lock of a tenant's restore across processes (T-242): `<db>.lock`, kept beside the file.
+#: The lock of a tenant's file and keys across processes (T-242, T-244): `<db>.lock`, kept beside the file.
 RESTORE_LOCK = ".lock"
 
 
 @contextlib.contextmanager
-def restore_lock(db: str, tenant_id: str) -> Iterator[None]:
-    """Hold the restore of one tenant exclusive across processes (T-242) — the library's `restore_tenant`, the hoster
-    API and the command line take it, and the start's `recover` too. Two restores used to share the copy and the marker:
-    the second overwrote the first one's copy and left the tenant with the keys of the other package. A second one is
-    refused as `in_use` at once. The lock is the operating system's on an open file (`flock`, `msvcrt.locking`): a
-    process that dies releases it, the empty file stays."""
+def tenant_lock(db: str, tenant_id: str, hoster=None) -> Iterator[None]:
+    """Hold every change of one tenant's file and keys exclusive across processes — a restore (T-242: the library's
+    `restore_tenant`, the hoster API, the command line and the start's `recover`), a key rotation and a retirement of
+    keys (T-244: `rotate_tenant_key`, the hoster API's `key/rotate`, `tinysesam keys rotate|retire --tenant`) and the
+    deletion of the tenant. Two of them used to interleave: two restores shared the copy and the marker, and a rotation
+    beside a restore wrote its keys over the restore's — either way the tenant was left with keys its file was not
+    written with. A second one is refused as `in_use` at once. `hoster`: the tenant (not `main`) must still be in the
+    hoster database once the lock is held (`KeyError` otherwise) — a deletion in another process may have ended just
+    before.
+    The lock is the operating system's on an open file (`flock`, `msvcrt.locking`): a process that dies releases it,
+    the empty file stays."""
     fd = os.open(db + RESTORE_LOCK, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         try:
@@ -263,8 +274,12 @@ def restore_lock(db: str, tenant_id: str) -> Iterator[None]:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise Refused(
-                "in_use", f"another restore of the tenant {tenant_id!r} is running — ask again when it ended"
+                "in_use",
+                f"another restore, key change or deletion of the tenant {tenant_id!r} is running — ask again when it "
+                "ended",
             ) from None
+        if hoster is not None and tenant_id != MAIN and hoster.tenant(tenant_id) is None:  # `main` is never deleted
+            raise KeyError(tenant_id)
         yield
     finally:
         os.close(fd)  # closing the file releases the lock
@@ -506,7 +521,7 @@ def run(argv: list, prog: str = "tinysesam tenants", passwd=None) -> int:
         hoster = HosterStore(hoster_db)
         try:
             instance = instance_vault(cfg.db_path, cfg.secrets_key_file)
-            with restore_lock(db, a.tenant):  # never beside another restore of the tenant (T-242)
+            with tenant_lock(db, a.tenant, hoster):  # never beside another change of the tenant (T-242, T-244)
                 recover(hoster, instance, db, a.tenant)  # a restore a stop left behind first (T-240)
                 restore_steps(hoster, instance, a.source, db, a.tenant, new_ring)
             hoster.add_event("tenant.restored", a.tenant, "cli", found)
@@ -517,7 +532,10 @@ def run(argv: list, prog: str = "tinysesam tenants", passwd=None) -> int:
             "service again."
         )
         return 0
-    except (ConfigError, Refused, KeyError, OSError) as e:
+    except KeyError as e:  # deleted by another process while this one waited (T-244)
+        print(f"No tenant {e.args[0]!r} any more — deleted meanwhile.", file=sys.stderr)
+        return 1
+    except (ConfigError, Refused, OSError) as e:
         print(str(e), file=sys.stderr)
         return 1
 
