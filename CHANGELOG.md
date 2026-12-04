@@ -30,6 +30,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **Related origin requests for passkeys** (T-191, WebAuthn Level 3): `passkey_related_origins` (tier B) lists https
+  origins of another domain that use the passkeys of `rp_id`; TinySesam serves them at `GET /.well-known/webauthn`
+  (`{"origins": […]}`, 404 without any) and accepts them in every passkey ceremony. With tenants an alias host of
+  another domain is listed automatically on the tenant's primary host (https only), so it signs in with the tenant's
+  passkeys in Chrome/Edge 128+ and Safari 18+. The configuration check refuses http, a path, an origin under `rp_id`
+  or one twice, and warns beyond five origins (a browser takes at most five registrable domains). The passkey rules of
+  the configuration check (`rp_id`, `origin`, related origins) moved to `tinysesam/_config_check_passkey.py`:
+  `config_check.py` had reached the limit of 2,000 lines.
 - **One token-mode gate client for many tenant hosts** (T-199): `token_hosts` — host → `{issuer, audience}` — instead
   of one `issuer` and `audience`, in all five gate clients (Python `token_hosts`, Go `Config.TokenHosts`, Rust
   `TokenConfig::per_host`, JS `tokenHosts`, PHP `tokenHosts:`). It needs the tenant mapping with exactly the same hosts

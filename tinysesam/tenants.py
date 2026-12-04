@@ -302,14 +302,18 @@ class Tenants:
             return dataclasses.replace(cfg, tenants={})
         base = tenant_base_url(self.cfg.base_url, hosts[0])
         port = urlsplit(base).port
-        # Passkeys (T-175): the RP ID is the primary host on every host of the tenant; an alias counts as a passkey
-        # origin only under the primary host's domain (`sso.acme.example.com` for `acme.example.com`) — a browser
-        # refuses the RP ID on an origin of another domain, so such an alias signs in by the other methods.
-        origins = [
-            f"{urlsplit(base).scheme}://{h}" + (f":{port}" if port else "")
-            for h in hosts
-            if h == hosts[0] or h.endswith("." + hosts[0])
-        ]
+        # Passkeys (T-175): the RP ID is the primary host on every host of the tenant; an alias under the primary
+        # host's domain (`sso.acme.example.com` for `acme.example.com`) is a passkey origin. An alias of another domain
+        # is a related origin (T-191, WebAuthn L3): the tenant's `/.well-known/webauthn` on its primary host names it,
+        # and a browser that supports related origin requests lets it use the tenant's passkeys — over https only.
+        scheme = urlsplit(base).scheme
+        origins, related = [], []
+        for h in hosts:
+            o = f"{scheme}://{h}" + (f":{port}" if port else "")
+            if h == hosts[0] or h.endswith("." + hosts[0]):
+                origins.append(o)
+            elif scheme == "https":
+                related.append(o)
         origin: Any = origins if len(origins) > 1 else origins[0]  # `origin` takes one origin or a list
         extra: dict = {}
         if tenant_id == HOSTER:
@@ -323,6 +327,7 @@ class Tenants:
             base_url=base,
             rp_id=hosts[0],
             origin=origin,
+            passkey_related_origins=related,
             admin_claim_token_file="",
             secrets_key_file="",
             **extra,

@@ -1025,6 +1025,14 @@ class TinySesamConfig:
     #: "Sign in to <application>". Display text only.
     gate_brand: str = ""
     origin: str = "http://localhost:8000" # exact origin (scheme+host+port) of the browser; several as a list
+    #: Origins of ANOTHER domain whose sign-in pages use the passkeys of `rp_id` (T-191, WebAuthn Level 3 "related
+    #: origin requests"): each an https origin outside `rp_id` and its subdomains. The browser asks
+    #: `https://<rp_id>/.well-known/webauthn` whether the origin may use the RP ID; TinySesam answers there with this
+    #: list (`{"origins": […]}`) and accepts these origins in a passkey ceremony. Supported by Chrome/Edge 128+ and
+    #: Safari 18+; another browser refuses the ceremony there (the other methods stay). A browser counts at most 5
+    #: registrable domains of the list. The document must be served on the host `rp_id` itself — with tenants it is a
+    #: tenant's primary host, and an alias of another domain is listed automatically. Empty (default) = no document.
+    passkey_related_origins: list[str] = field(default_factory=list)
 
     # --- App integration ---
     # Public base URL — the one address under which the app is reachable from outside.

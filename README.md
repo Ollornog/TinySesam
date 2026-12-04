@@ -470,6 +470,7 @@ The rules of the setup pass:
 | `login_chain` · `stepup_strict` | `[]` · `False` | `["password","totp"]` **enforces** an ordered factor chain — this is how you make 2FA mandatory; alternatives per step with `\|` (`["password\|passkey"]`). Empty = classic: one first factor, plus TOTP where set up |
 | `session_ttl_hours` · `cookie_secure` · `cookie_samesite` | `168` · `True` · `lax` | sessions/cookie |
 | `rp_id` · `origin` | `localhost` · … | WebAuthn (real domain required, HTTPS) |
+| `passkey_related_origins` | `[]` | origins of another domain that use the passkeys of `rp_id` (WebAuthn related origin requests, T-191): served at `https://<rp_id>/.well-known/webauthn`, accepted in the ceremony |
 | `oidc_issuer/_client_id/_client_secret/_scopes` | – | OIDC provider |
 | `oidc_auto_create` · `oidc_allowed_groups` · `oidc_group_claim` | `True` · `[]` · `groups` | auto-create + group gate |
 | `base_url` · `login_redirect` · `logout_redirect` | – · `/` · … | app integration (`base_url` **mandatory** with mail paths/OIDC/SAML) |
@@ -3645,7 +3646,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**200 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**201 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

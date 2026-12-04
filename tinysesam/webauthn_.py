@@ -32,8 +32,31 @@ def _missing_extra(e: ModuleNotFoundError) -> "errors.MissingExtra":
     )
 
 
+def expected_origins(cfg) -> list:
+    """The origins a passkey ceremony may come from: `origin` (one or a list) and the related origins of another
+    domain (T-191, `passkey_related_origins`) — read per ceremony."""
+    own = cfg.origin if isinstance(cfg.origin, (list, tuple)) else [cfg.origin]
+    return [str(o) for o in own] + [str(o) for o in (getattr(cfg, "passkey_related_origins", None) or [])]
+
+
+def related_origins_document(auth) -> Response:
+    """`GET /.well-known/webauthn` (T-191, WebAuthn Level 3 "related origin requests"): the browser on an origin of
+    another domain asks `https://<rp_id>/.well-known/webauthn` whether it may use the RP ID. `{"origins": […]}` as
+    `application/json`, or 404 without related origins. Public by design — it names host names the sign-in pages
+    show anyway, nothing of an account."""
+    related = [str(o) for o in (getattr(auth.cfg, "passkey_related_origins", None) or [])]
+    if not related:
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    return JSONResponse({"origins": related}, headers={"Cache-Control": "public, max-age=300"})
+
+
 def register_passkey_routes(router, auth):
     cfg = auth.cfg
+
+    @router.get("/.well-known/webauthn", include_in_schema=False)
+    def related_origins():
+        return related_origins_document(auth)
+
     from webauthn import (
         generate_registration_options,
         verify_registration_response,
@@ -144,7 +167,7 @@ def register_passkey_routes(router, auth):
                 credential=body.decode(),
                 expected_challenge=base64url_to_bytes(flow["challenge"]),
                 expected_rp_id=cfg.rp_id,
-                expected_origin=cfg.origin,
+                expected_origin=expected_origins(cfg),
                 require_user_verification=(str(cfg.passkey_user_verification) == "required"),
             )
         except Exception as e:
@@ -236,7 +259,7 @@ def register_passkey_routes(router, auth):
                 credential=body.decode(),
                 expected_challenge=base64url_to_bytes(flow["challenge"]),
                 expected_rp_id=cfg.rp_id,
-                expected_origin=cfg.origin,
+                expected_origin=expected_origins(cfg),
                 credential_public_key=base64url_to_bytes(row["public_key"]),
                 credential_current_sign_count=row["sign_count"],
                 # The authenticator's response is now also CHECKED. Before, the request said
@@ -361,7 +384,7 @@ def approval_verify(auth, user, answer: str, challenge: bytes, context: str = "a
             credential=answer,
             expected_challenge=challenge,
             expected_rp_id=auth.cfg.rp_id,
-            expected_origin=auth.cfg.origin,
+            expected_origin=expected_origins(auth.cfg),
             credential_public_key=base64url_to_bytes(row["public_key"]),
             credential_current_sign_count=row["sign_count"],
             require_user_verification=(str(auth.cfg.passkey_user_verification) == "required"),

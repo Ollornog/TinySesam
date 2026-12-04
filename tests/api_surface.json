@@ -1855,6 +1855,10 @@
       "field": "bool = False",
       "tier": "A"
     },
+    "passkey_related_origins": {
+      "field": "list[str] = []",
+      "tier": "B"
+    },
     "passkey_user_verification": {
       "field": "str = 'required'",
       "tier": "A"
@@ -2791,6 +2795,10 @@
       "keys": [
         "query:rest"
       ],
+      "tier": "B"
+    },
+    "GET /.well-known/webauthn": {
+      "keys": [],
       "tier": "B"
     },
     "GET /auth/account": {
