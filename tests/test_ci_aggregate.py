@@ -565,7 +565,9 @@ for changed in (
     {"backlog/T-1.md": "x\n", "README.md": "x\n", "i18n/README.de.md": "x\n"},
 ):
     answer, log = classify("sprint/2026-12-04-probe", changed)
-    assert answer == "nur_text=ja", f"code: a sprint PR of text only {sorted(changed)} must skip minimal: {answer!r} {log!r}"
+    assert answer == "nur_text=ja", (
+        f"code: a sprint PR of text only {sorted(changed)} must skip minimal: {answer!r} {log!r}"
+    )
 answer, log = classify("main", {"README.md": "more text\n"})
 assert answer == "nur_text=ja", f"code: text only into main skips: {answer!r}"
 answer, log = classify("main", {"tinysesam/store.py": "x\n"})
