@@ -141,7 +141,7 @@ async def provider_part(p: Page, console_before: int, failed_before: int) -> Non
     await p.js("document.getElementById('tsi-save').click();true")
     await p.until(f"!!{DIALOG}", "no question before saving the provider")
     asked = await p.js(f"{DIALOG}.innerText")
-    assert "idp.example.com" in asked and PROVIDER_PW not in asked, asked
+    assert "connect to idp.example.com for every sign-in" in asked and PROVIDER_PW not in asked, asked
     await p.answer()
     await p.until(f"!!{DIALOG}&&{DIALOG}.innerText.startsWith('Saved')", "no message after saving the provider")
     await p.answer()
