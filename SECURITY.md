@@ -246,7 +246,9 @@ test behind every promise (the hygiene test refuses a promise without one). In s
   revocation or a removed role takes effect at the next request. What remains: **the key file is the service** —
   whoever copies it (mode 0600 by default) can get tokens until the key is rotated (`oauth_service_key_days`, the
   client rotates at half of it) or the service is revoked. An access token itself is a bearer token for its
-  lifetime (15 min) at its resource; binding it to the key (DPoP, RFC 9449) is open as T-68.
+  lifetime (15 min) at its resource — unless the service binds it to its key with DPoP (RFC 9449, T-68,
+  `tinysesam-client pair --dpop`): then forward auth wants a fresh proof of that key for every request, and a copied
+  token alone is refused.
 - **A pairing code gives the consent in advance (ADR-14, off by default).** With `oauth_pairing_consent_enabled` the
   account fetches a one-time code in its own freshly confirmed browser session (CSRF; never an API key, an access
   token, an administrator or an application on someone's behalf), and a setup script redeems it without a session.

@@ -185,8 +185,9 @@ Test ab). Kurz:
   das Admin-Merkmal; Sperre, Widerruf oder entzogene Rolle wirken bei der nächsten Anfrage. Was bleibt: **Die
   Schlüsseldatei ist der Dienst** — wer sie kopiert (Vorgabe Modus 0600), bekommt Tokens, bis der Schlüssel
   gewechselt (`oauth_service_key_days`, der Client wechselt zur halben Laufzeit) oder der Dienst widerrufen ist. Ein
-  Access-Token selbst ist für seine Laufzeit (15 min) an seiner Ressource ein Bearer-Token; die Bindung an den
-  Schlüssel (DPoP, RFC 9449) ist als T-68 offen.
+  Access-Token selbst ist für seine Laufzeit (15 min) an seiner Ressource ein Bearer-Token — außer der Dienst bindet
+  es mit DPoP an seinen Schlüssel (RFC 9449, T-68, `tinysesam-client pair --dpop`): Dann verlangt Forward-Auth für
+  jede Anfrage einen frischen Nachweis dieses Schlüssels, und ein kopiertes Token allein wird abgewiesen.
 - **Delegierte können die Konten in ihrem Bereich übernehmen — gewollt (T-74).** Eine Delegiertenrolle
   (`admin_delegates`) lässt ihre Träger für jedes Konto in ihrem Bereich einen Anmeldelink ausstellen; wer ihn
   einlöst, ist in diesem Konto angemeldet. Ein Delegierter hält damit faktisch jede verwaltete Rolle: Er kann auch ein

@@ -397,6 +397,18 @@ CREATE TABLE IF NOT EXISTS oauth_assertion (   -- `jti` of every accepted client
     expires_at INTEGER NOT NULL,
     PRIMARY KEY (client_id, jti)
 );
+-- DPoP (T-68, RFC 9449, schema 31): the key a service's access token is bound to (`cnf.jkt`, RFC 7638 thumbprint) —
+-- no row: a bearer token — and the `jti` of every accepted proof per key until the proof is too old anyway (replay).
+CREATE TABLE IF NOT EXISTS oauth_token_dpop (
+    token_hash TEXT PRIMARY KEY REFERENCES oauth_token(token_hash) ON DELETE CASCADE,
+    jkt        TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS oauth_dpop_proof (
+    jkt        TEXT NOT NULL,
+    jti        TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    PRIMARY KEY (jkt, jti)
+);
 -- Keys of their own purpose (T-48, ADR-12): the gate signing key and the OAuth pepper, when no environment variable
 -- or file provides them. Encrypted with the vault (AAD: purpose and kid) — the database alone does not give them,
 -- the vault key alone does not either. One active key per purpose (`since IS NULL`), the others are previous.

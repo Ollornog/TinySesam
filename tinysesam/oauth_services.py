@@ -479,8 +479,18 @@ class ServiceClients:
         return svc, used
 
     # --- token endpoint ---
-    def token(self, form: dict, ip) -> dict:
+    def token(self, form: dict, ip, dpop: tuple = ()) -> dict:
+        """`client_credentials`: a short-lived access token for the authenticated service. With a `DPoP` proof
+        (`dpop`, T-68) the token is bound to the proof's key (`token_type: DPoP`); a bad proof is refused
+        (`invalid_dpop_proof`) — checked after the client authentication, so only a known service notes a `jti`."""
         svc, key = self.authenticate(form, ip)
+        jkt = None
+        if dpop:
+            from . import oauth_dpop
+
+            jkt = oauth_dpop.check(
+                self.store, list(dpop), htm="POST", htu=self.srv.endpoint("/auth/oauth/token"), now=_now()
+            )
         scope = str(form.get("scope") or DEFAULT_SCOPE)
         if scope != DEFAULT_SCOPE:
             raise OAuthError("invalid_scope", f"a service gets scope {DEFAULT_SCOPE} only (no refresh token)")
@@ -508,14 +518,17 @@ class ServiceClients:
             ip,
             key["kid"],
             (self.srv.digest(at), "access", DEFAULT_SCOPE, now + ttl),
+            jkt=jkt,
         )
         self._audit(
             "oauth_service_token",
             u["username"],
             ip,
-            f"client={svc['client_id']} grant={grant_id} kid={key['kid']} resource={_detail(resource)}",
+            f"client={svc['client_id']} grant={grant_id} kid={key['kid']} resource={_detail(resource)}"
+            + (f" dpop={jkt}" if jkt else ""),
         )
-        out = {"access_token": at, "token_type": "Bearer", "expires_in": ttl, "scope": DEFAULT_SCOPE}
+        token_type = "DPoP" if jkt else "Bearer"
+        out = {"access_token": at, "token_type": token_type, "expires_in": ttl, "scope": DEFAULT_SCOPE}
         if key["expires_at"]:
             # Not a standard field: tells the reference client when to rotate.
             out["key_expires_at"] = int(key["expires_at"])

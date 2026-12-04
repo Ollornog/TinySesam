@@ -14,7 +14,10 @@ proxy, so they are measured with the proxy:
 * `/.tinysesam/*` (top bar JSON, sign-out of the application, T-22) reaches TinySesam on the application's host;
 * token mode (T-84): the template's default gives the application no `X-TinySesam-Gate-Token`, not even the client's;
   with the one change its comment names, the application gets TinySesam's fresh gate token for a session (none for an
-  API key), a token-mode gate client accepts it, and no token text lands in the proxy's log.
+  API key), a token-mode gate client accepts it, and no token text lands in the proxy's log;
+* DPoP (T-68): a service's token bound to its key passes with `Authorization: DPoP` and the reference client's proof —
+  the template hands TinySesam the `DPoP` header and the client's method (`X-Forwarded-Method`); the same token as a
+  Bearer token, or with a proof for another method, does not reach the application.
 
 The templates are used word for word; only the listen address, the upstream addresses and (nginx-path.conf) the
 site root and the FastCGI address (TCP instead of the socket) point to this run. PHP is a FastCGI stand-in that answers
@@ -64,6 +67,7 @@ braucht(
     "TINYSESAM_PROXY_TESTS not set — nginx and Traefik run in Docker (the CI job gate-caddy sets it)",
 )
 braucht_modul("uvicorn")
+braucht_modul("joserfc", extra="services")  # the DPoP probe (T-68) pairs a service with the reference client
 assert shutil.which("docker"), "TINYSESAM_PROXY_TESTS=1 but no docker"
 assert _port_owner.available(), "no /proc/net/tcp: the readiness check needs to see who listens on the proxy's port"
 
@@ -108,7 +112,6 @@ def docker(*args, check=True, timeout=180):
 # ---------- TinySesam ----------
 auth = TinySesam(
     TinySesamConfig(
-        csrf_enabled=False,
         lang="en",
         db_path=os.path.join(_tmp, "t.db"),
         passkey_enabled=False,
@@ -120,6 +123,10 @@ auth = TinySesam(
         trusted_redirect_hosts=["app.example.com", "example.com"],
         trusted_proxies=["127.0.0.1/32"],
         gate_token_enabled=True,
+        # DPoP (T-68): a service's resources behind the templates (set to plain HTTP below).
+        oauth_enabled=True,
+        oauth_service_clients=True,
+        oauth_resources=["https://app.example.com/dpop", "https://example.com/intern/dpop"],
     )
 )
 uid = auth.create_user("anna", password=PW, roles=["editors"])
@@ -138,10 +145,43 @@ def throwaway_session() -> str:
 
 ts_app = FastAPI()
 ts_app.include_router(auth.router())
+# The proxies of this run listen on plain HTTP, so the URL they forward starts with http:// — the start and the router
+# refuse such a resource (tokens in clear text), the field is read per request: set after the start, for this run only.
+auth.cfg.oauth_resources = ["http://app.example.com/dpop", "http://example.com/intern/dpop"]
 _ts_port = free_port()
 TS = f"127.0.0.1:{_ts_port}"
 _ts_server = uvicorn.Server(uvicorn.Config(ts_app, host="127.0.0.1", port=_ts_port, log_level="critical"))
 threading.Thread(target=_ts_server.run, daemon=True).start()
+
+# ---------- DPoP (T-68): a service paired with the reference client, its tokens bound to its key ----------
+from tinysesam import client as service_client  # noqa: E402
+
+
+def _to_tinysesam(method, url, headers, body):
+    """The reference client's HTTP to TinySesam's issuer address, sent to the server of this run."""
+    assert url.startswith("https://auth.example.com/"), url
+    for _ in range(50):
+        try:
+            return service_client.urllib_transport(
+                method, url.replace("https://auth.example.com", f"http://{TS}", 1), headers, body
+            )
+        except OSError:  # uvicorn is still starting
+            time.sleep(0.1)
+    raise AssertionError("TinySesam does not answer")
+
+
+_dpop_code = auth.create_service_pairing(
+    auth.create_service("dpop-bot", roles=["editors"]),
+    name="dpop",
+    resources=["http://app.example.com/dpop", "http://example.com/intern/dpop"],
+)["code"]
+DPOP = service_client.ServiceClient.pair(
+    "https://auth.example.com",
+    _dpop_code,
+    os.path.join(_tmp, "dpop", "client.json"),
+    transport=_to_tinysesam,
+    dpop=True,
+)
 
 
 # ---------- the application: reports back what arrives at it ----------
@@ -310,7 +350,7 @@ def start_nginx(template: str, name: str, transform=None):
     conf = write(os.path.join(_tmp, name, "default.conf"), nginx_config(template, port, transform))
     snippet = write(os.path.join(_tmp, name, "snippets", "fastcgi-php.conf"), FASTCGI_PHP)
     site = os.path.join(_tmp, name, "www")
-    for page in ("intern/page.php", "open.php"):
+    for page in ("intern/page.php", "intern/dpop/page.php", "open.php"):  # intern/dpop: the DPoP probe (T-68)
         write(os.path.join(site, page), "<?php // the FastCGI stand-in answers, not this file\n")
     copies = [(conf, "/etc/nginx/conf.d/default.conf"), (os.path.dirname(snippet), "/etc/nginx/snippets"), (site, SITE)]
     return start(name, IMAGES["nginx"], copies, port), port
@@ -431,6 +471,31 @@ def service_checks(was, hd):
 SERVICE_FORGED = {**FORGED, "Remote-Kind": "user", "Remote_Kind": "user", "X-Api-Key": SERVICE_KEY}
 
 
+def dpop_checks(port, was, host="app.example.com", path="/dpop/x", resource="http://app.example.com/dpop", php=False):
+    """T-68 through a real proxy: the reference client's DPoP headers pass; the bound token as a Bearer token, or with
+    a proof for another method, never reaches the application."""
+    url = f"http://{host}{path}"
+
+    def reached(head):
+        st, h, a = request(port, path, host, head)
+        return st, a and (a.get("php") if php else a.get("app")), a
+
+    st, at_app, a = reached(DPOP.authorization("GET", url, resource))
+    assert st == 200 and at_app, (was, "DPoP: refused through the template", st, a)
+    if php:
+        p = {k: v[0] for k, v in a["params"].items()}
+        assert p.get("HTTP_REMOTE_USER") == "dpop-bot" and p.get("HTTP_REMOTE_AUTH") == "oauth", (was, p)
+    else:
+        hd = lower(a["header"])
+        assert hd.get("remote-user") == "dpop-bot" and hd.get("remote-auth") == "oauth", (was, hd)
+    token = DPOP.token(resource)
+    st, at_app, a = reached({"Authorization": f"Bearer {token}"})
+    assert st != 200 and not at_app, (was, "DPoP: the bound token passed as a Bearer token", st)
+    head = DPOP.authorization("POST", url, resource)
+    st, at_app, a = reached(head)
+    assert st != 200 and not at_app, (was, "DPoP: a proof for POST passed a GET", st)
+
+
 try:
     # ══ nginx (nginx.conf: a whole host, application on :9000) ═══════════════════════════════════════════════════
     ng, NG = start_nginx("nginx.conf", "nginx")
@@ -449,6 +514,7 @@ try:
     st, h, a = request(NG, "/service", "app.example.com", SERVICE_FORGED)
     assert st == 200 and a and a.get("app"), (st, a)
     service_checks("nginx, service key", lower(a["header"]))
+    dpop_checks(NG, "nginx")
     auth.cfg.forward_headers = {"user": "Remote-User", "groups": "Remote-Groups"}
     try:
         st, h, a = request(NG, "/reduced", "app.example.com", FORGED, SESSION)
@@ -486,7 +552,7 @@ try:
         "nginx: anonymous → redirect to the sign-in; session and API key (Bearer, X-Api-Key) → TinySesam's Remote-* "
         "incl. Remote-Auth and Remote-Kind (a service key → service), no forgery (also X-Original-URL, X-Forwarded-Host, and where TinySesam sends no value), no "
         "credential at the application or in the log; /.tinysesam/* reaches TinySesam; the application sees the "
-        "browser's Host (T-200) and acceptance.sh passes against it"
+        "browser's Host (T-200) and acceptance.sh passes against it; a DPoP-bound token passes with its proof only (T-68)"
     )
 
     # ══ nginx with PHP (nginx-path.conf: one host, protected paths, FastCGI) ═════════════════════════════════════
@@ -516,6 +582,7 @@ try:
     assert p.get("HTTP_REMOTE_AUTH") == "apikey" and p.get("HTTP_AUTHORIZATION", "") == "", p
     p = php_params("nginx-path, service key", request(NGP, "/intern/page.php", "example.com", SERVICE_FORGED)[2])
     assert p.get("HTTP_REMOTE_KIND") == "service" and p.get("HTTP_REMOTE_USER") == "backup-bot", p
+    dpop_checks(NGP, "nginx-path", "example.com", "/intern/dpop/page.php", "http://example.com/intern/dpop", php=True)
     auth.cfg.forward_headers = {"user": "Remote-User", "groups": "Remote-Groups"}
     try:
         p = php_params("nginx-path, reduced", request(NGP, "/intern/page.php", "example.com", FORGED, SESSION)[2])
@@ -543,7 +610,7 @@ try:
     ok(
         "nginx + PHP (FastCGI): anonymous → redirect; session and API key → $_SERVER carries TinySesam's Remote-* incl. "
         "Remote-Id, Remote-Auth and Remote-Kind once each, no forgery (also where TinySesam sends no value), no Authorization; the "
-        "open part empties every Remote-* the client sends"
+        "open part empties every Remote-* the client sends; a DPoP-bound token passes with its proof only (T-68)"
     )
 
     # ══ Traefik (forwardAuth middleware, file provider) ══════════════════════════════════════════════════════════
@@ -566,6 +633,7 @@ try:
     st, h, a = request(TR, "/service", "app.example.com", SERVICE_FORGED)
     assert st == 200 and a and a.get("app"), (st, a)
     service_checks("Traefik, service key", lower(a["header"]))
+    dpop_checks(TR, "Traefik")
     auth.cfg.forward_headers = {"user": "Remote-User", "groups": "Remote-Groups"}
     try:
         st, h, a = request(TR, "/reduced", "app.example.com", FORGED, SESSION)
@@ -585,7 +653,7 @@ try:
     ok(
         "Traefik: anonymous → 401 with X-TinySesam-Location; session and API key → TinySesam's Remote-* incl. "
         "Remote-Auth and Remote-Kind (a service key → service), no forgery (also where TinySesam sends no value), no credential at the application or in the "
-        "access log; /.tinysesam/* reaches TinySesam"
+        "access log; /.tinysesam/* reaches TinySesam; a DPoP-bound token passes with its proof only (T-68)"
     )
 
     # ══ T-84: token mode — each template with the one change its comment names ═══════════════════════════════════

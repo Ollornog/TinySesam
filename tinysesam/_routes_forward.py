@@ -82,9 +82,25 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             return auth._gate_link_url(host, orig, request)
         return auth._forward_login_url(orig, request, direct=direct)
 
-    def _bearer(request: Request) -> str:
+    def _access_token(request: Request) -> tuple:
+        """(token, scheme) of `Authorization: Bearer …` or `Authorization: DPoP …` (RFC 9449 §7.1, T-68) — the
+        scheme in lower case, ("", "") for anything else."""
         h = request.headers.get("authorization", "")
-        return h[7:].strip() if h[:7].lower() == "bearer " else ""
+        scheme, _, rest = h.partition(" ")
+        scheme = scheme.lower()
+        return (rest.strip(), scheme) if scheme in ("bearer", "dpop") and rest.strip() else ("", "")
+
+    def _dpop_request(request: Request, scheme: str) -> dict:
+        """What the DPoP check of an access token needs from the forwarded request (T-68): the scheme, every `DPoP`
+        header, the method the proxy forwards, and whether the peer is a trusted proxy (only then do method and URL
+        stand for the client's request)."""
+        peer = request.client.host if request.client else ""
+        return {
+            "scheme": scheme,
+            "proofs": request.headers.getlist("dpop"),
+            "method": (request.headers.get("x-forwarded-method") or "").strip(),
+            "trusted": security.is_trusted(peer, cfg.trusted_proxies),
+        }
 
     # The applications that take app passwords (T-66) — fixed with the configuration, like the routes.
     app_password_hosts = auth.app_password_hosts()
@@ -142,20 +158,23 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
         # OAuth access token (T-36): only here, at the resource — never at TinySesam's own routes. The
         # account, the grant and the audience are checked on every request.
         oauth_resource = auth._oauth.resource_for(orig) if (cfg.oauth_enabled and auth._oauth) else None
-        presented = _bearer(request)
+        presented, scheme = _access_token(request)
         if not u and cfg.oauth_enabled and auth._oauth and presented.startswith("tsat_"):
-            u, why = auth._oauth.user_for(presented, orig, auth.client_ip(request))
+            u, why = auth._oauth.user_for(presented, orig, auth.client_ip(request), dpop=_dpop_request(request, scheme))
             if not u:
                 ip = auth.client_ip(request)
                 if auth._once_per(("forward401", ip, "oauth_" + why), 300):
                     auth.audit("forward_denied", None, ip, f"reason=oauth_token_{why} url={security.url_for_log(orig)}")
                 if oauth_resource:
+                    # A refused DPoP request (T-68) gets the DPoP challenge (RFC 9449 §7.1), any other the Bearer one.
+                    challenge = (
+                        auth._oauth.dpop_challenge(why)
+                        if why.startswith("dpop")
+                        else auth._oauth.challenge(oauth_resource, True)
+                    )
                     return Response(
                         status_code=401,
-                        headers={
-                            "WWW-Authenticate": auth._oauth.challenge(oauth_resource, True),
-                            "X-TinySesam-Reason": "oauth",
-                        },
+                        headers={"WWW-Authenticate": challenge, "X-TinySesam-Reason": "oauth"},
                     )
         _host = (urlsplit(orig).hostname or "").lower()
         # App password by Basic auth (T-66): only for an application that allows it, and only when nothing

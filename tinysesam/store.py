@@ -601,7 +601,10 @@ class Store(metaclass=_StoreParts):
     #: 30 — trusted browsers (T-209), additive: the table `trusted_browser` and its index. The step from 29 (and
     #:      26–28) is the schema script; a version with schema 29 opens a 30 file with the "newer version" warning and
     #:      never reads the table — every browser is asked for the TOTP code again.
-    SCHEMA_VERSION = 30
+    #: 31 — DPoP for service tokens (T-68), additive: the tables `oauth_token_dpop` and `oauth_dpop_proof`. The step
+    #:      from 30 (and 26–29) is the schema script; a version with schema 30 opens a 31 file with the "newer version"
+    #:      warning and never reads the tables — a DPoP-bound token counts as a bearer token there until it expires.
+    SCHEMA_VERSION = 31
 
     #: The oldest schema this version opens: the baseline. A database below it was written by a version before
     #: `LAST_MIGRATING_RELEASE` (or never reached it) and is refused at start (`ConfigError`).

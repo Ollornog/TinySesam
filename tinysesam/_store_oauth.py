@@ -240,14 +240,16 @@ def oauth_create_grant(
 
 def oauth_token(self, token_hash: str) -> Optional[sqlite3.Row]:
     """The token row joined with its grant (`g_*` columns) and, for a service (T-60), its service row (`s_*`;
-    `s_client_id` is NULL for a person's tool) — or None."""
+    `s_client_id` is NULL for a person's tool) and the key it is bound to by DPoP (`dpop_jkt`, T-68; NULL: a bearer
+    token) — or None."""
     return self._one(
         "SELECT t.*, g.client_id AS g_client_id, g.user_id AS g_user_id, g.resource AS g_resource, "
         "g.scope AS g_scope, g.expires_at AS g_expires_at, g.revoked_at AS g_revoked_at, "
         "s.client_id AS s_client_id, s.user_id AS s_user_id, s.roles AS s_roles, s.resources AS s_resources, "
-        "s.revoked_at AS s_revoked_at "
+        "s.revoked_at AS s_revoked_at, d.jkt AS dpop_jkt "
         "FROM oauth_token t JOIN oauth_grant g ON g.id = t.grant_id "
-        "LEFT JOIN oauth_service_client s ON s.client_id = g.client_id WHERE t.token_hash=?",
+        "LEFT JOIN oauth_service_client s ON s.client_id = g.client_id "
+        "LEFT JOIN oauth_token_dpop d ON d.token_hash = t.token_hash WHERE t.token_hash=?",
         (token_hash,),
     )
 
@@ -367,6 +369,7 @@ def gc_oauth(self, now: int, idle_client_sec: int, revoked_keep_sec: int) -> dic
         # Services (T-60): replay entries past their deadline and keys past their rotation overlap. An expired
         # key stays — the lists say "expired" instead of showing a service without a key.
         n["oauth_assertions"] = self.db.execute("DELETE FROM oauth_assertion WHERE expires_at <= ?", (now,)).rowcount
+        n["oauth_dpop_proofs"] = self.db.execute("DELETE FROM oauth_dpop_proof WHERE expires_at <= ?", (now,)).rowcount
         n["oauth_client_keys"] = self.db.execute(
             "DELETE FROM oauth_client_key WHERE retire_at IS NOT NULL AND retire_at <= ?", (now,)
         ).rowcount
@@ -497,6 +500,18 @@ def oauth_note_assertion(self, client_id: str, jti: str, expires_at: int) -> boo
     )
 
 
+def oauth_note_dpop(self, jkt: str, jti: str, expires_at: int) -> bool:
+    """Remember a DPoP proof's `jti` per key until it is too old anyway (T-68) — True only the FIRST time (atomic
+    across processes by the primary key)."""
+    return (
+        self._exec(
+            "INSERT OR IGNORE INTO oauth_dpop_proof(jkt, jti, expires_at) VALUES (?, ?, ?)",
+            (jkt, jti, int(expires_at)),
+        ).rowcount
+        == 1
+    )
+
+
 def oauth_add_client_key(self, client_id: str, key: dict, now: int, ip, retire_at: int) -> bool:
     """A new current key; every other key of the service is accepted only until `retire_at` from now on. False
     if the service is revoked."""
@@ -518,10 +533,11 @@ def oauth_add_client_key(self, client_id: str, key: dict, now: int, ip, retire_a
 
 
 def oauth_service_token(
-    self, client_id: str, user_id: int, resource: str, scope: str, now: int, ip, kid: str, token: tuple
+    self, client_id: str, user_id: int, resource: str, scope: str, now: int, ip, kid: str, token: tuple, jkt=None
 ) -> int:
     """Issue one access token to a service: the grant of (service, resource) is reused or created, the token
-    row inserted, use and address noted on grant, service and key — ONE transaction. Returns the grant ID."""
+    row inserted (with `jkt`: bound by DPoP to that key, T-68), use and address noted on grant, service and key — ONE
+    transaction. Returns the grant ID."""
     with self._writing():
         r = self.db.execute(
             "SELECT id FROM oauth_grant WHERE client_id=? AND user_id=? AND resource=? "
@@ -539,6 +555,8 @@ def oauth_service_token(
             grant_id = int(r["id"])
             self.db.execute("UPDATE oauth_grant SET last_used=?, last_ip=? WHERE id=?", (now, ip, grant_id))
         self._oauth_insert_tokens(grant_id, [token], now)
+        if jkt:
+            self.db.execute("INSERT INTO oauth_token_dpop(token_hash, jkt) VALUES (?, ?)", (token[0], jkt))
         self.db.execute("UPDATE oauth_client SET last_used=? WHERE client_id=?", (now, client_id))
         self.db.execute("UPDATE oauth_service_client SET last_ip=? WHERE client_id=?", (ip, client_id))
         self.db.execute("UPDATE oauth_client_key SET last_used=? WHERE client_id=? AND kid=?", (now, client_id, kid))

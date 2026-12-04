@@ -53,6 +53,19 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **DPoP for service tokens** (T-68, RFC 9449, amendment to ADR-13): a service that sends a `DPoP` proof with its
+  token request gets `token_type: DPoP`, its token bound to the proof's key (`cnf.jkt`); forward auth then accepts it
+  only as `Authorization: DPoP <token>` with a fresh proof of that key for exactly the forwarded method and URL —
+  `typ` `dpop+jwt`, `Ed25519`/`EdDSA`/`ES256` of the key's type, no private `jwk`, `htm`, `htu` (without query and
+  fragment, RFC 3986 normalisation), `ath`, `iat` within 60 s, `jti` once per key (noted only after every other
+  check). Method and URL come from `X-Forwarded-Method` and the forwarded URL, only from a peer in `trusted_proxies`;
+  a refusal answers `WWW-Authenticate: DPoP`. Bearer tokens stay as they are; an unbound token in the `DPoP` scheme is
+  refused. Reference client: `tinysesam-client pair --dpop`, `ServiceClient(…, dpop=True)`,
+  `ServiceClient.authorization(method, url)`; it never falls back to a bearer token. Templates: nginx sets
+  `X-Forwarded-Method`, Traefik passes `DPoP` (`authRequestHeaders`). Metadata: `dpop_signing_alg_values_supported`,
+  `dpop_bound_access_tokens_required: false`. Schema 31 (additive): `oauth_token_dpop`, `oauth_dpop_proof`
+  (docs/OPERATIONS.md "Updating"). `tests/test_oauth_dpop.py`, `tests/test_proxies.py` (nginx, Traefik),
+  `tools/oauth-e2e/services_e2e.py` step 8 (Caddy). The CI job `gate-caddy` installs the extra `[services]`.
 - **A tenant's administrators set their own OIDC provider or LDAP directory, under an outbound guard** (T-239): the
   hoster lets a tenant with `Tenants.set_tenant_own_providers(id, True)` (hoster API
   `PUT /auth/hoster/api/tenants/{id}/own_providers`; hoster schema 3, column `own_providers`, step from 1 and 2 at

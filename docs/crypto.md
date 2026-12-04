@@ -74,7 +74,7 @@ Random tokens (sessions, API keys, links, codes, `jti`s, nonces) come from the o
 | **V1** | reversible secrets at rest: TOTP secrets, OIDC refresh and ID tokens, OAuth successor pairs, K2–K4 in `key_material`, K5, tenant sign-in secrets | AES-256-GCM, 96-bit random nonce, AAD = `tinysesam/vault/v2` ‖ kid ‖ context (table, column, row); format `v2:<kid>:<b64url>` | K1 (K5 inside a tenant) | none |
 | **S1** | gate token (ADR-9): proxy and gate clients verify it | JWS Compact, `alg` `EdDSA` (Ed25519), header `typ` `tinysesam-gate+jwt` and `kid`; 30–3600 s | K2 | forgery later |
 | **S2** | approval confirmation (T-89) | JWS Compact, `EdDSA`, `typ` `tinysesam-approval+jwt`, `kid`; `ts_payload_sha256` = SHA-256 over the RFC 8785 form of the action | K3 | forgery later |
-| **S3** | OAuth service client assertion (`private_key_jwt`), pairing proof, key rotation proof | JWS via joserfc; `Ed25519`, `EdDSA` (same key), `ES256` — the header's `alg` must belong to the stored key's type | K6 | forgery later |
+| **S3** | OAuth service client assertion (`private_key_jwt`), pairing proof, key rotation proof, DPoP proof (T-68, RFC 9449: the key travels in the proof's `jwk`, the token is bound to its RFC 7638 thumbprint) | JWS via joserfc; `Ed25519`, `EdDSA` (same key), `ES256` — the header's `alg` must belong to the stored key's type (DPoP: the type of the key in the proof) | K6 | forgery later |
 | **S4** | OIDC ID tokens from the provider | JWS via joserfc against the provider's JWKS; allow-list `RS256…RS512`, `PS256…PS512`, `ES256…ES512`, `EdDSA` (`OIDCClient.ID_TOKEN_ALGS`), never HMAC or `none` | the provider's | forgery later (the provider's keys) |
 | **S5** | SAML assertions from the identity provider | XML-DSig via python3-saml/xmlsec; assertions must be signed; SHA-1 in signature or digest refused (`rejectDeprecatedAlgorithm`) | the provider's X.509 certificate | forgery later |
 | **S6** | passkeys: registration, sign-in, approval and admin-action confirmation; the user handle | WebAuthn via py_webauthn; offered `EdDSA` (-8), `ES256` (-7), `RS256` (-257); challenge 32 random bytes or SHA-256 over a bound context; user handle HMAC-SHA-512(salt, account id) | K7, K9 | forgery later |
@@ -82,7 +82,7 @@ Random tokens (sessions, API keys, links, codes, `jti`s, nonces) come from the o
 | **D1** | stored digests of tokens: sessions, API keys, app passwords, OAuth codes and tokens, magic links, recovery codes, QR device secrets, trusted-browser tokens | HMAC-SHA-256 with the pepper over a label, the kind and the token (sessions: over the SHA-256 of the token) | K4 | none |
 | **D2** | API keys of 0.30.x and older: looked up once by their plain SHA-256, then rewritten as D1 | SHA-256 (the keys are 256-bit random, not passwords) | — | none |
 | **D3** | key IDs | HMAC-SHA-256 (symmetric keys, K1/K4), SHA-256 of the public key (Ed25519 keys) | — | none |
-| **D4** | bindings and challenges: PKCE S256, approval and admin-action passkey challenges, approval payload digest, pairing-code binding, OIDC flow secrets held in memory | SHA-256 | — | none |
+| **D4** | bindings and challenges: PKCE S256, approval and admin-action passkey challenges, approval payload digest, pairing-code binding, OIDC flow secrets held in memory, DPoP `ath` (the access token's hash in a proof, T-68) | SHA-256 | — | none |
 | **D5** | not security: the shell's `ETag`, a short stable suffix for a generated user name (`ldap-…`, `saml-…`, `oidc-…`) | SHA-256 (truncated) | — | none |
 | **P1** | passwords and PINs | Argon2id (argon2-cffi defaults: t = 3, m = 64 MiB, p = 4, 32-byte hash, 16-byte salt) with the `[argon2]` extra; else scrypt n = 2^15, r = 8, p = 3; rehash on sign-in when weaker | — | none |
 | **P2** | "the same wrong password again" (not counted twice) | PBKDF2-HMAC-SHA-256, 20,000 rounds, truncated to 64 bits, memory only, per window | K9 | none |
@@ -266,6 +266,8 @@ names the row of the tables above.
 | D4 | `tinysesam/approvals.py` | `challenge` | `hashlib.sha256` |
 | D4 | `tinysesam/approvals.py` | `payload_hash` | `hashlib.sha256` |
 | D4 | `tinysesam/client.py` | `ServiceClient.pair` | `hashlib.sha256` |
+| D4 | `tinysesam/client.py` | `dpop_proof` | `hashlib.sha256` |
+| S3 | `tinysesam/client.py` | `dpop_proof` | `joserfc.jws.serialize_compact` |
 | S3 | `tinysesam/client.py` | `new_key` | `joserfc.jwk.ECKey.generate_key` |
 | S3 | `tinysesam/client.py` | `new_key` | `joserfc.jwk.OKPKey.generate_key` |
 | S3 | `tinysesam/client.py` | `sign` | `joserfc.jws.serialize_compact` |
@@ -283,6 +285,7 @@ names the row of the tables above.
 | D1 | `tinysesam/oauth.py` | `OAuthServer._digest` | `hmac.new` |
 | D4 | `tinysesam/oauth.py` | `code_digest` | `hashlib.sha256` |
 | D4 | `tinysesam/oauth.py` | `pkce_s256` | `hashlib.sha256` |
+| D4 | `tinysesam/oauth_dpop.py` | `ath_of` | `hashlib.sha256` |
 | D4 | `tinysesam/oauth_services.py` | `code_binding` | `hashlib.sha256` |
 | S3 | `tinysesam/oauth_services.py` | `verify` | `joserfc.jws.deserialize_compact` |
 | S4 | `tinysesam/oidc.py` | `OIDCClient._registry` | `joserfc.jws.JWSRegistry` |

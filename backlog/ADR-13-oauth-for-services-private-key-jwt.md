@@ -107,13 +107,48 @@ connections cleanly, without users having to build anything themselves".
 - **Switch**: `oauth_service_clients` (off by default; needs `oauth_enabled` and the extra). Off means: no grant type,
   no pairing route, and tokens a service still holds are refused.
 
-### DPoP (RFC 9449) — not now
+### DPoP (RFC 9449) — not now (built later: see the amendment below)
 
 DPoP would bind each access token to the service's key, so a copied token is useless. But the check belongs at the
 resource: every request through forward auth would need the `DPoP` proof, `htm`/`htu` rebuilt from the proxy's
 forwarded headers (the normalisation problem of option 1 again) and a `jti` store per request. That is not "small
 effort", and a 15-minute token bound to one resource already limits a copy. Left as
 [T-68](T-68-dpop-for-service-tokens.md).
+
+### Amendment 2026-12-04 (T-68): DPoP for service tokens
+
+[T-68](T-68-dpop-for-service-tokens.md) builds what the section above left open. A service that sends a `DPoP` proof
+(RFC 9449 §4) with its token request gets `token_type: DPoP`; the token row remembers the RFC 7638 thumbprint of the
+proof's key (`cnf.jkt`, table `oauth_token_dpop`, schema 31). Without a proof everything stays as above: a bearer
+token, the same check.
+
+- **The proof** (`tinysesam/oauth_dpop.py`, the same JWS code as the assertion): exactly one `DPoP` header; `typ`
+  `dpop+jwt`; the public key in `jwk` (Ed25519 or P-256, a private member refused); `alg` from this ADR's list and of
+  that key's type; `htm`, `htu`, `iat` no older than 60 s and at most 30 s ahead; at the resource also `ath` = SHA-256
+  of the token, and the key's thumbprint = the token's `cnf.jkt`. The `jti` is kept per key until the proof is too
+  old anyway (`oauth_dpop_proof`), and written only after every other check passed — a stranger cannot fill the
+  table, and a refused proof burns nothing.
+- **Where `htu` comes from behind the proxy.** Forward auth sees only the proxy's sub-request, so method and URL are
+  the forwarded ones: `X-Forwarded-Method` (Caddy and the nginx templates set it, Traefik always does) and the URL
+  forward auth already reads for the audience check (`_forwarded_url`: `X-Forwarded-Proto/-Host/-Uri`, or nginx's
+  `X-Original-URL` where no `X-Forwarded-Host` is present; two that disagree are refused before any credential is
+  read). These count for DPoP only when the peer of `/auth/forward` is in `trusted_proxies` — the rule of the client
+  address — otherwise a bound token is refused (`dpop_proxy`). At the token endpoint `htu` is TinySesam's own
+  `token_endpoint` from `base_url`, never the `Host` header.
+- **How `htu` is compared** (RFC 9449 §4.3 point 9, RFC 3986 §6.2.2/§6.2.3): both sides without query and fragment
+  (§4.2), scheme and host in lower case, the default port dropped, an empty path as `/`, an encoded unreserved
+  character decoded and every other escape in upper case. Nothing else is rewritten — no dot segments, no trailing
+  slash: a proxy that changes the path must change it the same way for the client.
+- **At the resource** a bound token is accepted only in the `DPoP` scheme (`Authorization: DPoP <token>`), never as a
+  bearer token (RFC 9449 §7.1: no downgrade); an unbound token in the `DPoP` scheme is refused too. A refusal answers
+  401 with `WWW-Authenticate: DPoP algs="Ed25519 EdDSA ES256", error="invalid_dpop_proof"` (or `invalid_token`).
+- **Decided here:** no server nonce (RFC 9449 §8/§9 — optional; the 60 s window and the single-use `jti` stand for it,
+  and forward auth would need a nonce round trip per request); no "DPoP required" per service (the binding protects a
+  token that is copied; whoever can request tokens holds the key and could make proofs anyway — the reference client
+  refuses a bearer token when it asked for DPoP, `dpop_not_bound`, so a proxy that drops the header fails loudly);
+  people's tools (ADR-11) keep bearer tokens (Claude Code has no DPoP). The metadata says so
+  (`dpop_signing_alg_values_supported`, `dpop_bound_access_tokens_required: false`).
+- **Cost:** one signature check and one insert per request with a bound token, at forward auth.
 
 ## Consequences
 
