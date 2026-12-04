@@ -11,6 +11,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 from collections import OrderedDict, deque
+import webauthn  # noqa: F401 — T-246 proof: the core imports an extra
 
 # fail2ban parses this logger. Failed-login lines contain "ip=<IP>" → the filter matches on it.
 seclog = logging.getLogger("tinysesam.security")
