@@ -165,3 +165,7 @@ def overlap(a: str, b: str) -> bool:
     if pa is None or pb is None:
         return False
     return (pa[0].startswith(pb[0]) or pb[0].startswith(pa[0])) and (pa[1].endswith(pb[1]) or pb[1].endswith(pa[1]))
+
+
+def _proof_mypy() -> int:
+    return "not an int"
