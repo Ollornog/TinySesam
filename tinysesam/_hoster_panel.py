@@ -13,11 +13,16 @@ not exist (404). It calls the hoster methods of `Tenants` directly, with `actor=
     PUT    /auth/hoster/panel/tenants/{id}/hosts        set_tenant_hosts   {"hosts"}
     PUT    /auth/hoster/panel/tenants/{id}/quotas       set_tenant_quotas  {"quotas"}
     PUT    /auth/hoster/panel/tenants/{id}/sign_in_methods set_tenant_sign_in_methods {"sign_in_methods"} (T-188)
+    GET    /auth/hoster/panel/tenants/{id}/sign_in      get_tenant_sign_in (T-243: the tenant's own choice)
+    DELETE /auth/hoster/panel/tenants/{id}/sign_in      set_tenant_sign_in(id, None) — back to the configured sign-in
     DELETE /auth/hoster/panel/tenants/{id}?confirm={id} delete_tenant
 
 What a hoster administrator sees of a tenant: ID, name, state, host names, quotas, the sign-in methods it allows the
 tenant (T-188; none listed: the instance's configuration), times and two numbers — accounts of people and service
-accounts. Never an account, a secret or an audit row of a tenant, and no way to act as a tenant's
+accounts; on request the sign-in the tenant's administrators chose within that (T-243: methods, their own OIDC provider
+or LDAP directory without its secret), with the way back to the configured sign-in — after its administrators locked
+themselves out, only the hoster can take it (a fresh confirmation, `_require_fresh`, as for every change that decides
+how accounts get in). Never an account, a secret or an audit row of a tenant, and no way to act as a tenant's
 administrator: the panel has no route that reaches into a tenant's accounts, and a session of the tenant `hoster` is
 unknown in every other tenant's database.
 
@@ -55,7 +60,8 @@ _KEYS = (
     "title note new f.id f.hosts f.name f.max create th.id th.name th.state th.hosts th.accounts th.services "
     "th.quota th.sign_in th.actions state.active state.locked state.archived reserved btn.rename btn.hosts btn.quota "
     "btn.sign_in btn.lock btn.unlock btn.archive btn.activate btn.delete prompt.rename prompt.hosts prompt.quota "
-    "prompt.sign_in sign_in_any confirm.lock "
+    "prompt.sign_in sign_in_any confirm.lock btn.choice choice.none choice.methods choice.oidc choice.ldap "
+    "confirm.reset reset_done "
     "confirm.archive confirm.activate prompt.delete created deleted no_limit more empty err"
 ).split()
 
@@ -165,6 +171,20 @@ def build(tenants, auth) -> FastAPI:
     router.put(PANEL_PATH + "/panel/tenants/{tenant_id}/sign_in_methods")(
         setter("sign_in_methods", tenants.set_tenant_sign_in_methods)
     )
+
+    # T-243: the tenant's own choice (`set_tenant_sign_in` by its administrators, T-187) and the hoster's way back
+    # after they locked themselves out — the hoster API's `PUT …/sign_in {"methods": null}`, here behind a fresh
+    # confirmation: it decides how every account of the tenant gets in, and it drops a provider the tenant set.
+    @router.get(PANEL_PATH + "/panel/tenants/{tenant_id}/sign_in")
+    async def panel_sign_in(request: Request, tenant_id: str):
+        hoster_admin(request)
+        return await run(lambda: tenants.get_tenant_sign_in(tenant_id))
+
+    @router.delete(PANEL_PATH + "/panel/tenants/{tenant_id}/sign_in")
+    async def panel_sign_in_reset(request: Request, tenant_id: str):
+        u = hoster_admin(request)
+        auth._require_fresh(request, u)
+        return await run(lambda: tenants.set_tenant_sign_in(tenant_id, None, actor=actor(u)))
 
     @router.delete(PANEL_PATH + "/panel/tenants/{tenant_id}")
     async def panel_delete(request: Request, tenant_id: str, confirm: str = ""):
@@ -315,7 +335,8 @@ function row(t){
   const acts=[`<button class=sec ${on("rename",t.id)}>${esc(L["btn.rename"])}</button>`,
     `<button class=sec ${on("hosts",t.id)}>${esc(L["btn.hosts"])}</button>`,
     `<button class=sec ${on("quota",t.id)}>${esc(L["btn.quota"])}</button>`,
-    `<button class=sec ${on("signin",t.id)}>${esc(L["btn.sign_in"])}</button>`];
+    `<button class=sec ${on("signin",t.id)}>${esc(L["btn.sign_in"])}</button>`,
+    `<button class=sec ${on("choice",t.id)}>${esc(L["btn.choice"])}</button>`];
   if(!reserved){
     if(t.state==="active")acts.push(`<button class=sec ${on("lock",t.id)}>${esc(L["btn.lock"])}</button>`,
       `<button class=sec ${on("archive",t.id)}>${esc(L["btn.archive"])}</button>`);
@@ -355,6 +376,14 @@ const ACT={
     if(v===null)return;const n=v.trim();if(await put(id,"quotas",n?{max_accounts:Number(n)}:{}))load()},
   async signin(id){const v=await tsPrompt(fill(L["prompt.sign_in"],id),(find(id).sign_in_methods||[]).join(", "));
     if(v!==null&&await put(id,"sign_in_methods",hostsOf(v)))load()},
+  async choice(id){const s=await call("GET",`/tenants/${encodeURIComponent(id)}/sign_in`);if(!s)return;
+    if(!Array.isArray(s.methods)){await tsAlert(fill(L["choice.none"],id));return}
+    const lines=[fill(L["choice.methods"],id)+" "+s.methods.join(", ")];
+    if(s.oidc)lines.push(L["choice.oidc"]+" "+(s.oidc.issuer||"—"));
+    if(s.ldap)lines.push(L["choice.ldap"]+" "+(s.ldap.url||"—"));
+    lines.push("",fill(L["confirm.reset"],id));
+    if(!await tsConfirm(lines.join("\n"),{danger:true}))return;
+    if(await call("DELETE",`/tenants/${encodeURIComponent(id)}/sign_in`)){await tsAlert(fill(L.reset_done,id));load()}},
   async lock(id){if(await tsConfirm(fill(L["confirm.lock"],id),{danger:true})&&await put(id,"state","locked"))load()},
   async archive(id){if(await tsConfirm(fill(L["confirm.archive"],id),{danger:true})&&await put(id,"state","archived"))load()},
   async activate(id){if(await tsConfirm(fill(L["confirm.activate"],id))&&await put(id,"state","active"))load()},

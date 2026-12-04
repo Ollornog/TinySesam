@@ -8,6 +8,9 @@ What it proves:
   accounts), counted right — never a username, address or audit row of a tenant;
 - create, rename, state, host names, quotas, the allowed sign-in methods (T-188, the hoster API's check) and delete
   through the panel, with their refusals; the events name the administrator (`panel:<name>`);
+- a tenant's own sign-in choice (T-243): shown (its provider without the secret) and set back to the configured sign-in
+  only by a hoster administrator with CSRF and a fresh confirmation (a stale session: 403 with the way to the
+  confirmation page, nothing changed); event `tenant.sign_in` with `panel:<name>`;
 - a session of the tenant `hoster` is refused on every route of a tenant (each route answers it exactly as it answers no
   cookie at all) — while the tenant's own session is accepted there (the self-probe);
 - switching tenants off: the reserved `hoster` does not count — allowed with `main` and `hoster`, refused with a
@@ -182,6 +185,7 @@ def panel_vectors(asgi, tenants, label, make=factory):
         API + "/{tenant_id}/hosts",
         API + "/{tenant_id}/name",
         API + "/{tenant_id}/quotas",
+        API + "/{tenant_id}/sign_in",
         API + "/{tenant_id}/sign_in_methods",
         API + "/{tenant_id}/state",
     ], paths
@@ -247,6 +251,48 @@ def panel_vectors(asgi, tenants, label, make=factory):
         f"{label}: {len(calls)} panel calls — create, rename, state, host names, quotas, sign-in methods (T-188), "
         "delete with their refusals; "
         "the events name the hoster administrator"
+    )
+
+    # --- T-243: the tenant's own sign-in choice, and the hoster's way back
+    tenants.set_tenant_sign_in(
+        "acme", ["password", "ldap"], ldap={"url": "ldaps://dir.example.com", "user_dn_template": "uid={u},dc=x"}
+    )
+    shown = hana.get(API + "/acme/sign_in")
+    assert shown.status_code == 200 and shown.headers["cache-control"] == "no-store", (label, shown.text[:300])
+    assert shown.json()["methods"] == ["password", "ldap"] and shown.json()["ldap"]["url"] == "ldaps://dir.example.com"
+    assert hana.get(API + "/nope/sign_in").status_code == 404
+    assert nils.get(API + "/acme/sign_in").status_code == 403
+    for who, headers, status in (
+        (hana, {}, 403),  # no CSRF
+        (nils, {"X-CSRF-Token": csrf_of(nils, csrf_name)}, 403),  # no administrator
+        (client(asgi, "hoster.example.com"), {"X-API-Key": admin_key}, 403),  # a key is no panel session
+    ):
+        r = who.delete(API + "/acme/sign_in", headers=headers)
+        assert r.status_code == status, (label, r.status_code, r.text[:200])
+    with tenants.open("hoster") as h:  # hana's session ten hours old: her confirmation is stale
+        h.store._exec(
+            "UPDATE session SET mfa_at = mfa_at - 36000, created_at = created_at - 36000 WHERE user_id = ?",
+            (h.find_user("hana")["id"],),
+        )
+    r = hana.delete(API + "/acme/sign_in", headers=csrf)
+    assert r.status_code == 403 and r.headers.get("x-tinysesam-reauth"), (label, r.status_code, dict(r.headers))
+    assert tenants.get_tenant_sign_in("acme")["methods"] == ["password", "ldap"], "reset without a fresh confirmation"
+    r = hana.delete(API + "/nope/sign_in", headers=csrf)
+    assert r.status_code == 403, "the bolt before the lookup"
+    hana = signed_in(asgi, "hoster.example.com", "hana")
+    hana.get(PANEL)
+    csrf = {"X-CSRF-Token": csrf_of(hana, csrf_name)}
+    r = hana.delete(API + "/acme/sign_in", headers=csrf)
+    assert r.status_code == 200 and r.json()["methods"] is None and r.json()["ldap"] is None, (label, r.text[:300])
+    assert tenants.get_tenant_sign_in("acme")["methods"] is None
+    r = hana.delete(API + "/nope/sign_in", headers=csrf)
+    assert r.status_code == 404, (label, r.status_code)
+    last = [e for e in tenants.tenant_events(after=0, limit=1000) if e["tenant_id"] == "acme"][-1]
+    assert last["event"] == "tenant.sign_in" and last["actor"] == "panel:hana", last
+    ok(
+        f"{label}: a tenant's own sign-in choice (T-243) — shown with its directory, set back to the configured "
+        "sign-in only by the hoster administrator with CSRF and a fresh confirmation (stale: 403 to the confirmation "
+        "page, nothing changed; a person, a key: 403); event tenant.sign_in by panel:hana"
     )
 
     # --- a hoster session on every route of a tenant

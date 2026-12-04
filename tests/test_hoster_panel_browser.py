@@ -11,6 +11,9 @@ comes by session cookie; a customer tenant `acme` holds accounts whose names mus
      refused with its reason), lock it, archive it, delete it with its typed ID —
      every question in the panel's own dialogs, none of the browser's; the hoster database follows each step.
   P3 a hoster session in the browser does not open acme: acme's account page sends it to acme's sign-in.
+  P4 (T-243) acme's own sign-in choice in the panel's dialog — its methods and its directory, never the secret; Cancel
+     changes nothing; with a confirmation gone stale OK leads to the confirmation page and nothing changes; fresh, OK sets
+     acme back to the configured sign-in (event `tenant.sign_in` by `panel:hana`), and the dialog then says so.
 
 Skipped without Chrome, `websockets` or `uvicorn`. `TINYSESAM_SCREENSHOTS=<dir>` keeps a screenshot of every state.
 """
@@ -99,6 +102,78 @@ def row(tenant_id: str) -> str:
 
 async def click(p: Page, tenant_id: str, action: str) -> None:
     await p.js(f"{row(tenant_id)}.querySelector('[data-on={action}]').click();true")
+
+
+def fresh_session() -> str:
+    """A new session of hana, confirmed just now."""
+    with tenants.open("hoster") as h:
+        return h.start_session(HANA, "password")[0]
+
+
+def age_sessions() -> None:
+    """Every session of hana signed in and confirmed ten hours ago: a change behind `_require_fresh` asks again."""
+    with tenants.open("hoster") as h:
+        h.store._exec(
+            "UPDATE session SET mfa_at = mfa_at - 36000, created_at = created_at - 36000 WHERE user_id = ?", (HANA,)
+        )
+
+
+DIALOG = "document.querySelector('dialog.tsdlg[open]')"
+
+
+async def choice_part(p: Page, console_before: int, failed_before: int) -> None:
+    """P4 — T-243: acme's own sign-in choice and the hoster's way back."""
+    tenants.set_tenant_sign_in(
+        "acme",
+        ["password", "ldap"],
+        ldap={
+            "url": "ldaps://dir.example.com",
+            "bind_dn": "cn=reader",
+            "bind_password": "bind-secret-4711",
+            "user_base": "ou=people,dc=example,dc=com",
+        },
+    )
+    await p.go(HOSTER + "/auth/hoster", ROWS)
+    await click(p, "acme", "choice")
+    await p.until(f"!!{DIALOG}", "no dialog with acme's choice")
+    shown = await p.js(f"{DIALOG}.innerText")
+    for part in ("acme's administrators chose: password, ldap", "Own LDAP directory: ldaps://dir.example.com"):
+        assert part in shown, f"{part!r} not in {shown!r}"
+    assert "bind-secret-4711" not in shown and "Set acme back" in shown, shown
+    await p.answer(ok=False)
+    assert tenants.get_tenant_sign_in("acme")["methods"] == ["password", "ldap"], "Cancel reset the choice"
+    # A confirmation gone stale while the dialog is open: OK leads to the confirmation page, nothing changes (the
+    # reset's own bolt — the panel's step-up let the list and the question through a moment before).
+    await click(p, "acme", "choice")
+    await p.until(f"!!{DIALOG}", "no dialog with acme's choice")
+    age_sessions()
+    await p.answer()
+    await p.until("location.pathname==='/auth/reauth'", "a stale confirmation does not lead to the reauth page")
+    assert "next=" in await p.js("location.search"), await p.js("location.href")
+    assert tenants.get_tenant_sign_in("acme")["methods"] == ["password", "ldap"], "reset without a fresh confirmation"
+    p.failed = [f for f in p.failed if not (f[0] == 403 and "/panel/tenants/acme/sign_in" in f[1])]
+    # Fresh: OK sets acme back to the configured sign-in.
+    await p.switch_account(dict(name=COOKIE, value=fresh_session(), domain="hoster.example.test", path="/"))
+    await p.go(HOSTER + "/auth/hoster", ROWS)
+    await click(p, "acme", "choice")
+    await p.answer()
+    await p.until(f"!!{DIALOG}&&{DIALOG}.innerText.includes('as configured again')", "no message after the reset")
+    await p.answer()
+    info = tenants.get_tenant_sign_in("acme")
+    assert info["methods"] is None and info["ldap"] is None, info
+    last = [e for e in tenants.tenant_events(after=0, limit=1000) if e["tenant_id"] == "acme"][-1]
+    assert last["event"] == "tenant.sign_in" and last["actor"] == "panel:hana", last
+    await click(p, "acme", "choice")
+    await p.until(f"!!{DIALOG}&&{DIALOG}.innerText.includes('signs in as configured')", "no word on no own choice")
+    await p.answer()
+    assert await p.js("window.__sysdlg") == 0, "a system dialog was called"
+    await clean(p, "the panel after the reset", console_before, failed_before)
+    await shot(p, "hoster-panel-choice")
+    ok(
+        "P4 (T-243) acme's own choice in the panel's dialog — methods and directory, never the secret; Cancel changes "
+        "nothing; stale, OK leads to the confirmation page and nothing changes; fresh, OK sets acme back to the "
+        "configured sign-in (event tenant.sign_in by panel:hana)"
+    )
 
 
 async def main_part(p: Page) -> None:
@@ -214,6 +289,8 @@ async def main_part(p: Page) -> None:
         "wrong one refused with its reason) — all in the panel's own dialogs, never the browser's; the reserved tenants "
         "offer no state change; the events name the hoster administrator"
     )
+
+    await choice_part(p, console_before, failed_before)
 
     # P3 — the hoster session does not open a tenant
     await p.switch_account(dict(name=COOKIE, value=TOKEN, domain="acme.example.test", path="/"))

@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Hoster panel resets a tenant's own sign-in choice
-status: offen
+status: erledigt
 id: T-243
 points: 2
 milestone: M-7
