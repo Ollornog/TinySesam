@@ -5,6 +5,15 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- **Two restores of one tenant never overlap** (T-242): two restores of the same tenant at once — two processes through
+  `restore_tenant`, or `tinysesam tenants restore` while the hoster API restored — shared the copy beside the file and
+  the marker of T-240: the second overwrote the first one's copy (or a starting process rolled a running restore back)
+  and left the tenant with the keys of the other package, a file whose secrets no longer opened. A restore now holds an
+  exclusive lock on `<db>.lock` across processes; a second one is refused as `in_use` (409, exit 1), a start leaves a
+  running restore alone, `delete_tenant` removes the lock file. `tests/test_tenant_restore_concurrent.py` holds one
+  restore after a step while the other runs (library, command line, hoster API) and races two unheld;
+  `tests/test_tenant_admin_sign_in.py` now drives the hoster's way back after a tenant's administrators locked
+  themselves out (T-187): `set_tenant_sign_in(id, None)` and the hoster API, until the administrator signs in again.
 - **A tenant's restore stops nowhere half done** (T-240): `restore_tenant`, `tinysesam tenants restore` and the hoster
   API's restore used to write the export's keys first and copy the file after — a stop between the two left a tenant
   whose secrets no longer opened. Now the copy lies beside the file first, a marker names the key IDs before and

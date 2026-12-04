@@ -1349,7 +1349,12 @@ while a request uses the tenant; every other tenant's file, key and rows stay un
 (`<db>.restore-new`), a marker (`<db>.restore-mark`) names the key IDs before and after, the tenant holds both keyrings
 while the copy takes the file's place in one rename, and the old keys go last. The next start (the service, or the
 next `tenants restore`) finishes what a stop left: before the rename back to the old state, after it on to the new one
-(a warning on `tinysesam.security` says which). On the command line, with the configuration of the service:
+(a warning on `tinysesam.security` says which). **Two restores of one tenant never overlap** (T-242): a restore holds
+an exclusive lock on `<db>.lock` across processes (the operating system's file lock — a process that dies releases it;
+the empty file stays beside the database and goes with the tenant), so a second restore — another worker, or the
+command line while the hoster API restores — is refused as `in_use` (409 over the hoster API, exit 1 on the command
+line) and a start that finds a restore running leaves it to that process. On the command line, with the configuration
+of the service:
 
 ```bash
 tinysesam tenants list    --config /etc/tinysesam/server.toml                      # ID, state, host names
