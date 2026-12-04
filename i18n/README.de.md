@@ -2032,7 +2032,9 @@ des Mandanten und sein eigener OIDC-Anbieter oder sein LDAP-Verzeichnis, das Geh
 Mandanten verschlüsselt) und `Tenants.get_tenant_sign_in` (T-174); die Administratoren eines Mandanten wählen seine
 Verfahren im Reiter „Anmeldung“ ihres Admin-Panels (T-187), und ihren eigenen Anbieter, wenn der Hoster es mit
 `Tenants.set_tenant_own_providers` erlaubt — jede Verbindung dorthin läuft dann durch den Ausgangswächter: nur
-öffentliche Adressen, Verbindung genau zur geprüften, TLS gegen den Hostnamen (T-239, `SECURITY.md`). Mit `hoster_host` verwalten die Administratoren des Hosters —
+öffentliche Adressen, Verbindung genau zur geprüften, TLS gegen den Hostnamen (T-239, `SECURITY.md`); der Reiter hat
+ein Formular für diesen Anbieter, sein Geheimnis nur als gesetzt oder nicht gesetzt, und das Hoster-Panel einen
+Schalter je Mandant (T-245). Mit `hoster_host` verwalten die Administratoren des Hosters —
 Administratoren des Mandanten `hoster`, der erste über `tinysesam tenants admin` — die Mandanten im Browser unter
 `/auth/hoster` auf diesem Host: nur Namen, Zustand und Zahlen, nie die Konten eines Mandanten (T-173,
 `docs/OPERATIONS.md` „The hoster panel“); das Panel zeigt auch die eigene Anmeldewahl eines Mandanten und setzt sie nach

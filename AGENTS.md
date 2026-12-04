@@ -25,7 +25,7 @@ with their front door: keep the surface small, every feature optional, and prove
 | `tinysesam/oauth.py` | OAuth 2.1 authorization server for MCP clients (ADR-11) |
 | `tinysesam/gate.py`, `gateway.py`, `gate_client.py` | gate token (ADR-9), the ready-to-run OIDC gateway, the gate client for WSGI/ASGI apps without FastAPI (T-86; every check a small function, relaxed one at a time by `tests/_gate_relax.py`; the views of spec §8 in `_gate_views.py`, the permission registration in `_gate_permissions.py`, their shared building blocks in `_gate_base.py`) |
 | `tinysesam/vault.py` | encryption of reversible secrets at rest |
-| `tinysesam/messages.py` | UI texts, English plus German translation |
+| `tinysesam/messages.py`, `_messages_tenants.py` | UI texts, English plus German translation; the multi-tenant pages' texts (hoster panel, a tenant's tab "Sign-in") in their own module |
 | `tinysesam/__main__.py`, `_diagnose.py` | CLI `python -m tinysesam` (`passwd`, `backup`, `restore`, `owner`, `unlock`, `keys`, `gate-key`, `diagnose`, …) |
 | `tests/` | standalone assert scripts, no pytest; `tests/run_all.py` runs them in parallel |
 | `examples/showcase.py` | reference front end; the browser test drives it |

@@ -59,6 +59,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **Own providers in the panels** (T-245): the tab "Sign-in" of a tenant's admin panel has a form for its own OIDC
+  provider (issuer, client ID, client secret) and LDAP directory (URL, StartTLS, bind DN, bind password, user base)
+  once the hoster allows own providers (T-239) — a secret only as set / not set, left empty the stored one stays, a
+  new address asks for it again at once; the tab's question names the hosts the instance will connect to. The hoster
+  panel has a switch per tenant (**Own providers**, `PUT /auth/hoster/panel/tenants/{id}/own_providers`; the list
+  carries `own_providers`): on wants a fresh confirmation, off only asks. Every connection still goes through the
+  outbound guard of T-239. `tests/test_tenant_sign_in_browser.py` (S4), `tests/test_hoster_panel_browser.py` (P5),
+  `tests/test_hoster_panel.py`.
 - **The hoster panel sets a tenant's own sign-in choice back** (T-243): the button **Tenant's choice** shows the sign-in
   a tenant's administrators chose (methods, an own OIDC provider or LDAP directory by its address, never the secret)
   and sets it back to the configured sign-in — the way back after they locked themselves out, which until now only the

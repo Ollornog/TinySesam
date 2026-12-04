@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Own-provider form in the tenant's Sign-in tab and the switch in the hoster panel
-status: offen
+status: erledigt
 id: T-245
 points: 3
 milestone: M-7

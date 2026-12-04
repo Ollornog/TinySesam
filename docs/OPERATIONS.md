@@ -1353,6 +1353,14 @@ the panel does not exist (`404`).
   (`kind`, `host`, `secret`: `changed`/`kept`/`removed`/`none`, `set_by`) and `provider_changed` in the tenant's audit
   log; never the secret. A provider the hoster sets stays unguarded (the hoster trusts itself); switched off again,
   the switch leaves a provider the tenant set in place — still guarded — until one of them changes it.
+  **In the panels (T-245):** the hoster panel's button **Own providers** switches it per tenant (the row says "own
+  providers" while it is on); switching it on asks first and wants a fresh confirmation, switching it off only asks.
+  The tab "Sign-in" then shows a form for each kind the hoster allows: OIDC issuer, client ID and client secret; LDAP
+  directory URL, StartTLS, bind DN, bind password and user base. A secret never reaches the page: its field starts
+  empty and says whether one is set, left empty the stored one stays, and a new issuer or URL says at once that the
+  secret is needed again (the server refuses without it). A provider is sent only with its method chosen and its
+  address filled in, the settings the form does not show go back as stored, and the tab's question names the hosts
+  the instance will connect to.
 - **Lifecycle (T-177).** `active`, `locked`, `archived` in either direction; the reserved tenants stay `active`.
   - *locked*: every request on the tenant's hosts gets `403` (`{"detail": "Tenant locked"}`) — no sign-in, no session
     counts, no forward-auth answer, so the applications behind the gate are closed too. The data stay; unlocked, the

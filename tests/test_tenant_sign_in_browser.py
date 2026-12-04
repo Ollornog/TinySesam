@@ -9,6 +9,10 @@ password, TOTP and passkeys; ann is acme's administrator.
   S2 an own choice: password and TOTP, saved after the panel's own question (Cancel stores nothing), the sign-in
      configuration of acme then chains the one-time code after the password; back to "as configured". No system dialog.
   S3 a choice the configuration refuses (TOTP alone) comes back with its reason in the panel's dialog, nothing stored.
+  S4 (T-245) the hoster lets acme set its own providers: the form for an OIDC provider and an LDAP directory at 375 and
+     1280 px; an own OIDC provider saved after the tab's question, which names the host; its secret never back in the
+     page, only "set"; a new issuer without the secret: the field says so, the server refuses, nothing stored; an LDAP
+     directory over StartTLS with its bind password.
 
 Skipped without Chrome, `websockets` or `uvicorn`. `TINYSESAM_SCREENSHOTS=<dir>` keeps a screenshot of every state.
 """
@@ -16,6 +20,7 @@ Skipped without Chrome, `websockets` or `uvicorn`. `TINYSESAM_SCREENSHOTS=<dir>`
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import pathlib
 import sys
@@ -40,6 +45,7 @@ from _cdp import Chrome, Page  # noqa: E402
 from tinysesam import Tenants, TinySesamConfig, gateway  # noqa: E402
 
 PW = "a long tenant password 4711"
+PROVIDER_PW = "a long provider password 4711"
 
 
 def ok(name):
@@ -91,6 +97,110 @@ async def open_tab(p: Page) -> None:
     await p.go(ACME + "/auth/admin", "!!document.querySelector('#tabs [data-on=go]')")
     await p.js("[...document.querySelectorAll('#tabs .tab')].find(t=>t.textContent==='Sign-in').click();true")
     await p.until(CARD, "the tab Sign-in does not open")
+
+
+DIALOG = "document.querySelector('dialog.tsdlg[open]')"
+
+
+async def fill(p: Page, kind: str, values: dict) -> None:
+    """Fill the provider form of `kind` (T-245): text fields by value, a checkbox by True/False."""
+    await p.js(
+        f"{{const fs=document.querySelector('fieldset[data-kind={kind}]');const v={json.dumps(values)};"
+        "for(const [k,x] of Object.entries(v)){const el=fs.querySelector(`[data-k=${k}]`);"
+        "if(el.type==='checkbox')el.checked=x;else{el.value=x;el.dispatchEvent(new Event('input'))}}}true"
+    )
+
+
+async def provider_part(p: Page, console_before: int, failed_before: int) -> None:
+    """S4 — T-245: acme's own OIDC provider and LDAP directory through the tab's form."""
+    tenants.set_tenant_sign_in_methods("acme", ["passkey", "password", "totp", "oidc", "ldap"])
+    tenants.set_tenant_own_providers("acme", True)
+    for width, height in SIZES:
+        where = f"provider form {width}px"
+        await open_tab(p)
+        await view(p, width, height, "light")
+        await open_tab(p)
+        kinds = await p.js(
+            "[...document.querySelectorAll('#tsi-card fieldset[data-kind]')].map(f=>f.dataset.kind).join()"
+        )
+        assert kinds == "oidc,ldap", f"{where}: {kinds}"
+        keys = await p.js("[...document.querySelectorAll('#tsi-card [data-k]')].map(x=>x.dataset.k).join()")
+        assert keys == "issuer,client_id,client_secret,url,bind_dn,bind_password,user_base,start_tls", (
+            f"{where}: {keys}"
+        )
+        assert "public addresses" in await p.js("document.getElementById('tsi-card').innerText"), where
+        await clean(p, where, console_before, failed_before)
+        await shot(p, f"tenant-sign-in-provider-{width}")
+    # An own OIDC provider: the question names the host, the secret goes to the server and never comes back.
+    await p.js(
+        "document.querySelector('input[name=tsi-mode][value=own]').click();"
+        "for(const x of document.querySelectorAll('input[name=tsi]'))x.checked=['password','oidc'].includes(x.value);"
+        "true"
+    )
+    await fill(p, "oidc", {"issuer": "https://idp.example.com", "client_id": "acme-app", "client_secret": PROVIDER_PW})
+    await p.js("document.getElementById('tsi-save').click();true")
+    await p.until(f"!!{DIALOG}", "no question before saving the provider")
+    asked = await p.js(f"{DIALOG}.innerText")
+    assert "idp.example.com" in asked and PROVIDER_PW not in asked, asked
+    await p.answer()
+    await p.until(f"!!{DIALOG}&&{DIALOG}.innerText.startsWith('Saved')", "no message after saving the provider")
+    await p.answer()
+    info = tenants.get_tenant_sign_in("acme")
+    assert info["methods"] == ["password", "oidc"], info
+    assert info["oidc"]["issuer"] == "https://idp.example.com" and info["oidc"]["client_id"] == "acme-app", info
+    assert info["oidc"]["client_secret_set"] is True and info["oidc"]["set_by"] == "tenant", info
+    await open_tab(p)
+    assert PROVIDER_PW not in await p.js("document.documentElement.outerHTML"), "the secret came back into the page"
+    shown = await p.js(
+        "const fs=document.querySelector('fieldset[data-kind=oidc]');"
+        "[fs.querySelector('[data-k=issuer]').value,fs.querySelector('[data-k=client_secret]').value,"
+        "fs.querySelector('[data-secret]').textContent].join('|')"
+    )
+    assert shown == "https://idp.example.com||A secret is set — leave the field empty to keep it.", shown
+    # A new issuer without the secret: the field says so at once, the server refuses, nothing is stored.
+    await fill(p, "oidc", {"issuer": "https://other.example.com"})
+    hint = await p.js("document.querySelector('fieldset[data-kind=oidc] [data-secret]').textContent")
+    assert hint == "A new address needs its secret again.", hint
+    await p.js("document.getElementById('tsi-save').click();true")
+    await p.answer()
+    await p.until(f"!!{DIALOG}&&{DIALOG}.innerText.includes('needs its client_secret again')", "no reason")
+    await p.answer()
+    assert tenants.get_tenant_sign_in("acme")["oidc"]["issuer"] == "https://idp.example.com", "stored without secret"
+    p.failed = [f for f in p.failed if not (f[0] == 400 and "/api/sign_in" in f[1])]
+    # An LDAP directory over StartTLS, its bind password set; the OIDC provider stays as it was.
+    await open_tab(p)
+    await p.js(
+        "for(const x of document.querySelectorAll('input[name=tsi]'))x.checked=['password','oidc','ldap'].includes(x.value);"
+        "true"
+    )
+    await fill(
+        p,
+        "ldap",
+        {
+            "url": "ldap://dir.example.com",
+            "start_tls": True,
+            "bind_dn": "cn=reader,dc=example,dc=com",
+            "bind_password": PROVIDER_PW,
+            "user_base": "ou=people,dc=example,dc=com",
+        },
+    )
+    await p.js("document.getElementById('tsi-save').click();true")
+    await p.until(f"!!{DIALOG}&&{DIALOG}.innerText.includes('dir.example.com')", "the question names no host")
+    await p.answer()
+    await p.answer()
+    info = tenants.get_tenant_sign_in("acme")
+    assert info["ldap"]["url"] == "ldap://dir.example.com" and info["ldap"]["start_tls"] is True, info
+    assert info["ldap"]["bind_password_set"] is True and info["ldap"]["user_base"] == "ou=people,dc=example,dc=com"
+    assert info["oidc"]["issuer"] == "https://idp.example.com" and info["oidc"]["client_secret_set"] is True, info
+    await open_tab(p)
+    assert PROVIDER_PW not in await p.js("document.documentElement.outerHTML"), "a secret came back into the page"
+    assert await p.js("window.__sysdlg") == 0, "a system dialog was called"
+    await clean(p, "the tab after the providers", console_before, failed_before)
+    ok(
+        "S4 (T-245) acme's own providers in the tab: the form at 375 and 1280 px; an OIDC provider saved after the "
+        "question that names its host, its secret never back in the page; a new issuer without the secret said at "
+        "once and refused, nothing stored; an LDAP directory over StartTLS with its bind password"
+    )
 
 
 async def main_part(p: Page) -> None:
@@ -172,6 +282,8 @@ async def main_part(p: Page) -> None:
     assert await p.js("window.__sysdlg") == 0, "a system dialog was called"
     await clean(p, "the tab after the changes", console_before, failed_before)
     ok("S3 a refused choice comes back with its reason, nothing stored; back to 'as configured'; no system dialog")
+
+    await provider_part(p, console_before, failed_before)
 
 
 async def main() -> None:

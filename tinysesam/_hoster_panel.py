@@ -13,12 +13,14 @@ not exist (404). It calls the hoster methods of `Tenants` directly, with `actor=
     PUT    /auth/hoster/panel/tenants/{id}/hosts        set_tenant_hosts   {"hosts"}
     PUT    /auth/hoster/panel/tenants/{id}/quotas       set_tenant_quotas  {"quotas"}
     PUT    /auth/hoster/panel/tenants/{id}/sign_in_methods set_tenant_sign_in_methods {"sign_in_methods"} (T-188)
+    PUT    /auth/hoster/panel/tenants/{id}/own_providers set_tenant_own_providers {"own_providers"} (T-245)
     GET    /auth/hoster/panel/tenants/{id}/sign_in      get_tenant_sign_in (T-243: the tenant's own choice)
     DELETE /auth/hoster/panel/tenants/{id}/sign_in      set_tenant_sign_in(id, None) — back to the configured sign-in
     DELETE /auth/hoster/panel/tenants/{id}?confirm={id} delete_tenant
 
 What a hoster administrator sees of a tenant: ID, name, state, host names, quotas, the sign-in methods it allows the
-tenant (T-188; none listed: the instance's configuration), times and two numbers — accounts of people and service
+tenant (T-188; none listed: the instance's configuration) and whether its administrators may set their own OIDC
+provider or LDAP directory (T-245, `own_providers`), times and two numbers — accounts of people and service
 accounts; on request the sign-in the tenant's administrators chose within that (T-243: methods, their own OIDC provider
 or LDAP directory without its secret), with the way back to the configured sign-in — after its administrators locked
 themselves out, only the hoster can take it (a fresh confirmation, `_require_fresh`, as for every change that decides
@@ -55,13 +57,13 @@ PANEL_PATH = "/auth/hoster"
 #: How many tenants one list request returns at most (the numbers are read from each tenant's file).
 PAGE_MAX = 100
 
-#: The panel texts (`hoster.<key>` in `messages.py`).
+#: The panel texts (`hoster.<key>` in `_messages_tenants.py`, taken into `messages.MESSAGES`).
 _KEYS = (
     "title note new f.id f.hosts f.name f.max create th.id th.name th.state th.hosts th.accounts th.services "
     "th.quota th.sign_in th.actions state.active state.locked state.archived reserved btn.rename btn.hosts btn.quota "
     "btn.sign_in btn.lock btn.unlock btn.archive btn.activate btn.delete prompt.rename prompt.hosts prompt.quota "
     "prompt.sign_in sign_in_any confirm.lock btn.choice choice.none choice.methods choice.oidc choice.ldap "
-    "confirm.reset reset_done "
+    "confirm.reset reset_done btn.own own_on confirm.own_on confirm.own_off "
     "confirm.archive confirm.activate prompt.delete created deleted no_limit more empty err"
 ).split()
 
@@ -137,7 +139,13 @@ def build(tenants, auth) -> FastAPI:
         def work():
             every = tenants.list_tenants()
             page = every[offset : offset + limit]
-            return {"tenants": [{**t, **tenants._numbers(t["id"])} for t in page], "total": len(every)}
+            return {
+                "tenants": [
+                    {**t, **tenants._numbers(t["id"]), "own_providers": tenants._known(t["id"])["own_providers"]}
+                    for t in page
+                ],
+                "total": len(every),
+            }
 
         return await run(work)
 
@@ -171,6 +179,19 @@ def build(tenants, auth) -> FastAPI:
     router.put(PANEL_PATH + "/panel/tenants/{tenant_id}/sign_in_methods")(
         setter("sign_in_methods", tenants.set_tenant_sign_in_methods)
     )
+
+    # T-245: whether the tenant's administrators set their own provider (T-239). Allowing it lets them point the
+    # instance at a server of their choice (behind the outbound guard) — a fresh confirmation first; taking it back
+    # narrows and needs none.
+    @router.put(PANEL_PATH + "/panel/tenants/{tenant_id}/own_providers")
+    async def panel_own_providers(request: Request, tenant_id: str):
+        u = hoster_admin(request)
+        b = await body_of(request)
+        if "own_providers" not in b:
+            raise HTTPException(400, auth.t("hoster.err"))
+        if b["own_providers"] is True:
+            auth._require_fresh(request, u)
+        return await run(lambda: tenants.set_tenant_own_providers(tenant_id, b["own_providers"], actor=actor(u)))
 
     # T-243: the tenant's own choice (`set_tenant_sign_in` by its administrators, T-187) and the hoster's way back
     # after they locked themselves out — the hoster API's `PUT …/sign_in {"methods": null}`, here behind a fresh
@@ -336,7 +357,8 @@ function row(t){
     `<button class=sec ${on("hosts",t.id)}>${esc(L["btn.hosts"])}</button>`,
     `<button class=sec ${on("quota",t.id)}>${esc(L["btn.quota"])}</button>`,
     `<button class=sec ${on("signin",t.id)}>${esc(L["btn.sign_in"])}</button>`,
-    `<button class=sec ${on("choice",t.id)}>${esc(L["btn.choice"])}</button>`];
+    `<button class=sec ${on("choice",t.id)}>${esc(L["btn.choice"])}</button>`,
+    `<button class=sec ${on("own",t.id)}>${esc(L["btn.own"])}</button>`];
   if(!reserved){
     if(t.state==="active")acts.push(`<button class=sec ${on("lock",t.id)}>${esc(L["btn.lock"])}</button>`,
       `<button class=sec ${on("archive",t.id)}>${esc(L["btn.archive"])}</button>`);
@@ -354,7 +376,8 @@ function row(t){
     `<td class=num data-label="${esc(L["th.accounts"])}">${esc(num(t.accounts))}</td>`+
     `<td class=num data-label="${esc(L["th.services"])}">${esc(num(t.services))}</td>`+
     `<td class=num data-label="${esc(L["th.quota"])}">${esc(quota)}</td>`+
-    `<td class=signin data-label="${esc(L["th.sign_in"])}">${(t.sign_in_methods||[]).length?`<span class=hosts>${t.sign_in_methods.map(m=>`<code>${esc(m)}</code>`).join("")}</span>`:`<span class=muted>${esc(L.sign_in_any)}</span>`}</td>`+
+    `<td class=signin data-label="${esc(L["th.sign_in"])}">${(t.sign_in_methods||[]).length?`<span class=hosts>${t.sign_in_methods.map(m=>`<code>${esc(m)}</code>`).join("")}</span>`:`<span class=muted>${esc(L.sign_in_any)}</span>`}`+
+    (t.own_providers?` <span class="badge own">${esc(L.own_on)}</span>`:"")+`</td>`+
     `<td class=acts>${acts.join("")}</td></tr>`}
 function draw(){
   document.getElementById("rows").innerHTML=ROWS.map(row).join("");
@@ -384,6 +407,8 @@ const ACT={
     lines.push("",fill(L["confirm.reset"],id));
     if(!await tsConfirm(lines.join("\n"),{danger:true}))return;
     if(await call("DELETE",`/tenants/${encodeURIComponent(id)}/sign_in`)){await tsAlert(fill(L.reset_done,id));load()}},
+  async own(id){const on=!find(id).own_providers;
+    if(await tsConfirm(fill(L[on?"confirm.own_on":"confirm.own_off"],id),{danger:on})&&await put(id,"own_providers",on))load()},
   async lock(id){if(await tsConfirm(fill(L["confirm.lock"],id),{danger:true})&&await put(id,"state","locked"))load()},
   async archive(id){if(await tsConfirm(fill(L["confirm.archive"],id),{danger:true})&&await put(id,"state","archived"))load()},
   async activate(id){if(await tsConfirm(fill(L["confirm.activate"],id))&&await put(id,"state","active"))load()},
