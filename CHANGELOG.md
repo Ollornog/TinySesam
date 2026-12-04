@@ -5,6 +5,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- **The sprint lane runs `minimal`, the type check and the fuzz suites when a pull request changes code** (T-246):
+  in S6 mypy (`tests/test_types.py`), a fuzz suite and the core install were first red in the closing pre-check — the
+  sprint lane had skipped `full` and `minimal`. `minimal` now has its own classifier `classify-code`
+  (`scripts/_client_scope.sh code`: any file outside the shared kit's text list is code) and installs mypy, so a sprint
+  pull request with code runs every suite without the extras, the type check and the fuzz suites in their short run; a
+  sprint pull request of text only still skips it. `tests/test_ci_aggregate.py` runs the classifier against both.
 - **A key rotation and a restore of one tenant never overlap** (T-244): a key rotation (`rotate_tenant_key`, the
   hoster API's `key/rotate`, `tinysesam keys rotate|retire --tenant`) held only the locks of its own process — beside a
   restore in another process it could write its keys over the restore's and leave the tenant with keys its file was

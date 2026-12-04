@@ -1111,7 +1111,7 @@ assert not am_tag, "published without tag:\n  " + "\n  ".join(am_tag)
 
 # Kit 0.24.0 (T-9): unprotected imports of optional extras in tests otherwise only show up in the job
 # `minimal` (PR #101, ldap3). `auch_minimal` = exactly the `pip install` of that job.
-_extras = hygiene.pruefe_extras_imports(ROOT, FILES, auch_minimal=["httpx", "setuptools", "wheel"])
+_extras = hygiene.pruefe_extras_imports(ROOT, FILES, auch_minimal=["httpx", "setuptools", "wheel", "mypy"])
 assert not _extras, "extra imported unprotected:\n  " + "\n  ".join(_extras)
 
 # Kit 0.27.0: The worker count of parallel runs comes from `CI_KERNE`, never from detection.

@@ -47,8 +47,11 @@ Suite läuft einmal, im abschließenden Pull Request nach `main`. Ein Sprint-Pul
 Spezifikation `spec/` oder den Workflow eines Clients ändert, fährt die Jobs dieses Clients trotzdem
 (`scripts/_client_scope.sh`; die Vektor- und HTTP-Suiten des Python-Clients laufen in den schnellen Prüfungen,
 `.githooks/pre-push.zusatz`); ein Sprint-Pull-Request, der die Bibliothek, ein Beispiel oder eine Browser-Suite
-ändert, fährt den Browser-Job (eigener Klassifizierer `classify-browser`, Bereich `browser`).
-`tests/test_ci_aggregate.py` hält jeden Workflow daran.
+ändert, fährt den Browser-Job (eigener Klassifizierer `classify-browser`, Bereich `browser`); einer, der `deploy/`,
+das Dockerfile eines Abbilds oder eine Docker-Suite ändert, fährt `gate-caddy` (Klassifizierer `classify-docker`, Bereich
+`docker`); und ein Sprint-Pull-Request, der mehr als Text ändert, fährt `minimal` (Klassifizierer `classify-code`,
+Bereich `code`, T-246): die Suiten ohne Extras, die Typprüfung `tests/test_types.py` (mypy) und die Fuzz-Suiten im
+Kurzlauf. `tests/test_ci_aggregate.py` hält jeden Workflow daran.
 
 ```bash
 git switch -c meine-aenderung
