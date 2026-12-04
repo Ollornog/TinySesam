@@ -30,5 +30,9 @@ code pull request is back near 6 minutes and a mutation of each of the three kin
   9 min 29 s), 616 s and cancelled at its 10-minute limit (#618, T-248 — the reason this PR went first).
 - Measured after (#619 @ `df4ae1a8`, run 47391417774): the legs took 225, 219 and 234 s, the whole `tests` workflow
   6 min 25 s — now bounded by `browser (pages)` (369 s), no longer by `minimal`.
+- Proof in the sprint lane after the merge (throwaway drafts #621–#623, closed, branches deleted): a mypy error
+  (`tests/test_types.py` red in `minimal (3/3)`), a library signature the fuzz stand-in does not follow
+  (`tests/test_fuzz_http.py` red in `minimal (3/3)`), an extra imported by the core (`import joserfc` in `store.py`:
+  red in all three legs, 56 of 70 suites in leg 1) — each turned the required check `minimal` red.
 - Mutations of `run_all.py` (each red in `tests/test_runner.py`): every leg takes leg 1's suites; `0/3` accepted;
   `--shard` read but not applied.
