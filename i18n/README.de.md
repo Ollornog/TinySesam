@@ -2803,7 +2803,12 @@ cfg = TinySesamConfig(
   "fields": {…}}` — `subject` ist der Mensch, der bestätigen muss (etwa `Remote-Id`). Die Antwort trägt `approve_url`
   und den sechsstelligen `match_code`. Beides zeigen (ein Link, eine MCP-URL-Elicitation) — oder, wenn der Mensch schon
   in der Anwendung ist, `return_url` (exakt eine eingetragene) und `state` (Zufall, in der Sitzung gemerkt) mitschicken
-  und den Browser auf `approve_url` umleiten.
+  und den Browser auf `approve_url` umleiten. Eine Wiederholung ist mit `Idempotency-Key: "<Zufall>"` sicher (T-251):
+  derselbe Schlüssel mit demselben Body beantwortet die zuerst angelegte Freigabe (dieselbe `id`, derselbe
+  `match_code`, keine zweite Anfrage an den Menschen, kein Limit gezählt); der Schlüssel mit einem anderen Body ist
+  `422 idempotency_mismatch`, solange die erste noch angelegt wird `409 conflict`. Ein Schlüssel gehört seinem
+  Anfragenden (dem Dienstkonto oder dem eigenen Key eines Kontos) für `approval_pending_sec`; eine gescheiterte Anfrage
+  gibt ihn frei.
 - **Der Mensch bestätigt** auf der Freigabe-Seite: Name der Anwendung, der Text des Betreibers mit jedem Wert escaped und
   isoliert (`<bdi>`), die Feldtabelle, der Code, ein Step-up für diese Freigabe. Mit `return_url` geht der Browser
   zurück auf `return_url?approval=<id>&state=<state>` (`&result=rejected|expired`, wenn nicht bestätigt) — nie mit der
@@ -3785,7 +3790,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**210 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**211 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht

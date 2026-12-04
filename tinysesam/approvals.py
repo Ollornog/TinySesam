@@ -66,6 +66,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from . import _actions, config_check, security
+from . import _approval_idempotency as _idem
 
 #: The class (a) types of stage A and their fields (`str_id` = a positive decimal id as a string, `roles` = a list of
 #: role names). `tinysesam.` is reserved for these; application types (class b) come with stage B.
@@ -512,8 +513,37 @@ class Approvals:
 
     # ---------- create / read / withdraw ----------
     def create(self, request: Request, body: Any) -> dict:
-        auth = self.auth
+        """`POST /auth/api/approvals`. With `Idempotency-Key` (T-251, `_approval_idempotency`): the same key and body of
+        the same requester (its API key, or an application's service account) answer the approval made first — no
+        second row, no limit counted —; the key with another body is `422 idempotency_mismatch`, a request with the key
+        still in work `409 conflict`; a creation that fails frees the key."""
         u, key, app = self.caller(request)
+        try:
+            idem = _idem.key_of(request.headers.get("idempotency-key"))
+        except ValueError as e:
+            raise ApprovalError("invalid_request", 400, str(e)) from None
+        if idem is None:
+            return self._create(request, body, u, key, app)
+        scope = f"app:{int(u['id'])}" if app is not None else f"key:{int(key['id'])}"
+        flow_key = _idem.PREFIX + payload_hash(f"{scope}\n{idem}")
+        digest = payload_hash(canonical(body))
+        outcome, answer = _idem.begin(self.store, flow_key, digest)
+        if outcome == "replay" and isinstance(answer, dict):
+            return answer
+        if outcome == "mismatch":
+            raise ApprovalError("idempotency_mismatch", 422, "this Idempotency-Key was used for another request")
+        if outcome != "new":
+            raise ApprovalError("conflict", 409, "a request with this Idempotency-Key is still in progress")
+        try:
+            answer = self._create(request, body, u, key, app)
+        except BaseException:
+            _idem.release(self.store, flow_key)
+            raise
+        _idem.done(self.store, flow_key, digest, answer, int(self.cfg.approval_pending_sec))
+        return answer
+
+    def _create(self, request: Request, body: Any, u: dict, key: dict, app: Optional[dict]) -> dict:
+        auth = self.auth
         if not isinstance(body, dict):
             raise ApprovalError("invalid_request", 400, "body")
         if app is not None:

@@ -42,6 +42,14 @@ The texts the person reads come from the operator, never from the application, w
    (not exactly one of the registered addresses), `400 invalid_subject` (not an active person), `403 forbidden_type`
    (a type that does not begin with the application's own id), `403 no_approver` (the key is no automation key of a
    registered service account), `429 too_many_requests` (limits; `Retry-After`).
+   **Retry** (optional, T-251): with the header `Idempotency-Key` (draft-ietf-httpapi-idempotency-key-header; a
+   structured-field string `"…"` or the bare value, 1–255 printable ASCII characters without `"` and `\`) a request
+   whose answer got lost can be sent again: the same key with the same body answers the approval made first —
+   `201` with the same `id`, `match_code` and `approve_url`, no second row, no limit counted. The same key with another
+   body: `422 idempotency_mismatch`; while the first request with it is still being created: `409 conflict`; a value
+   that is no key: `400 invalid_request`. A key belongs to its requester (an application's service account, whichever
+   of its keys; an account's own API key) and lives `approval_pending_sec`; a request that failed frees it. Without
+   the header nothing changes.
 2. **Show** `approve_url` and `match_code` to the person (a link, an MCP URL elicitation), or redirect the browser to
    `approve_url` (browser entry). The person compares the code, steps up for THIS approval and confirms or rejects.
 3. **Pick up** (the back end, the same service account): `GET /auth/api/approvals/{id}?wait=25` (long poll, at most
