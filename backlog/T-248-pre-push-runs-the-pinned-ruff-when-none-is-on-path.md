@@ -28,3 +28,5 @@ the CI job uses. Done when a push of an unformatted file from a machine without 
 - Mutation: a commit with an unformatted file pushed through the kit hook from a shell without ruff stops with "ruff
   format --check is red"; with the step switched off the same push went through ("ruff is not installed here"); the
   formatted file goes through.
+- `tests/test_english_code.py` takes the kit's file name `.githooks/pre-push.zusatz` for a kit name (`KIT_NAMES`); the
+  first run of #618 was red in `minimal` on it.

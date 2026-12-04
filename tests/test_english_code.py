@@ -358,11 +358,12 @@ GUARD_FILES = ("tests/test_english_code.py", "tests/_german_words.py", "tests/te
 #: workflow list of the auto-merge file, the kit scripts and their options (`--seit`; `$FOLGE` of the auto-merge
 #: template), the release automation level (`stufe` input of release.yml, `--stufe`, kit 0.80.0), the backlog status value of the kit
 #: convention (`status: offen`), the output `nur_text` of a classifier job (`hygiene.pruefe_nur_text` reads it in the
-#: workflows, T-131), and the German OUTPUT of the kit's report
+#: workflows, T-131), the file name of the repo's extra of the kit's pre-push hook (`.githooks/pre-push.zusatz`, read by
+#: `.githooks/pre-push`, T-248), and the German OUTPUT of the kit's report
 #: (`FEHL <check>`, `<n> ok, <n> Fehler, <n> übersprungen` from `tests/_kit/report.py`, `uebersprungen: <reason>` from
 #: `tests/voraussetzung.py`), which `tests/run_all.py` reads and `tests/test_runner.py` imitates.
 KIT_NAMES = re.compile(
-    r"CI_KERNE|PFLICHT_WORKFLOWS|[\w./-]*(?:_nur_text|_residue_check|nur-text-verengung)[\w./-]*|\bnur_text\b"
+    r"CI_KERNE|PFLICHT_WORKFLOWS|[\w./-]*(?:_nur_text|_residue_check|nur-text-verengung)[\w./-]*|\bnur_text\b|[\w./-]*pre-push\.zusatz\b"
     r"|--seit\b|\$FOLGE\b|--stufe\b|\bSTUFE\b|\binputs\.stufe\b|\bstufe:|\bstufe minor\b|\bstatus: offen\b|\bFEHL\b|\b\d+ ok, \d+ Fehler\b|, \d+ übersprungen\b|\buebersprungen:"
 )
 #: Patterns that must NOT appear in the English and the German docs (the German half is the point): exact strings.

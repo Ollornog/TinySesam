@@ -74,7 +74,7 @@ like the CI job `lint`, runs `ruff format --check`; `.git-blame-ignore-revs` kee
 (`git config blame.ignoreRevsFile .git-blame-ignore-revs`). A block that must keep its layout sits between `# fmt: off`
 and `# fmt: on` (the fields of `TinySesamConfig`). More in [T-231](backlog/T-231-the-ruff-format-pass-into-main.md).
 The pre-push hook checks the changed Python files with that version too: the kit's stage uses a `ruff` on PATH,
-and without one the repository's extra (`.githooks/pre-push.zusatz`) installs the pinned ruff into the same cache once
+and without one the repository's extra of the hook installs the pinned ruff into the same cache once
 and runs `ruff check` and `ruff format --check` — an unformatted file stops the push locally (T-248).
 
 ## Docker suites next to other stacks
