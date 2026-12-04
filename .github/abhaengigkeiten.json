@@ -7,7 +7,11 @@
       "cryptography": "lock-list input of the gateway image: TinySesam's own dependency, installed --no-deps before the package",
       "pyotp": "lock-list input of the gateway image: TinySesam's own dependency, installed --no-deps before the package",
       "httpx": "lock-list input of the gateway image: extra gateway of TinySesam, installed --no-deps before the package",
-      "joserfc": "lock-list input of the gateway image: extra gateway of TinySesam (ID-token check since T-110), installed --no-deps before the package"
+      "joserfc": "lock-list input of the gateway image: extra gateway of TinySesam (ID-token check since T-110), installed --no-deps before the package",
+      "opentelemetry-api": "lock-list input of the gateway image: the exclusion of pyproject.toml (opentelemetry-api 1.46.0 breaks FastAPI, T-257)"
+    },
+    "pyproject.toml": {
+      "opentelemetry-api": "an exclusion, not imported: opentelemetry-api 1.46.0 breaks every FastAPI 0.165.x request (get_logger TypeError); remove with T-257"
     }
   }
 }

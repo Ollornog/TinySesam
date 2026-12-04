@@ -59,6 +59,10 @@ dependencies = [
     "cryptography>=50.0",
     "pyotp>=2.9",
     "python-multipart>=0.0.31",
+    # An exclusion only, not imported here: FastAPI 0.165.x calls `get_logger` of opentelemetry-api with three
+    # positional arguments and 1.46.0 takes one — a TypeError on every request. Remove it once FastAPI or
+    # OpenTelemetry ships a fix (T-257).
+    "opentelemetry-api!=1.46.0",
 ]
 
 [project.optional-dependencies]

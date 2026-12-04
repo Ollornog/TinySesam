@@ -4,6 +4,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- **A fresh installation works again: `opentelemetry-api` 1.46.0 is excluded** (T-257): released on 2026-12-04, it
+  takes one positional argument in `get_logger`, while FastAPI 0.165.x passes three — every request of every FastAPI
+  app ended in a `TypeError`. `pyproject.toml` (and the gateway image's input) now say `opentelemetry-api!=1.46.0`; a
+  narrow exclusion, no cap, removed once FastAPI or OpenTelemetry ships a fix. The image keeps its pinned 1.45.3.
+
 ## [0.35.0] — 2026-12-04
 
 **No breaking change.** A 0.34.0 database opens and is raised once at the start: the store to schema 31 (additive,
