@@ -2,7 +2,7 @@
 type: Task
 title: 'Tests for the unchecked S5 cases: a tenant admin''s lockout and the hoster''s way back, concurrent
   restores'
-status: offen
+status: erledigt
 id: T-242
 points: 2
 milestone: M-7

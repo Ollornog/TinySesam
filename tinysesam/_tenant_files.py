@@ -12,10 +12,11 @@ that file, and `restore_tenant` takes it back — into the same tenant only.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import sqlite3
-from typing import Optional
+from typing import Iterator, Optional
 from urllib.parse import quote
 
 from . import keys as _keys
@@ -237,6 +238,35 @@ def key_step(a, store) -> dict:
 #: that names the keys before and after.
 RESTORE_COPY = ".restore-new"
 RESTORE_MARK = ".restore-mark"
+#: The lock of a tenant's restore across processes (T-242): `<db>.lock`, kept beside the file.
+RESTORE_LOCK = ".lock"
+
+
+@contextlib.contextmanager
+def restore_lock(db: str, tenant_id: str) -> Iterator[None]:
+    """Hold the restore of one tenant exclusive across processes (T-242) — the library's `restore_tenant`, the hoster
+    API and the command line take it, and the start's `recover` too. Two restores used to share the copy and the marker:
+    the second overwrote the first one's copy and left the tenant with the keys of the other package. A second one is
+    refused as `in_use` at once. The lock is the operating system's on an open file (`flock`, `msvcrt.locking`): a
+    process that dies releases it, the empty file stays."""
+    fd = os.open(db + RESTORE_LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Refused(
+                "in_use", f"another restore of the tenant {tenant_id!r} is running — ask again when it ended"
+            ) from None
+        yield
+    finally:
+        os.close(fd)  # closing the file releases the lock
 
 
 def _crash_point(step: str) -> None:
@@ -475,8 +505,9 @@ def run(argv: list, prog: str = "tinysesam tenants", passwd=None) -> int:
         hoster = HosterStore(hoster_db)
         try:
             instance = instance_vault(cfg.db_path, cfg.secrets_key_file)
-            recover(hoster, instance, db, a.tenant)  # a restore a stop left behind first (T-240)
-            restore_steps(hoster, instance, a.source, db, a.tenant, new_ring)
+            with restore_lock(db, a.tenant):  # never beside another restore of the tenant (T-242)
+                recover(hoster, instance, db, a.tenant)  # a restore a stop left behind first (T-240)
+                restore_steps(hoster, instance, a.source, db, a.tenant, new_ring)
             hoster.add_event("tenant.restored", a.tenant, "cli", found)
         finally:
             hoster.close()

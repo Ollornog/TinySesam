@@ -200,7 +200,11 @@ class Tenants:
     def _recover_restores(self) -> None:
         """A restore a stop left behind (T-240) is finished at start — before any tenant opens."""
         for tenant_id in self._hoster.tenant_ids():
-            done = _files.recover(self._hoster, self._instance, self._path(tenant_id), tenant_id)
+            try:
+                with _files.restore_lock(self._path(tenant_id), tenant_id):
+                    done = _files.recover(self._hoster, self._instance, self._path(tenant_id), tenant_id)
+            except Refused:  # another process restores it right now (T-242): its copy and marker are not left behind
+                continue
             if done:
                 security.seclog.warning("Tenants: the restore of the tenant %s was interrupted — %s", tenant_id, done)
 
@@ -862,7 +866,7 @@ class Tenants:
             with self._opening:  # no request or `open` builds it again between the check and the removal
                 self._drop(tenant_id, in_use_ok=False)
                 self._hoster.remove_tenant(tenant_id)
-                for suffix in ("", "-wal", "-shm", ".key", ".claim"):
+                for suffix in ("", "-wal", "-shm", ".key", ".claim", _files.RESTORE_LOCK):
                     with contextlib.suppress(FileNotFoundError):
                         os.remove(path + suffix)
             self._event("tenant.deleted", tenant_id, actor)
@@ -895,8 +899,10 @@ class Tenants:
             found = _files.check_backup(source, ring)
             with self._opening:  # no request or `open` builds it while its file and key change
                 self._drop(tenant_id, in_use_ok=False)
-                # T-240: a stop at any point leaves the old or the new state, both readable.
-                _files.restore_steps(self._hoster, self._instance, source, self._path(tenant_id), tenant_id, ring)
+                # T-240: a stop at any point leaves the old or the new state, both readable; T-242: never beside a
+                # restore of the same tenant in another process (the command line, another worker).
+                with _files.restore_lock(self._path(tenant_id), tenant_id):
+                    _files.restore_steps(self._hoster, self._instance, source, self._path(tenant_id), tenant_id, ring)
             self._event("tenant.restored", tenant_id, actor, **found)
         return found
 
