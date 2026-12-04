@@ -50,6 +50,9 @@ BROWSER_AGG = {"ci.yml": "browser"}
 BROWSER_GATE = "${{ !cancelled() && needs.classify-browser.outputs.nur_text != 'ja' }}"
 # The Docker suites (job `gate-caddy`) have a classifier of their own too (T-205, scope `docker`).
 DOCKER_GATE = "${{ !cancelled() && needs.classify-docker.outputs.nur_text != 'ja' }}"
+# The core install (job `minimal`, with the type check and the fuzz suites) has one too (T-246, scope `code`).
+CODE_GATE = "${{ !cancelled() && needs.classify-code.outputs.nur_text != 'ja' }}"
+CLASSIFIERS = ("classify", "classify-browser", "classify-docker", "classify-code")
 
 
 def jobs_of(text):
@@ -194,14 +197,17 @@ for wf, exempt in LANE.items():
     gated = {j for j, t in jobs.items() if GATE in if_of(t)}
     browser_gated = {j for j, t in jobs.items() if if_of(t) == BROWSER_GATE}
     docker_gated = {j for j, t in jobs.items() if if_of(t) == DOCKER_GATE}
+    code_gated = {j for j, t in jobs.items() if if_of(t) == CODE_GATE}
     if wf == "ci.yml":
         assert browser_gated == {"browser-suite"} and needs_of(jobs["browser-suite"]) == ["classify-browser"], (
             browser_gated
         )
         assert docker_gated == {"gate-caddy"} and needs_of(jobs["gate-caddy"]) == ["classify-docker"], docker_gated
+        assert code_gated == {"minimal"} and needs_of(jobs["minimal"]) == ["classify-code"], code_gated
     else:
         assert not browser_gated and "classify-browser" not in jobs, f"{wf}: classify-browser belongs to ci.yml"
         assert not docker_gated and "classify-docker" not in jobs, f"{wf}: classify-docker belongs to ci.yml"
+        assert not code_gated and "classify-code" not in jobs, f"{wf}: classify-code belongs to ci.yml"
     for j in gated:
         cond = if_of(jobs[j])
         assert "classify" in needs_of(jobs[j]), f"{wf}/{j}: gated on classify without `needs: classify`"
@@ -216,10 +222,11 @@ for wf, exempt in LANE.items():
         for j, t in jobs.items():
             if (
                 j in follows
-                or j in ("classify", "classify-browser", "classify-docker", agg, BROWSER_AGG.get(wf))
+                or j in (*CLASSIFIERS, agg, BROWSER_AGG.get(wf))
                 or j in exempt
                 or j in browser_gated
                 or j in docker_gated
+                or j in code_gated
             ):
                 continue
             before = [n for n in needs_of(t) if n in follows]
@@ -235,10 +242,11 @@ for wf, exempt in LANE.items():
     rest = sorted(
         set(jobs)
         - follows
-        - {"classify", "classify-browser", "classify-docker", agg, BROWSER_AGG.get(wf)}
+        - {*CLASSIFIERS, agg, BROWSER_AGG.get(wf)}
         - set(exempt)
         - browser_gated
         - docker_gated
+        - code_gated
     )
     assert not rest, f"{wf}: {rest} run in the sprint lane — gate them on classify or name the reason in LANE"
     for j in exempt:
@@ -521,6 +529,58 @@ assert answer == "", f"docker: code into main (the closing pull request) runs ga
 print(
     "  classify-docker: sprint PR with deploy/, Dockerfile or a Docker suite → gate-caddy; other code or text → skipped"
 )
+# The core install's classifier is the same with the scope `code` (T-246): a sprint PR that changes anything outside the
+# shared kit's text list runs `minimal` — the suites without the extras, the type check and the fuzz suites (S6: all
+# three were first red in the closing pre-check); a sprint PR of text only leaves it skipped. (Mutation probes: the
+# scope `code` dropped from scripts/_client_scope.sh, its `-v` dropped, `minimal` back on `classify`, mypy dropped from
+# its install → each red.)
+cc = jobs_of(texts["ci.yml"])["classify-code"]
+code_script, _ = step_script(cc, "Classify")
+assert without_comments(code_script) == without_comments(classify_script_saved.replace('"$WORKFLOW"', "code")), (
+    "classify-code differs from classify (other than the fixed scope `code`)"
+)
+classify_script = code_script
+for changed in (
+    {"tinysesam/store.py": "x\n"},
+    {"tests/test_core.py": "x\n"},
+    {"tests/fuzz_corpus/probe.json": "x\n"},
+    {"pyproject.toml": "x\n"},
+    {"scripts/probe.py": "x\n"},
+    {"clients/go/x.txt": "x\n"},
+    {"spec/vectors/x.json": "x\n"},
+    {".github/workflows/ci.yml": "x\n"},
+    {"tests/notes.md": "x\n"},
+    {"README.md": "x\n", "tinysesam/store.py": "x\n", "docs/OPERATIONS.md": "x\n"},
+):
+    answer, log = classify("sprint/2026-12-04-probe", changed)
+    assert answer == "" and "code: the pull request changes" in log, (
+        f"code: a sprint PR changing {sorted(changed)} must run minimal: {answer!r} {log!r}"
+    )
+for changed in (
+    {"README.md": "x\n"},
+    {"CHANGELOG.md": "x\n"},
+    {"docs/OPERATIONS.md": "x\n"},
+    {"backlog/T-1.md": "x\n"},
+    {"i18n/README.de.md": "x\n"},
+    {"backlog/T-1.md": "x\n", "README.md": "x\n", "i18n/README.de.md": "x\n"},
+):
+    answer, log = classify("sprint/2026-12-04-probe", changed)
+    assert answer == "nur_text=ja", f"code: a sprint PR of text only {sorted(changed)} must skip minimal: {answer!r} {log!r}"
+answer, log = classify("main", {"README.md": "more text\n"})
+assert answer == "nur_text=ja", f"code: text only into main skips: {answer!r}"
+answer, log = classify("main", {"tinysesam/store.py": "x\n"})
+assert answer == "", f"code: code into main (the closing pull request) runs minimal: {answer!r} {log!r}"
+# What `minimal` runs in the lane is what its install brings: mypy for tests/test_types.py, the group [test] (Hypothesis)
+# for the fuzz suites — without either they skip, and a skip is no green.
+_minimal_install = [z for z in without_comments(jobs_of(texts["ci.yml"])["minimal"]).splitlines() if "pip install" in z]
+assert len(_minimal_install) == 1, f"minimal: {len(_minimal_install)} install lines, expected 1 — adjust guard"
+assert re.search(r"pip install -e '\.\[test\]'", _minimal_install[0]) and re.search(r"\bmypy\b", _minimal_install[0]), (
+    f"minimal: must install the group [test] and mypy, or the fuzz suites and the type check skip: {_minimal_install[0]}"
+)
+assert 'braucht_modul("mypy")' in (ROOT / "tests/test_types.py").read_text(encoding="utf-8"), (
+    "tests/test_types.py: asks for mypy differently — adjust guard"
+)
+print("  classify-code: sprint PR with anything but text → minimal (types, fuzz, core install); text only → skipped")
 classify_script = classify_script_saved
 # The browser job installs what the examples it drives switch on: Ex4 offers passkeys (T-149), and without the extra
 # [passkey] its server does not start (`MissingExtra` at the router) — the closing PR of S8 was red on exactly that.

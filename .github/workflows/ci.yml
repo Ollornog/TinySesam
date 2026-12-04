@@ -26,6 +26,8 @@ jobs:
   # broken classifier leaves the output empty and every job runs (`!cancelled() && … != 'ja'`, the form the kit's
   # hygiene demands). `repeat` is not gated: its scripts/check.sh runs the fast checks in that lane. A pull request
   # into main with code, the closing pull request of a sprint, schedules and manual runs always take the full suite.
+  # Three jobs have a classifier of their own that narrows the sprint lane by scope: `minimal` (`classify-code`, runs
+  # on any code, T-246), the browser suites (`classify-browser`) and `gate-caddy` (`classify-docker`).
   classify:
     name: Text or code
     runs-on: ubuntu-latest
@@ -125,11 +127,42 @@ jobs:
       - name: Tests
         run: python tests/run_all.py
 
+  # The core install's own classifier (T-246): like `classify`, but in the sprint lane it answers `nur_text=ja` only when
+  # the pull request changes text only (scripts/_client_scope.sh code: every file outside the shared kit's text list is
+  # code) — a sprint PR with code runs `minimal`, and with it the type check and the fuzz suites. (S6: mypy, a fuzz
+  # suite and the core install were first red in the closing pre-check; the sprint lane had skipped all three.)
+  classify-code:
+    name: Text or code (minimal)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      nur_text: ${{ steps.classify.outputs.nur_text }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          # The pull request's merge commit and its first parent: scripts/_nur_text.sh compares the two.
+          fetch-depth: 2
+      - name: Classify
+        id: classify
+        run: |
+          if reason="$(scripts/_nur_text.sh)"; then
+            if [[ "$reason" == "SPRINT LANE"* ]] && scope="$(scripts/_client_scope.sh code)"; then
+              reason="$reason. But $scope"
+            else
+              echo "nur_text=ja" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          echo "$reason"
+
   # Minimal install without extras: covers the stdlib scrypt fallback + core path
-  # (suites that strictly need extras are counted as skip by the runner).
+  # (suites that strictly need extras are counted as skip by the runner). It runs in the sprint lane too when the pull
+  # request changes code (`classify-code`, T-246): the suites without the extras, `tests/test_types.py` (mypy over
+  # tinysesam/, installed here for it) and the fuzz suites in their short run ([test]: Hypothesis) — the three kinds of
+  # red that reached only the closing pull request of S6. `full` runs the type check again with every extra installed.
   minimal:
-    needs: classify
-    if: ${{ !cancelled() && needs.classify.outputs.nur_text != 'ja' }}
+    needs: classify-code
+    if: ${{ !cancelled() && needs.classify-code.outputs.nur_text != 'ja' }}
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
@@ -143,10 +176,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
-      # [test]: the fuzz suites' engine (T-121) — a test tool, not an extra of the library.
-      - name: Install (core only + httpx for the TestClient tool + the test group)
-        run: pip install -e '.[test]' httpx setuptools wheel
-      - name: Tests (core / scrypt fallback; passkey/OIDC suites are skipped)
+      # [test]: the fuzz suites' engine (T-121) — a test tool, not an extra of the library; mypy: the type check
+      # tests/test_types.py (T-246) — a tool too, it adds no import path to the library.
+      - name: Install (core only + httpx for the TestClient tool + the test group + mypy)
+        run: pip install -e '.[test]' httpx setuptools wheel mypy
+      - name: Tests (core / scrypt fallback, types, fuzz short run; passkey/OIDC suites are skipped)
         run: python tests/run_all.py
 
   # The pages in a real browser: console errors, widths, language switch, dark mode, login.

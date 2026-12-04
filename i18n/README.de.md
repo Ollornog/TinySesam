@@ -3736,7 +3736,8 @@ gh run watch --exit-status            # nach dem Push: CI-Ergebnis abholen, Exit
 **GitHub Actions** fährt das bei **Push auf `main`, bei Pull Requests und auf Zuruf**
 (`workflow_dispatch`) — ein Push auf einen Feature-Branch löst bewusst nichts aus; dafür ist
 `scripts/check.sh` da. Die CI fährt den vollen Lauf (Python 3.13–3.15 mit `[all]`), einen
-Minimal-Lauf ohne Extras (sichert den stdlib-scrypt-Fallback) und einen Browser-Job, der
+Minimal-Lauf ohne Extras (sichert den stdlib-scrypt-Fallback; mit der Typprüfung und dem Kurzlauf der Fuzz-Suiten,
+auch in der Sprint-Spur, sobald ein Pull Request Code ändert) und einen Browser-Job, der
 zusätzlich die Website baut.
 
 ## Für KI-Assistenten

@@ -3640,7 +3640,8 @@ gh run watch --exit-status            # after pushing: fetch the CI result, exit
 **GitHub Actions** runs all of it on **pushes to `main`, on pull requests and on demand**
 (`workflow_dispatch`) — a push to a feature branch deliberately triggers nothing; that is what
 `scripts/check.sh` is for. CI runs the full matrix (Python 3.13–3.15 with `[all]`), a minimal run
-without extras (guards the stdlib-scrypt fallback), and a browser job that also builds the website.
+without extras (guards the stdlib-scrypt fallback; with the type check and the fuzz suites' short run, also in the
+sprint lane whenever a pull request changes code), and a browser job that also builds the website.
 
 ## For AI coding assistants
 

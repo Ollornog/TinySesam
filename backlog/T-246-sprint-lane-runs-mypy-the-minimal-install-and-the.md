@@ -1,7 +1,7 @@
 ---
 type: Task
 title: Sprint lane runs mypy, the minimal install and the fuzz suites
-status: offen
+status: erledigt
 id: T-246
 points: 3
 milestone: M-7
