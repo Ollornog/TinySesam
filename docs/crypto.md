@@ -285,7 +285,7 @@ names the row of the tables above.
 | D1 | `tinysesam/oauth.py` | `OAuthServer._digest` | `hmac.new` |
 | D4 | `tinysesam/oauth.py` | `code_digest` | `hashlib.sha256` |
 | D4 | `tinysesam/oauth.py` | `pkce_s256` | `hashlib.sha256` |
-| D4 | `tinysesam/oauth_dpop.py` | `ath_of` | `hashlib.sha256` |
+| D4 | `tinysesam/oauth_services.py` | `ath_of` | `hashlib.sha256` |
 | D4 | `tinysesam/oauth_services.py` | `code_binding` | `hashlib.sha256` |
 | S3 | `tinysesam/oauth_services.py` | `verify` | `joserfc.jws.deserialize_compact` |
 | S4 | `tinysesam/oidc.py` | `OIDCClient._registry` | `joserfc.jws.JWSRegistry` |

@@ -30,7 +30,7 @@ mutations; an ADR amendment says how `htu` is compared behind the proxy.
 
 - Decision: amendment to [ADR-13](ADR-13-oauth-for-services-private-key-jwt.md) (rules, `htu` behind the proxy, no
   server nonce, no per-service requirement).
-- Built: `tinysesam/oauth_dpop.py` (proof check, `htu` normalisation, `ath`), the token endpoint binds
+- Built: in `tinysesam/oauth_services.py` the proof check (`dpop_check`), `htu` normalisation and `ath`, the token endpoint binds
   (`token_type: DPoP`, `oauth_token_dpop`), forward auth checks (`Authorization: DPoP`, `DPoP`, `X-Forwarded-Method`,
   only from `trusted_proxies`; DPoP challenge), `jti` store `oauth_dpop_proof` with housekeeping, schema 31, the
   metadata (RFC 8414/RFC 9728). Reference client: `pair --dpop` / `ServiceClient(…, dpop=True)`, a proof per request,

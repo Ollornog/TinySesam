@@ -20,6 +20,8 @@ The rules and their sources are in `backlog/ADR-13-oauth-for-services-private-ke
   the request is signed with the old one), the old key stays valid for `KEY_OVERLAP_SEC`.
 * **Tokens** are the opaque access tokens of ADR-11, short-lived, without refresh token, bound to one resource;
   forward auth reads account, service and roles on every request and never sets the admin flag.
+* **DPoP** (T-68, RFC 9449): with a proof at the token endpoint the token is bound to the proof's key; forward auth
+  then wants a fresh proof of that key per request (`dpop_check`, section "DPoP" below).
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ import re
 import secrets
 import warnings
 from typing import Optional
+from urllib.parse import urlsplit
 
 from .oauth import ACCESS_PREFIX, DEFAULT_SCOPE, MAX_NAME_LEN, OAuthError, _detail, new_token, normalize_resource
 
@@ -213,6 +216,116 @@ def audience_ok(aud, issuer: str) -> bool:
     if isinstance(aud, list):
         return len(aud) == 1 and aud[0] == issuer
     return isinstance(aud, str) and aud == issuer
+
+
+# ---------- DPoP (T-68, RFC 9449, amendment to ADR-13) ----------
+# A service that sends a `DPoP` proof with its token request gets `token_type: DPoP`: the token row remembers the
+# RFC 7638 thumbprint of the proof's key (`cnf.jkt`). Forward auth then accepts that token only with
+# `Authorization: DPoP <token>` and a fresh proof of the same key for exactly this request. The proof: one `DPoP` header,
+# a compact JWS; `typ` `dpop+jwt`; a public `jwk` in the header; `alg` from `ALGORITHMS` and of that key's type; `htm`,
+# `htu` (`htu_normal`), `iat` within `DPOP_MAX_AGE`; at the resource `ath` and the key = `cnf.jkt`; `jti` once per key,
+# noted last. Behind the proxy method and URL are the forwarded ones, only from a peer in `trusted_proxies`. No server
+# nonce (RFC 9449 §8): the window of `iat` and the single-use `jti` stand for it.
+
+#: RFC 9449 §4.2: the explicit type of a proof.
+DPOP_TYP = "dpop+jwt"
+#: A proof's `iat` may be at most this many seconds old (and `CLOCK_SKEW` ahead); its `jti` is kept that long.
+DPOP_MAX_AGE = 60
+DPOP_ERROR = "invalid_dpop_proof"
+
+_PCT = re.compile(r"%[0-9A-Fa-f]{2}")
+_UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+_DEFAULT_PORT = {"http": 80, "https": 443}
+
+
+def _pct(m: "re.Match") -> str:
+    """RFC 3986 §6.2.2.1/§6.2.2.2: an encoded unreserved character decoded, every other escape in upper case."""
+    ch = chr(int(m.group(0)[1:], 16))
+    return ch if ch in _UNRESERVED else m.group(0).upper()
+
+
+def htu_normal(url) -> Optional[str]:
+    """The form in which `htu` and the request's URL are compared (RFC 9449 §4.3 point 9): scheme and host in lower
+    case, the default port dropped, an empty path as `/`, percent escapes normalised — without query and fragment
+    (§4.2). None for anything that is no absolute http(s) URL."""
+    if not isinstance(url, str) or not url or len(url) > 8192:
+        return None
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").rstrip(".")
+    if scheme not in _DEFAULT_PORT or not host or parts.username is not None or parts.password is not None:
+        return None
+    if ":" in host:
+        host = f"[{host}]"
+    netloc = host if port in (None, _DEFAULT_PORT[scheme]) else f"{host}:{port}"
+    path = _PCT.sub(_pct, parts.path or "/")
+    return f"{scheme}://{netloc}{path}"
+
+
+def ath_of(access_token: str) -> str:
+    """RFC 9449 §4.2: base64url (no padding) of the SHA-256 of the access token's ASCII text."""
+    return base64.urlsafe_b64encode(hashlib.sha256(access_token.encode("ascii")).digest()).decode("ascii").rstrip("=")
+
+
+def dpop_check(
+    store,
+    values: list,
+    *,
+    htm: str,
+    htu: str,
+    now: int,
+    access_token: Optional[str] = None,
+    jkt: Optional[str] = None,
+) -> str:
+    """The thumbprint of the key of a valid proof — or `OAuthError("invalid_dpop_proof")` with the reason.
+
+    `values`: every `DPoP` header of the request (exactly one is allowed). `access_token` and `jkt`: at the resource —
+    `ath` must match the token, the key must be the one the token is bound to. The `jti` is noted last."""
+    if len(values) != 1:
+        raise OAuthError(DPOP_ERROR, "exactly one DPoP header")
+    proof = values[0]
+    if not isinstance(proof, str) or not proof or len(proof) > MAX_JWT_LEN:
+        raise OAuthError(DPOP_ERROR, "malformed proof")
+    try:
+        header, _ = _segments(proof)
+    except OAuthError:
+        raise OAuthError(DPOP_ERROR, "malformed proof") from None
+    try:
+        # Refuses a missing key, a private member, any other key type, a point off the curve; a `jwk` that is no JSON
+        # object fails at joserfc's signature check (RFC 7515 §4.1.3).
+        key, thumbprint = public_jwk(header.get("jwk"))
+    except OAuthError as e:
+        raise OAuthError(DPOP_ERROR, e.description) from None
+    # `verify`: `typ` must be dpop+jwt, `alg` on the list of ADR-13 AND of the key's type, then the signature.
+    _, claims = verify(proof, key, typ=DPOP_TYP, plain_ok=False, error=DPOP_ERROR)
+    jti = claims.get("jti")
+    if not isinstance(jti, str) or not _JTI.fullmatch(jti):
+        raise OAuthError(DPOP_ERROR, "jti missing or malformed")
+    if not isinstance(htm, str) or claims.get("htm") != htm:
+        raise OAuthError(DPOP_ERROR, "htm is not the method of the request")
+    wanted = htu_normal(htu)
+    if wanted is None or htu_normal(claims.get("htu")) != wanted:
+        raise OAuthError(DPOP_ERROR, "htu is not the URL of the request")
+    iat = claims.get("iat")
+    if isinstance(iat, bool) or not isinstance(iat, (int, float)):
+        raise OAuthError(DPOP_ERROR, "iat missing")
+    if iat > now + CLOCK_SKEW:
+        raise OAuthError(DPOP_ERROR, "iat lies in the future")
+    if iat < now - DPOP_MAX_AGE - CLOCK_SKEW:
+        raise OAuthError(DPOP_ERROR, f"the proof is older than {DPOP_MAX_AGE} s")
+    if access_token is not None:
+        ath = claims.get("ath")
+        if not isinstance(ath, str) or ath != ath_of(access_token):
+            raise OAuthError(DPOP_ERROR, "ath does not match the access token")
+    if jkt is not None and thumbprint != jkt:
+        raise OAuthError(DPOP_ERROR, "the proof's key is not the key the token is bound to")
+    if not store.oauth_note_dpop(thumbprint, jti, int(iat) + DPOP_MAX_AGE + 2 * CLOCK_SKEW):
+        raise OAuthError(DPOP_ERROR, "proof replayed (jti already used)")
+    return thumbprint
 
 
 # ---------- the services ----------
@@ -478,6 +591,11 @@ class ServiceClients:
             raise OAuthError("invalid_client", "assertion replayed (jti already used)")
         return svc, used
 
+    # --- DPoP at the resource (T-68) ---
+    def dpop(self, proofs: list, *, htm: str, htu: str, now: int, access_token: str, jkt: str) -> str:
+        """`dpop_check` for forward auth (`OAuthServer.user_for`): a proof of the bound key for this request."""
+        return dpop_check(self.store, proofs, htm=htm, htu=htu, now=now, access_token=access_token, jkt=jkt)
+
     # --- token endpoint ---
     def token(self, form: dict, ip, dpop: tuple = ()) -> dict:
         """`client_credentials`: a short-lived access token for the authenticated service. With a `DPoP` proof
@@ -486,11 +604,7 @@ class ServiceClients:
         svc, key = self.authenticate(form, ip)
         jkt = None
         if dpop:
-            from . import oauth_dpop
-
-            jkt = oauth_dpop.check(
-                self.store, list(dpop), htm="POST", htu=self.srv.endpoint("/auth/oauth/token"), now=_now()
-            )
+            jkt = dpop_check(self.store, list(dpop), htm="POST", htu=self.srv.endpoint("/auth/oauth/token"), now=_now())
         scope = str(form.get("scope") or DEFAULT_SCOPE)
         if scope != DEFAULT_SCOPE:
             raise OAuthError("invalid_scope", f"a service gets scope {DEFAULT_SCOPE} only (no refresh token)")

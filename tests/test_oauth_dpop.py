@@ -41,7 +41,6 @@ from joserfc.jwk import OKPKey
 
 from tinysesam import TinySesam, TinySesamConfig
 from tinysesam import client as SC
-from tinysesam import oauth_dpop as DP
 from tinysesam import oauth_services as OS
 from tinysesam.store import Store
 
@@ -122,7 +121,7 @@ def proof(key, method="GET", url=APP_URL, token=None, header=None, drop=(), **cl
     k = OKPKey.import_key(key["jwk"])
     c_ = {"jti": os.urandom(12).hex(), "htm": method, "htu": url, "iat": int(time.time())}
     if token is not None:
-        c_["ath"] = DP.ath_of(token)
+        c_["ath"] = OS.ath_of(token)
     c_.update(claims)
     for name in drop:
         c_.pop(name, None)
@@ -247,11 +246,11 @@ refused(forward(tok, [proof(key, token=bearer)]))
 ok("ath: missing, or the hash of another token → refused")
 
 now = int(time.time())
-refused(forward(tok, [proof(key, token=tok, iat=now - DP.MAX_AGE - OS.CLOCK_SKEW - 5)]))
+refused(forward(tok, [proof(key, token=tok, iat=now - OS.DPOP_MAX_AGE - OS.CLOCK_SKEW - 5)]))
 refused(forward(tok, [proof(key, token=tok, iat=now + OS.CLOCK_SKEW + 5)]))
 refused(forward(tok, [proof(key, token=tok, drop=("iat",))]))
-assert forward(tok, [proof(key, token=tok, iat=now - DP.MAX_AGE + 5)]).status_code == 200
-ok(f"iat: older than {DP.MAX_AGE} s (+ skew), ahead of the clock, or missing → refused; inside the window → 200")
+assert forward(tok, [proof(key, token=tok, iat=now - OS.DPOP_MAX_AGE + 5)]).status_code == 200
+ok(f"iat: older than {OS.DPOP_MAX_AGE} s (+ skew), ahead of the clock, or missing → refused; inside the window → 200")
 
 p_once = proof(key, token=tok)
 assert forward(tok, [p_once]).status_code == 200
@@ -266,18 +265,18 @@ ok("a valid proof of another key → refused (the proof's key must be the token'
 assert forward(tok, [proof(key, token=tok, header={"alg": "EdDSA"})]).status_code == 200
 none_proof = raw_jws(
     {"alg": "none", "typ": "dpop+jwt", "jwk": SC.public_jwk(key)},
-    {"jti": "n" * 12, "htm": "GET", "htu": APP_URL, "iat": now, "ath": DP.ath_of(tok)},
+    {"jti": "n" * 12, "htm": "GET", "htu": APP_URL, "iat": now, "ath": OS.ath_of(tok)},
 )
 refused(forward(tok, [none_proof]))
 hs_proof = raw_jws(
     {"alg": "HS256", "typ": "dpop+jwt", "jwk": SC.public_jwk(key)},
-    {"jti": "h" * 12, "htm": "GET", "htu": APP_URL, "iat": now, "ath": DP.ath_of(tok)},
+    {"jti": "h" * 12, "htm": "GET", "htu": APP_URL, "iat": now, "ath": OS.ath_of(tok)},
     sign_with=lambda m: __import__("hmac").new(key["jwk"]["x"].encode(), m, hashlib.sha256).digest(),
 )
 refused(forward(tok, [hs_proof]))
 es_on_ed = raw_jws(
     {"alg": "ES256", "typ": "dpop+jwt", "jwk": SC.public_jwk(key)},
-    {"jti": "e" * 12, "htm": "GET", "htu": APP_URL, "iat": now, "ath": DP.ath_of(tok)},
+    {"jti": "e" * 12, "htm": "GET", "htu": APP_URL, "iat": now, "ath": OS.ath_of(tok)},
     sign_with=lambda m: b"\x00" * 64,
 )
 refused(forward(tok, [es_on_ed]))
@@ -289,7 +288,7 @@ refused(forward(tok, [proof(key, token=tok, header={"jwk": dict(key["jwk"])})]))
 refused(forward(tok, [proof(key, token=tok, header={"jwk": None})]))
 string_jwk = raw_jws(  # joserfc would not write it: assembled and signed by hand with the right key
     {"alg": "Ed25519", "typ": "dpop+jwt", "jwk": json.dumps(SC.public_jwk(key))},
-    {"jti": "s" * 12, "htm": "GET", "htu": APP_URL, "iat": int(time.time()), "ath": DP.ath_of(tok)},
+    {"jti": "s" * 12, "htm": "GET", "htu": APP_URL, "iat": int(time.time()), "ath": OS.ath_of(tok)},
     sign_with=OKPKey.import_key(key["jwk"]).private_key.sign,
 )
 refused(forward(tok, [string_jwk]))
@@ -387,11 +386,11 @@ s31.close()
 ok("schema 30 → 31: a database of the state before opens and gets the two tables")
 
 # ---------------------------------------------------------------- htu normalisation
-assert DP.htu_normal("HTTPS://A.Example.com:443/x%7e%2f?q#f") == "https://a.example.com/x~%2F"
-assert DP.htu_normal("http://a.example.com:8080") == "http://a.example.com:8080/"
-assert DP.htu_normal("https://user@a.example.com/") is None and DP.htu_normal("ftp://a.example.com/") is None
-assert DP.htu_normal("https://[2001:db8::1]:443/p") == "https://[2001:db8::1]/p"
-assert DP.htu_normal(None) is None and DP.htu_normal("https://a.example.com:99999/") is None
+assert OS.htu_normal("HTTPS://A.Example.com:443/x%7e%2f?q#f") == "https://a.example.com/x~%2F"
+assert OS.htu_normal("http://a.example.com:8080") == "http://a.example.com:8080/"
+assert OS.htu_normal("https://user@a.example.com/") is None and OS.htu_normal("ftp://a.example.com/") is None
+assert OS.htu_normal("https://[2001:db8::1]:443/p") == "https://[2001:db8::1]/p"
+assert OS.htu_normal(None) is None and OS.htu_normal("https://a.example.com:99999/") is None
 ok("htu_normal: scheme/host case, default port, empty path, escapes; no userinfo, no other scheme, no bad port")
 
 print("test_oauth_dpop: all green")

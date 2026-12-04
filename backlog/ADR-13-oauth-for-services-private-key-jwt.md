@@ -122,7 +122,7 @@ effort", and a 15-minute token bound to one resource already limits a copy. Left
 proof's key (`cnf.jkt`, table `oauth_token_dpop`, schema 31). Without a proof everything stays as above: a bearer
 token, the same check.
 
-- **The proof** (`tinysesam/oauth_dpop.py`, the same JWS code as the assertion): exactly one `DPoP` header; `typ`
+- **The proof** (`oauth_services.dpop_check`, the same JWS code as the assertion): exactly one `DPoP` header; `typ`
   `dpop+jwt`; the public key in `jwk` (Ed25519 or P-256, a private member refused); `alg` from this ADR's list and of
   that key's type; `htm`, `htu`, `iat` no older than 60 s and at most 30 s ahead; at the resource also `ath` = SHA-256
   of the token, and the key's thumbprint = the token's `cnf.jkt`. The `jti` is kept per key until the proof is too

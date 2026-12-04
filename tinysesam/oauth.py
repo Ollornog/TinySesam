@@ -361,13 +361,12 @@ class OAuthServer:
             value += ', error="invalid_token"'
         return value
 
-    @staticmethod
-    def dpop_challenge(why: str) -> str:
+    def dpop_challenge(self, why: str) -> str:
         """`WWW-Authenticate` of a refused DPoP request at a resource (T-68, RFC 9449 §7.1): a bad or missing proof is
-        `invalid_dpop_proof`, a token presented in the wrong scheme `invalid_token`."""
-        from . import oauth_dpop
-
-        return oauth_dpop.challenge("invalid_dpop_proof" if why in ("dpop_proof", "dpop_proxy") else "invalid_token")
+        `invalid_dpop_proof`, a token presented in the wrong scheme `invalid_token`; `algs` when services are on."""
+        error = "invalid_dpop_proof" if why in ("dpop_proof", "dpop_proxy") else "invalid_token"
+        algs = " ".join(self.services.ALGORITHMS) if self.services is not None else ""
+        return (f'DPoP algs="{algs}", ' if algs else "DPoP ") + f'error="{error}"'
 
     def _scope(self, raw, allowed=SCOPES) -> list:
         parts = [p for p in str(raw or "").split(" ") if p]
@@ -872,11 +871,10 @@ class OAuthServer:
             return "dpop_required"
         if not dpop.get("trusted"):
             return "dpop_proxy"
-        from . import oauth_dpop
-
+        if self.services is None:  # a bound token is a service's; with services off it was refused before
+            return "dpop_proof"
         try:
-            oauth_dpop.check(
-                self.store,
+            self.services.dpop(
                 list(dpop.get("proofs") or []),
                 htm=dpop.get("method") or "",
                 htu=url,
