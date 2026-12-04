@@ -1980,7 +1980,9 @@ provider when the hoster lets them with `Tenants.set_tenant_own_providers` — e
 outbound guard: only public addresses, connected to exactly the checked one, TLS against the host name (T-239,
 `SECURITY.md`). With `hoster_host` the hoster's administrators — administrators of the tenant
 `hoster`, the first one from `tinysesam tenants admin` — manage the tenants in the browser at `/auth/hoster` on that
-host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"). A
+host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"); the
+panel also shows a tenant's own sign-in choice and, after a fresh confirmation, sets it back to the configured sign-in —
+the way back when a tenant's administrators locked themselves out (T-243). A
 tenant trusts only its own host names as redirect targets — `trusted_redirect_hosts` stays `main`'s; an application
 host of a tenant is one of its host names (T-192), and its OAuth resources are the paths of `oauth_resources` on its
 alias hosts (T-193) — a tenant without an alias has OAuth off, and the start, `create_tenant` and `set_tenant_hosts`

@@ -1285,7 +1285,12 @@ state, host names, quota, the sign-in methods the hoster allows it ("as configur
 numbers, the accounts of people and the service accounts, counted read-only in the tenant's file — and creates,
 renames, sets the host names, the quota and the allowed sign-in methods (T-188, a list separated by commas), locks,
 archives, puts back into service and deletes (with the ID typed again) through the same methods as the hoster API,
-with its checks and its reasons; its events name the administrator (`panel:<name>`). What it never shows
+with its checks and its reasons; its events name the administrator (`panel:<name>`). The button **Tenant's choice**
+(T-243) shows the sign-in a tenant's administrators chose in their tab "Sign-in" — its methods and an own OIDC provider
+or LDAP directory by its address, never the secret — and sets it back to the configured sign-in: the hoster's way back
+after they locked themselves out (the hoster API's `PUT …/sign_in {"methods": null}`). It asks first, wants a fresh
+confirmation (an older one leads to the confirmation page) and drops the tenant's own provider with the choice; the
+event `tenant.sign_in` names the administrator. What it never shows
 or does: an account, an address, a secret or an audit row of a tenant, and acting as a tenant's administrator — a
 session of the tenant `hoster` is unknown in every other tenant's database, so it opens nothing there; every tenant has
 administrators of its own. An API key is no panel caller (the hoster API is the way for keys), and on any other host

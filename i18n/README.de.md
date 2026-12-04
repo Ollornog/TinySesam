@@ -2035,7 +2035,9 @@ Verfahren im Reiter „Anmeldung“ ihres Admin-Panels (T-187), und ihren eigene
 öffentliche Adressen, Verbindung genau zur geprüften, TLS gegen den Hostnamen (T-239, `SECURITY.md`). Mit `hoster_host` verwalten die Administratoren des Hosters —
 Administratoren des Mandanten `hoster`, der erste über `tinysesam tenants admin` — die Mandanten im Browser unter
 `/auth/hoster` auf diesem Host: nur Namen, Zustand und Zahlen, nie die Konten eines Mandanten (T-173,
-`docs/OPERATIONS.md` „The hoster panel“). Als Weiterleitungsziel vertraut ein Mandant nur seinen eigenen Hostnamen —
+`docs/OPERATIONS.md` „The hoster panel“); das Panel zeigt auch die eigene Anmeldewahl eines Mandanten und setzt sie nach
+frischer Bestätigung auf die eingestellte Anmeldung zurück — der Weg zurück, wenn sich die Administratoren eines
+Mandanten ausgesperrt haben (T-243). Als Weiterleitungsziel vertraut ein Mandant nur seinen eigenen Hostnamen —
 `trusted_redirect_hosts` bleibt die Liste von `main`; ein Anwendungs-Host eines Mandanten ist einer seiner Hostnamen
 (T-192), und seine OAuth-Ressourcen sind die Pfade aus `oauth_resources` auf seinen Alias-Hosts (T-193) — ein Mandant
 ohne Alias hat OAuth aus, und der Start, `create_tenant` und `set_tenant_hosts` warnen davor (T-203). Ein Abnahmetest probiert jede Zugangsart eines Mandanten auf jeder Route eines anderen, als Bibliothek und

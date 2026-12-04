@@ -59,6 +59,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **The hoster panel sets a tenant's own sign-in choice back** (T-243): the button **Tenant's choice** shows the sign-in
+  a tenant's administrators chose (methods, an own OIDC provider or LDAP directory by its address, never the secret)
+  and sets it back to the configured sign-in — the way back after they locked themselves out, which until now only the
+  library and the hoster API offered. Panel routes `GET`/`DELETE /auth/hoster/panel/tenants/{id}/sign_in`; the reset
+  asks first, wants a fresh confirmation (`_require_fresh`) and is an event `tenant.sign_in` by `panel:<name>`.
+  `tests/test_hoster_panel.py` (CSRF, a person, a key, a stale confirmation: refused, nothing changed) and
+  `tests/test_hoster_panel_browser.py` (P4).
 - **DPoP for service tokens** (T-68, RFC 9449, amendment to ADR-13): a service that sends a `DPoP` proof with its
   token request gets `token_type: DPoP`, its token bound to the proof's key (`cnf.jkt`); forward auth then accepts it
   only as `Authorization: DPoP <token>` with a fresh proof of that key for exactly the forwarded method and URL —
