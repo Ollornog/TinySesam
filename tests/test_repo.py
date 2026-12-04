@@ -2110,18 +2110,17 @@ import tomllib as _toml  # noqa: E402
 
 _proj = _toml.loads(read("pyproject.toml"))["project"]
 _requires = list(_proj["dependencies"]) + list(_proj["optional-dependencies"]["gateway"])
-# A requirement is a lower bound, or an exclusion of one broken release (`!=`, T-257: opentelemetry-api 1.46.0 breaks
-# FastAPI); the image's pin must keep both.
+# A requirement is a lower bound, optionally with the exclusion of one broken release (`>=X,!=Y`, T-257: opentelemetry-api
+# 1.46.0 breaks FastAPI). Never an exclusion alone: without a floor the lowest resolution of the audit takes the oldest
+# release there is (opentelemetry-api 1.0.0, two CVEs — the closing PR of S8 was red on it). The image's pin keeps both.
+_REQ = re.compile(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*>=\s*([0-9.]+)(?:\s*,\s*!=\s*([0-9.]+))?$")
 for _req in _requires:
-    _m = re.match(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*(?:>=\s*([0-9.]+)|!=\s*([0-9.]+))$", _req)
-    assert _m, f"pyproject: unexpected requirement {_req!r} — adjust guard"
+    _m = _REQ.match(_req)
+    assert _m, f"pyproject: unexpected requirement {_req!r} (a `>=` floor, optionally `,!=` one release) — adjust guard"
     _n = _m.group(1).lower().replace("_", "-")
     assert _n in _lock, f"{BLOCKLIST} lacks {_n} — regenerate (command in the file header)"
-    if _m.group(2):
-        assert _v(_lock[_n]) >= _v(_m.group(2)), (
-            f"{BLOCKLIST}: {_n}=={_lock[_n]} is below the bound {_req} — regenerate"
-        )
-    else:
+    assert _v(_lock[_n]) >= _v(_m.group(2)), f"{BLOCKLIST}: {_n}=={_lock[_n]} is below the bound {_req} — regenerate"
+    if _m.group(3):
         assert _v(_lock[_n]) != _v(_m.group(3)), f"{BLOCKLIST}: {_n}=={_lock[_n]} is the excluded release {_req}"
 assert "setuptools" in _lock, f"{BLOCKLIST}: setuptools missing — without build isolation the image needs it"
 # Offline part of completeness: Every name in a `# via` must itself be in the list
@@ -2150,16 +2149,20 @@ assert _via and _via <= set(_lock), (
 # something other than the package demands. And the header must carry what Dependabot reads the switches from.
 INPUT = "deploy/gateway/requirements.in"
 _one = {}
+_one_excl = {}
 for _z in read(INPUT).splitlines():
     _z = _z.split("#", 1)[0].strip()
     if _z:
-        _em = re.match(r"^([A-Za-z0-9._-]+)\s*(>=\s*[0-9.]+|!=\s*[0-9.]+)?$", _z)
+        _em = re.match(r"^([A-Za-z0-9._-]+)\s*(>=\s*[0-9.]+)?(?:\s*,\s*(!=\s*[0-9.]+))?$", _z)
         assert _em, f"{INPUT}: unexpected line {_z!r}"
         _one[_em.group(1).lower().replace("_", "-")] = (_em.group(2) or "").replace(" ", "")
+        _one_excl[_em.group(1).lower().replace("_", "-")] = (_em.group(3) or "").replace(" ", "")
 _should = {"setuptools": ""}
+_should_excl = {"setuptools": ""}
 for _req in _requires:
-    _sm = re.match(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*(>=\s*[0-9.]+|!=\s*[0-9.]+)$", _req)
-    _should[_sm.group(1).lower().replace("_", "-")] = _sm.group(2).replace(" ", "")
+    _sm = _REQ.match(_req)
+    _should[_sm.group(1).lower().replace("_", "-")] = ">=" + _sm.group(2)
+    _should_excl[_sm.group(1).lower().replace("_", "-")] = f"!={_sm.group(3)}" if _sm.group(3) else ""
 
 
 # The same packages; the lower bound in the image may be HIGHER than that of the package, never lower (since 2026-10-11).
@@ -2182,7 +2185,9 @@ _to_deep = [
 ]
 # An exclusion (`!=`, T-257) is repeated exactly: the image must not resolve the release the package excludes.
 _unlike = [
-    f"{p}: {_one[p] or '-'} vs {_should[p]}" for p in _should if "!=" in _should[p] + _one[p] and _one[p] != _should[p]
+    f"{p}: {_one_excl.get(p) or '-'} vs {_should_excl[p] or '-'}"
+    for p in _should
+    if _one_excl.get(p, "") != _should_excl[p]
 ]
 assert not _unlike, f"{INPUT}: an exclusion differs from pyproject: {_unlike}"
 assert not _to_deep, f"{INPUT}: lower bound below that of the package: {_to_deep}"
