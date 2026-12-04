@@ -10,9 +10,9 @@ What it proves:
 - tenants: an alias host of another domain is the tenant's related origin (https only), an alias under the primary
   host stays an origin; the tenant's primary host serves the document and the alias signs in with the tenant's passkey.
 
-No browser test: a browser fetches the document only over https and refuses WebAuthn on a page with a certificate
-error, so the ceremony is driven here as a browser would sign it (the software authenticator of
-tests/test_tenant_acceptance.py). Skipped without the `[passkey]` extra.
+The ceremony is driven here as a browser would sign it (the software authenticator of tests/test_tenant_acceptance.py);
+Chrome itself drives it over TLS in tests/test_related_origins_browser.py (T-241). Skipped without the `[passkey]`
+extra.
 """
 
 from __future__ import annotations

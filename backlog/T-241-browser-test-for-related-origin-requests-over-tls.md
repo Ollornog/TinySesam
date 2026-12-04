@@ -2,7 +2,7 @@
 id: T-241
 type: Task
 title: "Browser test for related origin requests over TLS"
-status: offen
+status: erledigt
 points: 3
 milestone: M-7
 tags: [passkeys, tests]
