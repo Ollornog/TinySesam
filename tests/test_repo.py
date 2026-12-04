@@ -3607,6 +3607,42 @@ print(
     "--check, no file is excluded from formatting; self-probes (10) caught"
 )
 
+
+# The kit's pre-push stage runs ruff only with one on PATH; the repo extra brings the pinned one otherwise (T-248).
+def prepush_ruff_problems(extra: str) -> list:
+    """What keeps the repo extra from running the pinned ruff on a push without one on PATH — [] when it does."""
+    problems = []
+    block = re.search(r"^if [^\n]*! command -v ruff\b[^\n]*\n(?:(?!fi\n).*\n)*fi\n", extra, re.M)
+    body = block.group(0) if block else ""
+    if not block:
+        problems.append(".githooks/pre-push.zusatz: no step for a push without ruff on PATH")
+    if "--require-hashes" not in body or ".github/lint/requirements.txt" not in body:
+        problems.append(
+            ".githooks/pre-push.zusatz: ruff is not installed with hashes from .github/lint/requirements.txt"
+        )
+    if not re.search(r'"\$ruff_env/bin/ruff" check "\$\{pyf\[@\]\}"', body):
+        problems.append(".githooks/pre-push.zusatz: no `ruff check` of the changed Python files")
+    if not re.search(r'"\$ruff_env/bin/ruff" format --check "\$\{pyf\[@\]\}"', body):
+        problems.append(".githooks/pre-push.zusatz: no `ruff format --check` of the changed Python files")
+    if not re.search(r"\|\| \{[^}]*exit 1; \}", body):
+        problems.append(".githooks/pre-push.zusatz: a red ruff does not stop the push")
+    return problems
+
+
+_extra = read(".githooks/pre-push.zusatz")
+assert prepush_ruff_problems(_extra) == [], prepush_ruff_problems(_extra)
+for _what, _text in (
+    ("no step", _extra.replace("! command -v ruff", "! command -v rough")),
+    ("from the index", _extra.replace("--require-hashes ", "")),
+    ("no check", _extra.replace('"$ruff_env/bin/ruff" check', '"$ruff_env/bin/ruff" version')),
+    ("no format check", _extra.replace('"$ruff_env/bin/ruff" format --check', '"$ruff_env/bin/ruff" format')),
+    ("red goes on", _extra.replace("exit 1; }", "true; }")),
+):
+    assert prepush_ruff_problems(_text), f"self-probe {_what}: passed"
+print(
+    "  pre-push extra: without ruff on PATH the pinned ruff checks the changed Python files (T-248); self-probes (5) caught"
+)
+
 # Kit 0.22.0 (M-1, stage 3): Has every check before it SEEN something? A check over an
 # empty set is always green. Must run LAST, it evaluates the case counts before it.
 unseen = hygiene.pruefe_etwas_gesehen()

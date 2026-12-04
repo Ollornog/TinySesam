@@ -70,6 +70,10 @@ Skript führt wie der CI-Job `lint` auch `ruff format --check` aus; `.git-blame-
 Format-Commit vorbeilaufen (`git config blame.ignoreRevsFile .git-blame-ignore-revs`). Ein Block, der sein Zeilenbild
 behalten muss, steht zwischen `# fmt: off` und `# fmt: on` (die Felder von `TinySesamConfig`). Mehr in
 [T-231](../backlog/T-231-the-ruff-format-pass-into-main.md).
+Der pre-push-Hook prüft die geänderten Python-Dateien ebenfalls in dieser Version: Die Stufe des Kits nimmt ein
+`ruff` aus dem PATH, und ohne eines installiert der Zusatz des Repositorys (`.githooks/pre-push.zusatz`) das gepinnte
+ruff einmal in denselben Cache und führt `ruff check` und `ruff format --check` aus — eine unformatierte Datei hält den
+Push schon lokal an (T-248).
 
 ## Einen Commit vor dem Release testen
 

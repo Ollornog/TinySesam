@@ -10,6 +10,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   dealt out in turn, the long ones first (`LONG_FIRST`, measured again), so the legs together run every suite once;
   a broken value is an error, never a full run. The required check `minimal` is now the legs' aggregate, like
   `browser`; `tests/test_ci_aggregate.py` holds the matrix, the shard count and the aggregate's script to it.
+- **The pre-push hook runs the pinned ruff when none is on PATH** (T-248): the kit's stage checks the changed
+  Python files only with a `ruff` on PATH, so in S7 an unformatted file went out and the CI job `lint` was the first
+  to say so. The repository's extra (`.githooks/pre-push.zusatz`) now installs the version of
+  `.github/lint/requirements.txt` (hashes) once into the cache `scripts/check.sh` uses and runs `ruff check` and
+  `ruff format --check` on the changed Python files; without network it says so and the CI job `lint` stays the gate.
 
 ### Fixed
 - **A fresh installation works again: `opentelemetry-api` 1.46.0 is excluded** (T-257): released on 2026-12-04, it
