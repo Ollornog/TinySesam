@@ -3,6 +3,7 @@
 
     python tests/run_all.py                # all suites
     python tests/run_all.py test_core.py   # only specific ones
+    python tests/run_all.py --shard 2/3    # leg 2 of 3: every third suite (CI job `minimal`, T-247)
 
 Exit code 0 = all green, 1 = at least one failure. No pytest needed (suites are
 standalone assert scripts).
@@ -85,18 +86,29 @@ BROWSER_SUITES = (
 #: whole run. With one job it does not apply — that is the serial run of old. A
 #: stale entry costs time, never a result; that every entry is still a suite is checked by
 #: `tests/test_runner.py`.
+#: Since T-247 the list also spreads the long suites over the legs of `--shard` (dealt out in this order); the entries
+#: after the browser suites measured in the core install of the CI job `minimal` (2026-12-04), longest first.
 LONG_FIRST = (
     "test_browser.py",
     "test_shell_browser.py",
     "test_hybrid_browser.py",
+    "test_english_code.py",
+    "test_api_surface.py",
+    "test_repo.py",
+    "test_tenant_housekeeping.py",
+    "test_runner.py",
+    "test_gate_client.py",
+    "test_tenant_acceptance.py",
+    "test_admin_account.py",
+    "test_fuzz_admin.py",
+    "test_audit_round2.py",
+    "test_tenant_lock_concurrent.py",
+    "test_t13_decisions.py",
     "test_ldap.py",
     "test_prebooking_pending.py",
-    "test_audit_round2.py",
-    "test_t13_decisions.py",
-    "test_repo.py",
-    "test_admin_account.py",
-    "test_security_findings.py",
+    "test_session_pepper.py",
     "test_hardening2.py",
+    "test_security_findings.py",
 )
 
 
@@ -214,8 +226,29 @@ def start_order(files, jobs) -> list:
     then the rest in list order."""
     if jobs <= 1:
         return list(range(len(files)))
+    return _long_first(files)
+
+
+def _long_first(files) -> list:
+    """The indices of `files`: first those in `LONG_FIRST` (in its order), then the rest in list order."""
     rank = {name: i for i, name in enumerate(LONG_FIRST)}
     return sorted(range(len(files)), key=lambda i: (rank.get(os.path.basename(files[i]), len(rank)), i))
+
+
+def shard_parse(value: str) -> tuple:
+    """`K/N` of `--shard` → `(K, N)` with 1 ≤ K ≤ N; anything else is a `ValueError` (never a silent full run)."""
+    k, sep, n = value.partition("/")
+    if not (sep and k.isdigit() and n.isdigit() and 1 <= int(k) <= int(n)):
+        raise ValueError(f"--shard {value!r} — expected K/N with 1 <= K <= N")
+    return int(k), int(n)
+
+
+def shard(files, k: int, n: int) -> list:
+    """The suites of leg `k` of `n` (`--shard K/N`, T-247: the CI job `minimal` runs as three legs). The list in the
+    order of `_long_first` is dealt out in turn, so every suite lands in exactly one leg and the long ones spread over
+    the legs; a leg keeps the order of the list."""
+    mine = {i for pos, i in enumerate(_long_first(files)) if pos % n == k - 1}
+    return [f for i, f in enumerate(files) if i in mine]
 
 
 def run_suite(path):
@@ -237,18 +270,33 @@ def main(argv):
     # --no-browser: the browser suites are the slowest. Only for interim runs, never before a push.
     skip_browser = "--no-browser" in argv
     argv = [a for a in argv if a != "--no-browser"]
+    # --shard K/N: only leg K of N (T-247) — the legs of a CI matrix together run every suite once.
+    leg = None
+    if "--shard" in argv:
+        i = argv.index("--shard")
+        try:
+            leg = shard_parse(argv[i + 1] if i + 1 < len(argv) else "")
+        except ValueError as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 2
+        argv = argv[:i] + argv[i + 2 :]
     if argv:
         files = [os.path.join(HERE, a if a.endswith(".py") else f"test_{a}.py") for a in argv]
     else:
         files = sorted(glob.glob(os.path.join(HERE, "test_*.py")))
     if skip_browser:
         files = [f for f in files if os.path.basename(f) not in BROWSER_SUITES]
+    total_before = len(files)
+    if leg is not None:
+        files = shard(files, *leg)
     try:
         jobs = jobs_determine()
     except ValueError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
     print(f"▸ Test-Jobs: {jobs}", flush=True)
+    if leg is not None:
+        print(f"▸ Shard {leg[0]}/{leg[1]}: {len(files)} of {total_before} suites", flush=True)
     ok, skipped, failed = [], [], []
     # Started according to `start_order` (with one job: the list, i.e. the serial run).
     # Printed in the order of the list, as soon as a suite AND all before it are done
