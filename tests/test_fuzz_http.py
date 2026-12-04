@@ -640,7 +640,8 @@ if __name__ == "__main__":
             _fuzz.planted(
                 oauth_server,
                 "token",
-                lambda form, ip: {"access_token": "tsat_planted", "token_type": "Bearer"},
+                # The signature of `OAuthServer.token` (with T-68's `dpop`, the request's DPoP headers).
+                lambda form, ip, dpop=(): {"access_token": "tsat_planted", "token_type": "Bearer"},
                 check_token,
             ),
         )
