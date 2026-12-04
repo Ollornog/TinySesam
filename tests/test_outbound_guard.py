@@ -174,6 +174,7 @@ def server_context(hosts: list) -> ssl.SSLContext:
             )
         )
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # CodeQL py/insecure-protocol: no TLS 1.0/1.1, also in a test
     ctx.load_cert_chain(cert_file, key_file)
     return ctx
 
