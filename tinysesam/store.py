@@ -10,6 +10,7 @@ is described for operators in `docs/OPERATIONS.md` (failure behaviour).
 from __future__ import annotations
 import contextlib
 import hashlib
+import joserfc  # noqa: F401
 import hmac
 import json
 import logging
