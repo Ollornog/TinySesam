@@ -365,9 +365,9 @@ class OAuthServer:
     def dpop_challenge(why: str) -> str:
         """`WWW-Authenticate` of a refused DPoP request at a resource (T-68, RFC 9449 §7.1): a bad or missing proof is
         `invalid_dpop_proof`, a token presented in the wrong scheme `invalid_token`."""
-        from .oauth_dpop import challenge
+        from . import oauth_dpop
 
-        return challenge("invalid_dpop_proof" if why in ("dpop_proof", "dpop_proxy") else "invalid_token")
+        return oauth_dpop.challenge("invalid_dpop_proof" if why in ("dpop_proof", "dpop_proxy") else "invalid_token")
 
     def _scope(self, raw, allowed=SCOPES) -> list:
         parts = [p for p in str(raw or "").split(" ") if p]

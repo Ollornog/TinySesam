@@ -319,7 +319,9 @@ assert r.status == 200, (r.status, r.body)
 r = sc.request("GET", APP_URL + "?page=2")
 assert r.status == 200, (r.status, r.body)
 assert sc.authorization("GET", APP_URL)["Authorization"].startswith("DPoP ")
-assert sc.info()["dpop"] is True and json.load(open(sc.key_file, encoding="utf-8"))["dpop"] is True
+with open(sc.key_file, encoding="utf-8") as fh:
+    stored_state = json.load(fh)
+assert sc.info()["dpop"] is True and stored_state["dpop"] is True
 cached = sc.token()
 assert (
     auth.store.oauth_token(auth._oauth.digest(cached))["dpop_jkt"]
