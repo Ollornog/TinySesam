@@ -1525,6 +1525,12 @@ table; the trigger still hands its new sessions a handle, so nothing is missing 
 30 (a 26 to 29 file reaches it in the same start). Going back to a schema-29 version needs no SQL: it opens the file
 with the "newer version" warning and never reads the table — every browser is asked for the TOTP code again.
 
+**Schema 31** (T-68, DPoP for service tokens) is additive: the tables `oauth_token_dpop` (the key a token is bound to)
+and `oauth_dpop_proof` (the `jti` of every accepted proof) at the first start, stamp 31 (a 26 to 30 file reaches it in
+the same start). Going back to a schema-30 version needs no SQL: it opens the file with the "newer version" warning
+and never reads the tables — a DPoP-bound token counts as a bearer token there until it expires (15 min), and the
+service gets bearer tokens (the reference client refuses them: `dpop_not_bound`) until this version runs again.
+
 ## Trusted browsers (T-209)
 
 `mfa_remember_days = 30` (0 = off, the default; at most 365) offers "trust this browser for 30 days" on the TOTP page

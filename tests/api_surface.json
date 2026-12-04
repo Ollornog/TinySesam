@@ -147,9 +147,9 @@
       "tier": "B"
     },
     "set_tenant_own_providers": {
+      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/own_providers",
       "sig": "(tenant_id: 'str', allowed: 'bool', *, actor: 'str' = '') -> 'dict'",
-      "tier": "B",
-      "server": "PUT /auth/hoster/api/tenants/{tenant_id}/own_providers"
+      "tier": "B"
     },
     "set_tenant_quotas": {
       "server": "PUT /auth/hoster/api/tenants/{tenant_id}/quotas",
@@ -2616,6 +2616,9 @@
     "request-header:Authorization": {
       "tier": "A"
     },
+    "request-header:Dpop": {
+      "tier": "A"
+    },
     "request-header:Host": {
       "tier": "A"
     },
@@ -2638,6 +2641,9 @@
       "tier": "A"
     },
     "request-header:X-Forwarded-Host": {
+      "tier": "A"
+    },
+    "request-header:X-Forwarded-Method": {
       "tier": "A"
     },
     "request-header:X-Forwarded-Proto": {

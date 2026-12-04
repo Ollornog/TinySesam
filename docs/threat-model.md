@@ -183,8 +183,9 @@ What the milestone [M-4](../backlog/M-4-trust-hardening-and-launch.md) and the t
 | Samba and other non-HTTP protocols | out of scope | [SECURITY.md](../SECURITY.md#operating-notes-important) |
 
 Known limits that stay as they are: a block or sign-out reaches the proxy's fast path only when the gate token expires
-([ADR-9](../backlog/ADR-9-gate-token-at-the-proxy.md)); an access token is not bound to its client's key (DPoP,
-[T-68](../backlog/T-68-dpop-for-service-tokens.md)); nginx's and Traefik's TLS groups are not measured
+([ADR-9](../backlog/ADR-9-gate-token-at-the-proxy.md)); a person's access token is not bound to its client's key (a
+service's is, when it pairs with DPoP — [T-68](../backlog/T-68-dpop-for-service-tokens.md); Claude Code has no DPoP);
+nginx's and Traefik's TLS groups are not measured
 ([crypto.md](crypto.md#transport-measured)).
 
 ## Gaps

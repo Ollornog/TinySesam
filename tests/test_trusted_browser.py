@@ -355,7 +355,8 @@ raw_db.execute("PRAGMA user_version = 29")
 raw_db.commit()
 raw_db.close()
 gauth, gapp = make(db_path=path)
-assert int(gauth.store.db.execute("PRAGMA user_version").fetchone()[0]) == 30
+# The start reaches the current schema (30, or later after a further step) in one go.
+assert int(gauth.store.db.execute("PRAGMA user_version").fetchone()[0]) == gauth.store.SCHEMA_VERSION >= 30
 gu, gsec = person(gauth, "gil")
 cookie_g, _ = trusted_cookie(gauth, gapp, gu, gsec, "gil")
 assert skips(gauth, gapp, cookie_g, "gil")

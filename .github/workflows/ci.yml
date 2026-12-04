@@ -370,7 +370,8 @@ jobs:
         with:
           python-version: "3.13"
       - name: Dependencies
-        run: pip install -e . uvicorn httpx setuptools wheel
+        # [services]: test_proxies pairs a service with the reference client for its DPoP probe (T-68).
+        run: pip install -e ".[services]" uvicorn httpx setuptools wheel
       - name: Build Caddy with caddy-jwt (deploy/forward-auth/caddy-gate)
         run: |
           docker build -t tinysesam-caddy-gate:ci deploy/forward-auth/caddy-gate

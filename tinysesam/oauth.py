@@ -331,16 +331,22 @@ class OAuthServer:
             doc["grant_types_supported"] = ["authorization_code", "refresh_token", "client_credentials"]
             doc["token_endpoint_auth_methods_supported"] = ["none", "private_key_jwt"]
             doc["token_endpoint_auth_signing_alg_values_supported"] = list(self.services.ALGORITHMS)
+            # DPoP (T-68, RFC 9449 §5.1): a service that sends a proof gets a token bound to its key.
+            doc["dpop_signing_alg_values_supported"] = list(self.services.ALGORITHMS)
         return doc
 
     def resource_metadata(self, resource: str) -> dict:
         """RFC 9728 for one configured resource."""
-        doc = {
+        doc: dict = {
             "resource": resource,
             "authorization_servers": [self.issuer()],
             "scopes_supported": list(SCOPES),
             "bearer_methods_supported": ["header"],
         }
+        if self.services is not None:
+            # RFC 9728 §2: tokens bound by DPoP (T-68) are accepted, unbound ones too.
+            doc["dpop_signing_alg_values_supported"] = list(self.services.ALGORITHMS)
+            doc["dpop_bound_access_tokens_required"] = False
         name = self.auth._forward_app(resource)["name"]
         if name:
             doc["resource_name"] = name
@@ -354,6 +360,13 @@ class OAuthServer:
         if error:
             value += ', error="invalid_token"'
         return value
+
+    def dpop_challenge(self, why: str) -> str:
+        """`WWW-Authenticate` of a refused DPoP request at a resource (T-68, RFC 9449 §7.1): a bad or missing proof is
+        `invalid_dpop_proof`, a token presented in the wrong scheme `invalid_token`; `algs` when services are on."""
+        error = "invalid_dpop_proof" if why in ("dpop_proof", "dpop_proxy") else "invalid_token"
+        algs = " ".join(self.services.ALGORITHMS) if self.services is not None else ""
+        return (f'DPoP algs="{algs}", ' if algs else "DPoP ") + f'error="{error}"'
 
     def _scope(self, raw, allowed=SCOPES) -> list:
         parts = [p for p in str(raw or "").split(" ") if p]
@@ -564,10 +577,12 @@ class OAuthServer:
             raise OAuthError("invalid_client", "unknown client_id", 401)
         return client
 
-    def token(self, form: dict, ip) -> dict:
+    def token(self, form: dict, ip, dpop: tuple = ()) -> dict:
+        """The token endpoint. `dpop`: every `DPoP` header of the request — a service's proof binds its token (T-68);
+        the grants of people's tools (ADR-11) issue bearer tokens and leave it unread."""
         grant_type = form.get("grant_type")
         if grant_type == "client_credentials" and self.services is not None:
-            return self.services.token(form, ip)
+            return self.services.token(form, ip, dpop=dpop)
         if grant_type not in ("authorization_code", "refresh_token"):
             raise OAuthError(
                 "unsupported_grant_type",
@@ -794,9 +809,12 @@ class OAuthServer:
         return n + sum(1 for gid in self.store.oauth_user_grant_ids(user_id) if self.revoke_grant(gid, reason))
 
     # --- resource side ---
-    def user_for(self, token: str, url: str, ip) -> tuple[Optional[dict], str]:
+    def user_for(self, token: str, url: str, ip, dpop: Optional[dict] = None) -> tuple[Optional[dict], str]:
         """(account, reason) for an access token at the forwarded URL. The account is checked on every request:
-        a lock, a revoked grant or a removed resource takes effect at once."""
+        a lock, a revoked grant or a removed resource takes effect at once. `dpop` (T-68): the scheme, the `DPoP`
+        headers, the forwarded method and whether the peer is a trusted proxy — a token bound to a key needs the
+        `DPoP` scheme and a valid proof of that key for this request; an unbound one is refused in the `DPoP`
+        scheme."""
         if not shape_ok(token, ACCESS_PREFIX):
             return None, "malformed"
         _, row = self._find(token, self.store.oauth_token)
@@ -814,6 +832,9 @@ class OAuthServer:
             return None, "audience"
         if service and row["g_resource"] not in json.loads(row["s_resources"] or "[]"):
             return None, "audience"
+        why = self._dpop_refusal(token, row["dpop_jkt"], url, dpop or {}, now)
+        if why:
+            return None, why
         u = self.store.get_user(row["g_user_id"])
         # A service account has no person and never consents — only a service (T-60) acts as one.
         if u is None or u["disabled"] or (u["is_service"] and not service):
@@ -838,6 +859,35 @@ class OAuthServer:
         # Nor a delegate role (T-74) — after the scope, which reads the account's own roles again.
         self.auth._strip_delegate_roles(d)
         return d, ""
+
+    def _dpop_refusal(self, token: str, jkt: Optional[str], url: str, dpop: dict, now: int) -> str:
+        """Why a request with this token fails DPoP (T-68, RFC 9449 §7) — "" when it passes or the token is a bearer
+        token presented as one. The proof's method and URL are the forwarded ones, so they count only from a trusted
+        proxy; the reason of a refused proof goes to the security log."""
+        scheme = dpop.get("scheme") or "bearer"
+        if not jkt:
+            return "dpop_unbound" if scheme == "dpop" else ""
+        if scheme != "dpop":
+            return "dpop_required"
+        if not dpop.get("trusted"):
+            return "dpop_proxy"
+        if self.services is None:  # a bound token is a service's; with services off it was refused before
+            return "dpop_proof"
+        try:
+            self.services.dpop(
+                list(dpop.get("proofs") or []),
+                htm=dpop.get("method") or "",
+                htu=url,
+                now=now,
+                access_token=token,
+                jkt=jkt,
+            )
+        except OAuthError as e:
+            from . import security
+
+            security.seclog.info("oauth dpop proof refused: %s", security.for_log(e.description))
+            return "dpop_proof"
+        return ""
 
     # --- pairing consent (ADR-14) ---
     def issue_consent_pairing(self, user: dict, resource, ip) -> dict:
@@ -1271,7 +1321,7 @@ def add_routes(auth, r) -> None:
         try:
             if request.headers.get("authorization"):
                 raise OAuthError("invalid_client", "public clients only — no client authentication", 401)
-            out = srv.token(await _form(request), ip)
+            out = srv.token(await _form(request), ip, dpop=tuple(request.headers.getlist("dpop")))
         except OAuthError as e:
             security.seclog.info("oauth token refused ip=%s error=%s", security.for_log(ip), e.error)
             return error_json(e)

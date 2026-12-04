@@ -175,6 +175,7 @@ PART_METHODS = {
         "oauth_live_tokens_before",
         "oauth_mark_code_reused",
         "oauth_note_assertion",
+        "oauth_note_dpop",
         "oauth_pair_service",
         "oauth_release_consent_pairing",
         "oauth_replace_consent_pairing",

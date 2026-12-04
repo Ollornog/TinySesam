@@ -124,6 +124,8 @@ STEPS = {
     29: {"table session_handle", "trigger trg_session_handle"},
     # 30, T-209: trusted browsers (the digest of the browser's token per account, the expiry, the label).
     30: {"table trusted_browser", "index idx_trusted_browser_user"},
+    # 31, T-68: DPoP for service tokens (the key a token is bound to, the `jti` of every accepted proof).
+    31: {"table oauth_token_dpop", "table oauth_dpop_proof"},
 }
 expected = json.loads(FIXTURE.read_text(encoding="utf-8"))
 mine = schema_of(fresh_db(ROOT, tempfile.mkdtemp(dir=work)))

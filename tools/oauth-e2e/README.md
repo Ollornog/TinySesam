@@ -45,6 +45,7 @@ OpenSSL, not the `claude` CLI or Chrome.
 5. `tinysesam-client rotate` → new key; a token from before and the old key keep working (overlap)
 6. `httpx` with `ServiceClient.httpx_auth()` → 200
 7. the service account locked → the held token refused at once, no new one
+8. DPoP (T-68): `pair --dpop`, a request with proofs through Caddy → 200; the bound token as a Bearer token → 401
 
 ```bash
 pip install -e ".[all]" uvicorn httpx

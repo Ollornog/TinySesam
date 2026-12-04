@@ -10,6 +10,7 @@ Needs the extra `[services]` (joserfc, which builds on `cryptography`); HTTP goe
 Command line (`tinysesam-client`, or `python -m tinysesam.client`)::
 
     tinysesam-client pair https://auth.example.com ABCD-EFGH-JKMN-PQRS      # once; writes the key file (0600)
+    tinysesam-client pair --dpop https://auth.example.com ABCD-…             # the same, tokens bound by DPoP
     tinysesam-client token                                                 # prints a valid access token
     tinysesam-client request GET https://app.example.com/api/things        # one call with the token
     tinysesam-client rotate                                                # new key now (otherwise automatic)
@@ -23,6 +24,10 @@ In Python::
     sc = ServiceClient("/etc/myservice/tinysesam.json")
     httpx.get("https://app.example.com/api/things", auth=sc.httpx_auth())
     requests.get("https://app.example.com/api/things", auth=sc.requests_auth())
+
+With DPoP (T-68, RFC 9449 — `pair --dpop`, or `ServiceClient(…, dpop=True)`) every token is bound to the service's key:
+the client signs a fresh proof for the token request and for every request to the application (`Authorization: DPoP
+…` plus `DPoP: <proof>`), and refuses a token the server did not bind. A copied token alone is then useless.
 
 Tokens are cached per resource and fetched again shortly before they expire; a 401 from the application drops the
 cached token and tries once more. When the key is older than half its lifetime, the next token request rotates it
@@ -52,6 +57,8 @@ ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 ASSERTION_TYP = "client-authentication+jwt"
 PAIRING_TYP = "tinysesam-pairing+jwt"
 KEY_TYP = "tinysesam-key+jwt"
+#: RFC 9449 §4.2: the type of a DPoP proof.
+DPOP_TYP = "dpop+jwt"
 #: Lifetime of the assertions this client signs (the server allows up to 300 s).
 ASSERTION_SEC = 60
 #: A cached token is fetched again this many seconds before it expires.
@@ -138,6 +145,27 @@ def sign(key: dict, typ: str, claims: dict) -> str:
     )
 
 
+def htu_of(url: str) -> str:
+    """The `htu` of a request (RFC 9449 §4.2): its URL without query and fragment."""
+    u = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path or "/", "", ""))
+
+
+def dpop_proof(key: dict, method: str, url: str, access_token: Optional[str] = None) -> str:
+    """A DPoP proof (RFC 9449 §4.2) for one request, signed with `key`: header `typ` `dpop+jwt`, `alg` and the public
+    `jwk`; claims `jti`, `htm`, `htu`, `iat` and — with an access token — `ath`."""
+    jws, OKPKey, ECKey = _lib()
+    k = (OKPKey if key["jwk"]["kty"] == "OKP" else ECKey).import_key(key["jwk"])
+    claims = {"jti": secrets.token_urlsafe(24), "htm": method.upper(), "htu": htu_of(url), "iat": int(time.time())}
+    if access_token is not None:
+        digest = hashlib.sha256(access_token.encode("ascii")).digest()
+        claims["ath"] = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+    header = {"alg": key["alg"], "typ": DPOP_TYP, "jwk": public_jwk(key)}
+    return jws.serialize_compact(
+        header, _json.dumps(claims, separators=(",", ":")).encode(), k, algorithms=[key["alg"]]
+    )
+
+
 def _claims(issuer: str, now: int, **extra) -> dict:
     d = {"aud": issuer, "iat": now, "exp": now + ASSERTION_SEC, "jti": secrets.token_urlsafe(24)}
     d.update(extra)
@@ -178,7 +206,9 @@ class ServiceClient:
         transport: Optional[Transport] = None,
         margin: int = MARGIN_SEC,
         auto_rotate: bool = True,
+        dpop: Optional[bool] = None,
     ):
+        """`dpop`: bind the tokens to the key (T-68); None takes the choice stored at pairing (`pair(…, dpop=True)`)."""
         self.key_file = key_file or default_key_file()
         self.transport: Transport = transport or urllib_transport
         self.margin = int(margin)
@@ -188,6 +218,7 @@ class ServiceClient:
         self._mtime: Optional[tuple] = None
         self._state: dict = {}
         self._reload()
+        self.dpop = bool(self._state.get("dpop")) if dpop is None else bool(dpop)
 
     # ---------- pairing ----------
     @classmethod
@@ -199,10 +230,12 @@ class ServiceClient:
         *,
         alg: str = "Ed25519",
         transport: Optional[Transport] = None,
+        dpop: bool = False,
         **kwargs,
     ) -> "ServiceClient":
         """Create a key pair, redeem the one-time `code` with its public half and a proof of possession, store the
-        key file (mode 0600). Raises `ServiceError` on a refusal; an existing key file is never overwritten."""
+        key file (mode 0600). `dpop`: the service binds its tokens to its key from now on (T-68; kept in the key file).
+        Raises `ServiceError` on a refusal; an existing key file is never overwritten."""
         transport = transport or urllib_transport
         key_file = key_file or default_key_file()
         if os.path.exists(key_file):
@@ -219,6 +252,8 @@ class ServiceClient:
             raise ServiceError(
                 meta.status, "unsupported", "this TinySesam does not accept services (oauth_service_clients is off)"
             )
+        if dpop and alg not in (m.get("dpop_signing_alg_values_supported") or []):
+            raise ServiceError(meta.status, "unsupported", f"this TinySesam binds no tokens by DPoP with {alg}")
         key = new_key(alg)
         normal = "".join(z for z in code.upper() if z not in "- \t")
         nonce = base64.urlsafe_b64encode(hashlib.sha256(normal.encode("ascii")).digest()).decode().rstrip("=")
@@ -241,6 +276,7 @@ class ServiceClient:
                 "resources": a.get("resources") or [],
                 "key": key,
                 "pending": None,
+                "dpop": bool(dpop),
             },
         )
         return cls(key_file, transport=transport, **kwargs)
@@ -292,6 +328,7 @@ class ServiceClient:
             "key_created_at": k.get("created_at"),
             "key_expires_at": k.get("expires_at"),
             "pending_rotation": bool(self._state.get("pending")),
+            "dpop": self.dpop,
         }
 
     def _assertion(self, key: dict) -> str:
@@ -299,11 +336,11 @@ class ServiceClient:
             key, ASSERTION_TYP, _claims(self._state["issuer"], int(time.time()), iss=self.client_id, sub=self.client_id)
         )
 
-    def _post_form(self, url: str, form: dict) -> Response:
+    def _post_form(self, url: str, form: dict, extra: Optional[dict] = None) -> Response:
         return self.transport(
             "POST",
             url,
-            {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+            {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", **(extra or {})},
             urllib.parse.urlencode(form).encode(),
         )
 
@@ -319,7 +356,9 @@ class ServiceClient:
                     log.warning("key rotation failed, the current key stays in use: %s", e)
             now = time.time()
             cached = self._tokens.get(resource or "")
-            if cached and cached[1] - self.margin > now:
+            # A token bound by DPoP belongs to the key that was current when it came — another process may have
+            # rotated the key file since.
+            if cached and cached[1] - self.margin > now and (not self.dpop or cached[2] == self.kid):
                 return cached[0]
             form = {
                 "grant_type": "client_credentials",
@@ -329,12 +368,27 @@ class ServiceClient:
             }
             if resource:
                 form["resource"] = resource
-            r = self._post_form(self._state["token_endpoint"], form)
+            extra = {}
+            if self.dpop:
+                extra["DPoP"] = dpop_proof(self._state["key"], "POST", self._state["token_endpoint"])
+            r = self._post_form(self._state["token_endpoint"], form, extra)
             if r.status != 200:
                 raise _refused(r)
             a = r.json()
-            self._tokens[resource or ""] = (a["access_token"], now + int(a.get("expires_in") or 0))
+            if self.dpop and str(a.get("token_type") or "").lower() != "dpop":
+                # A proxy that dropped the DPoP header, or a server without DPoP: never fall back to a bearer token.
+                raise ServiceError(r.status, "dpop_not_bound", f"the server issued a {a.get('token_type')!r} token")
+            self._tokens[resource or ""] = (a["access_token"], now + int(a.get("expires_in") or 0), self.kid)
             return a["access_token"]
+
+    def authorization(self, method: str, url: str, resource: Optional[str] = None) -> dict:
+        """The headers of one request to the application: `Authorization: Bearer <token>`, or with DPoP
+        `Authorization: DPoP <token>` and a fresh `DPoP` proof for exactly this method and URL."""
+        with self._lock:
+            token = self.token(resource)
+            if not self.dpop:
+                return {"Authorization": "Bearer " + token}
+            return {"Authorization": "DPoP " + token, "DPoP": dpop_proof(self._state["key"], method, url, token)}
 
     def invalidate(self, resource: Optional[str] = None) -> None:
         """Forget the cached token (after a 401 from the application)."""
@@ -382,33 +436,33 @@ class ServiceClient:
 
     # ---------- HTTP libraries ----------
     def httpx_auth(self, resource: Optional[str] = None):
-        """An `httpx.Auth`: sets the bearer token, and after a 401 fetches a new one and tries once more. With an
-        `AsyncClient` the token request itself is synchronous (short, cached for minutes)."""
+        """An `httpx.Auth`: sets the token (and with DPoP a fresh proof), and after a 401 fetches a new one and tries
+        once more. With an `AsyncClient` the token request itself is synchronous (short, cached for minutes)."""
         import httpx
 
         client = self
 
         class TinySesamAuth(httpx.Auth):
             def auth_flow(self, request):
-                request.headers["Authorization"] = "Bearer " + client.token(resource)
+                request.headers.update(client.authorization(request.method, str(request.url), resource))
                 response = yield request
                 if response.status_code == 401:
                     client.invalidate(resource)
-                    request.headers["Authorization"] = "Bearer " + client.token(resource)
+                    request.headers.update(client.authorization(request.method, str(request.url), resource))
                     yield request
 
         return TinySesamAuth()
 
     def requests_auth(self, resource: Optional[str] = None):
-        """A `requests` auth object: sets the bearer token, and after a 401 fetches a new one and tries once more.
-        Needs `requests` (`pip install "tinysesam[client]"`)."""
+        """A `requests` auth object: sets the token (and with DPoP a fresh proof), and after a 401 fetches a new one
+        and tries once more. Needs `requests` (`pip install "tinysesam[client]"`)."""
         import requests
 
         client = self
 
         class TinySesamAuth(requests.auth.AuthBase):
             def __call__(self, r):
-                r.headers["Authorization"] = "Bearer " + client.token(resource)
+                r.headers.update(client.authorization(r.method, r.url, resource))
                 r.register_hook("response", self._again)
                 return r
 
@@ -420,7 +474,7 @@ class ServiceClient:
                 response.close()
                 again = response.request.copy()
                 again._tinysesam_again = True
-                again.headers["Authorization"] = "Bearer " + client.token(resource)
+                again.headers.update(client.authorization(again.method, again.url, resource))
                 new = response.connection.send(again, **kwargs)
                 new.history.append(response)
                 new.request = again
@@ -437,10 +491,11 @@ class ServiceClient:
         data: bytes = b"",
         headers: Optional[dict] = None,
     ) -> Response:
-        """One request with the bearer token through the transport (standard library) — 401 → new token, once."""
+        """One request with the token (with DPoP: and a proof) through the transport (standard library) — 401 → new
+        token, once."""
         for attempt in (0, 1):
             h = dict(headers or {})
-            h["Authorization"] = "Bearer " + self.token(resource)
+            h.update(self.authorization(method.upper(), url, resource))
             r = self.transport(method.upper(), url, h, data)
             if r.status != 401 or attempt:
                 return r
@@ -463,6 +518,7 @@ def main(argv=None) -> int:
     p.add_argument("base_url", help="TinySesam's address (the issuer), e.g. https://auth.example.com")
     p.add_argument("code", help="the pairing code from the account page or the admin panel")
     p.add_argument("--alg", choices=ALGORITHMS, default="Ed25519")
+    p.add_argument("--dpop", action="store_true", help="bind every token to the key (DPoP, RFC 9449)")
     t = sub.add_parser("token", help="print a valid access token (for curl and scripts)")
     t.add_argument("--resource", default=None)
     q = sub.add_parser("request", help="send one request with the token and print status and body")
@@ -475,7 +531,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.cmd == "pair":
-            c = ServiceClient.pair(a.base_url, a.code, a.key_file, alg=a.alg)
+            c = ServiceClient.pair(a.base_url, a.code, a.key_file, alg=a.alg, dpop=a.dpop)
             print(f"paired: client {c.client_id}, key file {c.key_file} (mode 0600)")
             return 0
         c = ServiceClient(a.key_file)

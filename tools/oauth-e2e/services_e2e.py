@@ -23,6 +23,8 @@ The acceptance list (each step prints ✅/❌ and lands with evidence in <work>/
 5. key rotation by the CLI → new key; a token from before and the old key keep working (overlap)
 6. `httpx` with `ServiceClient.httpx_auth()` through Caddy → 200
 7. the service account is locked → the token held is refused at the next request, the client gets no new one
+8. DPoP (T-68): a service paired with `pair --dpop` reaches the application through Caddy with its proofs; the same
+   token as a Bearer token is refused (the template passes the `DPoP` header and the method to forward auth)
 """
 
 from __future__ import annotations
@@ -133,9 +135,9 @@ def main() -> int:
     os.environ["SSL_CERT_FILE"] = ca  # the in-process client (urllib, httpx) trusts the test CA
     keyfile = f"{work}/client/backup.json"
 
-    def cli(*args):
+    def cli(*args, key=None):
         r = subprocess.run(
-            [sys.executable, "-m", "tinysesam.client", "--key-file", keyfile, *args],
+            [sys.executable, "-m", "tinysesam.client", "--key-file", key or keyfile, *args],
             env=env,
             capture_output=True,
             text=True,
@@ -269,6 +271,26 @@ def main() -> int:
             "6 httpx with ServiceClient.httpx_auth() through Caddy → 200 as backup",
             resp.status_code == 200 and resp.json().get("user") == "backup",
             str(resp.status_code),
+        )
+
+        # 8 (before 7, which locks the account)
+        dpop_file = f"{work}/client/dpop.json"
+        code = auth.create_service_pairing(svc, name="dpop-job", resources=[resource])["code"]
+        paired = cli("pair", "--dpop", base, code, key=dpop_file)
+        r = cli("request", "GET", f"{resource}/whoami", key=dpop_file)
+        body = json.loads(r.stdout.split("\n", 1)[1]) if r.returncode == 0 else {}
+        bound = cli("token", key=dpop_file).stdout.strip()
+        s_bearer, _ = get(f"{resource}/whoami", bound)
+        row = auth.store.oauth_token(auth._oauth.digest(bound)) if bound else None
+        report.check(
+            "8 DPoP through Caddy: pair --dpop, request with proofs → 200 as backup; the bound token as Bearer → 401",
+            paired.returncode == 0
+            and r.stdout.startswith("200")
+            and body.get("user") == "backup"
+            and row is not None
+            and row["dpop_jkt"]
+            and s_bearer == 401,
+            f"pair rc={paired.returncode} request {r.stdout.strip()[:60]} bearer {s_bearer}",
         )
 
         # 7

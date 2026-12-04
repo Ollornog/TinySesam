@@ -2277,6 +2277,15 @@ What happens and what protects it:
   switches. The old key stays valid for an hour at the token endpoint — tokens in flight and other processes keep
   working — but it can never rotate again: only the current key may (a copied old key cannot take the service over).
   `tinysesam-client rotate` does it now.
+- **DPoP (optional, T-68, RFC 9449):** `tinysesam-client pair --dpop …` (or `ServiceClient.pair(…, dpop=True)`) binds
+  every token to the service's key: the token request carries a `DPoP` proof and gets `token_type: DPoP`; each
+  request to the application carries `Authorization: DPoP <token>` and a fresh proof of the same key for exactly that
+  method and URL (`ServiceClient.authorization(method, url)` gives both headers; `request`, `httpx_auth()` and
+  `requests_auth()` set them). Forward auth then refuses the token as a Bearer token, without a proof, with a proof of
+  another key, method or URL, an old (`iat` > 60 s) or reused (`jti`) proof. A copied token alone is useless. The
+  proxy passes the `DPoP` header and the client's method (`X-Forwarded-Method`) — the templates do; TinySesam takes
+  method and URL only from a peer in `trusted_proxies`. The client never falls back to a bearer token
+  (`dpop_not_bound`). Without `--dpop` everything stays as above.
 - **Revocation:** the account page and the admin panel (tab "Connected programs") list every service with its last
   token request, address and key expiry, with "Revoke"; `auth.list_service_clients()`,
   `auth.revoke_service_client(client_id)`. Locking the account, an admin password reset and "end all sessions"
@@ -2286,7 +2295,8 @@ Another language? Pairing is one JSON request — `POST /auth/oauth/pair` with `
 `proof` is a JWS of the new key with `typ: tinysesam-pairing+jwt`, `aud` = issuer, `nonce` = Base64url(SHA-256(the
 code without dashes)) — and the answer (`client_id`, `token_endpoint`) is everything a standard `private_key_jwt`
 client needs. Key rotation: `POST /auth/oauth/service/keys` (form: a client assertion, `jwk`, `proof` with
-`typ: tinysesam-key+jwt` and `sub` = client ID).
+`typ: tinysesam-key+jwt` and `sub` = client ID). DPoP: any RFC 9449 client — `typ: dpop+jwt`, the public key in `jwk`,
+`Ed25519`, `EdDSA` or `ES256`, `htm`, `htu` (without query and fragment), `iat`, `jti` and, at the application, `ath`.
 
 ## App passwords: WebDAV, CalDAV, Git behind TinySesam
 
@@ -3650,7 +3660,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**206 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**207 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

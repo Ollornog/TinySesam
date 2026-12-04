@@ -2340,6 +2340,16 @@ Was passiert und was es schützt:
   und schaltet dann um. Der alte gilt am Token-Endpunkt noch eine Stunde — Tokens unterwegs und andere Prozesse
   laufen weiter —, wechseln darf er aber nie mehr: das darf nur der aktuelle (ein kopierter alter Schlüssel übernimmt
   den Dienst nicht). `tinysesam-client rotate` wechselt sofort.
+- **DPoP (optional, T-68, RFC 9449):** `tinysesam-client pair --dpop …` (oder `ServiceClient.pair(…, dpop=True)`)
+  bindet jedes Token an den Schlüssel des Dienstes: Die Token-Anfrage trägt einen `DPoP`-Nachweis und bekommt
+  `token_type: DPoP`; jede Anfrage an die Anwendung trägt `Authorization: DPoP <Token>` und einen frischen Nachweis
+  desselben Schlüssels für genau diese Methode und URL (`ServiceClient.authorization(method, url)` liefert beide
+  Header; `request`, `httpx_auth()` und `requests_auth()` setzen sie). Forward-Auth weist das Token dann als
+  Bearer-Token ab, ebenso ohne Nachweis, mit einem Nachweis eines anderen Schlüssels, einer anderen Methode oder URL,
+  einem alten (`iat` > 60 s) oder schon benutzten (`jti`) Nachweis. Ein kopiertes Token allein nützt nichts. Der
+  Proxy reicht den Header `DPoP` und die Methode des Clients (`X-Forwarded-Method`) durch — die Vorlagen tun das;
+  TinySesam nimmt Methode und URL nur von einem Gegenüber in `trusted_proxies`. Der Client fällt nie auf ein
+  Bearer-Token zurück (`dpop_not_bound`). Ohne `--dpop` bleibt alles wie oben.
 - **Widerruf:** Kontoseite und Admin-Panel (Reiter „Verbundene Programme“) listen jeden Dienst mit letzter
   Token-Anfrage, Adresse und Schlüsselablauf, mit „Widerrufen“; `auth.list_service_clients()`,
   `auth.revoke_service_client(client_id)`. Konto sperren, Admin-Passwort-Reset und „alle Sitzungen beenden“
@@ -2349,7 +2359,9 @@ Andere Sprache? Koppeln ist eine JSON-Anfrage — `POST /auth/oauth/pair` mit `{
 `proof` ein JWS des neuen Schlüssels ist mit `typ: tinysesam-pairing+jwt`, `aud` = Aussteller, `nonce` =
 Base64url(SHA-256(Code ohne Bindestriche)) — und die Antwort (`client_id`, `token_endpoint`) ist alles, was ein
 gewöhnlicher `private_key_jwt`-Client braucht. Schlüsselwechsel: `POST /auth/oauth/service/keys` (Formular: eine
-Client-Assertion, `jwk`, `proof` mit `typ: tinysesam-key+jwt` und `sub` = Client-ID).
+Client-Assertion, `jwk`, `proof` mit `typ: tinysesam-key+jwt` und `sub` = Client-ID). DPoP: jeder RFC-9449-Client —
+`typ: dpop+jwt`, der öffentliche Schlüssel in `jwk`, `Ed25519`, `EdDSA` oder `ES256`, `htm`, `htu` (ohne Query und
+Fragment), `iat`, `jti` und an der Anwendung `ath`.
 
 ## App-Passwörter: WebDAV, CalDAV, Git hinter TinySesam
 
@@ -3746,7 +3758,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**206 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**207 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht
