@@ -79,7 +79,7 @@ def usable(ladders) -> list:
     return out
 
 
-def _name(value) -> bool:
+def _name(value) -> str:
     return isinstance(value, str) and bool(value.strip())
 
 
