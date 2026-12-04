@@ -113,7 +113,7 @@ for step in STEPS:
     try:
         t.restore_tenant("acme", backup)
     except Stop:
-        pass
+        pass  # the planned stop: the restore ends here as a crashed process would
     else:
         raise AssertionError(f"the stop at {step!r} was not reached")
     finally:
@@ -147,7 +147,7 @@ for step in ("both keys", "swapped"):
     try:
         TF.run(["restore", "--config", toml, "acme", backup, "--yes"])
     except Stop:
-        pass
+        pass  # the planned stop: the restore ends here as a crashed process would
     else:
         raise AssertionError(f"the command line passed the stop at {step!r}")
     finally:
@@ -159,9 +159,12 @@ for step in ("both keys", "swapped"):
     try:
         TF.run(["restore", "--config", toml, "acme", backup, "--yes"])
     except Stop:
-        pass
+        stopped = True  # the stop after the marker, as planned
+    else:
+        stopped = False
     finally:
         TF._crash_point = real
+    assert stopped, "the command line passed the stop after the marker"
     assert TF.run(["restore", "--config", toml, "acme", backup, "--yes"]) == 0
     assert state(D, secrets, kids_a, kids_b) == "new"
 ok("command line: a stop before and after the rename, a new start and the next restore leave a tenant that reads")
