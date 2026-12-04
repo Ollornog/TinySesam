@@ -5,6 +5,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- **What to set when the provider's session is shorter than the release period** (T-31): the README section "A
+  release follows the provider" (en + de) and `docs/OPERATIONS.md` ("Managing federated identities") name the ways
+  out — refresh tokens first, then a provider session at least as long as `session_ttl_hours`, with its price (longer
+  for every client of the provider, a stolen provider cookie lives longer; revocation unaffected). No configuration
+  value: TinySesam cannot see the provider's session lifetime, OIDC publishes none.
 - **The sprint lane runs `minimal`, the type check and the fuzz suites when a pull request changes code** (T-246):
   in S6 mypy (`tests/test_types.py`), a fuzz suite and the core install were first red in the closing pre-check — the
   sprint lane had skipped `full` and `minimal`. `minimal` now has its own classifier `classify-code`

@@ -1894,6 +1894,17 @@ applications without a refresh token, an unreachable provider, and a client with
 whose refresh answer lacks the groups claim. This matters when the provider's own session is
 shorter than the release period — otherwise the trip would end on its login form.
 
+**When the provider's session is shorter than the release period**, every trip ends on the provider's login form,
+once per `revalidate_minutes`. The ways out, in this order: let the provider issue refresh tokens (some only with the
+scope `offline_access`; a client with `allowed_groups` also needs the groups claim in the refresh answer); or raise the
+provider's own session lifetime (PocketID: "session duration", 60 minutes by default) to at least `session_ttl_hours`;
+or accept the form once per period. Turning the check off (`0`) is no way out: a withdrawal then waits for the end of
+the session. Raising the provider session has a price: it is the central sign-on session, so it is longer for
+**every** client of the provider, including applications without the gate in front, and a stolen provider cookie
+lives longer. Revocation is unaffected — the provider still decides on every trip and every refresh. TinySesam cannot
+see the provider's session lifetime (OIDC publishes none), so the configuration check cannot warn; the symptom and
+what to set: `docs/OPERATIONS.md`, "Managing federated identities".
+
 As environment variables (gateway container):
 
 ```
