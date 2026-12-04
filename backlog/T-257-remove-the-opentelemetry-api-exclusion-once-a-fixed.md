@@ -2,7 +2,7 @@
 id: T-257
 type: Task
 title: Remove the opentelemetry-api exclusion once a fixed release exists
-status: offen
+status: erledigt
 points: 1
 milestone: M-7
 tags: [dependencies]
@@ -29,3 +29,11 @@ Remove the exclusion (`,!=1.46.0` in both files; the CHANGELOG says so) when a F
 release fixes it. Check: in a fresh environment with the newest FastAPI and the newest opentelemetry-api (without the
 exclusion), a hello-world FastAPI app answers `200` through the `TestClient`; then the full suite. No upstream issue
 from this repository.
+
+## Done (2026-12-04)
+
+opentelemetry-api 1.46.1 (released 2026-12-04) fixes the break. `,!=1.46.0` removed from `pyproject.toml` and
+`deploy/gateway/requirements.in`; the floor `>=1.45.2` stays in both (the guard in `tests/test_repo.py` keeps them equal
+and still accepts an exclusion only next to a floor). Evidence: fresh environment with FastAPI 0.165.1 and
+opentelemetry-api 1.46.1, no exclusion → hello world `200` through the `TestClient`; the audit's newest (1.46.1) and floor
+(1.45.2) resolutions → pip-audit finds nothing; full suite green.

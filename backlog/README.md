@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 16/16 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 147/156 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 148/156 erledigt
 
 ## Aufgaben
 
@@ -269,7 +269,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-254](T-254-on-demand-an-application-joins-existing-accounts-wi.md)** On demand: an application joins existing accounts with their consent · M-7
 * ☐ **[T-255](T-255-on-demand-cli-import-of-an-application-s-approval-t.md)** On demand: CLI import of an application's approval type snippet · M-7
 * ☑ **[T-256](T-256-the-holder-sees-locks-and-role-changes-made-to-the.md)** The holder sees locks and role changes made to the account · M-7
-* ☐ **[T-257](T-257-remove-the-opentelemetry-api-exclusion-once-a-fixed.md)** Remove the opentelemetry-api exclusion once a fixed release exists · M-7
+* ☑ **[T-257](T-257-remove-the-opentelemetry-api-exclusion-once-a-fixed.md)** Remove the opentelemetry-api exclusion once a fixed release exists · M-7
 
 ## Fehler
 

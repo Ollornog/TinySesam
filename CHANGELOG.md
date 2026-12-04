@@ -4,6 +4,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **The `opentelemetry-api` exclusion is gone** (T-257): `!=1.46.0` is removed from `pyproject.toml` and the gateway
+  image's `requirements.in`, since 1.46.1 fixes the break with FastAPI 0.165.x. The floor `>=1.45.2` stays (without it the
+  lowest resolution takes 1.0.0 with known vulnerabilities).
+
 ## [0.36.0] — 2026-12-04
 
 **No breaking change, no schema change.** A 0.35.0 database opens as it is. **Who needs it:** anyone who installs

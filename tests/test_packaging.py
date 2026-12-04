@@ -247,8 +247,7 @@ try:
         # T-60 (2026-11-20): 1.7.6 fixes the last advisory (GHSA-9pg5-8c7x-5hfx, compact JWS size guard; before it
         # GHSA-gg9x-qcx2-xmrh empty HMAC key 1.6.8, GHSA-jpxq-7h8p-2q76 JWE recipients 1.7.5).
         "joserfc": (1, 7, 6),
-        # T-257 (2026-12-04): not imported, FastAPI's dependency — declared for an exclusion (1.46.0 breaks FastAPI),
-        # so it needs a floor too: CVE-2026-114603 fixed in 1.45.1, CVE-2026-126360 in 1.45.2.
+        # T-257 (2026-12-04): not imported, FastAPI's dependency — declared for its floor only: CVE-2026-114603 fixed in 1.45.1, CVE-2026-126360 in 1.45.2.
         "opentelemetry-api": (1, 45, 2),
     }
 
@@ -259,7 +258,7 @@ try:
     for line in META.get_all("Requires-Dist") or []:
         # "joserfc>=1.7.6; extra == \"oidc\"" → name, lower bound
         request = line.split(";", 1)[0].strip()
-        # The metadata may sort the specifiers (`!=1.46.0,>=1.45.2`, T-257): the `>=` anywhere in the list.
+        # The metadata may sort the specifiers (`!=X,>=Y`): the `>=` anywhere in the list.
         hit = _re_pkg.match(r"^([A-Za-z0-9._-]+)\s*(?:\[[^\]]*\])?\s*(?:[^;]*,)?\s*>=\s*([0-9.]+)", request)
         if not hit:
             continue

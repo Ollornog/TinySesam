@@ -11,9 +11,9 @@ python-multipart>=0.0.34
 httpx>=0.29.0
 joserfc>=1.8.0
 uvicorn>=0.55.0
-# The floor and the exclusion of pyproject.toml (T-257): FastAPI 0.165.x breaks on opentelemetry-api 1.46.0, and
-# below 1.45.2 there are known vulnerabilities.
-opentelemetry-api>=1.45.2,!=1.46.0
+# The floor of pyproject.toml (T-257): below 1.45.2 there are known vulnerabilities (the lowest resolution would take
+# 1.0.0). The exclusion of 1.46.0, which broke FastAPI 0.165.x, was removed once 1.46.1 fixed it.
+opentelemetry-api>=1.45.2
 # Build backend for `pip install --no-build-isolation .` in the image. Listed here and not in
 # pyproject: with build isolation pip fetched setuptools unchecked in the latest
 # version from the network — exactly the gap requirements.txt is meant to close.
