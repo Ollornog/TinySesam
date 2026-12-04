@@ -2,7 +2,7 @@
 id: T-240
 type: Task
 title: "restore_tenant replaces the keys and the file in one step"
-status: offen
+status: erledigt
 points: 2
 milestone: M-7
 tags: [tenants, backup]

@@ -5,6 +5,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- **A tenant's restore stops nowhere half done** (T-240): `restore_tenant`, `tinysesam tenants restore` and the hoster
+  API's restore used to write the export's keys first and copy the file after — a stop between the two left a tenant
+  whose secrets no longer opened. Now the copy lies beside the file first, a marker names the key IDs before and
+  after, the tenant holds both keyrings while the copy takes the file's place in one rename, and the old keys go last;
+  the next start finishes an interrupted restore (back to the old state before the rename, on to the new one after
+  it). `tests/test_tenant_restore_steps.py` stops after every step.
 - **The nginx template passes the browser's `Host` to the application** (T-200): `deploy/forward-auth/nginx.conf` sets
   `proxy_set_header Host $host;` in the application's location by default (it was a commented line), as Caddy and
   Traefik do — a gate client with a tenant mapping (T-176) refused every request without it. An application that

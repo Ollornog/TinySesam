@@ -1344,7 +1344,12 @@ export back into **the same** tenant: it checks the backup first (readable, `int
 knows, every stored secret under a key of the key file, the key file noted for this tenant), then replaces the
 tenant's file and rewraps the export's key with the instance key — also into a tenant deleted and created anew. Refused
 while a request uses the tenant; every other tenant's file, key and rows stay untouched. Both are events
-(`tenant.exported`, `tenant.restored`). On the command line, with the configuration of the service:
+(`tenant.exported`, `tenant.restored`). **A stop at any point leaves the old or the new state, both readable**
+(T-240 — the library, the command line and the hoster API alike): the backup is copied beside the tenant's file
+(`<db>.restore-new`), a marker (`<db>.restore-mark`) names the key IDs before and after, the tenant holds both keyrings
+while the copy takes the file's place in one rename, and the old keys go last. The next start (the service, or the
+next `tenants restore`) finishes what a stop left: before the rename back to the old state, after it on to the new one
+(a warning on `tinysesam.security` says which). On the command line, with the configuration of the service:
 
 ```bash
 tinysesam tenants list    --config /etc/tinysesam/server.toml                      # ID, state, host names
