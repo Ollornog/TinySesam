@@ -56,6 +56,13 @@ PROVIDERS = {"oidc": OIDC_KEYS, "ldap": LDAP_KEYS}
 #: The secret of each provider: stored encrypted, shown only as `<key>_set`.
 SECRETS = {"oidc": "client_secret", "ldap": "bind_password"}
 
+#: The marker of a provider the tenant's administrators set (T-239): `"set_by": "tenant"` — every connection to it
+#: passes the outbound guard (`oidc_outbound_guard` / `ldap_outbound_guard`). A provider the hoster set carries none.
+SET_BY = "set_by"
+
+#: The key of each provider that names where the instance connects: a new address never keeps a stored secret.
+ADDRESS = {"oidc": "issuer", "ldap": "url"}
+
 #: The methods a person signs in with (at least one must be chosen); `totp`, `signup` and `trusted_browser` come on
 #: top.
 FIRST_FACTORS = ("passkey", "password", "oidc", "ldap")
@@ -65,9 +72,11 @@ def _context(tenant_id: str, kind: str, key: str) -> str:
     return _vault.context("setting.tenant_sign_in", tenant_id, kind, key)
 
 
-def checked(methods, oidc, ldap, allowed: list) -> Optional[dict]:
+def checked(methods, oidc, ldap, allowed: list, by_tenant: bool = False, hosts: tuple = ()) -> Optional[dict]:
     """A tenant's choice, checked: `None` (back to the configured sign-in) or `{"methods", "oidc"?, "ldap"?}`.
-    `not_allowed` for a method the hoster does not allow, `invalid` for anything malformed."""
+    `not_allowed` for a method the hoster does not allow, `invalid` for anything malformed. `by_tenant`: the tenant's
+    administrators set it (T-239) — a provider must be reachable under the outbound guard (`address_refused`; `hosts`:
+    the hoster's allow list) and is marked `set_by: tenant`."""
     if methods is None:
         if oidc or ldap:
             raise Refused("invalid", "sign-in: a provider needs the methods it belongs to")
@@ -97,22 +106,67 @@ def checked(methods, oidc, ldap, allowed: list) -> Optional[dict]:
             if keys[key] is bool and not isinstance(value, bool) or not isinstance(value, keys[key]):
                 raise Refused("invalid", f"sign-in: {kind}.{key} is a {keys[key].__name__}")
         out[kind] = dict(given)
+        if by_tenant:
+            why = address_refused(kind, out[kind], hosts)
+            if why:
+                raise Refused("invalid", f"sign-in: {kind}: {why}")
+            out[kind][SET_BY] = "tenant"
     return out
+
+
+def address_refused(kind: str, provider: dict, hosts=()) -> Optional[str]:
+    """Why the outbound guard could never connect to this provider (T-239) — checked when it is saved; the address
+    it resolves to is checked again at every connection (`_outbound`). None when it may be tried."""
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    from . import _outbound
+
+    value = str(provider.get(ADDRESS[kind]) or "")
+    parts = urlsplit(value)
+    if kind == "oidc" and (parts.scheme != "https" or parts.query or parts.fragment):
+        return "the issuer is an https address (no query, no fragment)"
+    if kind == "ldap" and not (
+        parts.scheme == "ldaps" or (parts.scheme == "ldap" and provider.get("start_tls") is True)
+    ):
+        return "the directory is reached over ldaps:// or ldap:// with start_tls only"
+    if parts.username or parts.password or not parts.hostname:
+        return "an address with a host name and nothing before it"
+    try:
+        parts.port  # noqa: B018 — a port out of range raises here
+    except ValueError:
+        return "the port is out of range"
+    try:
+        literal = ipaddress.ip_address(parts.hostname)
+    except ValueError:
+        literal = None
+    why = _outbound.blocked(literal) if literal is not None else None
+    if why:
+        return f"{literal} is a {why}"
+    if not _outbound.host_allowed(parts.hostname, hosts):
+        return f"{parts.hostname} is not on the hoster's list of provider hosts"
+    return None
 
 
 def keep_stored(choice: Optional[dict], stored: Optional[dict], cfg) -> Optional[dict]:
     """What a change leaves out stays: a provider not given keeps the stored one — also while its method is not chosen
     (T-187: switching `ldap` off and on again keeps the directory the hoster set), a provider's secret not given keeps
     the stored secret — a form need not show either to change something else. A chosen `oidc` or `ldap` without a
-    provider of the tenant's or the instance's is `invalid`."""
+    provider of the tenant's or the instance's is `invalid`. A provider the tenant sets (T-239) keeps a stored secret
+    only for the same address: a new issuer or directory never receives the secret the hoster (or anyone) stored for
+    the old one — `invalid` until the secret is given again."""
     if choice is None:
         return choice
     stored = stored or {}
     for kind, key in SECRETS.items():
-        if kind not in choice and stored.get(kind):
-            choice[kind] = dict(stored[kind])
-        elif kind in choice and key not in choice[kind] and (stored.get(kind) or {}).get(key):
-            choice[kind][key] = stored[kind][key]
+        old = stored.get(kind) or {}
+        if kind not in choice and old:
+            choice[kind] = dict(old)
+        elif kind in choice and key not in choice[kind] and old.get(key):
+            moved = choice[kind].get(ADDRESS[kind]) != old.get(ADDRESS[kind])
+            if choice[kind].get(SET_BY) == "tenant" and moved:
+                raise Refused("invalid", f"sign-in: {kind}: a new {ADDRESS[kind]} needs its {key} again")
+            choice[kind][key] = old[key]
         if kind not in choice["methods"]:
             continue
         if kind not in choice and not getattr(cfg, f"{kind}_enabled"):
@@ -120,6 +174,33 @@ def keep_stored(choice: Optional[dict], stored: Optional[dict], cfg) -> Optional
                 "invalid", f"sign-in: {kind} needs a provider — the tenant's own ({kind}: …) or the instance's"
             )
     return choice
+
+
+def provider_changes(stored: Optional[dict], choice: Optional[dict]) -> list:
+    """What changed of the tenant's own providers (T-239), one entry per kind: `{"kind", "host", "secret", "set_by"}`
+    — `host` the provider's host (empty when it is gone), `secret` `changed`, `kept`, `removed` or `none`. Never a
+    secret, never the rest of the address."""
+    from urllib.parse import urlsplit
+
+    out = []
+    for kind, key in SECRETS.items():
+        old, new = (stored or {}).get(kind) or {}, (choice or {}).get(kind) or {}
+        if old == new:
+            continue
+        if not new:
+            secret = "removed" if old.get(key) else "none"
+        elif not new.get(key):
+            secret = "none"
+        else:
+            secret = "kept" if new.get(key) == old.get(key) else "changed"
+        host = urlsplit(str(new.get(ADDRESS[kind]) or "")).hostname or ""
+        out.append({"kind": kind, "host": host, "secret": secret, "set_by": new.get(SET_BY, "hoster") if new else ""})
+    return out
+
+
+def change_text(change: dict) -> str:
+    """One change as the detail of the audit event `provider_changed`."""
+    return " ".join(f"{k}={change[k] or '-'}" for k in ("kind", "host", "secret", "set_by"))
 
 
 def write(store, tenant_id: str, choice: Optional[dict]) -> None:
@@ -225,7 +306,12 @@ def overrides(cfg, allowed: list, choice: Optional[dict]) -> dict:
         out[f"{kind}_enabled"] = enabled
         own = (choice or {}).get(kind)
         if enabled and own:
-            out.update({f"{kind}_{k}": v for k, v in own.items()})
+            out.update({f"{kind}_{k}": v for k, v in own.items() if k != SET_BY})
+            if own.get(SET_BY) == "tenant":
+                # T-239: set by the tenant's administrators — every connection to it passes the outbound guard, with
+                # the hoster's allow list.
+                out[f"{kind}_outbound_guard"] = True
+                out["outbound_guard_hosts"] = list(((getattr(cfg, "tenants", None) or {}).get("provider_hosts")) or [])
     return out
 
 

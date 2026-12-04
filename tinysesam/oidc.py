@@ -168,6 +168,18 @@ class OIDCClient:
         self._meta_when = 0.0
         self._jwks = None
         self._jwks_when = 0.0
+        #: The HTTP client of every request to the provider: the `httpx` module, or for a provider under the outbound
+        #: guard (T-239, `oidc_outbound_guard`) a client of `_outbound.http_client()` — the discovery, the JWKS, the
+        #: token, the refresh and the userinfo request all go through it.
+        self.http = None
+
+    def _http(self):
+        http = getattr(self, "http", None)  # a client built without `__init__` (a test's stand-in) has none
+        if http is not None:
+            return http
+        import httpx
+
+        return httpx
 
     #: Maximum age of the cached metadata. A provider occasionally moves endpoints;
     #: a day is long enough not to ask on every login, and short enough not to sit out a
@@ -198,13 +210,13 @@ class OIDCClient:
         stale = self._meta_when and (time.time() - self._meta_when) > self.META_TTL
         if self._meta is None or enforce or stale:
             try:
-                import httpx
+                http = self._http()
             except ModuleNotFoundError as e:
                 raise _missing_extra(e) from e
             # No redirect: a 3xx on the well-known path would fetch the document from elsewhere —
             # and this document supplies token_endpoint, jwks_uri and the issuer against which every
             # ID token is checked. Whoever can redirect the path would thereby own the whole login.
-            response = httpx.get(self.issuer + "/.well-known/openid-configuration", timeout=10, follow_redirects=False)
+            response = http.get(self.issuer + "/.well-known/openid-configuration", timeout=10, follow_redirects=False)
             if response.status_code != 200:
                 raise errors.ConfigError(
                     f"OIDC discovery at {self.issuer}/.well-known/openid-configuration answers with "
@@ -234,10 +246,10 @@ class OIDCClient:
         old_enough = self._jwks_when and (time.time() - self._jwks_when) > self.JWKS_TTL
         if self._jwks is None or old_enough or enforce:
             try:
-                import httpx
+                http = self._http()
             except ModuleNotFoundError as e:
                 raise _missing_extra(e) from e
-            response = httpx.get(self.meta()["jwks_uri"], timeout=10)
+            response = http.get(self.meta()["jwks_uri"], timeout=10, follow_redirects=False)
             # An error response is not a key set. Without this check a
             # `{"keys": []}` behind a 5xx (or a maintenance proxy) landed in the cache for JWKS_TTL,
             # and until then every login failed on the signature (F-24, the same rule as for
@@ -347,7 +359,7 @@ class OIDCClient:
         """
         t = t or (lambda key_name, **fmt: translate("en", key_name, None, **fmt))
         try:
-            import httpx
+            http = self._http()
         except ModuleNotFoundError as e:
             raise _missing_extra(e) from e
         registry = self._registry()
@@ -360,7 +372,7 @@ class OIDCClient:
         }
         if code_verifier:
             data["code_verifier"] = code_verifier
-        tok = httpx.post(self.meta()["token_endpoint"], timeout=15, data=data).json()
+        tok = http.post(self.meta()["token_endpoint"], timeout=15, data=data).json()
         if "id_token" not in tok:
             raise HTTPException(502, t("api.oidc_token", reason=tok.get("error", "?")))
         try:
@@ -388,7 +400,7 @@ class OIDCClient:
         `"error"` — the provider is unreachable or answers nonsense. Only `"declined"`
         ends the session; an outage of the provider must not sign anybody out."""
         try:
-            import httpx
+            http = self._http()
         except ModuleNotFoundError as e:
             raise _missing_extra(e) from e
         data = {
@@ -398,7 +410,7 @@ class OIDCClient:
             "client_secret": self.client_secret,
         }
         try:
-            response = httpx.post(self.meta()["token_endpoint"], timeout=10, data=data)
+            response = http.post(self.meta()["token_endpoint"], timeout=10, data=data)
             tok = response.json()
         except Exception as e:  # noqa: BLE001 — network, JSON: the provider does not answer usably
             return "error", {}, {"error": type(e).__name__}
@@ -523,12 +535,11 @@ class OIDCClient:
         get the data. Fail-closed instead of "better than nothing".
         """
         try:
-            import httpx
-
+            http = self._http()
             ep = self.meta().get("userinfo_endpoint")
             if not ep or not access_token:
                 return {}
-            response = httpx.get(ep, headers={"Authorization": f"Bearer {access_token}"}, timeout=10).json()
+            response = http.get(ep, headers={"Authorization": f"Bearer {access_token}"}, timeout=10).json()
         except Exception:
             return {}
         return self.check_userinfo(response, expected_sub)
@@ -587,6 +598,13 @@ class OIDCClients:
             # and a key rotation would have to be noticed three times instead of once.
             c._meta, c._meta_when = default._meta, default._meta_when
             self._clients[str(host).strip().lower()] = c
+        if getattr(cfg, "oidc_outbound_guard", False):
+            # T-239: a provider a tenant's administrators set — every request of every client passes the guard.
+            from . import _outbound
+
+            guarded = _outbound.http_client(getattr(cfg, "outbound_guard_hosts", None) or ())
+            for c in self._clients.values():
+                c.http = guarded
         self._parts_meta()
 
     def _parts_meta(self):

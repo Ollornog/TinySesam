@@ -17,7 +17,7 @@ What it proves:
 - several processes on one hoster database (T-204): another process that has the tenant open writes after a rotation
   there with the new key, never with the retired one — it reads the key generation (one number) before it encrypts and
   the keys only when it moved, not on a read; after the command line's rotate and reencrypt its write does not make
-  `retire` refuse; a hoster database of schema 1 takes the step to 2 at the next start;
+  `retire` refuse; a hoster database of schema 1 takes the steps to the current schema at the next start;
 - the window between that check and the commit (B-31): a rotation with retire in A after B read the number and before
   B commits leaves no value under the retired key — B checks again after its commit and writes the value anew.
 """
@@ -37,6 +37,7 @@ from tinysesam import Tenants, TinySesamConfig  # noqa: E402
 from tinysesam import _tenant_files as TF  # noqa: E402
 from tinysesam import _tenant_sign_in as SI  # noqa: E402
 from tinysesam import vault as V  # noqa: E402
+from tinysesam._hoster_store import HOSTER_SCHEMA_VERSION  # noqa: E402
 from tinysesam._hoster_store import Refused  # noqa: E402
 from tinysesam.store import Store  # noqa: E402
 
@@ -372,19 +373,21 @@ ok(
     "one is in memory; nothing names the retired key, both read it"
 )
 
-# A hoster database of schema 1 (made by this version and stamped back): the next start takes the one step.
+# A hoster database of schema 1 (made by this version and stamped back): the next start takes the steps to the current
+# schema (3 since T-239: `own_providers` comes too).
 G = tempfile.mkdtemp()
 tenants, secrets_of = prepare(G)
 tenants.close()
 raw = sqlite3.connect(os.path.join(G, "hoster.db"))
 raw.execute("ALTER TABLE tenant DROP COLUMN key_generation")
+raw.execute("ALTER TABLE tenant DROP COLUMN own_providers")
 raw.execute("PRAGMA user_version=1")
 raw.commit()
 raw.close()
 tenants = Tenants(config(G))
 raw = sqlite3.connect(os.path.join(G, "hoster.db"))
 try:
-    assert raw.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert raw.execute("PRAGMA user_version").fetchone()[0] == HOSTER_SCHEMA_VERSION == 3
     assert raw.execute("SELECT id, key_generation FROM tenant ORDER BY id").fetchall() == [
         ("acme", 0),
         ("beta", 0),
@@ -398,7 +401,7 @@ tenants.rotate_tenant_key("acme")
 assert tenants._hoster.key_generation("acme") == 2, tenants._hoster.key_generation("acme")  # add, then retire
 tenants.close()
 ok(
-    "a hoster database of schema 1 takes the step to 2 at the next start: every tenant's key generation 0, keys and "
+    "a hoster database of schema 1 takes the steps to 3 at the next start: every tenant's key generation 0, keys and "
     "secrets read, a rotation raises it"
 )
 

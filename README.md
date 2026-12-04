@@ -473,6 +473,7 @@ The rules of the setup pass:
 | `passkey_related_origins` | `[]` | origins of another domain that use the passkeys of `rp_id` (WebAuthn related origin requests, T-191): served at `https://<rp_id>/.well-known/webauthn`, accepted in the ceremony |
 | `oidc_issuer/_client_id/_client_secret/_scopes` | – | OIDC provider |
 | `oidc_auto_create` · `oidc_allowed_groups` · `oidc_group_claim` | `True` · `[]` · `groups` | auto-create + group gate |
+| `oidc_outbound_guard` · `ldap_outbound_guard` · `outbound_guard_hosts` | `False` · `False` · `[]` | every connection to the provider through the outbound guard (T-239): resolved once, only public addresses, connected to exactly the checked one, TLS against the host name; set by `Tenants` for a provider a tenant's administrators set (`set_tenant_own_providers`) · the hosts allowed (`*.example.com`) |
 | `base_url` · `login_redirect` · `logout_redirect` | – · `/` · … | app integration (`base_url` **mandatory** with mail paths/OIDC/SAML) |
 | `cookie_domain` · `trusted_redirect_hosts` | `""` · `[]` | SSO across subdomains · allowed absolute `?next=` targets |
 | `security_log` | `""` | file for the fail2ban logger (empty = logger only) |
@@ -1973,8 +1974,10 @@ and write a value again that raced the rotation (B-31). The reserved tenants `ma
 cannot be deleted and stay active. Each tenant signs in its own way within what the hoster allows:
 `Tenants.set_tenant_sign_in_methods` (the hoster's list), `Tenants.set_tenant_sign_in` (the tenant's methods and its
 own OIDC provider or LDAP directory, the secret encrypted with the tenant's key) and `Tenants.get_tenant_sign_in`
-(T-174); a tenant's administrators choose its methods in the tab "Sign-in" of its admin panel, an own provider stays
-the hoster's (T-187). With `hoster_host` the hoster's administrators — administrators of the tenant
+(T-174); a tenant's administrators choose its methods in the tab "Sign-in" of its admin panel (T-187), and their own
+provider when the hoster lets them with `Tenants.set_tenant_own_providers` — every connection to it then passes the
+outbound guard: only public addresses, connected to exactly the checked one, TLS against the host name (T-239,
+`SECURITY.md`). With `hoster_host` the hoster's administrators — administrators of the tenant
 `hoster`, the first one from `tinysesam tenants admin` — manage the tenants in the browser at `/auth/hoster` on that
 host: names, state and numbers only, never a tenant's accounts (T-173, `docs/OPERATIONS.md` "The hoster panel"). A
 tenant trusts only its own host names as redirect targets — `trusted_redirect_hosts` stays `main`'s; an application
@@ -3551,7 +3554,7 @@ Building blocks for pages you build yourself — signatures and descriptions in
   (the ASGI application of all tenants), `Tenants.open` (one tenant's `auth` outside a request) and `Tenants.close`;
   the hoster methods `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`, `set_tenant_state`,
   `set_tenant_hosts`, `set_tenant_quotas`, `set_tenant_sign_in_methods`, `get_tenant_sign_in`,
-  `set_tenant_sign_in`, `delete_tenant` and `tenant_events` (served as the hoster API), `export_tenant`,
+  `set_tenant_sign_in`, `set_tenant_own_providers`, `delete_tenant` and `tenant_events` (served as the hoster API), `export_tenant`,
   `restore_tenant` and `rotate_tenant_key`; `Tenants.gc` (the hourly housekeeping across the tenants, for an
   installation with its own scheduler; the server runs it itself).
 - **Your own routes and extension points:** `client_ip` (the real client address behind
@@ -3646,7 +3649,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**204 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**205 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

@@ -49,7 +49,9 @@ class TinySesamConfig:
     #: `hoster_api_per_key_minute` (the hoster API's budgets, default 300 per calling address and 120 per key and minute,
     #: T-186, T-207 — the key's budget at most the address's), `hoster_api_transfer_per_key_hour` (exports and restores
     #: of a tenant through the hoster API per key and hour, default 10, at most 1000) and `hoster_api_restore_max_mib`
-    #: (the largest package a restore takes, default 256 MiB, at most 65536; T-190). `db_path`
+    #: (the largest package a restore takes, default 256 MiB, at most 65536; T-190), `provider_hosts` (the hosts a
+    #: provider a tenant's administrators set may have — `["idp.example.com", "*.example.org"]`, empty = any public
+    #: host; T-239, `outbound_guard_hosts`). `db_path`
     #: stays the installation's own database: it becomes the tenant `main` with the host of `base_url` (required) as its
     #: primary host name — switching on keeps every account, session and passkey; switching off works while no customer
     #: tenant exists (the reserved `hoster` does not count). In the server's file: a table
@@ -852,6 +854,12 @@ class TinySesamConfig:
     #: True is a deliberate decision for a directory on the same host (loopback) and
     #: announces itself at startup.
     ldap_allow_plaintext: bool = False
+    #: Check every connection to the directory with the outbound guard (T-239): resolve the host once, refuse a
+    #: loopback, private, link-local, ULA, shared (100.64.0.0/10), unspecified, multicast or reserved address, connect
+    #: to exactly the checked address, verify the certificate against the host name; `ldaps://` or StartTLS only.
+    #: Tenants set it on a directory a tenant's administrators set themselves (`Tenants.set_tenant_own_providers`);
+    #: an operator may set it for the instance's own directory too.
+    ldap_outbound_guard: bool = False
     ldap_user_dn_template: str = ""       # direct bind, e.g. "uid={username},ou=people,dc=example,dc=com" (lldap)
     ldap_bind_dn: str = ""                # OR service account for search-then-bind
     ldap_bind_password: str = ""      # password of the service account — belongs in an environment variable
@@ -885,6 +893,14 @@ class TinySesamConfig:
     oidc_client_id: str = ""          # client ID at the provider
     oidc_client_secret: str = ""      # client secret — belongs in an environment variable, not in the source code
     oidc_scopes: str = "openid profile email" # requested scopes; `openid` is mandatory, `email`/`profile` fill the account
+    #: Send every request to the provider — discovery, JWKS, token, refresh, userinfo — through the outbound guard
+    #: (T-239): https only, no redirect followed, no proxy from the environment, the host resolved once and refused on a
+    #: non-public address (as `ldap_outbound_guard`), the connection to exactly the checked address, the certificate
+    #: verified against the host name. Tenants set it on a provider a tenant's administrators set themselves.
+    oidc_outbound_guard: bool = False
+    #: The hosts a guarded provider may have (T-239) — `idp.example.com`, or `*.example.com` for its subdomains; empty
+    #: = any public host. Tenants fill it from `tenants.provider_hosts`, the hoster's allow list.
+    outbound_guard_hosts: list[str] = field(default_factory=list)
     oidc_auto_create: bool = True         # create an unknown OIDC user automatically
     #: Bind a pre-created account at the first OIDC sign-in by its verified address (T-99, opt-in). An identity the
     #: provider sends with `email_verified` explicitly true (not `oidc_email_verified_default`) and no binding yet goes

@@ -342,6 +342,29 @@ class LDAPClient:
         # `_WITHOUT_REFERRALS`): ldap3 assigns `[('*', True)]` here by default — "any host, and
         # with credentials at that". Even if someone ever creates a connection without
         # `auto_referrals=False`, ldap3 then finds no permitted referral host any more.
+        if getattr(self.cfg, "ldap_outbound_guard", False):
+            # T-239: a directory a tenant's administrators set — resolved and checked at every connection, which goes
+            # to exactly the checked address; `ldaps://` or StartTLS, the certificate verified against the host name.
+            from . import _outbound
+
+            try:
+                target = _outbound.ldap_target(
+                    self.cfg.ldap_url,
+                    bool(self.cfg.ldap_start_tls),
+                    self.cfg.ldap_tls_ca_file,
+                    getattr(self.cfg, "outbound_guard_hosts", None) or (),
+                )
+            except _outbound.OutboundRefused as e:
+                raise DirectoryNotReachable(f"LDAP directory refused by the outbound guard: {e}") from None
+            return ldap3.Server(
+                target["host"],
+                port=target["port"],
+                use_ssl=target["use_ssl"],
+                get_info=ldap3.NONE,
+                allowed_referral_hosts=[],
+                tls=target["tls"],
+                connect_timeout=deadline or CONNECTION_TIMEOUT,
+            )
         return ldap3.Server(
             self.cfg.ldap_url,
             get_info=ldap3.NONE,

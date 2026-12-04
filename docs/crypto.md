@@ -88,7 +88,7 @@ Random tokens (sessions, API keys, links, codes, `jti`s, nonces) come from the o
 | **P2** | "the same wrong password again" (not counted twice) | PBKDF2-HMAC-SHA-256, 20,000 rounds, truncated to 64 bits, memory only, per window | K9 | none |
 | **T1** | TOTP | RFC 6238, HMAC-SHA-1, 6 digits, 30 s; 160-bit secret encrypted with V1 | — | none |
 | **X1** | incoming TLS (browsers, programs → proxy) | the proxy's; see [Transport](#transport-measured) | the proxy's certificate | **HNDL** — hybrid X25519MLKEM768 measured |
-| **X2** | outgoing TLS (TinySesam → provider, SMTP, LDAP, JWKS) | Python `ssl` (OpenSSL of the platform or the image): httpx and urllib take the default context; `mailer.tls_context`; `ldap3.Tls` with `CERT_REQUIRED` (`CERT_NONE` only with `ldap_tls_verify = false`) | — | **HNDL** — hybrid in the image (measured), depends on OpenSSL ≥ 3.5 elsewhere |
+| **X2** | outgoing TLS (TinySesam → provider, SMTP, LDAP, JWKS) | Python `ssl` (OpenSSL of the platform or the image): httpx and urllib take the default context; `mailer.tls_context`; `_outbound.tls_context` for a guarded provider (T-239: the default context, connected to the checked address, the certificate checked against the host name); `ldap3.Tls` with `CERT_REQUIRED` (`CERT_NONE` only with `ldap_tls_verify = false`, never under the outbound guard) | — | **HNDL** — hybrid in the image (measured), depends on OpenSSL ≥ 3.5 elsewhere |
 | **C1** | Go client (`clients/go`) | verifies S1 and S2: `crypto/ed25519`; `kid` and payload digest `crypto/sha256`; JWKS over `crypto/tls` (Go ≥ 1.24 offers X25519MLKEM768 by default) | K2, K3 public | forgery later |
 | **C2** | Rust client (`clients/rust`) | verifies S1 and S2: `ed25519-dalek`; `sha2`; JWKS (feature `jwks`) over reqwest with rustls | K2, K3 public | forgery later |
 | **C3** | JavaScript/TypeScript client (`clients/js`) | verifies S1 and S2: WebCrypto `Ed25519` (`crypto.subtle.importKey/verify`), `SHA-256` (`digest`) | K2, K3 public | forgery later |
@@ -230,6 +230,7 @@ names the row of the tables above.
 | C2 | `clients/rust/src/keys.rs` | — | `use sha2` |
 | C2 | `clients/rust/src/token.rs` | — | `use ed25519_dalek` |
 | D4 | `tinysesam/_admin_actions.py` | `challenge` | `hashlib.sha256` |
+| X2 | `tinysesam/_outbound.py` | `tls_context` | `ssl.create_default_context` |
 | X2 | `tinysesam/_diagnose.py` | `_tls_offer` | `ssl.MemoryBIO` |
 | X2 | `tinysesam/_diagnose.py` | `_tls_offer` | `ssl.create_default_context` |
 | P2 | `tinysesam/_manager_factors.py` | `_password_repeated` | `hashlib.pbkdf2_hmac` |

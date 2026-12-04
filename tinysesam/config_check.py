@@ -1339,6 +1339,10 @@ def _proxies_and_passkey(config, error: list, warnings: list) -> None:
 
     passkey_findings(config, error, warnings)
 
+    from ._config_check_outbound import outbound_findings
+
+    outbound_findings(config, error)
+
 
 #: What may appear in `stepup_methods`, and which switch turns the method on.
 STEPUP_PROCEDURE = {"totp": "totp_enabled", "pin": "pin_enabled", "password": "password_enabled"}

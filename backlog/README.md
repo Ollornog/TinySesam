@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/16 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 133/143 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 134/144 erledigt
 
 ## Aufgaben
 
@@ -251,12 +251,13 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-236](T-236-watch-the-first-release-verify-run-at-the-next-rel.md)** Watch the first release-verify run at the next release tag · M-5
 * ☑ **[T-237](T-237-split-the-modules-that-the-format-pass-pushed-over.md)** Split the modules that the format pass pushed over the old size limits · M-7
 * ☑ **[T-238](T-238-hygiene-mirrors-codeql-cyclic-import-and-unused-global.md)** Hygiene check mirrors CodeQL py/unsafe-cyclic-import and py/unused-global-variable · M-7
-* ☐ **[T-239](T-239-tenant-admins-set-their-own-provider-with-an-outbo.md)** Tenant admins set their own OIDC/LDAP provider, with an outbound guard · M-7
+* ☑ **[T-239](T-239-tenant-admins-set-their-own-provider-with-an-outbo.md)** Tenant admins set their own OIDC/LDAP provider, with an outbound guard · M-7
 * ☑ **[T-240](T-240-restore-tenant-replaces-keys-and-file-in-one-step.md)** restore_tenant replaces the keys and the file in one step · M-7
 * ☑ **[T-241](T-241-browser-test-for-related-origin-requests-over-tls.md)** Browser test for related origin requests over TLS · M-7
 * ☑ **[T-242](T-242-tests-for-the-unchecked-s5-cases-a-tenant-admin-s.md)** Tests for the unchecked S5 cases: a tenant admin's lockout and the hoster's way back, concurrent restores · M-7
 * ☐ **[T-243](T-243-hoster-panel-resets-a-tenant-s-own-sign-in-choice.md)** Hoster panel resets a tenant's own sign-in choice · M-7
 * ☐ **[T-244](T-244-key-rotation-and-restore-of-one-tenant-never-overl.md)** Key rotation and restore of one tenant never overlap across processes · M-7
+* ☐ **[T-245](T-245-own-provider-form-in-the-tenant-s-sign-in-tab-and.md)** Own-provider form in the tenant's Sign-in tab and the switch in the hoster panel · M-7
 
 ## Fehler
 

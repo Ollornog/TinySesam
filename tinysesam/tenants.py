@@ -373,7 +373,9 @@ class Tenants:
         # Its administrators choose its sign-in in its admin panel (T-187, `_admin_sign_in`): its own two hoster methods.
         auth._tenant_sign_in = (
             lambda: self.get_tenant_sign_in(tenant_id),
-            lambda methods, actor: self.set_tenant_sign_in(tenant_id, methods, actor=actor),
+            lambda methods, actor, oidc=None, ldap=None: self._set_sign_in(
+                tenant_id, methods, oidc, ldap, actor, by_tenant=True
+            ),
         )
         if tenant_id != MAIN:
             if self._gate is None:  # `main` opens first at every start (`__init__`)
@@ -808,7 +810,28 @@ class Tenants:
         with self.open(tenant_id) as auth:
             choice = _sign_in.read(auth.cfg.db_path, tenant_id, auth.store.vault)
             cfg = auth.cfg
-        return {"allowed": info["sign_in_methods"], **_sign_in.shown(choice), "effective": _sign_in.effective(cfg)}
+        return {
+            "allowed": info["sign_in_methods"],
+            "own_providers": info["own_providers"],
+            **_sign_in.shown(choice),
+            "effective": _sign_in.effective(cfg),
+        }
+
+    def set_tenant_own_providers(self, tenant_id: str, allowed: bool, *, actor: str = "") -> dict:
+        """Let a tenant's administrators set its own OIDC provider or LDAP directory in their admin panel (T-239) —
+        `False` (the default) keeps that the hoster's. A provider they set is a server the instance connects to: every
+        connection to it passes the outbound guard (https or ldaps/StartTLS only, the host resolved once and refused on
+        a loopback, private, link-local, ULA, shared, metadata, unspecified, multicast or reserved address, the
+        connection to exactly that address, the certificate checked against the host name; `tenants.provider_hosts`
+        narrows the hosts). Switched off again, a provider they set stays — guarded — until they or the hoster change
+        it. Event `tenant.own_providers`. Returns `get_tenant_sign_in`."""
+        if not isinstance(allowed, bool):
+            raise Refused("invalid", "own_providers: true or false")
+        with self._manage:
+            self._known(tenant_id)
+            self._hoster.update_tenant(tenant_id, own_providers=allowed)
+            self._event("tenant.own_providers", tenant_id, actor, own_providers=allowed)
+        return self.get_tenant_sign_in(tenant_id)
 
     def set_tenant_sign_in(
         self,
@@ -829,16 +852,34 @@ class Tenants:
         `bind_password` + `user_base`, optional `start_tls`, `user_filter`, `attr_email`, `attr_name`, `group_attr`,
         `group_role_map`, `allowed_groups`, `auto_create`). The secrets are stored in the tenant's database encrypted
         with its own key; a provider or a secret left out keeps the stored one. Checked like a configuration before
-        anything is stored (`invalid` with the finding). Takes effect at the tenant's next request. Returns
-        `get_tenant_sign_in`."""
+        anything is stored (`invalid` with the finding). Takes effect at the tenant's next request. A provider set
+        here is the hoster's and not guarded; the tenant's administrators set their own in their admin panel when the
+        hoster lets them (`set_tenant_own_providers`, T-239). Every change of a provider is an event `tenant.provider`
+        and `provider_changed` in the tenant's audit log — its host and whether the secret changed, never the secret.
+        Returns `get_tenant_sign_in`."""
+        return self._set_sign_in(tenant_id, methods, oidc, ldap, actor)
+
+    def _set_sign_in(self, tenant_id, methods, oidc, ldap, actor: str, by_tenant: bool = False) -> dict:
+        """`set_tenant_sign_in`; `by_tenant`: the tenant's administrators choose (their admin panel, T-187) — an own
+        provider only when the hoster lets them (`not_allowed`), checked for the outbound guard when saved, marked
+        `set_by: tenant` and guarded at every connection (T-239)."""
         with self._manage:
             info = self._known(tenant_id)
-            choice = _sign_in.checked(methods, oidc, ldap, info["sign_in_methods"])
+            if by_tenant and (oidc is not None or ldap is not None) and not info["own_providers"]:
+                raise Refused("not_allowed", "sign-in: the hoster sets this tenant's OIDC provider and LDAP directory")
+            hosts = tuple((self.cfg.tenants or {}).get("provider_hosts") or ())
+            choice = _sign_in.checked(methods, oidc, ldap, info["sign_in_methods"], by_tenant, hosts)
             with self.open(tenant_id) as auth:
                 vault = auth.store.vault
-                choice = _sign_in.keep_stored(choice, _sign_in.read(auth.cfg.db_path, tenant_id, vault), self.cfg)
+                stored = _sign_in.read(auth.cfg.db_path, tenant_id, vault)
+                choice = _sign_in.keep_stored(choice, stored, self.cfg)
                 self._check_sign_in(tenant_id, info["hosts"], info["sign_in_methods"], choice)
                 _sign_in.write(auth.store, tenant_id, choice)
+                changes = _sign_in.provider_changes(stored, choice)
+                for change in changes:
+                    auth.store.audit_log("provider_changed", actor or "hoster", None, _sign_in.change_text(change))
+            for change in changes:
+                self._event("tenant.provider", tenant_id, actor, **change)
             self._drop(tenant_id)
             self._event(
                 "tenant.sign_in",
@@ -935,6 +976,7 @@ class Tenants:
         """The changes of the tenant list since the event `after` (0: the oldest kept), oldest first, at most `limit`
         (1–1000): `{"id", "at", "event", "tenant_id", "actor", "data"}` with the events `tenant.created`,
         `tenant.renamed`, `tenant.state`, `tenant.hosts`, `tenant.quotas`, `tenant.sign_in_methods`, `tenant.sign_in`,
+        `tenant.own_providers`, `tenant.provider`,
         `tenant.exported`, `tenant.restored`, `tenant.key_rotated` and `tenant.deleted`. An application
         follows the list by asking again with the last `id` it saw."""
         if isinstance(after, bool) or not isinstance(after, int) or after < 0:

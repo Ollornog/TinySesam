@@ -995,9 +995,10 @@ with the host of `base_url` as its primary host name. Nothing is copied and no r
 passkeys (the RP ID stays, because the host stays), TOTP setups, API keys and open links keep working, under the same
 vault key. The hoster database — tenants, host names, state, quotas, allowed sign-in methods; no account and no secret
 of a tenant — comes into being at the first start with tenants. It carries a schema stamp of its own (2 since T-204,
-the key generation of each tenant): a version with this change takes a hoster database of schema 1 to 2 at its start in
-one step; an older version refuses a hoster database of schema 2 ("written by a newer version") and touches nothing —
-going back means the hoster database of a backup taken before the update:
+the key generation of each tenant; 3 since T-239, the hoster's switch `own_providers` of each tenant, 0 for all): a
+version with this change takes a hoster database of schema 1 or 2 to 3 at its start in one transaction; an older
+version refuses a hoster database of a newer schema ("written by a newer version") and touches nothing — going back
+means the hoster database of a backup taken before the update:
 
 ```toml
 # the server's file (TINYSESAM_CONFIG) — the rest stays as it was; base_url is required
@@ -1204,6 +1205,7 @@ cookie or a key of any other tenant is no caller, and on a tenant's host the hos
 | `PUT /auth/hoster/api/tenants/{id}/hosts` | `set_tenant_hosts` | `{"hosts": [primary, …]}` | tenant |
 | `PUT /auth/hoster/api/tenants/{id}/quotas` | `set_tenant_quotas` | `{"quotas": {"max_accounts": n}}` | tenant |
 | `PUT /auth/hoster/api/tenants/{id}/sign_in_methods` | `set_tenant_sign_in_methods` | `{"sign_in_methods": [method, …]}` | tenant |
+| `PUT /auth/hoster/api/tenants/{id}/own_providers` | `set_tenant_own_providers` | `{"own_providers": true\|false}` | the tenant's sign-in |
 | `GET /auth/hoster/api/tenants/{id}/sign_in` | `get_tenant_sign_in` | — | the tenant's sign-in |
 | `PUT /auth/hoster/api/tenants/{id}/sign_in` | `set_tenant_sign_in` | `{"methods", "oidc"?, "ldap"?}` | the tenant's sign-in |
 | `POST /auth/hoster/api/tenants/{id}/key/rotate` | `rotate_tenant_key` | — | `{"kid", "reencrypted", "retired", "kept"}` |
@@ -1319,13 +1321,33 @@ the panel does not exist (`404`).
 - **The tenant's administrators choose too (T-187).** The admin panel of every tenant has a tab **Sign-in**
   (`GET`/`POST <admin>/api/sign_in`, administrators only, a fresh confirmation for every change): the methods the
   hoster allows as boxes, "as configured" or an own choice, and what the sign-in pages offer now. It calls
-  `set_tenant_sign_in` with the methods only — **an own OIDC provider or LDAP directory is still set by the hoster**
-  (a provider is a server the instance connects to; a customer must not point it into the hoster's network, T-239):
+  `set_tenant_sign_in` with the methods only — **an own OIDC provider or LDAP directory is set by the hoster** unless
+  it lets the tenant (next point; a provider is a server the instance connects to, a customer must not point it into
+  the hoster's network):
   choosing `oidc` or `ldap` uses the hoster's provider or the instance's, a body with `oidc`/`ldap` is refused, and
   going back to "as configured" is refused while the hoster has set a provider (it would drop it). A choice that would
   leave the tenant without a way in is refused like any other (`invalid`); one that locks out an account using a method
   switched off is the tenant's — the hoster sets it back with `set_tenant_sign_in(id, None)`. Events: `tenant.sign_in`
   with `admin:<name>` in the hoster database, `sign_in_changed` in the tenant's audit log.
+- **Own providers of a tenant, under the outbound guard (T-239).** `set_tenant_own_providers(tenant_id, True)` (hoster
+  API `PUT …/own_providers {"own_providers": true}`) lets a tenant's administrators set their own OIDC provider or
+  LDAP directory in the tab — the body of `POST <admin>/api/sign_in` may then carry `oidc`/`ldap` with the keys of
+  `set_tenant_sign_in`, the answer shows their settings without the secret, and `get_tenant_sign_in` names the switch
+  (`own_providers`). A provider they set is stored with `set_by: tenant`, and **every connection to it passes the
+  outbound guard** (`oidc_outbound_guard` / `ldap_outbound_guard` in the tenant's configuration): https only for
+  OIDC (discovery, JWKS, token, refresh, userinfo — no redirect followed, no proxy of the environment), `ldaps://` or
+  StartTLS for LDAP (bind and search, the certificate always verified); the host is resolved once at the connection,
+  and a loopback, private, shared (100.64.0.0/10), link-local (with the metadata address), ULA, unspecified,
+  multicast or reserved address — also inside IPv6 — is refused; the connection goes to exactly the checked address
+  and TLS is checked against the host name, so a name that resolves to a public address at the check and a private
+  one later (DNS rebinding) gets no further. `tenants.provider_hosts` (`["idp.example.com", "*.example.org"]`) narrows
+  the hosts the hoster accepts. When saved, an http issuer, `ldap://` without StartTLS, a non-public literal address
+  and a host off the list are refused (`invalid`), and a new address never keeps the stored secret — it is given
+  again. A refused connection is an unreachable provider (never a wrong password) and a warning `Outbound guard: …` on
+  `tinysesam.security`. Every change of a provider — by the hoster or the tenant — is an event `tenant.provider`
+  (`kind`, `host`, `secret`: `changed`/`kept`/`removed`/`none`, `set_by`) and `provider_changed` in the tenant's audit
+  log; never the secret. A provider the hoster sets stays unguarded (the hoster trusts itself); switched off again,
+  the switch leaves a provider the tenant set in place — still guarded — until one of them changes it.
 - **Lifecycle (T-177).** `active`, `locked`, `archived` in either direction; the reserved tenants stay `active`.
   - *locked*: every request on the tenant's hosts gets `403` (`{"detail": "Tenant locked"}`) — no sign-in, no session
     counts, no forward-auth answer, so the applications behind the gate are closed too. The data stay; unlocked, the

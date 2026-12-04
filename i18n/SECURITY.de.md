@@ -606,6 +606,31 @@ offene Freigaben —, geprüft und gelöscht in einer Transaktion: eine gleichze
 wird abgewiesen) oder danach (das Konto behält eine Rolle, die der Katalog nicht mehr führt, angezeigt als „nur an
 Konten“), nie dazwischen. Nichts kaskadiert.
 
+## Der eigene Provider eines Mandanten: der Ausgangswächter
+
+Ein OIDC-Provider oder LDAP-Verzeichnis eines Mandanten ist ein Server, zu dem sich die Instanz verbindet. Lässt der
+Hoster die Administratoren eines Mandanten ihn selbst setzen (`Tenants.set_tenant_own_providers`, T-239), wählt ein
+Kunde diese Adresse — und könnte die Instanz ins Netz des Hosters richten (SSRF: ein Discovery-Abruf an eine
+Cloud-Metadatenadresse, ein LDAP-Bind an Loopback). Eine Prüfung nur beim Speichern lässt DNS-Rebinding offen, darum
+läuft jede Verbindung zu so einem Provider **beim Aufbau** durch den Ausgangswächter (`oidc_outbound_guard`,
+`ldap_outbound_guard`, gesetzt von `Tenants`):
+
+- der Hostname wird einmal aufgelöst; jede Adresse, zu der er auflöst, muss öffentlich sein — Loopback, die privaten
+  Bereiche, der Shared Address Space (100.64.0.0/10, auch ein Metadatenbereich), Link-Local (169.254.0.0/16 mit der
+  Metadatenadresse, fe80::/10), ULA (fc00::/7), unspezifizierte, Multicast- und reservierte Adressen werden
+  abgelehnt, auch wenn IPv6 sie einbettet (`::ffff:127.0.0.1`, 6to4, NAT64, Teredo);
+- die Verbindung geht genau an die geprüfte Adresse, TLS wird gegen den Hostnamen geprüft (SNI und Zertifikat);
+- OIDC nur über https — Discovery, JWKS, Token, Refresh und Userinfo gleichermaßen —, keine Weiterleitung, kein Proxy
+  und keine Zertifikatseinstellung aus der Umgebung; LDAP nur über `ldaps://` oder StartTLS, das Zertifikat immer
+  geprüft, für den Bind und jede Suche;
+- `outbound_guard_hosts` (aus `tenants.provider_hosts`) beschränkt die Hosts auf die Liste des Hosters;
+- eine Ablehnung ist ein unerreichbarer Provider, nie ein falsches Passwort, und eine Warnung auf
+  `tinysesam.security`; jede Änderung eines Providers ist ein Ereignis `tenant.provider` und `provider_changed` im
+  Audit-Log des Mandanten, ohne das Geheimnis; eine neue Adresse erbt nie das gespeicherte Geheimnis.
+
+Die eigenen Provider des Hosters (`set_tenant_sign_in`, die Hoster-API) und die der Instanz werden nicht bewacht: Der
+Hoster vertraut sich selbst. Ein Betreiber kann den Wächter auch für sie einschalten.
+
 ## Vertrauensgrenzen: Bibliothek, Server, Anwendung
 
 Als **Bibliothek** läuft TinySesam im Prozess Ihrer Anwendung: eine Vertrauensgrenze. Ein Fehler in jedem anderen Code

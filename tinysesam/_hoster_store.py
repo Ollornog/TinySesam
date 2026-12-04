@@ -28,7 +28,9 @@ from .store import now as _now
 #: 1 — the start (T-170, T-171, T-172): `tenant`, `tenant_host`, `tenant_key` and `tenant_event`.
 #: 2 — `tenant.key_generation` (T-204): raised with every change of a tenant's wrapped keys, so that another process
 #:     serving the tenant re-reads them before it encrypts. Step from 1: the column with 0.
-HOSTER_SCHEMA_VERSION = 2
+#: 3 — `tenant.own_providers` (T-239): the hoster lets the tenant's administrators set their own OIDC provider or LDAP
+#:     directory (under the outbound guard). Step from 2: the column with 0 — nobody may until the hoster says so.
+HOSTER_SCHEMA_VERSION = 3
 
 #: `PRAGMA application_id` of a hoster database ("TSHo"): a tenant database carries 0, so a path mix-up in the
 #: configuration (the hoster database pointed at a tenant file or the other way round) stops the start.
@@ -75,7 +77,8 @@ CREATE TABLE IF NOT EXISTS tenant (
     sign_in_methods TEXT NOT NULL DEFAULT '[]',
     created_at INTEGER NOT NULL,
     changed_at INTEGER NOT NULL,
-    key_generation INTEGER NOT NULL DEFAULT 0
+    key_generation INTEGER NOT NULL DEFAULT 0,
+    own_providers INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tenant_host (
     host TEXT PRIMARY KEY,
@@ -214,14 +217,18 @@ class HosterStore:
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA secure_delete=ON")
         with self._lock:
-            if version == 1:
-                # The one step from 1 (T-204): the key generation of every tenant starts at 0. In the same
-                # transaction as the stamp — an interrupted start leaves schema 1, and the next one takes the step; a
-                # second process starting at the same time finds the stamp moved inside its own write transaction.
+            if version in (1, 2):
+                # The steps from 1 (T-204: the key generation of every tenant starts at 0) and from 2 (T-239: no
+                # tenant sets its own provider until the hoster lets it). In the same transaction as the stamp — an
+                # interrupted start leaves the old schema, and the next one takes the steps; a second process starting
+                # at the same time finds the stamp moved inside its own write transaction.
                 self.db.execute("BEGIN IMMEDIATE")
                 try:
-                    if int(self.db.execute("PRAGMA user_version").fetchone()[0] or 0) == 1:
+                    found = int(self.db.execute("PRAGMA user_version").fetchone()[0] or 0)
+                    if found == 1:
                         self.db.execute("ALTER TABLE tenant ADD COLUMN key_generation INTEGER NOT NULL DEFAULT 0")
+                    if found in (1, 2):
+                        self.db.execute("ALTER TABLE tenant ADD COLUMN own_providers INTEGER NOT NULL DEFAULT 0")
                         self.db.execute(f"PRAGMA user_version={HOSTER_SCHEMA_VERSION}")
                     self.db.commit()
                 except BaseException:
@@ -264,6 +271,7 @@ class HosterStore:
         d = dict(r)
         d["quotas"] = json.loads(d["quotas"] or "{}")
         d["sign_in_methods"] = json.loads(d["sign_in_methods"] or "[]")
+        d["own_providers"] = bool(d.get("own_providers"))
         d["hosts"] = self.hosts(tenant_id)
         return d
 
@@ -381,11 +389,17 @@ class HosterStore:
         return forms
 
     def update_tenant(self, tenant_id: str, **columns) -> None:
-        """Set `name`, `state`, `quotas` or `sign_in_methods` of a tenant (already checked by the caller)."""
-        if not columns or not set(columns) <= {"name", "state", "quotas", "sign_in_methods"}:
+        """Set `name`, `state`, `quotas`, `sign_in_methods` or `own_providers` of a tenant (already checked by the
+        caller)."""
+        if not columns or not set(columns) <= {"name", "state", "quotas", "sign_in_methods", "own_providers"}:
             raise ValueError(f"columns {sorted(columns)}")
         values = {
-            k: json.dumps(v, sort_keys=True) if k in ("quotas", "sign_in_methods") else v for k, v in columns.items()
+            k: json.dumps(v, sort_keys=True)
+            if k in ("quotas", "sign_in_methods")
+            else int(v)
+            if k == "own_providers"
+            else v
+            for k, v in columns.items()
         }
         sets = ", ".join(f"{k}=?" for k in values)
         with self._lock:

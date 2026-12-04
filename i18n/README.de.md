@@ -479,6 +479,7 @@ Die Regeln des Einrichtungsdurchgangs:
 | `passkey_related_origins` | `[]` | Origins einer anderen Domain, die die Passkeys von `rp_id` nutzen (WebAuthn Related Origin Requests, T-191): ausgeliefert unter `https://<rp_id>/.well-known/webauthn`, in der Zeremonie akzeptiert |
 | `oidc_issuer/_client_id/_client_secret/_scopes` | – | OIDC-Provider |
 | `oidc_auto_create` · `oidc_allowed_groups` · `oidc_group_claim` | `True` · `[]` · `groups` | Auto-Anlage + Gruppen-Gate |
+| `oidc_outbound_guard` · `ldap_outbound_guard` · `outbound_guard_hosts` | `False` · `False` · `[]` | jede Verbindung zum Provider durch den Ausgangswächter (T-239): einmal aufgelöst, nur öffentliche Adressen, Verbindung genau zur geprüften, TLS gegen den Hostnamen; von `Tenants` gesetzt für einen Provider, den die Administratoren eines Mandanten setzen (`set_tenant_own_providers`) · die erlaubten Hosts (`*.example.com`) |
 | `base_url` · `login_redirect` · `logout_redirect` | – · `/` · … | App-Integration (`base_url` bei Mail-Wegen/OIDC/SAML **Pflicht**) |
 | `cookie_domain` · `trusted_redirect_hosts` | `""` · `[]` | SSO über Subdomains · erlaubte absolute `?next=`-Ziele |
 | `security_log` | `""` | Datei für den fail2ban-Logger (leer = nur an den Logger) |
@@ -2028,7 +2029,9 @@ lassen sich nicht löschen und bleiben aktiv. Jeder Mandant meldet auf seine Art
 erlaubt: `Tenants.set_tenant_sign_in_methods` (die Liste des Hosters), `Tenants.set_tenant_sign_in` (die Verfahren
 des Mandanten und sein eigener OIDC-Anbieter oder sein LDAP-Verzeichnis, das Geheimnis mit dem Schlüssel des
 Mandanten verschlüsselt) und `Tenants.get_tenant_sign_in` (T-174); die Administratoren eines Mandanten wählen seine
-Verfahren im Reiter „Anmeldung“ ihres Admin-Panels, einen eigenen Anbieter richtet weiter der Hoster ein (T-187). Mit `hoster_host` verwalten die Administratoren des Hosters —
+Verfahren im Reiter „Anmeldung“ ihres Admin-Panels (T-187), und ihren eigenen Anbieter, wenn der Hoster es mit
+`Tenants.set_tenant_own_providers` erlaubt — jede Verbindung dorthin läuft dann durch den Ausgangswächter: nur
+öffentliche Adressen, Verbindung genau zur geprüften, TLS gegen den Hostnamen (T-239, `SECURITY.md`). Mit `hoster_host` verwalten die Administratoren des Hosters —
 Administratoren des Mandanten `hoster`, der erste über `tinysesam tenants admin` — die Mandanten im Browser unter
 `/auth/hoster` auf diesem Host: nur Namen, Zustand und Zahlen, nie die Konten eines Mandanten (T-173,
 `docs/OPERATIONS.md` „The hoster panel“). Als Weiterleitungsziel vertraut ein Mandant nur seinen eigenen Hostnamen —
@@ -3642,7 +3645,7 @@ Bausteine für Seiten, die du selbst baust — Signaturen und Beschreibungen in
   (die ASGI-Anwendung aller Mandanten), `Tenants.open` (das `auth` eines Mandanten außerhalb einer Anfrage) und
   `Tenants.close`; die Hoster-Methoden `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`,
   `set_tenant_state`, `set_tenant_hosts`, `set_tenant_quotas`, `set_tenant_sign_in_methods`, `get_tenant_sign_in`,
-  `set_tenant_sign_in`, `delete_tenant` und `tenant_events` (als Hoster-API ausgeliefert), `export_tenant`,
+  `set_tenant_sign_in`, `set_tenant_own_providers`, `delete_tenant` und `tenant_events` (als Hoster-API ausgeliefert), `export_tenant`,
   `restore_tenant` und `rotate_tenant_key`; `Tenants.gc` (die stündliche Aufräumrunde über die Mandanten, für eine
   Installation mit eigenem Zeitplaner; der Server fährt sie selbst).
 - **Eigene Routen und Erweiterungspunkte:** `client_ip` (die echte Client-Adresse hinter
@@ -3742,7 +3745,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**204 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**205 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht
