@@ -577,7 +577,7 @@ class OAuthServer:
             raise OAuthError("invalid_client", "unknown client_id", 401)
         return client
 
-    def token(self, form: dict, ip, dpop: tuple = ()) -> dict:
+    def token(self, form: dict, ip, dpop: tuple = (), *, origin: str = "") -> dict:
         """The token endpoint. `dpop`: every `DPoP` header of the request — a service's proof binds its token (T-68);
         the grants of people's tools (ADR-11) issue bearer tokens and leave it unread."""
         grant_type = form.get("grant_type")
@@ -1321,7 +1321,7 @@ def add_routes(auth, r) -> None:
         try:
             if request.headers.get("authorization"):
                 raise OAuthError("invalid_client", "public clients only — no client authentication", 401)
-            out = srv.token(await _form(request), ip, dpop=tuple(request.headers.getlist("dpop")))
+            out = srv.token(await _form(request), ip, dpop=tuple(request.headers.getlist("dpop")), origin="")
         except OAuthError as e:
             security.seclog.info("oauth token refused ip=%s error=%s", security.for_log(ip), e.error)
             return error_json(e)
