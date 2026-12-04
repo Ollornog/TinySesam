@@ -28,5 +28,7 @@ code pull request is back near 6 minutes and a mutation of each of the three kin
   with seven self-probes; the guard on the install (`[test]` and `mypy`) now reads `minimal-suite`.
 - Measured before (sprint lane, code PRs): `minimal` 398 s (#614, workflow 6 min 50 s), 557 s (the PR of T-245,
   9 min 29 s), 616 s and cancelled at its 10-minute limit (#618, T-248 — the reason this PR went first).
+- Measured after (#619 @ `df4ae1a8`, run 47391417774): the legs took 225, 219 and 234 s, the whole `tests` workflow
+  6 min 25 s — now bounded by `browser (pages)` (369 s), no longer by `minimal`.
 - Mutations of `run_all.py` (each red in `tests/test_runner.py`): every leg takes leg 1's suites; `0/3` accepted;
   `--shard` read but not applied.
