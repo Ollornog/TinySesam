@@ -11,7 +11,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md)** Shell and headless: every UI mode, local/IdP/mixed users, library and server alike — 37/37 erledigt
 * ☑ **[M-3](M-3-tenants.md)** Tenants — one instance for many customers, each with its own accounts and sign-in — 31/31 erledigt
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
-* ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/16 erledigt
+* ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 16/16 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
 * ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 143/155 erledigt
 
@@ -248,7 +248,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-233](T-233-the-other-browser-suites-switch-accounts-through-switch-account.md)** The other browser suites switch accounts through Page.switch_account · M-7
 * ☑ **[T-234](T-234-hygiene-mirrors-codeql-import-and-import-from.md)** Hygiene check mirrors CodeQL py/import-and-import-from · M-7
 * ☑ **[T-235](T-235-ex4-follows-links-next-in-a-browser-test.md)** Ex4 follows links.next of the administration data in a browser test · M-7
-* ☐ **[T-236](T-236-watch-the-first-release-verify-run-at-the-next-rel.md)** Watch the first release-verify run at the next release tag · M-5
+* ☑ **[T-236](T-236-watch-the-first-release-verify-run-at-the-next-rel.md)** Watch the first release-verify run at the next release tag · M-5
 * ☑ **[T-237](T-237-split-the-modules-that-the-format-pass-pushed-over.md)** Split the modules that the format pass pushed over the old size limits · M-7
 * ☑ **[T-238](T-238-hygiene-mirrors-codeql-cyclic-import-and-unused-global.md)** Hygiene check mirrors CodeQL py/unsafe-cyclic-import and py/unused-global-variable · M-7
 * ☑ **[T-239](T-239-tenant-admins-set-their-own-provider-with-an-outbo.md)** Tenant admins set their own OIDC/LDAP provider, with an outbound guard · M-7
