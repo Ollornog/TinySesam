@@ -350,7 +350,9 @@ person opens the link in their browser session, confirms once more and decides. 
   `approval_reject_limit` (3) rejections of one type from one key within an hour block that key for that type for an
   hour — `429` each, audited as `approval_throttled`.
 - **Audit without values:** `approval_requested`, `approval_approved` (with `amr`), `approval_rejected`,
-  `approval_withdrawn`, `approval_expired`, `approval_executed` (with `result`), `approval_throttled`,
+  `approval_withdrawn`, `approval_expired`, `approval_executed` (with `result`), `approval_reported` (an
+  application's report that it carried out a confirmed action, `result=ok|failed`, once per approval),
+  `approval_throttled`,
   `approval_denied` (`reason=token|other_account|stepup|payload_changed|no_approver`) carry id, type, key and payload
   hash — the values stay in the row. `approval_approved` reaches `on_security_event`.
 

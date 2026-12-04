@@ -2757,6 +2757,12 @@ def may_delete(token, collection, name, person_id, keys, jti_store, state=None):
                   jti_store=jti_store, expect_nonce=state)
 ```
 
+- **Report** (optional, back end): `POST /auth/api/approvals/{id}/executed` with the same key, an empty body or
+  `{"result": "ok"}` / `{"result": "failed"}`, after the action ran — `204`, one audit line `approval_reported` beside
+  the confirmation, so the operator sees the whole way from the request to the effect. Audit only: the row does not
+  change, nothing is undone. Only for a confirmation that was handed out (`409 conflict` otherwise); a repeated report
+  answers `204` and writes nothing, so a retry is safe.
+
 The contract for other languages, with vectors: [`spec/approval-token.md`](https://github.com/Ollornog/TinySesam/blob/main/spec/approval-token.md). Why the
 confirmation has its own key, type and audience: [`SECURITY.md`, "Approvals for application actions"](https://github.com/Ollornog/TinySesam/blob/main/SECURITY.md#approvals-for-application-actions-stage-b-a-signed-one-time-confirmation).
 
@@ -2812,7 +2818,9 @@ TinySesam-On-Behalf-Of: 17
 
 - **Calls go to TinySesam directly**, with an automation key of the service account (`X-Api-Key` or
   `Authorization: Bearer tsk_…`). A session cookie does not count. Writes carry `TinySesam-On-Behalf-Of`: the id of the
-  person the application acts for, or `-` for a job — the audit keeps it as a claim beside the service account.
+  person the application acts for, or `-` for a job — the audit keeps it as a claim beside the service account. The
+  holder's account page names the application under "Recent activity" ("by Example" for a sign-in link it issued,
+  instead of "by an administrator").
 - **An account is the application's** when it created it (`managed_by`). Every other account — and an administrator,
   owner, service account or delegate — answers `404`, like one that does not exist. If the operator gave an
   application account a role outside the allowlist, the application still reads it (`"other_roles": true`), but
@@ -3675,7 +3683,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**207 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**209 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

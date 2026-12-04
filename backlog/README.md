@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 15/16 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 140/147 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 143/155 erledigt
 
 ## Aufgaben
 
@@ -136,7 +136,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-117](T-117-client-go-fuzz-on-time-again.md)** client-go: fuzz on time again once Go fixes the deadline report · M-7
 * ☑ **[T-118](T-118-grype-exception-libc6-expires.md)** Grype exception for libc6 expires on 2026-11-28 — rebuild the base images or drop it · M-7
 * ☑ **[T-119](T-119-caddy-jwt-jwk-url-hang-follow-upstream.md)** caddy-jwt 1.5.0: back to jwk_url, disable_authorization_fallback instead of the Authorization detour; check the X-Forwarded-For warning · M-7
-* ☐ **[T-120](T-120-leftovers-of-approvals-account-api-and-app-frame.md)** On demand: leftovers of approvals, account API and app frame · M-7
+* ☑ **[T-120](T-120-leftovers-of-approvals-account-api-and-app-frame.md)** On demand: leftovers of approvals, account API and app frame · M-7
 * ☑ **[T-121](T-121-server-side-fuzzing.md)** Fuzz the server side: gate token, forward headers, OAuth endpoints, JSON APIs, template escaping · M-4
 * ☑ **[T-122](T-122-public-threat-model.md)** A short public threat model · M-4
 * ☐ **[T-123](T-123-independent-review-external-penetration-test-or-human.md)** Independent review: an external penetration test or a human code review · M-4
@@ -261,6 +261,14 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-246](T-246-sprint-lane-runs-mypy-the-minimal-install-and-the.md)** Sprint lane runs mypy, the minimal install and the fuzz suites · M-7
 * ☐ **[T-247](T-247-shard-the-minimal-job-so-the-sprint-lane-stays-fast.md)** Shard the minimal job so the sprint lane stays fast · M-7
 * ☐ **[T-248](T-248-pre-push-runs-the-pinned-ruff-when-none-is-on-path.md)** Pre-push runs the pinned ruff when none is on PATH · M-7
+* ☑ **[T-249](T-249-account-page-names-the-application-behind-an-own-ev.md)** The holder's account page names the application behind an own event · M-7
+* ☑ **[T-250](T-250-report-that-a-confirmed-application-action-was-carr.md)** Report that a confirmed application action was carried out · M-7
+* ☐ **[T-251](T-251-idempotency-key-for-approval-requests.md)** Idempotency-Key for approval requests · M-7
+* ☐ **[T-252](T-252-on-demand-current-for-the-app-frame-s-wrapper-path.md)** On demand: `current` for the app frame's wrapper path · M-7
+* ☐ **[T-253](T-253-on-demand-require-approval-per-account-api-action-s.md)** On demand: `require_approval` per account API action (stage C) · M-7
+* ☐ **[T-254](T-254-on-demand-an-application-joins-existing-accounts-wi.md)** On demand: an application joins existing accounts with their consent · M-7
+* ☐ **[T-255](T-255-on-demand-cli-import-of-an-application-s-approval-t.md)** On demand: CLI import of an application's approval type snippet · M-7
+* ☐ **[T-256](T-256-the-holder-sees-locks-and-role-changes-made-to-the.md)** The holder sees locks and role changes made to the account · M-7
 
 ## Fehler
 

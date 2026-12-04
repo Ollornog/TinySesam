@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import sqlite3
 from . import _chain
@@ -723,6 +724,11 @@ def _lock_audit(self, u, disabled: bool, keys: int) -> None:
     )
 
 
+#: The suffix `audit()` appends to every line of an account API request (`Provisioning.claim`): the application and the
+#: person it claims to act for — always last, with no space inside a value. The id follows `config_check.APP_ID`.
+_BY_APP = re.compile(r" app=([a-z][a-z0-9_]{0,31}) actor_claimed=\S+ $")
+
+
 def own_events(self, user_id: int, limit: int = 20) -> list:
     """The most recent audit events of an account, for the account page (H-7).
 
@@ -750,6 +756,10 @@ def own_events(self, user_id: int, limit: int = 20) -> list:
     CONFIRMATION (`on_confirmation=1`) keeps its name: the 409 told the person clicking
     anyway, and only whoever has the link from the mailbox gets there.
 
+    `app` names the application whose service account wrote the line through the account API (T-249): the
+    `app=<id> actor_claimed=…` suffix that `audit()` appends to every line of such a request — `None` otherwise.
+    `by_admin` stays true for it (not the holder), so the account data of the gate clients is unchanged; the page
+    says "by <application>" instead of "by an administrator".
     """
     u = self.store.get_user(user_id) if user_id is not None else None
     if not u:
@@ -768,7 +778,16 @@ def own_events(self, user_id: int, limit: int = 20) -> list:
         event = z["event"]
         if " on_confirmation=1 " not in detail:
             event = self._OWN_VIEW.get(event, event)
-        from_.append({"ts": z["ts"], "event": event, "ip": None if foreign else z["ip"], "by_admin": foreign})
+        origin = _BY_APP.search(detail) if foreign else None
+        from_.append(
+            {
+                "ts": z["ts"],
+                "event": event,
+                "ip": None if foreign else z["ip"],
+                "by_admin": foreign,
+                "app": origin.group(1) if origin else None,
+            }
+        )
     return from_
 
 

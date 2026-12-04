@@ -353,7 +353,9 @@ diese Regeln:
   `approval_reject_limit` (3) Ablehnungen eines Typs von einem Key binnen einer Stunde sperren diesen Key für diesen Typ
   eine Stunde — jeweils `429`, im Audit als `approval_throttled`.
 - **Audit ohne Werte:** `approval_requested`, `approval_approved` (mit `amr`), `approval_rejected`,
-  `approval_withdrawn`, `approval_expired`, `approval_executed` (mit `result`), `approval_throttled`,
+  `approval_withdrawn`, `approval_expired`, `approval_executed` (mit `result`), `approval_reported` (die Meldung
+  einer Anwendung, dass sie eine bestätigte Aktion ausgeführt hat, `result=ok|failed`, einmal je Freigabe),
+  `approval_throttled`,
   `approval_denied` (`reason=token|other_account|stepup|payload_changed|no_approver`) tragen ID, Typ, Key und
   Nutzlast-Hash — die Werte bleiben in der Zeile. `approval_approved` erreicht `on_security_event`.
 

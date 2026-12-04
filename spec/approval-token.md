@@ -51,6 +51,10 @@ The texts the person reads come from the operator, never from the application, w
    when it was confirmed or picked up. A confirmation not picked up within `approval_pickup_sec` (default 300 s)
    expires. `DELETE /auth/api/approvals/{id}` withdraws a pending request.
 4. **Check** the confirmation (§4), then carry the action out.
+5. **Report** (optional): `POST /auth/api/approvals/{id}/executed`, the same key, an empty body or
+   `{"result": "ok" | "failed"}` → `204`. Audit only (`approval_reported`): the approval does not change. Only after a
+   confirmation was handed out (`409 conflict` otherwise; `400 invalid_request` for another member or value); a
+   repeated report answers `204` and records nothing.
 
 ### 1.1 Browser entry
 

@@ -1669,7 +1669,9 @@ The table `approval` (T-89, stage A) holds one request per row; `DROP TABLE appr
   `approval_expired` line each, `source=gc`) and deletes closed rows after `audit_retention_days` — 30 days when that is
   0 (`approvals_expired`, `approvals_deleted` in the result).
 - **Audit events:** `approval_requested`, `approval_approved` (`amr=`), `approval_rejected`, `approval_withdrawn`,
-  `approval_expired`, `approval_executed` (`result=`), `approval_throttled` (`reason=open_per_account|open_per_token|
+  `approval_expired`, `approval_executed` (`result=`), `approval_reported` (an application's report through
+  `POST /auth/api/approvals/{id}/executed`, `app=`, `result=ok|failed`, once per approval — the mark lives in the table
+  `flow` as long as closed approvals are kept), `approval_throttled` (`reason=open_per_account|open_per_token|
   per_hour|rejections`), `approval_denied` (`reason=token|other_account|stepup|payload_changed|no_approver`) — id, type,
   asking key and payload hash, never the field values (they stay in the row). The executed action writes its own panel
   line too (`user_roles`, `user_disable`, `apikey_revoke`) with the confirming person as actor.
