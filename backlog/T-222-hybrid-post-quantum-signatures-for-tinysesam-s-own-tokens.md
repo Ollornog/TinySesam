@@ -9,7 +9,7 @@ created: '2026-12-02'
 ---
 # T-222 — Hybrid post-quantum signatures for TinySesam's own tokens (gate, approval, service keys)
 
-**Story points:** 8 (estimate; depends on the libraries then) · from T-124 · **waits for upstream**
+**Story points:** 8 (estimate; depends on the libraries then) · from T-124 · **waits for upstream** · checked 2026-12-04: draft-ietf-jose-pq-composite-sigs-07 is still a working group draft, not an RFC
 
 The plan of docs/crypto.md ("Plan: post-quantum signatures"): the gate token, the approval confirmation and the service
 keys move to a composite ML-DSA + classical signature (BSI TR-02102-1: post-quantum signatures only hybrid), never pure
