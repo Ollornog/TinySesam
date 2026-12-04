@@ -456,6 +456,7 @@ PART_METHODS = {
         "_mercy",
         "_oidc_recheck",
         "_oidc_swap",
+        "_own_events",
         "_pin_chain_step",
         "_purge_demo",
         "_precreated_by_mail",

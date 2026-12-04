@@ -2891,7 +2891,10 @@ TinySesam-On-Behalf-Of: 17
   `Authorization: Bearer tsk_…`). Ein Sitzungs-Cookie zählt nicht. Schreibaufrufe tragen `TinySesam-On-Behalf-Of`: die
   ID der Person, für die die Anwendung handelt, oder `-` für einen Job — das Audit hält sie als Behauptung neben dem
   Dienstkonto fest. Die Kontoseite der Inhaberin nennt die Anwendung unter „Letzte Ereignisse“ („durch Example“ für
-  einen Anmeldelink, den sie ausgestellt hat, statt „durch einen Administrator“).
+  einen Anmeldelink, den sie ausgestellt hat, statt „durch einen Administrator“). Eine Sperre, eine Entsperrung oder
+  eine Rollenänderung steht dort auch — durch die Anwendung oder durch einen Administrator im Panel (T-256), ohne die
+  Adresse des Handelnden und ohne die Einzelheiten der Zeile; die Kontodaten der Gate-Clients (`events`) lassen diese
+  Zeilen weg.
 - **Ein Konto gehört der Anwendung,** wenn sie es angelegt hat (`managed_by`). Jedes andere Konto — und ein
   Administrator, Eigentümer, Dienstkonto oder Delegierter — antwortet mit `404` wie eines, das es nicht gibt. Hat der
   Betreiber einem Konto der Anwendung eine Rolle außerhalb der Allowlist gegeben, liest die Anwendung es weiter
@@ -3782,7 +3785,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**209 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**210 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht

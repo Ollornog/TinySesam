@@ -268,7 +268,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[T-253](T-253-on-demand-require-approval-per-account-api-action-s.md)** On demand: `require_approval` per account API action (stage C) · M-7
 * ☐ **[T-254](T-254-on-demand-an-application-joins-existing-accounts-wi.md)** On demand: an application joins existing accounts with their consent · M-7
 * ☐ **[T-255](T-255-on-demand-cli-import-of-an-application-s-approval-t.md)** On demand: CLI import of an application's approval type snippet · M-7
-* ☐ **[T-256](T-256-the-holder-sees-locks-and-role-changes-made-to-the.md)** The holder sees locks and role changes made to the account · M-7
+* ☑ **[T-256](T-256-the-holder-sees-locks-and-role-changes-made-to-the.md)** The holder sees locks and role changes made to the account · M-7
 * ☐ **[T-257](T-257-remove-the-opentelemetry-api-exclusion-once-a-fixed.md)** Remove the opentelemetry-api exclusion once a fixed release exists · M-7
 
 ## Fehler

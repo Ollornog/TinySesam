@@ -728,6 +728,20 @@ def _lock_audit(self, u, disabled: bool, keys: int) -> None:
 #: person it claims to act for — always last, with no space inside a value. The id follows `config_check.APP_ID`.
 _BY_APP = re.compile(r" app=([a-z][a-z0-9_]{0,31}) actor_claimed=\S+ $")
 
+#: What another account does TO an account, logged under the acting account with `uid=<id>` first in the detail (the
+#: panel's `log`, `set_disabled`, the account API): the holder's page shows these too (T-256). A list, not every line
+#: with `uid=`: `provision_denied` carries a `uid=` an application typed, `admin_action` repeats the action's own line.
+_ABOUT_EVENTS = (
+    "user_disable",
+    "user_enable",
+    "user_roles",
+    "user_password_reset",
+    "totp_reset_by_admin",
+    "mfa_enrollment_granted_by_admin",
+    "mfa_enrollment_revoked_by_admin",
+    "provision_display_name",
+)
+
 
 def own_events(self, user_id: int, limit: int = 20) -> list:
     """The most recent audit events of an account, for the account page (H-7).
@@ -760,7 +774,19 @@ def own_events(self, user_id: int, limit: int = 20) -> list:
     `app=<id> actor_claimed=…` suffix that `audit()` appends to every line of such a request — `None` otherwise.
     `by_admin` stays true for it (not the holder), so the account data of the gate clients is unchanged; the page
     says "by <application>" instead of "by an administrator".
+
+    Since T-256 also what another account did TO this one — a lock, an unlock, a role change, a password or TOTP reset
+    (`_ABOUT_EVENTS`): those lines stand under the acting account with `uid=<id>` in the detail. They count from the
+    account's creation (an id is never given twice, AUTOINCREMENT); they are always `by_admin`, without the actor's
+    IP, and name the application when its service account wrote them. The account data of the gate clients (`events`
+    of `account_overview`, spec §8a) leaves them out.
     """
+    return self._own_events(user_id, limit)
+
+
+def _own_events(self, user_id, limit: int = 20, about_account: bool = True) -> list:
+    """`own_events`; `about_account=False` leaves out the lines about the account under another account (T-256) —
+    the view of the gate clients' account data, unchanged by T-256."""
     u = self.store.get_user(user_id) if user_id is not None else None
     if not u:
         return []
@@ -768,13 +794,24 @@ def own_events(self, user_id: int, limit: int = 20) -> list:
     # The same boundary as `remove_account`: the name's watermark, otherwise the creation.
     name = str(u["username"])
     audit_from = self.store.identifier_limits(u).get(norm_identifier(name), (None, None))[1]
-    since, since_id = self.store.setup_limit(u) if audit_from is None else (None, 0)
+    created, created_id = self.store.setup_limit(u)
+    since, since_id = (created, created_id) if audit_from is None else (None, 0)
     hide = tuple(e for e, view in self._OWN_VIEW.items() if view is None)
     for z in self.store.recent_audit(
-        max(1, int(limit)), username=name, since=since, since_id=since_id, from_id=audit_from, without_events=hide
+        max(1, int(limit)),
+        username=name,
+        since=since,
+        since_id=since_id,
+        from_id=audit_from,
+        without_events=hide,
+        about_uid=int(u["id"]) if about_account else None,
+        about_events=_ABOUT_EVENTS,
+        about_since=created,
+        about_since_id=created_id,
     ):
         detail = f" {z['detail'] or ''} "
-        foreign = " actor=" in detail
+        # A line under another account's name (T-256) is never the holder's own, `actor=` or not.
+        foreign = " actor=" in detail or ("own_name" in z.keys() and not z["own_name"])
         event = z["event"]
         if " on_confirmation=1 " not in detail:
             event = self._OWN_VIEW.get(event, event)

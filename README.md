@@ -2820,7 +2820,9 @@ TinySesam-On-Behalf-Of: 17
   `Authorization: Bearer tsk_…`). A session cookie does not count. Writes carry `TinySesam-On-Behalf-Of`: the id of the
   person the application acts for, or `-` for a job — the audit keeps it as a claim beside the service account. The
   holder's account page names the application under "Recent activity" ("by Example" for a sign-in link it issued,
-  instead of "by an administrator").
+  instead of "by an administrator"). A lock, an unlock or a role change shows there too — by the application or by an
+  administrator in the panel (T-256), without the actor's address or the line's detail; the gate clients' account
+  data (`events`) leaves these lines out.
 - **An account is the application's** when it created it (`managed_by`). Every other account — and an administrator,
   owner, service account or delegate — answers `404`, like one that does not exist. If the operator gave an
   application account a role outside the allowlist, the application still reads it (`"other_roles": true`), but
@@ -3683,7 +3685,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**209 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**210 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

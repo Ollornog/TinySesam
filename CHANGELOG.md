@@ -4,6 +4,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **The holder sees locks and role changes made to the account** (T-256): "Recent activity" on the account page and
+  `own_events` now also list what another account did to this one — a lock, an unlock, a role change, a password or
+  TOTP reset, a granted or revoked enrolment, a display name set by an application — logged under the acting account
+  with `uid=` in the detail. They count from the account's creation, are always `by_admin`, never carry the actor's
+  IP or the detail, and name the application when its service account wrote them ("by Example", T-249). The gate
+  clients' account data (`events` of `account_overview`, spec §8a) is unchanged.
+
 ### Changed
 - **The CI job `minimal` runs as three legs** (T-247): since T-246 it ran in the sprint lane of every pull request with
   code and took 9 to 10 minutes, the lane's longest job. `tests/run_all.py --shard K/N` runs leg K of N — the suites
