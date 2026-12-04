@@ -50,7 +50,6 @@ def json_body(raw):
 
     text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
     value = json.loads(text)
-    json.dumps(value, ensure_ascii=False).encode("utf-8")  # UnicodeEncodeError (a ValueError) on a surrogate
     return value
 
 
