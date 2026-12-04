@@ -2110,12 +2110,19 @@ import tomllib as _toml  # noqa: E402
 
 _proj = _toml.loads(read("pyproject.toml"))["project"]
 _requires = list(_proj["dependencies"]) + list(_proj["optional-dependencies"]["gateway"])
+# A requirement is a lower bound, or an exclusion of one broken release (`!=`, T-257: opentelemetry-api 1.46.0 breaks
+# FastAPI); the image's pin must keep both.
 for _req in _requires:
-    _m = re.match(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*>=\s*([0-9.]+)$", _req)
+    _m = re.match(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*(?:>=\s*([0-9.]+)|!=\s*([0-9.]+))$", _req)
     assert _m, f"pyproject: unexpected requirement {_req!r} — adjust guard"
     _n = _m.group(1).lower().replace("_", "-")
     assert _n in _lock, f"{BLOCKLIST} lacks {_n} — regenerate (command in the file header)"
-    assert _v(_lock[_n]) >= _v(_m.group(2)), f"{BLOCKLIST}: {_n}=={_lock[_n]} is below the bound {_req} — regenerate"
+    if _m.group(2):
+        assert _v(_lock[_n]) >= _v(_m.group(2)), (
+            f"{BLOCKLIST}: {_n}=={_lock[_n]} is below the bound {_req} — regenerate"
+        )
+    else:
+        assert _v(_lock[_n]) != _v(_m.group(3)), f"{BLOCKLIST}: {_n}=={_lock[_n]} is the excluded release {_req}"
 assert "setuptools" in _lock, f"{BLOCKLIST}: setuptools missing — without build isolation the image needs it"
 # Offline part of completeness: Every name in a `# via` must itself be in the list
 # (or be the root). Whoever deletes a block by hand leaves its `via` references behind with the
@@ -2146,12 +2153,12 @@ _one = {}
 for _z in read(INPUT).splitlines():
     _z = _z.split("#", 1)[0].strip()
     if _z:
-        _em = re.match(r"^([A-Za-z0-9._-]+)\s*(>=\s*[0-9.]+)?$", _z)
+        _em = re.match(r"^([A-Za-z0-9._-]+)\s*(>=\s*[0-9.]+|!=\s*[0-9.]+)?$", _z)
         assert _em, f"{INPUT}: unexpected line {_z!r}"
         _one[_em.group(1).lower().replace("_", "-")] = (_em.group(2) or "").replace(" ", "")
 _should = {"setuptools": ""}
 for _req in _requires:
-    _sm = re.match(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*(>=\s*[0-9.]+)$", _req)
+    _sm = re.match(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*(>=\s*[0-9.]+|!=\s*[0-9.]+)$", _req)
     _should[_sm.group(1).lower().replace("_", "-")] = _sm.group(2).replace(" ", "")
 
 
@@ -2171,8 +2178,13 @@ assert set(_one) == set(_should), (
 _to_deep = [
     f"{p}: {_one[p] or 'without Limit'} < {_should[p]}"
     for p in _should
-    if _should[p] and (not _one[p] or _version(_one[p]) < _version(_should[p]))
+    if _should[p].startswith(">=") and (not _one[p].startswith(">=") or _version(_one[p]) < _version(_should[p]))
 ]
+# An exclusion (`!=`, T-257) is repeated exactly: the image must not resolve the release the package excludes.
+_unlike = [
+    f"{p}: {_one[p] or '-'} vs {_should[p]}" for p in _should if "!=" in _should[p] + _one[p] and _one[p] != _should[p]
+]
+assert not _unlike, f"{INPUT}: an exclusion differs from pyproject: {_unlike}"
 assert not _to_deep, f"{INPUT}: lower bound below that of the package: {_to_deep}"
 # The command line itself, not just any comment: Dependabot does look for the switches in the whole text, but only this
 # line says what the file was really generated with (a mention in the explanatory text above would prove nothing).
