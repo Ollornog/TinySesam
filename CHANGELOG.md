@@ -11,6 +11,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   with `uid=` in the detail. They count from the account's creation, are always `by_admin`, never carry the actor's
   IP or the detail, and name the application when its service account wrote them ("by Example", T-249). The gate
   clients' account data (`events` of `account_overview`, spec §8a) is unchanged.
+- **`Idempotency-Key` for approval requests** (T-251, draft-ietf-httpapi-idempotency-key-header): `POST
+  /auth/api/approvals` with the header answers a retry after a lost answer with the approval made first — the same
+  `id` and `match_code`, no second request for the person, no limit counted. The key with another body is `422
+  idempotency_mismatch`, while the first request is still being created `409 conflict`; a key belongs to its requester
+  (an application's service account, an account's own key) for `approval_pending_sec`, and a failed creation frees
+  it. No schema change (the key lives in `flow`, `claim_flow` decides between two requests at once). README (en + de),
+  `spec/approval-token.md` §1 step 1.
 
 ### Changed
 - **The CI job `minimal` runs as three legs** (T-247): since T-246 it ran in the sprint lane of every pull request with

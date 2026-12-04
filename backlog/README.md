@@ -13,7 +13,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☐ **[M-4](M-4-trust-hardening-and-launch.md)** Trust, hardening and launch — before TinySesam is promoted widely — 28/30 erledigt
 * ☐ **[M-5](M-5-api-stable-1-0.md)** 1.0 — API stable enough for PyPI — 16/16 erledigt
 * ☑ **[M-6](M-6-gate-in-front-of-third-party-apps.md)** Gate in front of third-party apps — fast, sign in once, sign out cleanly — 8/8 erledigt
-* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 146/156 erledigt
+* ☐ **[M-7](M-7-after-1-0.md)** After 1.0 — keeping the published package maintained — 147/156 erledigt
 
 ## Aufgaben
 
@@ -263,7 +263,7 @@ Konventionen: [README-KONVENTION.md](README-KONVENTION.md).
 * ☑ **[T-248](T-248-pre-push-runs-the-pinned-ruff-when-none-is-on-path.md)** Pre-push runs the pinned ruff when none is on PATH · M-7
 * ☑ **[T-249](T-249-account-page-names-the-application-behind-an-own-ev.md)** The holder's account page names the application behind an own event · M-7
 * ☑ **[T-250](T-250-report-that-a-confirmed-application-action-was-carr.md)** Report that a confirmed application action was carried out · M-7
-* ☐ **[T-251](T-251-idempotency-key-for-approval-requests.md)** Idempotency-Key for approval requests · M-7
+* ☑ **[T-251](T-251-idempotency-key-for-approval-requests.md)** Idempotency-Key for approval requests · M-7
 * ☐ **[T-252](T-252-on-demand-current-for-the-app-frame-s-wrapper-path.md)** On demand: `current` for the app frame's wrapper path · M-7
 * ☐ **[T-253](T-253-on-demand-require-approval-per-account-api-action-s.md)** On demand: `require_approval` per account API action (stage C) · M-7
 * ☐ **[T-254](T-254-on-demand-an-application-joins-existing-accounts-wi.md)** On demand: an application joins existing accounts with their consent · M-7

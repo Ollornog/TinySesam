@@ -2734,7 +2734,11 @@ cfg = TinySesamConfig(
   "fields": {…}}` — `subject` is the person who must confirm (for example `Remote-Id`). The answer carries
   `approve_url` and the six-digit `match_code`. Show both (a link, an MCP URL elicitation) — or, when the person is
   already in the application, add `return_url` (exactly a registered one) and `state` (random, kept in the session)
-  and redirect the browser to `approve_url`.
+  and redirect the browser to `approve_url`. A retry is safe with `Idempotency-Key: "<random>"` (T-251): the same key
+  and body answer the approval made first (same `id`, same `match_code`, no second request for the person, no limit
+  counted); the key with another body is `422 idempotency_mismatch`, while the first is still being created `409
+  conflict`. A key belongs to its requester (the service account, or an account's own key) for
+  `approval_pending_sec`; a request that failed frees it.
 - **The person confirms** on the approval page: the application's name, the operator's text with every value escaped
   and isolated (`<bdi>`), the field table, the code, a step-up for this approval. With `return_url` the browser goes
   back to `return_url?approval=<id>&state=<state>` (`&result=rejected|expired` when not confirmed) — never with the
@@ -3685,7 +3689,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**210 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**211 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

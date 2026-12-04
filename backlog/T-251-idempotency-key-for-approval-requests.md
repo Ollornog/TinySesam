@@ -2,7 +2,7 @@
 id: T-251
 type: Task
 title: 'Idempotency-Key for approval requests'
-status: offen
+status: erledigt
 points: 2
 milestone: M-7
 tags: [approvals, api]
@@ -23,3 +23,17 @@ a schema change: the mapping key → approval id + body digest in `flow` (`claim
 
 Done when: a retried request after a lost answer finds the same `id`/`match_code`, two parallel requests with one key
 create one row, tests with mutations, README en + de, spec `approval-token.md` §1 step 1.
+
+## Done
+
+- `tinysesam/_approval_idempotency.py` (building block of the feature `approvals`): `key_of` (structured-field string
+  or bare value, 1–255 printable ASCII without `"` and `\`), `begin` (`claim_flow` decides; outcomes `new`, `replay`,
+  `in_progress`, `mismatch`), `done` (digest and answer for `approval_pending_sec`), `release` (a failed creation frees
+  the key). The work row lives `WORK_SEC` (60 s), so a crashed worker does not block a key for the whole period.
+- `Approvals.create`: the check right after the caller is known, before every limit; scope `app:<service account id>`
+  (any of its keys) or `key:<key id>`; the flow key `apv-idem:` + SHA-256 of scope and key (`payload_hash`, already in
+  the crypto inventory); the body digest over its canonical JSON. The old body is `_create`.
+- Codes: `422 idempotency_mismatch`, `409 conflict` (the code the report endpoint uses for "not now"), `400
+  invalid_request` for a malformed key. A replay answers `201` with the stored answer.
+- `tests/test_approval_idempotency.py` (retry, other body, scope, failed creation, malformed keys, replays against
+  the hourly budget, two parallel requests with a slowed creation → one row), five mutations.

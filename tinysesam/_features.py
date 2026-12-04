@@ -29,7 +29,11 @@ FEATURES: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "oidc": ("oidc_enabled", ("oidc",), ("/auth/oidc/",)),
     "passkeys": ("passkey_enabled", ("webauthn_",), ("/auth/passkey/", "/.well-known/webauthn")),
     "oauth": ("oauth_enabled", ("oauth", "_store_oauth"), ("/auth/oauth/", "/.well-known/oauth-authorization-server")),
-    "approvals": ("approvals_enabled", ("approvals", "_store_approvals"), ("/auth/approvals",)),
+    "approvals": (
+        "approvals_enabled",
+        ("approvals", "_store_approvals", "_approval_idempotency"),
+        ("/auth/approvals",),
+    ),
     "magic_links": ("magiclink_enabled", ("_manager_links",), ("/auth/magic/",)),
     # Trusted browsers (T-209): the switch is the number of days (0 = off).
     "trusted_browser": (
