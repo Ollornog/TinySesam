@@ -84,6 +84,71 @@ final class Tenant
     }
 
     /**
+     * Checks token hosts (spec section 3.5, T-199): host name => ['issuer' => …, 'audience' => …], with exactly the
+     * hosts of the tenant map, no host twice, no empty issuer or audience. The messages name the host, nothing else.
+     *
+     * @param array<array-key, mixed> $tokenHosts
+     * @param ?array<string, string> $tenants
+     *
+     * @return array<string, array{string, string}>
+     *
+     * @throws ConfigError
+     */
+    public static function tokenHosts(array $tokenHosts, ?array $tenants): array
+    {
+        if ($tenants === null) {
+            throw new ConfigError('tokenHosts needs tenants with the same hosts');
+        }
+        if ($tokenHosts === []) {
+            throw new ConfigError('tokenHosts is empty — leave it out (null) and give issuer and audience');
+        }
+        $out = [];
+        foreach ($tokenHosts as $host => $entry) {
+            $key = \is_string($host) ? self::host($host) : '';
+            if ($key === '') {
+                throw new ConfigError('tokenHosts: ' . var_export($host, true) . ' is no host name');
+            }
+            if (isset($out[$key])) {
+                throw new ConfigError("tokenHosts: the host '{$key}' twice");
+            }
+            $members = \is_array($entry) ? array_keys($entry) : [];
+            sort($members);
+            if ($members !== ['audience', 'issuer']) {
+                throw new ConfigError("tokenHosts['{$key}']: exactly issuer and audience");
+            }
+            \assert(\is_array($entry));
+            $issuer = $entry['issuer'];
+            $audience = $entry['audience'];
+            if (!\is_string($issuer) || $issuer === '' || !\is_string($audience) || $audience === '') {
+                throw new ConfigError("tokenHosts['{$key}']: issuer and audience must be non-empty strings");
+            }
+            $out[$key] = [$issuer, $audience];
+        }
+        foreach (array_merge(array_keys($out), array_keys($tenants)) as $key) {
+            if (!isset($out[$key]) || !isset($tenants[$key])) {
+                throw new ConfigError("tokenHosts and tenants name different hosts: '{$key}'");
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The issuer and audience of the request's host — the host alone selects them; outside the map → `tenant`.
+     *
+     * @param array<string, array{string, string}> $tokenHosts
+     *
+     * @return array{string, string}
+     *
+     * @throws GateError of the class `tenant`
+     */
+    public static function select(?string $host, array $tokenHosts): array
+    {
+        return $tokenHosts[self::host($host)]
+            ?? throw new GateError(ErrorClass::Tenant, "the request's host is not in tokenHosts");
+    }
+
+    /**
      * The last rule of both modes: $value must be exactly the map's tenant of the request's host.
      *
      * @param array<string, string> $tenants

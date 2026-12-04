@@ -22,6 +22,11 @@ the identity carries `tenant` — the tenant of a TinySesam with tenants
 name → tenant ID) and ignores both without one, so a single-tenant application and every earlier vector see no change;
 `vectors/tenant.json` holds the new ones, with the error class `tenant`.
 
+**Additions within version 2 ([T-199](../backlog/T-199-token-mode-with-an-issuer-per-host-in-the-gate-cli.md)):**
+token mode may take issuer and audience **per host** (`token_hosts`, §3.5) instead of one pair, so one client serves
+many tenant hosts. Optional configuration — a client without it conforms to every earlier vector; the vectors are the
+`token_hosts` list of `vectors/tenant.json`.
+
 A **gate client** is a small library inside an application that runs behind TinySesam's gate
 ([ADR-9](../backlog/ADR-9-gate-token-at-the-proxy.md)). It answers one question per request: *who is this, and may
 they do this?* It does not sign anyone in, holds no session and issues nothing. Sign-in, sessions, approvals per
@@ -226,9 +231,19 @@ check (ADR-20 point 9): a header or token of another tenant never passes on a ho
   keys that are the same host, or a value that is no tenant ID is a configuration error. A client MAY let the header
   name be configured like the others (TinySesam's `forward_headers` slot `tenant`).
 - The host is the one thing a client reads from the request here, and only to look up what it expects — never to
-  accept what it finds. In token mode issuer and audience stay configured (§4.4): an application in token mode that
-  serves several tenant hosts builds one client per host (each tenant has its own issuer, its base URL), or uses header
-  mode, where one client covers every host.
+  accept what it finds. In token mode issuer and audience stay configured (§4.4). An application in token mode that
+  serves several tenant hosts — each tenant has its own issuer (its base URL) and the audience is the application's
+  host — configures them **per host** (T-199): a mapping `token_hosts`, host → `{issuer, audience}`, instead of the one
+  `issuer` and `audience`:
+  - it requires the tenant mapping and names exactly its hosts (compared after the normalization of step 1); a host
+    in one and not the other, `issuer` or `audience` set besides it, an empty mapping, an entry that is not exactly
+    `issuer` and `audience`, or an empty value is a configuration error (the message names the host, never a secret);
+  - the request's host (step 1, the same function as for the tenant mapping — no other header) selects the entry
+    **before the token is read**: a host that is missing or not a key → `tenant`, whatever the token says (after the
+    token was taken from its source, §4.2 — no token is still `unauthenticated`); the token's claims choose nothing;
+  - §4.4 then runs with that entry's issuer and audience, and the tenant rule above follows as always. A token issued
+    for another tenant host fails at the issuer or the audience of the request's host.
+  One client per host, or header mode (one client covers every host), stay possible.
 - The proxy MUST pass the original `Host` to the application (Caddy and Traefik do by default; nginx:
   `proxy_set_header Host $host;`) — otherwise every request fails with `tenant`, closed.
 
@@ -358,7 +373,8 @@ class.
 
 Issuer and audience come from the client's configuration — the audience is the exact string the proxy would name in
 `audience_whitelist`, including `|roles=…` when the route requires roles. A client MUST NOT derive them from the
-request (`Host`, `X-Forwarded-Host`, the URL).
+request (`Host`, `X-Forwarded-Host`, the URL); with `token_hosts` (§3.5, T-199) the request's host only looks up the
+configured pair, and a host outside it is refused before step 1.
 
 **Clock leeway.** The default is **0**: TinySesam issues and the proxy checks without tolerance. A client MAY allow a
 configured leeway of at most **60 seconds**; a larger value, a negative or a non-integer one is a configuration error
@@ -801,7 +817,7 @@ request TinySesam answers carries `Remote-Kind`, the header vectors about other 
 | `jwks.json` | `sets`: a JWKS document → usable `kids` in order, or `error: jwks_invalid`; `scenarios`: steps with `now`, `jws` and a simulated `fetch` answer (`status`, `cache_control`, `body` or `body_text`, or `error`) → `expect` (`fetched`, `ok`, `error`). A client that fetches where no `fetch` is given fails the step |
 | `topbar.json` | §8: `input.topbar` → the normalized `expected.topbar` |
 | `account.json` | §8a: `input.account` (the body of a `200` answer) → the normalized `expected.account`; `action_urls` (§8c, the client's call): `input` `href`, `return`, `state` (a string or `null`) → `expected.url`, or `error: invalid`; `action_returns` (§8c, reading the way back): `input` `url`, `state` (a string or `null`) → `expected.return` (`{"action", "result"}` or `null`), or `error: invalid` / `error: state`; `admin_accounts` (§8b): `input.answer` (the body of a `200` answer) → the normalized `expected.admin` |
-| `tenant.json` | §3.5: `headers` (`input` `headers`, `host`, `tenants` — the mapping or `null` for none → `expected.tenant` or `error`) and `tokens` (as in `token.json` plus `host` and `tenants`, the same expectations). The identities of `token.json` and `headers.json` do not list `tenant`; this file does |
+| `tenant.json` | §3.5: `headers` (`input` `headers`, `host`, `tenants` — the mapping or `null` for none → `expected.tenant` or `error`) and `tokens` (as in `token.json` plus `host` and `tenants`, the same expectations), and `token_hosts` (T-199: as `tokens`, but `input.token_hosts` — host → `{issuer, audience}` — in place of `issuer` and `audience`; `token_hosts_config` is the same mapping once). The identities of `token.json` and `headers.json` do not list `tenant`; this file does |
 | `permissions.json` | §3.4: `headers` (as in `headers.json`, `expected.permissions` + `has_permission`, or `error`), `tokens` (as in `token.json`, the same expectations) and `register` (`input` `base_url`, `app`, `permissions` → `expected.request` `method`, `url`, `body`, or `error: invalid`). The identities of `token.json` and `headers.json` do not list `permissions`; this file does |
 
 Every vector has an `id`, a `reason` and an `attack` class (`null` for a plain valid case). Every attack vector carries

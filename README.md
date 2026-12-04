@@ -3334,8 +3334,10 @@ except gate_client.UntrustedPeer:
   "beta"})` checks that `Remote-Tenant` / `ts_tenant` is the tenant of the request's `Host` and gives it as
   `identity.tenant`; a missing one, another tenant's or a host outside the mapping raises `gate_client.TenantError`
   (class `tenant`). Without the mapping both are ignored and `identity.tenant` is empty. The proxy must pass the
-  original `Host` (nginx: `proxy_set_header Host $host;`). In token mode issuer and audience stay one per client —
-  one client per tenant host, or header mode for many hosts. Behind TinySesam's templates token mode reads
+  original `Host` (nginx: `proxy_set_header Host $host;`). In token mode one client serves many tenant hosts with
+  `token_hosts={"acme.example.com": {"issuer": "https://acme.example.com", "audience": "acme.example.com"}, …}`
+  instead of `issuer` and `audience` (T-199): the same hosts as `tenants`; the request's host selects the pair before
+  the token is read, a host outside it is `TenantError`. Behind TinySesam's templates token mode reads
   `token_header="X-TinySesam-Gate-Token"` (the templates strip the gate cookie; the default stays the cookie).
 - **Approval confirmations**: the check lives in `tinysesam.approval_token.verify` (also without FastAPI);
   `approval_token.JWKSKeys("https://auth.example.com/auth/approvals/jwks.json")` fetches the approval key set for it

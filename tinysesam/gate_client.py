@@ -614,6 +614,39 @@ def _check_tenants(tenants: Any) -> dict[str, str]:
     return out
 
 
+def _check_token_hosts(token_hosts: Any, tenants: Optional[Mapping[str, str]]) -> dict[str, tuple[str, str]]:
+    """`token_hosts` (T-199): host → {"issuer", "audience"}, with the hosts of the tenant mapping exactly."""
+    if tenants is None:
+        raise ConfigError("token_hosts needs the tenant mapping (tenants) with the same hosts")
+    if not isinstance(token_hosts, Mapping) or not token_hosts:
+        raise ConfigError("token_hosts: a mapping host name → {issuer, audience} with at least one entry")
+    out: dict[str, tuple[str, str]] = {}
+    for host, entry in token_hosts.items():
+        key = _request_host(host) if isinstance(host, str) else ""
+        if not key:
+            raise ConfigError(f"token_hosts: {host!r} is no host name")
+        if key in out:
+            raise ConfigError(f"token_hosts: the host {key!r} twice")
+        if not isinstance(entry, Mapping) or set(entry) != {"issuer", "audience"}:
+            raise ConfigError(f"token_hosts[{key!r}]: exactly issuer and audience")
+        issuer, audience = entry["issuer"], entry["audience"]
+        if not isinstance(issuer, str) or not issuer or not isinstance(audience, str) or not audience:
+            raise ConfigError(f"token_hosts[{key!r}]: issuer and audience are non-empty strings")
+        out[key] = (issuer, audience)
+    if set(out) != set(tenants):
+        differ = sorted(set(out) ^ set(tenants))
+        raise ConfigError(f"token_hosts and tenants name different hosts: {', '.join(differ[:5])}")
+    return out
+
+
+def _check_token_host(host: Any, token_hosts: Mapping[str, tuple[str, str]]) -> tuple[str, str]:
+    """(issuer, audience) of the request's host — the host alone selects them, never a claim of the token."""
+    found = token_hosts.get(_request_host(host))
+    if found is None:
+        raise TenantError("the request's host is not in token_hosts")
+    return found
+
+
 def _check_tenant(value: Any, host: Any, tenants: Mapping[str, str]) -> str:
     """The tenant of a request: `value` (Remote-Tenant / ts_tenant) must be exactly the tenant of the request's host."""
     expected = tenants.get(_request_host(host))
@@ -846,11 +879,13 @@ class GateClient:
         cookie_name: Optional[str] = None,
         token_header: Optional[str] = None,
         tenants: Optional[Mapping[str, str]] = None,
+        token_hosts: Optional[Mapping[str, Mapping[str, str]]] = None,
     ):
         if mode not in ("header", "token"):
             raise ConfigError('mode must be "header" or "token" — the client never guesses')
         self.mode = mode
         self._tenants: Optional[dict[str, str]] = None if tenants is None else _check_tenants(tenants)
+        self._token_hosts: Optional[dict[str, tuple[str, str]]] = None
         self._tenant_header = _DEFAULT_TENANT_HEADER
         self._names: dict[str, str] = dict(_DEFAULT_HEADER_NAMES)
         self._proxies: Optional[list[Any]] = None
@@ -865,6 +900,7 @@ class GateClient:
             "jwks_url": jwks_url,
             "cookie_name": cookie_name,
             "token_header": token_header,
+            "token_hosts": token_hosts,
         }
         if mode == "header":
             given = sorted(k for k, v in token_settings.items() if v is not None) + (["leeway"] if leeway else [])
@@ -882,10 +918,16 @@ class GateClient:
             return
         if header_names is not None or trusted_proxies is not None:
             raise ConfigError("token mode ignores every Remote-* header: no header_names, no trusted_proxies")
-        for field, value in (("issuer", issuer), ("audience", audience)):
-            if not isinstance(value, str) or not value:
-                raise ConfigError(f"token mode needs {field} (from the configuration, never from the request)")
-        self._issuer, self._audience = str(issuer), str(audience)
+        if token_hosts is not None:
+            # T-199: issuer and audience per host — then never a single pair besides.
+            if issuer is not None or audience is not None:
+                raise ConfigError("token_hosts replaces issuer and audience: set one or the other")
+            self._token_hosts = _check_token_hosts(token_hosts, self._tenants)
+        else:
+            for field, value in (("issuer", issuer), ("audience", audience)):
+                if not isinstance(value, str) or not value:
+                    raise ConfigError(f"token mode needs {field} (from the configuration, never from the request)")
+            self._issuer, self._audience = str(issuer), str(audience)
         self._leeway = _check_leeway(leeway)
         if (gate_keys is None) == (jwks_url is None):
             raise ConfigError("token mode needs exactly one key source: gate_keys or jwks_url")
@@ -1015,9 +1057,13 @@ class GateClient:
 
     def verify(self, jws: str, *, now: Optional[int] = None, host: Any = None) -> tuple[Identity, dict[str, Any]]:
         """Token mode: check one gate token without a request; the identity and the claims, or a `GateError`. With a
-        tenant mapping `host` is the request's host (spec §3.5)."""
+        tenant mapping `host` is the request's host (spec §3.5); with `token_hosts` it also selects issuer and audience
+        — before the token is read (T-199)."""
         if self.mode != "token":
             raise ConfigError("verify() needs token mode")
+        issuer, audience = (self._issuer, self._audience)
+        if self._token_hosts is not None:
+            issuer, audience = _check_token_host(host, self._token_hosts)
         at = int(time.time()) if now is None else now
         lookup: Callable[[str], bytes]
         if self._cache is not None:
@@ -1025,7 +1071,7 @@ class GateClient:
             lookup = functools.partial(lambda kid, t: cache.lookup(kid, t), t=at)
         else:
             lookup = self._static_lookup
-        claims = _verify(jws, lookup, issuer=self._issuer, audience=self._audience, now=at, leeway=self._leeway)
+        claims = _verify(jws, lookup, issuer=issuer, audience=audience, now=at, leeway=self._leeway)
         identity = _identity_from_claims(claims)
         if self._tenants is not None:
             try:

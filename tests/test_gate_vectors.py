@@ -173,7 +173,7 @@ all_vectors = (
     + [("account/action_returns", v) for v in ACCOUNT["action_returns"]]
     + [("account/admin_accounts", v) for v in ACCOUNT["admin_accounts"]]
     + [(f"permissions/{part}", v) for part in ("headers", "tokens", "register") for v in PERMISSIONS[part]]
-    + [(f"tenant/{part}", v) for part in ("headers", "tokens") for v in TENANT[part]]
+    + [(f"tenant/{part}", v) for part in ("headers", "tokens", "token_hosts") for v in TENANT[part]]
 )
 ids = [f"{kind}/{v['id']}" for kind, v in all_vectors]
 assert len(ids) == len(set(ids)), "duplicate vector ids"
@@ -379,6 +379,20 @@ def run_tenant_token(v, relax=frozenset()):
         return tenant_result(lambda: client.verify(i["jws"], now=i["now"], host=i["host"])[0])
 
 
+def run_tenant_token_hosts(v, relax=frozenset()):
+    """T-199: one client for several tenant hosts — issuer and audience per host (`token_hosts`)."""
+    i = v["input"]
+    with relax_mod.relaxed(*relax):
+        client = gc.GateClient(
+            mode="token",
+            token_hosts=i["token_hosts"],
+            gate_keys=gate_keys(i["jwks"]),
+            leeway=i["leeway"],
+            tenants=i["tenants"],
+        )
+        return tenant_result(lambda: client.verify(i["jws"], now=i["now"], host=i["host"])[0])
+
+
 def run_register(v, relax=frozenset()):
     i = v["input"]
     with relax_mod.relaxed(*relax):
@@ -424,7 +438,11 @@ def mismatches(relax=frozenset()) -> list:
         for v in PERMISSIONS[part]:
             if run(v, relax) != v["expected"]:
                 bad.append(f"permissions/{part}/" + v["id"])
-    for part, run in (("headers", run_tenant_headers), ("tokens", run_tenant_token)):
+    for part, run in (
+        ("headers", run_tenant_headers),
+        ("tokens", run_tenant_token),
+        ("token_hosts", run_tenant_token_hosts),
+    ):
         for v in TENANT[part]:
             if run(v, relax) != v["expected"]:
                 bad.append(f"tenant/{part}/" + v["id"])
@@ -446,7 +464,7 @@ ok(
     f"{len(ACCOUNT['vectors'])} account, {len(ACCOUNT['action_urls'])} action-address, "
     f"{len(ACCOUNT['action_returns'])} way-back, "
     f"{len(ACCOUNT['admin_accounts'])} administration, {sum(len(PERMISSIONS[k]) for k in ('headers', 'tokens', 'register'))} "
-    f"permission, {len(TENANT['headers']) + len(TENANT['tokens'])} tenant vectors passed"
+    f"permission, {len(TENANT['headers']) + len(TENANT['tokens']) + len(TENANT['token_hosts'])} tenant vectors passed"
 )
 
 # Tenant mapping (spec §3.5): a configuration error stops the client at start-up.
@@ -480,6 +498,48 @@ else:
 ok(
     "tenant mapping: an empty mapping, an invalid host or tenant ID and two equal hosts are configuration errors; the "
     "tenant header is renamable"
+)
+
+# token_hosts (T-199): with the tenant mapping's hosts exactly, never besides issuer/audience, no empty value.
+_th = TENANT["token_hosts_config"]
+_th_tenants = {h: t for h, t in zip(_th, ("acme", "beta"), strict=True)}
+_th_key = gate_keys(TENANT["token_hosts"][0]["input"]["jwks"])
+for what, kw in (
+    ("no tenants", {"token_hosts": _th}),
+    ("fewer tenants", {"token_hosts": _th, "tenants": {"acme.example.com": "acme"}}),
+    ("more tenants", {"token_hosts": _th, "tenants": {**_th_tenants, "c.example.com": "c"}}),
+    ("issuer besides", {"token_hosts": _th, "tenants": _th_tenants, "issuer": "https://auth.example.com"}),
+    ("audience besides", {"token_hosts": _th, "tenants": _th_tenants, "audience": "acme.example.com"}),
+    ("empty", {"token_hosts": {}, "tenants": _th_tenants}),
+    (
+        "empty issuer",
+        {"token_hosts": {**_th, "acme.example.com": {"issuer": "", "audience": "a"}}, "tenants": _th_tenants},
+    ),
+    (
+        "extra member",
+        {"token_hosts": {**_th, "acme.example.com": {**_th["acme.example.com"], "x": "y"}}, "tenants": _th_tenants},
+    ),
+    ("no host", {"token_hosts": {"": _th["acme.example.com"]}, "tenants": _th_tenants}),
+    (
+        "same host twice",
+        {"token_hosts": {**_th, "ACME.example.com.": _th["acme.example.com"]}, "tenants": _th_tenants},
+    ),
+):
+    try:
+        gc.GateClient(mode="token", gate_keys=_th_key, **kw)
+    except ConfigError as e:
+        assert "secret" not in str(e).lower(), (what, e)
+        continue
+    raise AssertionError(f"token_hosts accepted: {what}")
+try:
+    gc.GateClient(mode="header", token_hosts=_th, tenants=_th_tenants)
+except ConfigError:
+    pass
+else:
+    raise AssertionError("header mode took token_hosts")
+ok(
+    "token_hosts: without or with other hosts than the tenant mapping, besides issuer/audience, empty, with an extra "
+    "member, a bad or repeated host, or in header mode — configuration errors"
 )
 
 _token_cfg = {
@@ -554,6 +614,7 @@ NOT_A_RULE = {
     "_check_leeway",
     "_check_fetch_url",  # a sequence of checks, configuration checks
     "_check_tenants",
+    "_check_token_hosts",  # a configuration check (T-199)
     "_check_size",
 }  # relaxed through _MAX_TOKEN_BYTES
 checks = {n for n in vars(gc) if n.startswith("_check_") and callable(getattr(gc, n))}

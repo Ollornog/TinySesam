@@ -30,6 +30,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   — Hypothesis draws strings from the constants of the loaded package modules, and the split flipped it.
 
 ### Added
+- **One token-mode gate client for many tenant hosts** (T-199): `token_hosts` — host → `{issuer, audience}` — instead
+  of one `issuer` and `audience`, in all five gate clients (Python `token_hosts`, Go `Config.TokenHosts`, Rust
+  `TokenConfig::per_host`, JS `tokenHosts`, PHP `tokenHosts:`). It needs the tenant mapping with exactly the same hosts
+  (else a configuration error naming the host); the request's host — normalized as for the tenant mapping — selects
+  the pair before the token is read, a host outside it is `tenant`. Spec §3.5/§4.4 and 10 new vectors in
+  `spec/vectors/tenant.json` (`token_hosts`), among them a token for host B with B's audience and A's issuer.
 - **Export and restore of a tenant through the hoster API** (T-190): `POST /auth/hoster/api/tenants/{id}/export` and
   `PUT …/restore` move one tenant as a package sealed with the instance key — AES-256-GCM in blocks of 1 MiB under a
   fresh data key wrapped with the instance key, every block bound to format version, tenant, key ID, position and end

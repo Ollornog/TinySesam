@@ -2301,7 +2301,7 @@
       "tier": "B"
     },
     "GateClient": {
-      "sig": "class (*, mode: 'str', trusted_proxies: 'Optional[Iterable[str]]' = None, header_names: 'Optional[Mapping[str, str]]' = None, issuer: 'Optional[str]' = None, audience: 'Optional[str]' = None, gate_keys: 'Optional[Iterable[str]]' = None, jwks_url: 'Optional[str]' = None, leeway: 'int' = 0, cookie_name: 'Optional[str]' = None, token_header: 'Optional[str]' = None, tenants: 'Optional[Mapping[str, str]]' = None)",
+      "sig": "class (*, mode: 'str', trusted_proxies: 'Optional[Iterable[str]]' = None, header_names: 'Optional[Mapping[str, str]]' = None, issuer: 'Optional[str]' = None, audience: 'Optional[str]' = None, gate_keys: 'Optional[Iterable[str]]' = None, jwks_url: 'Optional[str]' = None, leeway: 'int' = 0, cookie_name: 'Optional[str]' = None, token_header: 'Optional[str]' = None, tenants: 'Optional[Mapping[str, str]]' = None, token_hosts: 'Optional[Mapping[str, Mapping[str, str]]]' = None)",
       "tier": "B"
     },
     "GateClient.identify": {

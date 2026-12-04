@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use tinysesam_gate::approval::{ApprovalConfig, ApprovalExpect, ApprovalVerifier, StoreFailed};
 use tinysesam_gate::{
     FetchOutcome, HeaderMode, Identity, JwksCache, KeySet, TenantMap, TokenConfig, TokenError,
-    account, key_id, precheck, register_request, topbar,
+    TokenHosts, account, key_id, precheck, register_request, topbar,
 };
 
 #[test]
@@ -691,7 +691,88 @@ fn tenants() {
             failures.push(format!("tokens/{id}: {m}"));
         }
     }
-    report("tenant.json", count, 20, failures);
+    let mut host_count = 0;
+    for v in doc["token_hosts"].as_array().unwrap() {
+        host_count += 1;
+        let (id, input) = (str_of(v, "id"), &v["input"]);
+        let keys = KeySet::from_jwks(&input["jwks"]).unwrap();
+        let config = TokenConfig::per_host(
+            tenant_map(&input["tenants"]).unwrap(),
+            token_hosts(&input["token_hosts"]),
+        )
+        .unwrap();
+        let result = config
+            .verify_with_for_host(
+                str_of(input, "jws"),
+                &keys,
+                input["now"].as_i64().unwrap(),
+                input["host"].as_str(),
+            )
+            .map(|verified| verified.identity)
+            .map_err(|e| e.class());
+        if let Some(m) = tenant_outcome(result, &v["expected"]) {
+            failures.push(format!("token_hosts/{id}: {m}"));
+        }
+    }
+    assert!(host_count >= 8, "token_hosts vectors: {host_count}");
+    report("tenant.json", count + host_count, 20, failures);
+}
+
+fn token_hosts(raw: &Value) -> TokenHosts {
+    TokenHosts::new(raw.as_object().unwrap().iter().map(|(host, e)| {
+        (
+            host.as_str(),
+            e["issuer"].as_str().unwrap(),
+            e["audience"].as_str().unwrap(),
+        )
+    }))
+    .unwrap()
+}
+
+#[test]
+fn token_hosts_config() {
+    let doc = load("tenant.json");
+    let hosts = token_hosts(&doc["token_hosts_config"]);
+    let tenants =
+        || TenantMap::new([("acme.example.com", "acme"), ("beta.example.com", "beta")]).unwrap();
+    assert!(TokenConfig::per_host(tenants(), hosts.clone()).is_ok());
+    let fewer = TenantMap::new([("acme.example.com", "acme")]).unwrap();
+    assert!(
+        TokenConfig::per_host(fewer, hosts.clone()).is_err(),
+        "fewer tenants"
+    );
+    let more = TenantMap::new([
+        ("acme.example.com", "acme"),
+        ("beta.example.com", "beta"),
+        ("c.example.com", "c"),
+    ])
+    .unwrap();
+    assert!(
+        TokenConfig::per_host(more, hosts.clone()).is_err(),
+        "more tenants"
+    );
+    let none: [(&str, &str, &str); 0] = [];
+    assert!(TokenHosts::new(none).is_err(), "empty");
+    assert!(
+        TokenHosts::new([("acme.example.com", "", "a")]).is_err(),
+        "empty issuer"
+    );
+    assert!(
+        TokenHosts::new([("acme.example.com", "https://a", "")]).is_err(),
+        "empty audience"
+    );
+    assert!(
+        TokenHosts::new([("", "https://a", "a")]).is_err(),
+        "no host"
+    );
+    assert!(
+        TokenHosts::new([
+            ("acme.example.com", "https://a", "a"),
+            ("ACME.example.com.", "https://a", "a")
+        ])
+        .is_err(),
+        "same host twice"
+    );
 }
 
 #[test]

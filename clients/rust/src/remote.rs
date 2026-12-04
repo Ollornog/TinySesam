@@ -351,6 +351,7 @@ impl<F: Fetch, C: CacheClock> JwksVerifier<F, C> {
         now: i64,
         host: Option<&str>,
     ) -> Result<Verified, TokenError> {
+        self.config.expected_for_host(host)?; // T-199: the host first, before the token is read
         let token = precheck(jws)?;
         let key = self.keys.lookup(token.kid()).await?;
         self.config.finish_for_host(token, &key, now, host)

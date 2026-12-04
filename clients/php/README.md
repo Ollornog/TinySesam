@@ -192,6 +192,11 @@ came in, `accountKind` what the account is: a paired service acting as a person 
   application's service account, scope `permissions:register`; it grants nothing); `Permissions::request()` checks a
   manifest without sending it (`ConfigError`), a refusal by TinySesam throws `RegistrationFailed`. `Account::parse`
   carries `permissions`.
+- **One token-mode gate for many tenant hosts** (spec section 3.5, T-199): `Gate::tokenMode(tenants: [...],
+  tokenHosts: ['acme.example.com' => ['issuer' => 'https://acme.example.com', 'audience' => 'acme.example.com'], ...],
+  ...)` instead of `issuer` and `audience`; `tenants` must name exactly the same hosts. The request's host is looked up
+  first (outside the map: `ErrorClass::Tenant`, before the token is read), then the token is checked against that
+  host's pair.
 - **Tenants** (spec section 3.5): `Gate::headerMode(tenants: ['acme.example.com' => 'acme'])` (or `tokenMode(...,
   tenants: [...])`) checks that `Remote-Tenant` / `ts_tenant` is the tenant of the request's `Host` and fills
   `$identity->tenant`; a missing one, another tenant's or a host outside the map is `ErrorClass::Tenant`. Without the

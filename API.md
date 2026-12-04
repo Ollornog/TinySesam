@@ -902,7 +902,7 @@ At or after `exp + leeway`.
 
 `'expired'`
 
-### `GateClient(*, mode: 'str', trusted_proxies: 'Optional[Iterable[str]]' = None, header_names: 'Optional[Mapping[str, str]]' = None, issuer: 'Optional[str]' = None, audience: 'Optional[str]' = None, gate_keys: 'Optional[Iterable[str]]' = None, jwks_url: 'Optional[str]' = None, leeway: 'int' = 0, cookie_name: 'Optional[str]' = None, token_header: 'Optional[str]' = None, tenants: 'Optional[Mapping[str, str]]' = None)` — class
+### `GateClient(*, mode: 'str', trusted_proxies: 'Optional[Iterable[str]]' = None, header_names: 'Optional[Mapping[str, str]]' = None, issuer: 'Optional[str]' = None, audience: 'Optional[str]' = None, gate_keys: 'Optional[Iterable[str]]' = None, jwks_url: 'Optional[str]' = None, leeway: 'int' = 0, cookie_name: 'Optional[str]' = None, token_header: 'Optional[str]' = None, tenants: 'Optional[Mapping[str, str]]' = None, token_hosts: 'Optional[Mapping[str, Mapping[str, str]]]' = None)` — class
 
 Identifies requests in one explicitly chosen mode. Configuration errors raise `ConfigError` at construction.
 
@@ -912,7 +912,7 @@ The identity of one request, or a `GateError`.
 
 ### `GateClient.verify(jws: 'str', *, now: 'Optional[int]' = None, host: 'Any' = None) -> 'tuple[Identity, dict[str, Any]]'`
 
-Token mode: check one gate token without a request; the identity and the claims, or a `GateError`. With a tenant mapping `host` is the request's host (spec §3.5).
+Token mode: check one gate token without a request; the identity and the claims, or a `GateError`. With a tenant mapping `host` is the request's host (spec §3.5); with `token_hosts` it also selects issuer and audience — before the token is read (T-199).
 
 ### `GateError(detail: 'str' = '', *, kid: 'str' = '')` — class
 

@@ -3416,8 +3416,10 @@ except gate_client.UntrustedPeer:
   "beta"})` prüft, dass `Remote-Tenant` / `ts_tenant` der Mandant des `Host` der Anfrage ist, und liefert ihn als
   `identity.tenant`; fehlt er, gehört er einem anderen Mandanten oder steht der Host nicht in der Zuordnung, kommt
   `gate_client.TenantError` (Klasse `tenant`). Ohne Zuordnung werden beide ignoriert, `identity.tenant` ist leer. Der
-  Proxy muss den ursprünglichen `Host` weitergeben (nginx: `proxy_set_header Host $host;`). Im Token-Modus bleiben
-  Aussteller und Zielgruppe einer je Client — ein Client je Mandanten-Host, oder Header-Modus für viele Hosts. Hinter
+  Proxy muss den ursprünglichen `Host` weitergeben (nginx: `proxy_set_header Host $host;`). Im Token-Modus bedient
+  ein Client viele Mandanten-Hosts mit `token_hosts={"acme.example.com": {"issuer": "https://acme.example.com",
+  "audience": "acme.example.com"}, …}` statt `issuer` und `audience` (T-199): dieselben Hosts wie `tenants`; der Host
+  der Anfrage wählt das Paar, bevor das Token gelesen wird, ein Host außerhalb ist `TenantError`. Hinter
   TinySesams Vorlagen liest der Token-Modus `token_header="X-TinySesam-Gate-Token"` (die Vorlagen entfernen das
   Gate-Cookie; Vorgabe bleibt das Cookie).
 - **Freigabe-Bestätigungen**: die Prüfung liegt in `tinysesam.approval_token.verify` (auch ohne FastAPI);

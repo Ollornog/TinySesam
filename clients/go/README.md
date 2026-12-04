@@ -133,6 +133,11 @@ gate, err := tinysesam.New(tinysesam.Config{
   with a map use `VerifyHost(ctx, jws, host)`. The proxy must pass the original `Host` (nginx:
   `proxy_set_header Host $host;`). Token mode behind TinySesam's templates: `TokenHeader: "X-TinySesam-Gate-Token"`
   (they strip the gate cookie; the default stays the cookie).
+- **One token-mode Gate for many tenant hosts** (spec §3.5, T-199): `TokenHosts: map[string]tinysesam.TokenHost{
+  "acme.example.com": {Issuer: "https://acme.example.com", Audience: "acme.example.com"}, …}` instead of `Issuer` and
+  `Audience`, with `Tenants` naming exactly the same hosts (else `New` refuses). `VerifyHost`/`Identify` look up the
+  request's host first — a host outside the map is `ClassTenant` before the token is read — and check the token
+  against that host's issuer and audience.
 
 - Key your own records by `ID` — the only value that survives a rename.
 - `HasRole(role)` compares exactly: no case folding, no Unicode normalization, and `admin` implies no other role.

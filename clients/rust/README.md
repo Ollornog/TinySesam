@@ -154,6 +154,11 @@ how the request came in, `account_kind` what the account is: a paired service ac
   &manifest)` checks a manifest and builds the `PermissionRequest`; with the feature `jwks`,
   `register_permissions(&client, base, app, &manifest, api_key)` sends it (the automation key of the application's
   service account, scope `permissions:register`; it grants nothing). `account::normalize` carries `permissions`.
+- **One token-mode client for many tenant hosts** (spec §3.5, T-199): `TokenConfig::per_host(tenants,
+  TokenHosts::new([("acme.example.com", "https://acme.example.com", "acme.example.com"), …])?)?` — issuer and
+  audience per host instead of one pair; the tenant map must name exactly the same hosts. The `…_for_host` methods
+  look up the host first (outside the map: `TokenError::Tenant`, before the token is read) and check against that
+  host's pair.
 - **Tenants** (spec §3.5): `HeaderMode::trust_proxy().with_tenants(TenantMap::new([("acme.example.com", "acme")])?)`
   and `TokenConfig::with_tenants(…)` check that `Remote-Tenant` / `ts_tenant` is the tenant of the request's host and
   fill `identity.tenant`; a missing one, another tenant's or a host outside the map is `HeaderError::Tenant` /

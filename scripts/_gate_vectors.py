@@ -3890,7 +3890,123 @@ def tenant_vectors(p: Probe) -> dict:
         error="claims",
         attack="unicode-control",
     )
-    return {"tenants": TENANTS, "headers": headers_out, "tokens": tokens_out}
+    return {
+        "tenants": TENANTS,
+        "headers": headers_out,
+        "tokens": tokens_out,
+        "token_hosts_config": TOKEN_HOSTS,
+        "token_hosts": token_host_vectors(sub, ident),
+    }
+
+
+# ---------- token mode with an issuer per host, spec §3.5/§4.4 (T-199) ----------
+
+#: One client for two tenant hosts: each host with the issuer (its tenant's base URL) and audience it expects.
+TOKEN_HOSTS = {
+    "acme.example.com": {"issuer": "https://acme.example.com", "audience": "acme.example.com"},
+    "beta.example.com": {"issuer": "https://beta.example.com", "audience": "beta.example.com"},
+}
+TOKEN_HOST_TENANTS = {"acme.example.com": "acme", "beta.example.com": "beta"}
+
+
+def token_host_vectors(sub: str, ident: dict) -> list:
+    """`token_hosts` replaces `issuer` and `audience`; the host alone selects them — never a claim of the token."""
+    out: list = []
+
+    def tok(tenant: str, *, iss: str, aud: str, jti: str) -> str:
+        return issue("A", sub=sub, claims=dict(ident, tenant=tenant), iss=iss, aud=aud, jti=jti)
+
+    acme = tok("acme", iss="https://acme.example.com", aud="acme.example.com", jti="th-acme")
+    beta = tok("beta", iss="https://beta.example.com", aud="beta.example.com", jti="th-beta")
+
+    def v(vid, reason, jws, *, host, tenant=None, error=None, attack=None):
+        out.append(
+            {
+                "id": vid,
+                "attack": attack,
+                "reason": reason,
+                "input": {
+                    "jws": jws,
+                    "now": NOW + 10,
+                    "leeway": 0,
+                    "token_hosts": TOKEN_HOSTS,
+                    "jwks": jwks("A"),
+                    "host": host,
+                    "tenants": TOKEN_HOST_TENANTS,
+                },
+                "expected": {"ok": False, "error": error} if error else {"ok": True, "tenant": tenant},
+            }
+        )
+
+    v("th-valid-acme", "acme's token on acme's host: its issuer and audience.", acme, host="acme.example.com",
+      tenant="acme")  # fmt: skip
+    v("th-valid-beta", "beta's token on beta's host, the host in another form (case, port, trailing dot).", beta,
+      host="BETA.example.com.:443", tenant="beta")  # fmt: skip
+    v(
+        "th-cross-issuer",
+        "A token for beta's host with beta's audience and tenant, but acme's issuer: refused by the issuer of the host.",
+        tok("beta", iss="https://acme.example.com", aud="beta.example.com", jti="th-cross"),
+        host="beta.example.com",
+        error="issuer",
+        attack="issuer",
+    )
+    v(
+        "th-acme-on-beta",
+        "acme's own token on beta's host: the host's issuer refuses it first.",
+        acme,
+        host="beta.example.com",
+        error="issuer",
+        attack="tenant-other-host",
+    )
+    v(
+        "th-other-audience",
+        "acme's issuer and tenant with beta's audience on acme's host: the audience refuses it.",
+        tok("acme", iss="https://acme.example.com", aud="beta.example.com", jti="th-aud"),
+        host="acme.example.com",
+        error="audience",
+        attack="audience",
+    )
+    v(
+        "th-tenant-mismatch",
+        "acme's issuer and audience but ts_tenant beta: the tenant check refuses it.",
+        tok("beta", iss="https://acme.example.com", aud="acme.example.com", jti="th-tenant"),
+        host="acme.example.com",
+        error="tenant",
+        attack="tenant-other-host",
+    )
+    v(
+        "th-host-unknown",
+        "A host outside the mapping: refused as tenant — the token's claims choose nothing.",
+        acme,
+        host="other.example.com",
+        error="tenant",
+        attack="tenant-other-host",
+    )
+    v(
+        "th-host-unknown-malformed",
+        "A host outside the mapping is refused before the token is checked: even a malformed token gives tenant.",
+        "not.a.token",
+        host="other.example.com",
+        error="tenant",
+        attack="tenant-other-host",
+    )
+    v(
+        "th-host-missing",
+        "No Host at all: refused as tenant.",
+        acme,
+        host=None,
+        error="tenant",
+        attack="tenant-other-host",
+    )
+    v(
+        "th-malformed-known-host",
+        "On a host of the mapping the token's own checks come in their order: a malformed token is malformed.",
+        "not.a.token",
+        host="acme.example.com",
+        error="malformed",
+        attack="segments",
+    )
+    return out
 
 
 def _read(path: str) -> str:

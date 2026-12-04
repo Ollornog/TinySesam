@@ -66,6 +66,10 @@ type Config struct {
 	// Remote-Tenant or ts_tenant is the tenant of r.Host and reports it as Identity.Tenant (else ClassTenant); without
 	// it neither is read. The proxy must pass the original Host (nginx: proxy_set_header Host $host).
 	Tenants map[string]string
+	// TokenHosts (token mode, optional, spec section 3.5, T-199): issuer and audience per host, so one Gate serves
+	// many tenant hosts — instead of Issuer and Audience. It needs Tenants with exactly the same hosts. The request's
+	// host alone selects the entry, before the token is read; a host outside it is refused with ClassTenant.
+	TokenHosts map[string]TokenHost
 
 	// Logger (optional) receives one line per refused request with the error class and, if well-formed, the kid —
 	// never the token, a claim or a header value. Nil logs nothing.
@@ -84,6 +88,7 @@ type Gate struct {
 	cookie      string
 	tokenHeader string
 	tenants     map[string]string
+	tokenHosts  map[string]TokenHost
 	now         func() int64
 
 	log *slog.Logger
@@ -98,7 +103,8 @@ func New(cfg Config) (*Gate, error) {
 	}
 	g.tenants = tenants
 	tokenSettings := cfg.Issuer != "" || cfg.Audience != "" || len(cfg.GateKeys) > 0 || cfg.JWKSURL != "" ||
-		cfg.HTTPClient != nil || cfg.LeewaySeconds != 0 || cfg.CookieName != "" || cfg.TokenHeader != ""
+		cfg.HTTPClient != nil || cfg.LeewaySeconds != 0 || cfg.CookieName != "" || cfg.TokenHeader != "" ||
+		cfg.TokenHosts != nil
 	switch cfg.Mode {
 	case HeaderMode:
 		if tokenSettings {
@@ -125,7 +131,16 @@ func New(cfg Config) (*Gate, error) {
 		if len(cfg.TrustedProxies) > 0 || cfg.HeaderNames != (HeaderNames{}) {
 			return nil, configError("header settings given in token mode")
 		}
-		if cfg.Issuer == "" || cfg.Audience == "" {
+		if cfg.TokenHosts != nil {
+			if cfg.Issuer != "" || cfg.Audience != "" {
+				return nil, configError("TokenHosts replaces Issuer and Audience: set one or the other")
+			}
+			hosts, err := checkTokenHosts(cfg.TokenHosts, tenants)
+			if err != nil {
+				return nil, err
+			}
+			g.tokenHosts = hosts
+		} else if cfg.Issuer == "" || cfg.Audience == "" {
 			return nil, configError("token mode needs Issuer and Audience")
 		}
 		if cfg.LeewaySeconds < 0 || cfg.LeewaySeconds > MaxLeeway {
@@ -301,6 +316,15 @@ func (g *Gate) VerifyHost(ctx context.Context, jws, host string) (*Identity, *Cl
 	if g.mode != TokenMode {
 		return nil, nil, refuse(ClassInternal, "Verify needs token mode")
 	}
+	rules := g.rules
+	if g.tokenHosts != nil {
+		// T-199: the host alone selects issuer and audience, before the token is read.
+		th, ok := g.tokenHosts[RequestHost(host)]
+		if !ok {
+			return nil, nil, refuse(ClassTenant, "the request's host is not in TokenHosts")
+		}
+		rules.issuer, rules.audience = th.Issuer, th.Audience
+	}
 	now := g.now()
 	p, err := parseToken(jws)
 	if err != nil {
@@ -318,7 +342,7 @@ func (g *Gate) VerifyHost(ctx context.Context, jws, host string) (*Identity, *Cl
 			return nil, nil, refuseKid(ClassKid, p.kid, "kid not in the key set")
 		}
 	}
-	c, err := finishToken(p, key, g.rules, now)
+	c, err := finishToken(p, key, rules, now)
 	if err != nil {
 		return nil, nil, err
 	}

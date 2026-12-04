@@ -13,7 +13,7 @@ import { identityFromHeaders } from '../src/identity.ts';
 import { type FetchResult, JwksCache, StaticKeys } from '../src/jwks.ts';
 import { keyId, parseGateKey, parseJwks } from '../src/keys.ts';
 import { registerRequest } from '../src/permissions.ts';
-import { resolveTenants } from '../src/tenant.ts';
+import { resolveTenants, resolveTokenHosts } from '../src/tenant.ts';
 import { parseTopbar } from '../src/topbar.ts';
 import {
   type Json,
@@ -476,8 +476,46 @@ test('tenant vectors', async (t) => {
     });
     await check(`tokens/${v.id}`, async () => (await gate.verify(input.jws, input.host)).identity, v.expected);
   }
+  for (const v of doc.token_hosts as Json[]) {
+    const { input } = v;
+    const keys = new StaticKeys(await parseJwks(JSON.stringify(input.jwks)));
+    const tenants = resolveTenants(input.tenants);
+    const gate = new Gate({
+      mode: 'token',
+      rules: { issuer: '', audience: '', leeway: input.leeway },
+      keys,
+      tenants,
+      tokenHosts: resolveTokenHosts(input.token_hosts, tenants),
+      now: () => input.now,
+    });
+    await check(`token_hosts/${v.id}`, async () => (await gate.verify(input.jws, input.host)).identity, v.expected);
+  }
+  assert.ok((doc.token_hosts as Json[]).length >= 8, 'token_hosts vectors');
   assert.deepEqual(problems, []);
-  t.diagnostic(`${doc.headers.length + doc.tokens.length} tenant vectors`);
+  t.diagnostic(`${doc.headers.length + doc.tokens.length + doc.token_hosts.length} tenant vectors`);
+});
+
+test('tokenHosts: configuration errors (T-199)', async () => {
+  const doc = loadVectors('tenant.json');
+  const hosts = doc.token_hosts_config as Json;
+  const tenants = { 'acme.example.com': 'acme', 'beta.example.com': 'beta' };
+  const jwksUrl = 'https://auth.example.com/auth/gate/jwks.json';
+  await createGate({ mode: 'token', jwksUrl, tenants, tokenHosts: hosts });
+  const bad: Record<string, Json> = {
+    'no tenants': { tokenHosts: hosts },
+    'fewer tenants': { tokenHosts: hosts, tenants: { 'acme.example.com': 'acme' } },
+    'more tenants': { tokenHosts: hosts, tenants: { ...tenants, 'c.example.com': 'c' } },
+    'issuer besides': { tokenHosts: hosts, tenants, issuer: 'https://auth.example.com' },
+    'audience besides': { tokenHosts: hosts, tenants, audience: 'acme.example.com' },
+    empty: { tokenHosts: {}, tenants },
+    'empty issuer': { tokenHosts: { ...hosts, 'acme.example.com': { issuer: '', audience: 'a' } }, tenants },
+    'extra member': { tokenHosts: { ...hosts, 'acme.example.com': { issuer: 'i', audience: 'a', x: 'y' } }, tenants },
+    'same host twice': { tokenHosts: { ...hosts, 'ACME.example.com.': hosts['acme.example.com'] }, tenants },
+  };
+  for (const [what, extra] of Object.entries(bad)) {
+    await assert.rejects(createGate({ mode: 'token', jwksUrl, ...extra } as Json), /configuration/, what);
+  }
+  await assert.rejects(createGate({ mode: 'header', tenants, tokenHosts: hosts } as Json), /configuration/);
 });
 
 test('tenant mapping: configuration errors and the renamed header', async () => {

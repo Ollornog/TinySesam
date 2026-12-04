@@ -13,7 +13,15 @@ import { type Address, type Prefix, parseAddress, parsePrefix, prefixContains } 
 import { type Clock, type FetchFunction, httpFetcher, JwksCache, type KeySource, StaticKeys } from './jwks.ts';
 import { importPublicKey, staticKeySet } from './keys.ts';
 import { isToken } from './strict.ts';
-import { checkTenant, resolveTenants, tenantFromClaim, tenantFromHeaderValues } from './tenant.ts';
+import {
+  checkTenant,
+  resolveTenants,
+  resolveTokenHosts,
+  selectTokenHost,
+  type TokenHost,
+  tenantFromClaim,
+  tenantFromHeaderValues,
+} from './tenant.ts';
 import { type Claims, finishToken, identityFromClaims, MAX_LEEWAY, parseToken, type TokenRules } from './token.ts';
 
 /** The default name of the gate cookie (TinySesam's gate_cookie_name). */
@@ -44,13 +52,19 @@ export interface HeaderModeConfig {
 /** Token mode: verify the gate token itself and ignore every Remote-* header. */
 export interface TokenModeConfig {
   readonly mode: 'token';
-  /** TinySesam's base_url without a trailing slash, exactly. Required. */
-  readonly issuer: string;
+  /** TinySesam's base_url without a trailing slash, exactly. Required unless `tokenHosts` is given. */
+  readonly issuer?: string;
   /**
    * The exact string the proxy names in audience_whitelist, including `|roles=...` when the route requires roles.
-   * Never derived from the request. Required.
+   * Never derived from the request. Required unless `tokenHosts` is given.
    */
-  readonly audience: string;
+  readonly audience?: string;
+  /**
+   * Issuer and audience per host instead of one pair (spec section 3.5, T-199): one gate for many tenant hosts. Needs
+   * `tenants` with exactly the same hosts; the request's Host alone selects the entry, before the token is read, and a
+   * host outside it is refused with `tenant`.
+   */
+  readonly tokenHosts?: Readonly<Record<string, TokenHost>>;
   /** Fixed public keys, each the output of `tinysesam gate-key` (standard Base64). */
   readonly gateKeys?: readonly string[];
   /**
@@ -105,6 +119,7 @@ const TOKEN_KEYS = new Set([
   'cookieName',
   'tokenHeader',
   'tenants',
+  'tokenHosts',
   'logger',
 ]);
 
@@ -160,6 +175,7 @@ export class Gate {
   readonly #cookie: string;
   readonly #tokenHeader: string;
   readonly #tenants: ReadonlyMap<string, string> | null;
+  readonly #tokenHosts: ReadonlyMap<string, TokenHost> | null;
   readonly #logger: RefusalLogger | undefined;
   readonly #now: Clock;
 
@@ -173,6 +189,7 @@ export class Gate {
     cookie?: string;
     tokenHeader?: string;
     tenants?: ReadonlyMap<string, string> | null;
+    tokenHosts?: ReadonlyMap<string, TokenHost> | null;
     logger?: RefusalLogger | undefined;
     now?: Clock;
   }) {
@@ -184,6 +201,7 @@ export class Gate {
     this.#cookie = parts.cookie ?? DEFAULT_GATE_COOKIE;
     this.#tokenHeader = parts.tokenHeader ?? '';
     this.#tenants = parts.tenants ?? null;
+    this.#tokenHosts = parts.tokenHosts ?? null;
     this.#logger = parts.logger;
     this.#now = parts.now ?? (() => Math.floor(Date.now() / 1000));
     Object.freeze(this);
@@ -234,10 +252,16 @@ export class Gate {
       if (this.#rules === null || this.#keys === null) {
         throw new GateError('internal', 'verify needs token mode');
       }
+      let rules = this.#rules;
+      if (this.#tokenHosts !== null) {
+        // T-199: the host alone selects issuer and audience, before the token is read.
+        const { issuer, audience } = selectTokenHost(host, this.#tokenHosts);
+        rules = { ...rules, issuer, audience };
+      }
       const now = this.#now();
       const token = parseToken(jws);
       const key = await this.#keys.lookup(token.kid);
-      const claims = await finishToken(token, key, this.#rules, now);
+      const claims = await finishToken(token, key, rules, now);
       const identity = identityFromClaims(claims);
       if (this.#tenants === null) {
         return { identity, claims };
@@ -346,8 +370,17 @@ export async function createGate(config: GateConfig): Promise<Gate> {
     throw new ConfigError('mode must be "header" or "token"');
   }
   checkKeys(config, TOKEN_KEYS, 'token');
-  const { issuer, audience } = config;
-  if (typeof issuer !== 'string' || issuer === '' || typeof audience !== 'string' || audience === '') {
+  const tenants = resolveTenants(config.tenants);
+  let tokenHosts: ReadonlyMap<string, TokenHost> | null = null;
+  let { issuer, audience } = config;
+  if (config.tokenHosts !== undefined) {
+    if (issuer !== undefined || audience !== undefined) {
+      throw new ConfigError('tokenHosts replaces issuer and audience: set one or the other');
+    }
+    tokenHosts = resolveTokenHosts(config.tokenHosts, tenants);
+    issuer = '';
+    audience = '';
+  } else if (typeof issuer !== 'string' || issuer === '' || typeof audience !== 'string' || audience === '') {
     throw new ConfigError('token mode needs issuer and audience');
   }
   const leeway = config.leewaySeconds ?? 0;
@@ -396,6 +429,6 @@ export async function createGate(config: GateConfig): Promise<Gate> {
   } else {
     throw new ConfigError('token mode needs gateKeys or jwksUrl');
   }
-  const tenants = resolveTenants(config.tenants);
-  return new Gate({ mode: 'token', rules: { issuer, audience, leeway }, keys, cookie, tokenHeader, tenants, logger });
+  const rules = { issuer: issuer as string, audience: audience as string, leeway };
+  return new Gate({ mode: 'token', rules, keys, cookie, tokenHeader, tenants, tokenHosts, logger });
 }
