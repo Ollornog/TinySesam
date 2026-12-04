@@ -4,6 +4,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.36.0] — 2026-12-04
+
+**No breaking change, no schema change.** A 0.35.0 database opens as it is. **Who needs it:** anyone who installs
+TinySesam with pip — since 2026-12-04 a fresh installation of 0.35.0 pulls `opentelemetry-api` 1.46.0, with which
+FastAPI 0.165.x fails on every request; 0.36.0 excludes that version (and keeps at least 1.45.2). The container
+images were not affected (their lock lists pin 1.45.3). New besides: the holder's account page shows locks and role
+changes made to the account, and approval requests accept an `Idempotency-Key`.
+
 ### Added
 - **The holder sees locks and role changes made to the account** (T-256): "Recent activity" on the account page and
   `own_events` now also list what another account did to this one — a lock, an unlock, a role change, a password or
