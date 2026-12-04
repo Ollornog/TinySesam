@@ -29,6 +29,39 @@ for cand in .venv/bin/python "${common%/.git}/.venv/bin/python" "${VIRTUAL_ENV:+
     fi
 done
 
+# 0. ruff at the pinned version when none is on PATH (T-248). The kit's stage runs `ruff check` and `ruff format --check`
+#    on the changed Python files only with a `ruff` on PATH; without one it gives a note and the push goes on — in S7 a
+#    file that was not formatted went out that way (#607). This builds the version of the CI job `lint`
+#    (.github/lint/requirements.txt, hashes) once into the cache scripts/check.sh uses and runs it on the changed Python
+#    files. With a ruff on PATH the kit's stage runs it; in the sprint lane of the PR CI the job `lint` does.
+if [[ -z "${PREPUSH_SPRINT_BASIS:-}" ]] && ! command -v ruff >/dev/null 2>&1; then
+    pyf=()
+    while IFS= read -r -d '' f; do
+        [[ -f "$f" && ! -L "$f" ]] && pyf+=("$f")
+    done < <(git diff -z --name-only --no-renames --diff-filter=d "$basis" HEAD -- '*.py')
+    ruff_version="$(sed -n 's/^ruff==\([0-9][0-9.]*\) .*/\1/p' .github/lint/requirements.txt)"
+    ruff_env="${XDG_CACHE_HOME:-$HOME/.cache}/tinysesam-ruff/$ruff_version"
+    if [[ ${#pyf[@]} -gt 0 && -n "$ruff_version" && ! -x "$ruff_env/bin/ruff" ]]; then
+        echo "  ruff: none on PATH — installing ruff $ruff_version (.github/lint/requirements.txt, hashes) into the cache once"
+        rm -rf "$ruff_env"
+        if ! { "${py:-python3}" -m venv "$ruff_env" >/dev/null 2>&1 \
+               && "$ruff_env/bin/pip" install -q --require-hashes --no-deps -r .github/lint/requirements.txt >/dev/null 2>&1; }; then
+            rm -rf "$ruff_env"
+        fi
+    fi
+    if [[ ${#pyf[@]} -eq 0 ]]; then
+        :
+    elif [[ -x "$ruff_env/bin/ruff" ]]; then
+        echo "  ruff $ruff_version (pinned, none on PATH): ${#pyf[@]} changed Python file(s)"
+        RUFF_CACHE_DIR="$ruff_env/cache" "$ruff_env/bin/ruff" check "${pyf[@]}" \
+            || { echo "  ruff check is red" >&2; exit 1; }
+        RUFF_CACHE_DIR="$ruff_env/cache" "$ruff_env/bin/ruff" format --check "${pyf[@]}" \
+            || { echo "  ruff format --check is red (run: $ruff_env/bin/ruff format <file>)" >&2; exit 1; }
+    else
+        echo "  ruff: NOT checked here (the pinned ruff ${ruff_version:-?} does not install: no network?) — the CI job lint runs it" >&2
+    fi
+fi
+
 # 1. Python gate client: vectors (spec/vectors against the client and the generators), HTTP and middleware.
 if grep -qE '^(spec/|scripts/_(gate|approval)_vectors\.py$|tinysesam/(gate_client|_gate_base|_gate_views|_gate_permissions)\.py$)' <<<"$changed"; then
     echo "  python gate client: spec/ or the client changed — its vector and HTTP suites"
