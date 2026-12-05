@@ -88,35 +88,22 @@ def cmd_index(args) -> int:
         "",
     ]
 
+    # WHY the index lists milestones only, without counters (kit 0.86.0, S9 @350ffa): the file is committed, and a
+    # list of every task plus "n/m erledigt" changes in EVERY pull request that touches the backlog. Two open
+    # pull requests then conflict on it after the first merge, and neither update-branch nor a rebase regenerates it
+    # (TinySesam #587 red; in S5 every PR was handwork). Milestones change rarely, so the file stays stable; the
+    # per-task view is `scripts/_backlog.py list`, and the files themselves are the truth.
     if ms:
         zeilen += ["## Meilensteine", ""]
         for m in ms:
-            aufgaben = [e for e in eintraege if e.get("milestone") == m.get("id")]
-            fertig = [e for e in aufgaben if e.get("status") == "erledigt"]
-            # „erledigt" nur anhängen, wenn es überhaupt Aufgaben gibt. Sonst stand in
-            # jedem frischen Repo „☐ M-1 Titel — — erledigt": Kästchen und Text
-            # widersprachen sich (gefunden 2026-09-19).
-            quote = f"{len(fertig)}/{len(aufgaben)} erledigt" if aufgaben else "noch keine Aufgaben"
             s = SYMBOL.get(str(m.get("status")), "?")
-            zeilen.append(f"* {s} **[{m.get('id')}]({os.path.basename(m['_datei'])})** "
-                          f"{m.get('title')} — {quote}")
+            zeilen.append(f"* {s} **[{m.get('id')}]({os.path.basename(m['_datei'])})** {m.get('title')}")
         zeilen.append("")
-
-    for typ, titel in (("Task", "Aufgaben"), ("Bug", "Fehler"), ("Decision", "Entscheidungen (ADR)")):
-        gruppe = [e for e in eintraege if e.get("type") == typ]
-        if not gruppe:
-            continue
-        zeilen += [f"## {titel}", ""]
-        for e in gruppe:
-            s = SYMBOL.get(str(e.get("status")), "?")
-            zusatz = ""
-            if e.get("milestone"):
-                zusatz += f" · {e['milestone']}"
-            if e.get("superseded_by"):
-                zusatz += f" · abgelöst durch {e['superseded_by']}"
-            zeilen.append(f"* {s} **[{e.get('id')}]({os.path.basename(e['_datei'])})** "
-                          f"{e.get('title')}{zusatz}")
-        zeilen.append("")
+    zeilen += [
+        ("Aufgaben, Fehler und Entscheidungen: die Einzeldateien hier, oder "
+         "`python3 scripts/_backlog.py list --alle`."),
+        "",
+    ]
 
     ziel = os.path.join(args.root, bl.BACKLOG_DIR, "README.md")
     inhalt = "\n".join(zeilen).rstrip() + "\n"

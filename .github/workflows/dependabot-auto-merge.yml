@@ -65,7 +65,7 @@
 #     löschen), und am Kopf muss JEDE genannte Datei den Hash aus der SHA256SUMS des Release <tag> tragen (`*` = alle
 #     Dateien der SHA256SUMS und sie selbst) — auch, wenn der PR sie nicht anfasst: Abbild und Anhänge aus demselben
 #     Release. Jede andere Datei außerhalb der Compose bleibt von Hand.
-#     Inventar-Pins (since 0.83.0, FleetCommander #1273/#1274): `PIN_ZEILEN` (space separated `<file>=<key>`) lets a pin PR
+#     Inventar-Pins (since 0.83.0): `PIN_ZEILEN` (space separated `<file>=<key>`) lets a pin PR
 #     also modify such a file when every changed line is the top-level `<key>: <40 hex>` of a listed key, each key removed
 #     and added exactly once; `PIN_FRAGMENTE` (a folder) then also allows an added `<folder>/<name>.md`. Nothing else in
 #     those files; without compose lines the break check is skipped (a commit SHA has no release).
@@ -106,7 +106,7 @@
 # `gh workflow run dependabot-auto-merge.yml -f rebuild=true`.
 # DRAFTS (since 0.65.0): a draft is a hold by a human (PO 2026-11-23: risky majors are held back as drafts) — for EVERY
 # kind of PR, not only docs. Up to 0.64 only the docs PR checked it; a pin PR set to draft before `entscheiden` ran was
-# merged anyway, and `gh pr merge` ended red ("Pull Request is still a draft", FleetCommander #1080). And a PR that
+# merged anyway, and `gh pr merge` ended red ("Pull Request is still a draft"). And a PR that
 # leaves the draft state started no CI run, so no `workflow_run` came, and it waited up to six hours for the scheduled
 # run. Now `pull_request` with `ready_for_review` (only that type) checks its head at once — no checkout; `entscheiden`
 # verifies everything per API as always. Not `pull_request_target`: repos forbid it for this workflow (TinySesam,
@@ -124,7 +124,7 @@
 # runs from the first sighting. Until then `entscheiden` ends with `warten` and `ausfuehren` sets the label
 # `waiting-period` (ci-wache counts a lying PR with it from the end of the wait); the six-hour run merges it after.
 # Docker Hub images keep Dependabot's own cooldown. Unreadable first sighting: comment, by hand.
-# FIRST SIGHTING ACROSS PRs (since 0.82.0, FleetCommander #1244 → #1257 → #1262): Dependabot replaces a group PR as soon
+# FIRST SIGHTING ACROSS PRs (since 0.82.0, observed in one repo): Dependabot replaces a group PR as soon
 # as a new update falls into the group, and the newest commit of the new PR started the wait again — the group never
 # merged, and while it lay Dependabot treated the group as handled (no PR for its other updates either). Now the clock
 # hangs on the image (name, tag and digest), not on the PR: while the own wait is not over, one GraphQL search reads
@@ -146,7 +146,7 @@
 # run), a `Claude-Session:` line in a public repo. If GitHub refuses the fast-forward (base moved, branch protection,
 # ruleset), `ausfuehren` squashes as before. The head branch is deleted only after GitHub shows the PR as merged
 # (`nachsehen` reads, `aufraeumen` deletes) — deleting it earlier would close the PR unmerged.
-# BREAKING RELEASES IN PIN PRS (since 0.69.0, FleetCommander #1144): the pin of TinySesam v0.30.0 → v0.31.0, a release
+# BREAKING RELEASES IN PIN PRS (since 0.69.0, observed in one repo): the pin of TinySesam v0.30.0 → v0.31.0, a release
 # that broke the fleet's API keys, was merged at once — a watcher looked for the PR by its title and missed it. Rule (PO
 # 2026-11-23): risky majors are held back as drafts and rolled out with a human. Only for pin PRs of the app; Dependabot
 # still merges majors (PO 2026-10-11). `entscheiden` reads the old and new tag of every pin line of the diff (base →
@@ -840,7 +840,7 @@ jobs:
           [ "$(jq -r '.head.repo.full_name == .base.repo.full_name' <<<"$J")" = "true" ] || { echo "Fork — Abbruch"; exit 1; }
           [ "$(jq -r '.state' <<<"$J")" = "open" ] || { ausgabe nichts "PR nicht offen"; exit 0; }
           [ "$(jq -r '.head.sha' <<<"$J")" = "$HEAD_SHA" ] || { ausgabe nichts "Kopf seit dem Lauf bewegt"; exit 0; }
-          # A draft is a hold by a human, for every kind of PR (since 0.65.0; up to 0.64 only docs, FleetCommander #1080).
+          # A draft is a hold by a human, for every kind of PR (since 0.65.0; up to 0.64 only docs).
           [ "$(jq -r '.draft' <<<"$J")" = "false" ] || { ausgabe nichts "Entwurf — kein Auto-Merge"; exit 0; }
           # Ein Kommentar je Grund genügt — der Workflow läuft je PR mehrmals.
           schon_gesagt() {

@@ -13,7 +13,6 @@ so passt derselbe Code in ein `assert not pruefe_...(...)` wie in ein sammelndes
 from __future__ import annotations
 
 import ast
-import functools
 import glob
 import hashlib
 import json
@@ -30,6 +29,25 @@ _HOST_RE = re.compile(
     r"(?<![\w.@/:-])[a-z0-9][a-z0-9-]{1,40}(?:\.[a-z0-9-]{2,40})*"
     r"\.(?:com|net|org|de|at|ch|eu|io|ai|dev|app|info|co|me|tv|xyz)(?![\w-])",
     re.IGNORECASE)
+
+# Translation lookups right before a quoted key: `t("…")`, `h.t(r, "…")`, `i18n.t('…')`, `$t('…')`, `_("…")`,
+# `gettext("…")`, `t['…']`, Go templates `{{ t "…" }}`, `data-i18n="…"`. At most one plain argument (request,
+# language) may come before the key.
+_I18N_DAVOR = re.compile(
+    r"(?:(?:^|[^\w$])(?:\$?t|tr|T|_|gettext|translate|(?:\w+\.)+t)\(\s*(?:[\w.]+\s*,\s*)?"
+    r"|\b(?:t|tr|i18n|msgs?|messages|strings|texts?)\[\s*"
+    r"|\{\{-?\s*(?:t|T|tr|i18n)\s+"
+    r"|\bdata-i18n(?:-[\w-]+)?\s*=\s*)['\"`]$")
+_I18N_FUNKTIONEN = frozenset({"t", "tr", "T", "_", "gettext", "translate"})
+# A translation CATALOG by path: a folder or file stem like `i18n`, `locales`, `lang`, `translations`.
+_KATALOG_PFAD = re.compile(r"(?:^|/)(?:i18n|l10n|locales?|langs?|translations?|messages|strings)(?:/|\.[a-z]+$)",
+                           re.IGNORECASE)
+# Source files with C-like strings and comments: here a dotted name OUTSIDE a string literal and outside a
+# comment is code (`btn.dataset.ai`, Rust `self.dev`), never a hostname — a hostname in code always sits in a
+# string or comment. NOT in the list: files that mix markup into code (`.php`/`.blade.php`, `.jsx`/`.tsx`,
+# `.vue`, `.svelte`) — their HTML text is outside any quote, and a host there must stay red.
+_C_ARTIG = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".go", ".rs", ".java", ".kt", ".kts",
+            ".swift", ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".dart", ".scala")
 
 
 # ---------------------------------------------------------------------------
@@ -62,33 +80,15 @@ def getrackte_dateien(root: str) -> list[str]:
 # `/.github export-ignore` fehlte dadurch `.github/`, und fünf Workflow-Prüfungen lasen NULL Dateien und waren grün. Dieselbe
 # Falle hatte `ci-local` am 2026-09-21 schon einmal, und es gibt sie überall, wo jemand eine
 # Dateiliste anders baut als gedacht.
-GESEHEN: dict[str, list[int]] = {}       # Prüfung → Fallzahl je Aufruf, in diesem Prozess
-LEER_IST_AUSSAGE: set[str] = set()       # Prüfungen, bei denen „null Fälle" eine WAHRE Aussage ist
-_LAUFEND: list[list] = []                # Stapel [Name, Zähler] der gerade laufenden Prüfungen
-
-
-def zaehle_fall(n: int = 1) -> None:
-    """Der laufenden Prüfung `n` angesehene Fälle gutschreiben (außerhalb einer Prüfung: nichts)."""
-    if _LAUFEND:
-        _LAUFEND[-1][1] += n
-
-
-def mit_fallzahl(name: str, fn):
-    """Hülle um eine Prüfung: legt je Aufruf die Fallzahl in `GESEHEN` ab.
-
-    Die Rückgabe bleibt unverändert, die Prüfung bleibt also in `assert not …` wie in
-    `r.check(…)` verwendbar. Verschachtelte Prüfungen zählen je für sich.
-    """
-    @functools.wraps(fn)
-    def huelle(*args, **kwargs):
-        _LAUFEND.append([name, 0])
-        try:
-            return fn(*args, **kwargs)
-        finally:
-            _, n = _LAUFEND.pop()
-            GESEHEN.setdefault(name, []).append(n)
-    huelle.__fallzahl__ = name
-    return huelle
+try:
+    from .faelle import GESEHEN, LEER_IST_AUSSAGE, mit_fallzahl, zaehle_fall  # noqa: F401 — dasselbe Objekt
+except ImportError:  # pragma: no cover — nur beim Laden ohne Paket
+    import importlib.util as _iu
+    _spec = _iu.spec_from_file_location("_kit_faelle_fuer_hygiene", os.path.join(os.path.dirname(os.path.abspath(__file__)), "faelle.py"))
+    _faelle = _iu.module_from_spec(_spec)
+    _spec.loader.exec_module(_faelle)
+    GESEHEN, LEER_IST_AUSSAGE = _faelle.GESEHEN, _faelle.LEER_IST_AUSSAGE
+    mit_fallzahl, zaehle_fall = _faelle.mit_fallzahl, _faelle.zaehle_fall
 
 
 def _lies(root: str, rel: str) -> str | None:
@@ -233,7 +233,29 @@ def pruefe_private_infrastruktur(root: str, dateien: list[str], policy: dict,
                     continue
                 if hashlib.sha256(eltern.encode()).hexdigest()[:16] in eigene:
                     treffer.append(f"{rel}:{n}: Dienst-Subdomain unter eigener Domain")
+    # Since kit 0.90.0, public repos only: the names of private projects, hosts and runners (kept as checksums in
+    # `manifest.py`) stand in none of the repo's OWN files either, not only in the kit files (cause: tests, workflows,
+    # CHANGELOG and backlog of public repos named them, repokit #e4e8bc). A repo counts as public when no workflow
+    # runs on `self-hosted`; lock files are skipped and the one ambiguous noun needs a capital (see `manifest.neutral_befunde`).
+    mf = _manifest_modul()
+    if mf.oeffentlich(root):
+        treffer.extend(f"{b.split(': ', 1)[0]}: verbotener Projektname"
+                       for b in mf.neutral_befunde(root, list(dateien), eigen=True))
     return treffer
+
+
+def _manifest_modul():
+    """`manifest.py` next to this file, however this file was loaded (package or by path)."""
+    try:
+        from . import manifest as mf
+        return mf
+    except ImportError:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "_kit_manifest_fuer_hygiene", os.path.join(os.path.dirname(os.path.abspath(__file__)), "manifest.py"))
+        mf = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mf)
+        return mf
 
 
 def _geheimnis_regeln(policy: dict):
@@ -928,7 +950,7 @@ def _worker_in_python(root: str, rel: str) -> list[str]:
 def pruefe_parallel_worker(root: str, dateien: list[str]) -> list[str]:
     """Worker-Zahl einer parallelen Suite kommt aus `CI_KERNE`, nie aus einer Erkennung.
 
-    Vertrag seit 2026-10-01 (Konzept „Tests parallel“ auf dem Tower): Der Runner setzt `CI_KERNE`
+    Vertrag seit 2026-10-01 (Konzept „Tests parallel“): Der Runner setzt `CI_KERNE`
     aus seiner CPU-Quote bzw. Speichergrenze. Eine Erkennung im Repo sieht je nach Werkzeug die
     Quote (nproc: 2) oder alle Host-Kerne (getconf/Python/PHP: 12) — gemessen im selben Container.
     Mehrere Runner einer Maschine erdrücken sich dann gegenseitig. Also:
@@ -2093,7 +2115,7 @@ def pruefe_audit_workflow(root: str, dateien: list[str],
     WARUM (M6-Härtungs-Backlog): Dependabot meldet zwar repo-weit, aber eine Meldung ist
     kein Tor — ein PR mit einer verwundbaren Auflösung würde grün. Das Tor liegt in jedem Repo
     etwas anders — als eigener Workflow `audit.yml` (C22, FlyingCerts) ODER als Job `audit` in
-    `ci.yml` (FleetCommander) — und ob es *scharf* ist, hing bis hierher an der Aufmerksamkeit.
+    `ci.yml` — und ob es *scharf* ist, hing bis hierher an der Aufmerksamkeit.
     Diese Prüfung macht die Zusagen des Tors mechanisch nachprüfbar, damit B1 nicht an der
     Erinnerung hängt. Vorlagen: C22 (Python, `pip-audit`), FlyingCerts (Go, `govulncheck`).
 
@@ -2130,7 +2152,7 @@ def pruefe_audit_workflow(root: str, dateien: list[str],
        Abhängigkeiten erst auf (`uv pip compile`, `pip-compile`, `go list`), muss ein leeres
        Ergebnis rot werden — sonst prüfte der Lauf nichts. Heuristik (so ehrlich benannt wie
        gemessen): ein `exit 1` zusammen mit einer Zählung (`-gt 0`/`wc -l`/`grep -c`). Auditiert
-       der Träger dagegen **fertige Lockfiles** direkt (FleetCommander: `pip-audit -r
+       der Träger dagegen **fertige Lockfiles** direkt (a Python repo: `pip-audit -r
        requirements.txt`), gibt es keinen Auflösungsschritt, der leer sein könnte — dann ist der
        Wächter weder nötig noch gefordert. Die Heuristik erkennt die Bauform der Vorlagen, nicht
        jede denkbare.
@@ -2283,10 +2305,84 @@ def _ist_code_kette(text: str, treffer) -> bool:
                  r"|@(?:extends|include\w*|component|each|livewire|section|yield)"
                  r"|\b[A-Z]\w*::\w+|->(?:name|prefix|view))\(\s*['\"]$", davor_zeile):
         return True
+    # Translation lookups (since 0.87.0): an i18n key is a dotted name whose last part may happen to be a
+    # TLD (`day.error.info`, `tab.ai`, `grp.app`). Found in three repos (Go `h.t(r, "…")`, Jinja `t['…']`).
+    # Only the CALL/LOOKUP form counts, so a host passed to any other function stays red.
+    if _I18N_DAVOR.search(davor_zeile):
+        return True
     return bool(re.match(r"\.[A-Za-z_]\w*\s*[(=]", rest))
 
 
-def _host_kandidaten(inhalt: str, ist_python: bool) -> set[str]:
+def _code_maske(inhalt: str) -> bytearray:
+    """1 for every character that is plain CODE (outside strings and comments), else 0.
+
+    A small scanner for C-like sources, not a parser. Every doubt falls to 0 (= checked like text): a quote
+    inside a regex literal or a Rust lifetime (`'a`) opens a "string" up to the end of the line, so the rest
+    of that line is still checked. `'`/`"` strings end at a newline; backtick strings span lines (JS template
+    literals, Go raw strings).
+    ⚠️ NAMED LIMIT: a Rust raw string with an inner quote (`r#"a "b" c"#`) ends early for the scanner; a host
+    after the inner quote would count as code.
+    """
+    maske = bytearray(len(inhalt))
+    i, n, zustand = 0, len(inhalt), ""
+    while i < n:
+        c = inhalt[i]
+        if zustand == "":
+            if c == "/" and inhalt.startswith("//", i):
+                zustand = "z"
+            elif c == "/" and inhalt.startswith("/*", i):
+                zustand, i = "b", i + 1
+            elif c in "'\"`":
+                zustand = c
+            else:
+                maske[i] = 1
+        elif zustand == "z":
+            if c == "\n":
+                zustand = ""
+        elif zustand == "b":
+            if c == "*" and inhalt.startswith("*/", i):
+                zustand, i = "", i + 1
+        else:  # inside a string
+            if c == "\\":
+                i += 1
+            elif c == zustand or c == "\n" and zustand != "`":
+                zustand = ""
+        i += 1
+    return maske
+
+
+def katalog_schluessel(root: str, dateien: list[str], policy: dict) -> frozenset[str]:
+    """Keys of the repo's translation catalogs (JSON/YAML/TOML/PO files and Python dicts under a catalog path).
+
+    Kit 0.87.0: a template may name a key without any lookup in front of it — Jinja
+    `{% for id, key in [('ai', 'tab.ai')] %}` in a real repo. The key is known from the catalog, so it counts
+    as a key wherever it appears. Only KEYS are collected, never values: a catalog value may be a real host
+    (`"footer.contact": "<customer>.at"`) and stays red.
+    """
+    schluessel: set[str] = set()
+    for rel, inhalt in _texte(root, dateien, policy):
+        if not _KATALOG_PFAD.search(rel):
+            continue
+        if rel.endswith(".py"):
+            try:
+                baum = ast.parse(inhalt)
+            except SyntaxError:
+                continue
+            for k in ast.walk(baum):
+                if isinstance(k, ast.Dict):
+                    schluessel |= {kk.value for kk in k.keys
+                                   if isinstance(kk, ast.Constant) and isinstance(kk.value, str)}
+        elif rel.endswith(".json"):
+            schluessel |= set(re.findall(r'"([^"\\\n]+)"\s*:', inhalt))
+        elif rel.endswith((".yaml", ".yml", ".toml")):
+            schluessel |= set(re.findall(r"^\s*[\"']?([\w.-]+)[\"']?\s*[:=]", inhalt, re.M))
+        elif rel.endswith((".po", ".pot")):
+            schluessel |= set(re.findall(r'^msgid\s+"([^"]+)"', inhalt, re.M))
+    return frozenset(schluessel)
+
+
+def _host_kandidaten(inhalt: str, ist_python: bool, rel: str = "",
+                     schluessel: frozenset[str] = frozenset()) -> set[str]:
     """Hostnamen-Kandidaten aus einem Dateiinhalt — Code-Konstrukte bleiben draussen.
 
     ZWEI SCHRITTE, nicht einer. Der AST grenzt bei Python die **Menge** ein (nur
@@ -2298,9 +2394,11 @@ def _host_kandidaten(inhalt: str, ist_python: bool) -> set[str]:
     Python-String. Der erste Entwurf verliess sich allein auf den AST und meldete es
     als Host — die Fassung ohne Formprüfung war also genau so falsch wie eine ohne AST.
     """
-    def aus_text(text: str) -> set[str]:
+    def aus_text(text: str, maske: bytearray | None = None) -> set[str]:
         return {m.group(0) for m in _HOST_RE.finditer(text)
-                if not _ist_code_kette(text, m)}
+                if not _ist_code_kette(text, m)
+                and not (maske is not None and maske[m.start()])
+                and m.group(0) not in schluessel}
 
     if ist_python:
         try:
@@ -2314,22 +2412,31 @@ def _host_kandidaten(inhalt: str, ist_python: bool) -> set[str]:
         # ⚠️ Nur die Schluessel, nicht das ganze dict: der echte Fund, der diese Pruefung
         # ausgeloest hat, war ein dict-WERT (`{"domains": "<kunde>.at"}`). Wer dict-Literale
         # pauschal ueberspringt, verdeckt genau den Fall, fuer den sie gebaut wurde.
-        schluessel = set()
+        dict_schluessel = set()
         for k in ast.walk(baum):
             if isinstance(k, ast.Dict):
                 for kk in k.keys:
                     if isinstance(kk, ast.Constant) and isinstance(kk.value, str):
-                        schluessel.add(kk.value)
+                        dict_schluessel.add(kk.value)
+            # First argument of a translation call (`t("tab.ai")`, `_("…")`, `self.t("…")`), since 0.87.0.
+            elif isinstance(k, ast.Call) and k.args:
+                name = getattr(k.func, "id", None) or getattr(k.func, "attr", None)
+                erstes = k.args[0]
+                if name in _I18N_FUNKTIONEN and isinstance(erstes, ast.Constant) \
+                        and isinstance(erstes.value, str):
+                    dict_schluessel.add(erstes.value)
         roh: set[str] = set()
         for k in ast.walk(baum):
             if isinstance(k, ast.Constant) and isinstance(k.value, str):
-                if k.value in schluessel:
+                if k.value in dict_schluessel:
                     continue
                 roh |= aus_text(k.value)
         for zeile in zeilen_wie_grep(inhalt):
             if "#" in zeile:
                 roh |= aus_text(zeile.split("#", 1)[1])
         return roh
+    if rel.endswith(_C_ARTIG):
+        return aus_text(inhalt, _code_maske(inhalt))
     return aus_text(inhalt)
 
 def pruefe_blanke_adressen(root: str, dateien: list[str], policy: dict,
@@ -2366,11 +2473,12 @@ def pruefe_blanke_adressen(root: str, dateien: list[str], policy: dict,
     erlaubt = re.compile(r"(?:^|\.)(?:" + "|".join(erlaubt_liste) + r")$", re.IGNORECASE)
     gesegnet = {h.lower() for h in (grundstock or [])}
 
+    schluessel = katalog_schluessel(root, dateien, policy)
     treffer = []
     for rel, inhalt in _texte(root, dateien, policy):
         if _ist_generiert(rel, policy) or _ist_belegstelle(rel, belegstellen):
             continue
-        for host in sorted(_host_kandidaten(inhalt, rel.endswith(".py"))):
+        for host in sorted(_host_kandidaten(inhalt, rel.endswith(".py"), rel, schluessel)):
             klein = host.lower()
             if klein in gesegnet or erlaubt.search(host):
                 continue
@@ -3440,8 +3548,8 @@ def _nur_text_in_workflows(root: str) -> list[str]:
 def pruefe_nur_text(root: str) -> list[str]:
     """Text-Schnellweg (seit 0.35.0): verdrahtet, und die Erlaubnisliste wird nur VERENGT.
 
-    WARUM (PO 2026-10-15, Tower-Kontext ci-policy „Text- und Doku-Änderungen: nur ihr eigener Test“): Ein reiner
-    `BACKLOG.md`-PR kostete im FleetCommander ~25 min ci-local und ~1 h CI. Ändert ein PR nur Text, fährt die Pipeline
+    WARUM (2026-10-15, CI policy „Text- und Doku-Änderungen: nur ihr eigener Test“): Ein reiner
+    `BACKLOG.md`-PR kostete in einem Repo ~25 min ci-local und ~1 h CI. Ändert ein PR nur Text, fährt die Pipeline
     nur die Prüfungen, die Text betreffen — „eine Linie für alle Repos“: Die Entscheidung lebt EINMAL im Kit
     (`scripts/_nur_text.sh`, Standard-Erlaubnisliste darin), nicht als Eigenbau je Repo.
 

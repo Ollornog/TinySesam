@@ -30,6 +30,6 @@ came in, not what the account is), wants its own entries in TinySesam's account 
 
 ## Open
 
-- The FleetCommander role `caddy` follows after the release (strip `Remote-Kind`, `ts_kind` in `meta_claims`, fast path
+- The fleet's `caddy` role follows after the release (strip `Remote-Kind`, `ts_kind` in `meta_claims`, fast path
   `header_up Remote-Kind {http.auth.user.ts_kind}`); only then do applications switch to clients after spec v2.
 - PHP client (T-83) directly against spec v2.
