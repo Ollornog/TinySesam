@@ -5,11 +5,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Security
-- **Image scan: time-boxed exceptions for the OpenSSL findings until the bases carry the fix** (`.grype.yaml`): nine High
-  findings in `libssl3t64` 3.5.9 (gateway image, fixed in Debian 3.5.10) and the same OpenSSL findings plus one in busybox
-  in the Caddy image (Alpine packages), 22 rules, each `until 2026-12-19`. The fixed packages are published, but the pinned
-  bases are not rebuilt yet, and a newer upstream digest does not carry the fix for the Debian bases either. Every rule
-  goes with Dependabot's digest bump; `scripts/_grype_exceptions.py --report` fails on a rule that matches nothing.
+- **Image scan: time-boxed exceptions for the OpenSSL findings until the base carries the fix** (`.grype.yaml`): nine High
+  findings in `libssl3t64` 3.5.9 of the gateway image (fixed in Debian 3.5.10), nine rules, each `until 2026-12-19`. The fixed
+  package is published, but the pinned bases are not rebuilt yet, and a newer upstream digest does not carry the fix either.
+  Every rule goes with Dependabot's digest bump; `scripts/_grype_exceptions.py --report` fails on a rule that matches nothing.
 
 ### Changed
 - **The `opentelemetry-api` exclusion is gone** (T-257): `!=1.46.0` is removed from `pyproject.toml` and the gateway
