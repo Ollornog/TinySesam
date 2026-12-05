@@ -5,7 +5,6 @@ title: "Independent review: an external penetration test or a human code review"
 status: offen
 points: 3
 milestone: M-4
-blocked_by: [T-122]
 tags: [security, review, launch]
 created: 2026-11-23
 ---
@@ -35,3 +34,5 @@ Every audit so far was done by the project itself. Before TinySesam is promoted 
   fuzz targets, reporting (private, findings become `B-` entries).
 - The README (en/de) says "hardened, not independently reviewed" (since T-122).
 - **Waiting for:** reviewer, budget, date (PO). The entry stays open until a review report exists.
+
+**Backlog upkeep 2026-12-05:** `blocked_by: [T-122]` removed — T-122 (threat model) is done; the entry waits for the PO only (reviewer, budget, date).

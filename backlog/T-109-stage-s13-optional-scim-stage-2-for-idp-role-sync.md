@@ -5,7 +5,6 @@ title: Stage S13 (optional) — SCIM stage 2 for IdP role sync
 status: offen
 points: 21
 milestone: M-7
-blocked_by: [T-102]
 tags: [idp, scim, optional]
 created: 2026-11-23
 ---
@@ -19,3 +18,5 @@ created: 2026-11-23
 
 ## Acceptance
 - **Ex3** with a SCIM test client: a withdrawal without a sign-in takes effect at once.
+
+**Backlog upkeep 2026-12-05:** `blocked_by: [T-102]` removed — T-102 (stage 1) is done; the entry waits for a request only.

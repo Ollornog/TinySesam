@@ -3,7 +3,7 @@ id: M-5
 type: Milestone
 title: 1.0 — API stable enough for PyPI
 status: offen
-rank: 5
+rank: 1
 tags: [release, api]
 created: 2026-07-23
 ---
@@ -16,6 +16,42 @@ runs through without manual steps.
 
 Only then is PyPI justifiable — see [ADR-1](ADR-1-pypi-deferred.md). Until then, the pinned
 Git tag is the more honest artifact.
+
+> **Corrected 2026-12-05:** the two sentences above are outdated. TinySesam is on PyPI since **0.19.0** (2026-09-22,
+> [ADR-6](ADR-6-publish-to-pypi.md)); `https://pypi.org/pypi/tinysesam/json` lists 44 releases, the latest 0.36.0.
+> 1.0 therefore no longer decides *whether* the package is published, but what it promises: the stable tier-A surface
+> and `Development Status :: 5 - Production/Stable`. The title keeps its old wording, the id stays.
+
+## Plan to 1.0 (2026-12-05, measured)
+
+Planning of 1.0 lies with the TinySesam session (PO 2026-12-05); money, contracts and public actions stay with the PO.
+Each criterion of the done line, measured on `main` @ `b1a82cc0`:
+
+| Criterion | State | Proof | Open |
+|---|---|---|---|
+| Tier A unbroken across two minors | ✅ | tier-A entries of `tests/api_surface.json` compared tag by tag: v0.33.0→v0.34.0→v0.35.0→v0.36.0→`main` no removal, no break, no downgrade (one extension: `login_totp(…, trust=…)`); the CHANGELOG of 0.34.0, 0.35.0 and 0.36.0 opens with "No breaking change" | the comparison runs by hand — [T-263](T-263-ci-compares-tier-a-with-the-last-two-release-tags.md) |
+| `_deprecated.py` gone, no aliases left | ✅ | the file is gone (T-111), no `DeprecationWarning` in `tinysesam/` | — |
+| OIDC against a real counterpart | ✅ | stage run 2026-10-07 against a production OIDC provider ([T-25](T-25-oidc-on-the-stage.md)); the OIDC gateway mode runs in production against a production OIDC provider (0.36.0) | re-run with the candidate — [T-260](T-260-ceremony-paths-against-real-counterparts-with-the-1-0-candidate.md) |
+| SAML against a real counterpart | ✅ (dated) | stage run 2026-10-07 against a real SAML identity provider; in CI only the signing stand-in and the image recipe | last run on 0.20.x — [T-260](T-260-ceremony-paths-against-real-counterparts-with-the-1-0-candidate.md) |
+| Passkey against a real counterpart | ❌ | real `rp_id` and certificate on the stage, but always a **virtual authenticator** over CDP | [T-261](T-261-passkey-ceremony-with-a-real-authenticator.md) (maintainer at a device) |
+| Release without manual steps | ❌ | test case and artifact checks are jobs (T-228, `release-verify` green at v0.35.0, T-236); but v0.34.0–v0.36.0 were tagged by hand, `scripts/_release.py` still asks for a hand tag and a hand artifact check | [T-262](T-262-release-without-a-manual-step-the-tag-comes-from-the-automation.md) |
+| No open security findings | ✅ | no open `B-` entry; the nine OpenSSL scanner exceptions run until 2026-12-19 | [T-259](T-259-gateway-image-openssl-3-5-10-drop-the-scanner-exceptions.md) (M-7) before 1.0 |
+| The 1.0 promise written down | ❌ | the docs state the tier rules before 1.0 only; `SECURITY.md` names no line after 1.0 | [T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md) |
+
+Then the release itself: [T-265](T-265-release-1-0-0.md) (needs the PO's go — a published version is final).
+
+| Task | Title | SP |
+|---|---|---|
+| [T-260](T-260-ceremony-paths-against-real-counterparts-with-the-1-0-candidate.md) | ceremony paths against real counterparts with the 1.0 candidate | 3 |
+| [T-261](T-261-passkey-ceremony-with-a-real-authenticator.md) | passkey with a real authenticator (maintainer at a device) | 2 |
+| [T-262](T-262-release-without-a-manual-step-the-tag-comes-from-the-automation.md) | release without a manual step: the tag from the automation | 3 |
+| [T-263](T-263-ci-compares-tier-a-with-the-last-two-release-tags.md) | CI compares tier A with the release tags | 3 |
+| [T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md) | stability promise and deprecation policy for 1.0 | 2 |
+| [T-265](T-265-release-1-0-0.md) | release 1.0.0 | 2 |
+| **Sum** | | **15** |
+
+**Order in the roadmap (2026-12-05):** rank 1 — the next open milestone. M-4 ([M-4](M-4-trust-hardening-and-launch.md))
+says itself that 1.0 may come before; what is left there waits for the PO (review budget) and then for the review.
 
 ## Decided: the surface is measured, not selected (2026-09-21, decided 2026-11-20)
 
@@ -102,8 +138,8 @@ That was repaired first. Everything else would have been built on sand.
 
 | Condition | Status |
 |---|---|
-| Ceremonies against real counterparts | met |
-| Release without manual steps | met — since 2026-12-02 ([T-228](T-228-release-without-manual-steps-release-test-case-and.md)) also the release test case before the tag (suite `tests/test_release_case.py`) and the checks after publishing (job `release-verify`); the maintainer only merges the release pull request; the first run of `release-verify` inside release.yml comes with the next tag ([T-236](T-236-watch-the-first-release-verify-run-at-the-next-rel.md)) |
+| Ceremonies against real counterparts | met (2026-10-07, on 0.20.x; passkey only with a virtual authenticator) — **re-measured 2026-12-05:** see "Plan to 1.0" above, T-260/T-261 |
+| Release without manual steps | **not met on 2026-12-05:** the tags are still set by hand (T-262). Recorded before: met — since 2026-12-02 ([T-228](T-228-release-without-manual-steps-release-test-case-and.md)) also the release test case before the tag (suite `tests/test_release_case.py`) and the checks after publishing (job `release-verify`); the maintainer only merges the release pull request; the first run of `release-verify` inside release.yml comes with the next tag ([T-236](T-236-watch-the-first-release-verify-run-at-the-next-rel.md)) |
 | Two minor versions without API breakage | **clock restarts with 0.18.0** |
 | **No open security findings** | **new — see M-7** |
 

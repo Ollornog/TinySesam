@@ -50,3 +50,9 @@ Both conditions set out here have been met: publishing happens via **Trusted Pub
 and the point in time is 1.0. As for the rationale, only the first point is outdated — the API
 has been measured rather than asserted since 0.16.0. The second (auth package as a supply-chain target) still holds
 unchanged; ADR-6 answers it instead of discarding it.
+
+## Addendum (2026-12-05)
+
+The consequence "until 1.0, installation goes through `pip install git+…@<tag>`" did not hold for long: every tag is on
+PyPI since 0.19.0 (2026-09-22); `https://pypi.org/pypi/tinysesam/json` lists 44 releases, the latest 0.36.0. See
+[ADR-6](ADR-6-publish-to-pypi.md) and [M-5](M-5-api-stable-1-0.md).
