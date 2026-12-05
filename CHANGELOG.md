@@ -4,6 +4,15 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.36.1] — 2026-12-05
+
+**No breaking change, no schema change, no change to the `tinysesam` package code.** A 0.36.0 database opens as it is.
+**Who needs it:** anyone running the Caddy gate image — it is rebuilt with Alpine's current OpenSSL (the 0.36.0 image
+carries 3.5.9 with known High findings). The gateway image still carries Debian's OpenSSL 3.5.9 until the pinned base
+is rebuilt with 3.5.10 (time-boxed scan exceptions below; a further patch release follows the rebuilt base). Besides:
+the `opentelemetry-api` exclusion of 0.36.0 is gone again (1.46.1 fixes FastAPI), and the CI's xmlsec package step
+survives a flaky archive.
+
 ### Security
 - **Image scan: time-boxed exceptions for the OpenSSL findings until the base carries the fix** (`.grype.yaml`): nine High
   findings in `libssl3t64` 3.5.9 of the gateway image (fixed in Debian 3.5.10), nine rules, each `until 2026-12-19`. The fixed
