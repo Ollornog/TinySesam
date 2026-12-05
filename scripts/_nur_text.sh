@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # _nur_text.sh — Ist die Änderung gegenüber dem Standardzweig reiner Text? (repokit, seit Kit 0.35.0)
 #
-# Regel (PO 2026-10-15, Tower-Kontext ci-policy „Text- und Doku-Änderungen: nur ihr eigener Test“): Ändert ein Commit
+# Regel (2026-10-15, CI policy „Text- und Doku-Änderungen: nur ihr eigener Test“): Ändert ein Commit
 # bzw. PR nur Text, fährt die Pipeline nur die Prüfungen, die Text betreffen. Anlass: Ein reiner BACKLOG.md-PR kostete
 # ~25 min ci-local im pre-push und ~1 h CI. Diese Datei ist die EINE Stelle, an der das entschieden wird — für den
 # pre-push-Hook (check.sh nativ), für ci-local (reicht CI_AENDERUNGEN herein) und für die Jobs der Workflows (check.sh im
@@ -34,7 +34,7 @@
 #     push: text only if all of them together are text only (before..HEAD). Full suite when before is missing or all
 #     zeros (first push, new branch), when the push was forced, when it pushes a tag, when the payload is unreadable
 #     (neither jq nor python3), or when before cannot be fetched.
-#   * SPRINT LANE (since kit 0.68.0, PO 2026-11-26 "sprint branch for every repo but the FleetCommander"): event
+#   * SPRINT LANE (since kit 0.68.0, 2026-11-26 "sprint branch for every repo but the fleet repo"): event
 #     pull_request whose base branch ($GITHUB_BASE_REF) is `sprint/<name>` (letters, digits, `.`, `_`, `-`; no further
 #     `/`) → exit 0 whatever the PR changes, once HEAD is the merge commit and its base is here (as above). The reason
 #     line starts with "SPRINT LANE". Effect: check.sh runs tests/test_repo.py, whose `hygiene.pruefe_nur_text` sees

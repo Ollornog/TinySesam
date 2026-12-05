@@ -3,7 +3,7 @@
 Diese Datei wird von `repokit sync` hierher kopiert — nicht von Hand ändern.
 
 WARUM SIE SEIT 2026-09-22 IM KIT LIEGT: Die Prüfung gab es nur als `repokit check`,
-also als Kommando auf dem Tower. Verdrahtet war sie in genau EINEM Repo, dort hinter
+also als Kommando auf dem Entwicklungsrechner. Verdrahtet war sie in genau EINEM Repo, dort hinter
 `command -v repokit` — und das Runner-Abbild kennt kein repokit, also fiel sie dort
 immer in den skip-Zweig. Ein Test, der nie läuft, ist kein Test: gemessene Folge war,
 dass derselbe Backlog-Fehler zweimal behoben wurde, das zweite Mal von Hand in der
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 
 # Stufe 3 (M-1): Fallzahl je Prüfung. Einzeln per Pfad geladen (so lädt `repokit` selbst
 # `manifest.py`) gibt es kein Paket und damit keine Zählung — dann bleibt alles wie vorher.
@@ -37,6 +38,81 @@ except ImportError:  # pragma: no cover — nur beim Laden ohne Paket
 # Pfade relativ zur Repo-Wurzel — beide schreibt `repokit sync`.
 MANIFEST = "tests/_kit/MANIFEST.sha256"
 KIT_VERSION = "tests/_kit/KIT_VERSION"
+
+
+# Since kit 0.89.0: the files this kit copies into public repos name no private infrastructure. The names stand here
+# only as checksums (sha256 of the lower-case word, first 16 hex digits, like `private_namen_sha256_16` in the policy), so
+# this file does not carry the names it forbids. Cause (repokit #7d0a9e): comments naming a private repo and its issue
+# numbers sat in the auto-merge template and reached every public repo.
+NEUTRAL_NAMEN_SHA256_16 = frozenset({
+    "aed60ed62059370a",
+    "e4b97dcd03181d18",
+    "ad2015263f339bff",
+    "b9309bd8bb5a6dd1",
+})
+# A word inside a dotted or underscored identifier (`tower.height`, `fleet_x`, `a.tower`) is a code or i18n key, no name.
+_WORT = re.compile(r"(?<![\w.])[a-z][a-z0-9-]{2,}(?!\w|\.(?!(?:md|ya?ml|json|py|sh|txt)\b)[a-z0-9_])")
+
+
+def _worte(zeile: str) -> set[str]:
+    """Words of a line plus their hyphen parts and their singular form."""
+    kandidaten: set[str] = set()
+    for w in _WORT.findall(zeile.lower()):
+        for t in {w, *w.split("-")}:
+            kandidaten.add(t)
+            if t.endswith("s"):
+                kandidaten.add(t[:-1])
+    return kandidaten
+
+
+# Since kit 0.90.0 the check also reads the repo's OWN tracked files of a public repo (`neutral_befunde(..., eigen=True)`).
+# There one of the names is also an ordinary English noun (a radio mast, a Rust crate in a lock file), so it only counts
+# as a proper noun with a capital letter; lock files list dependency names and are skipped.
+_MEHRDEUTIG_SHA256_16 = "ad2015263f339bff"
+_MEHRDEUTIG_GROSS = re.compile(r"(?<![\w.])T[o]wers?(?!\w|\.(?!(?:md|ya?ml|json|py|sh|txt)\b)[a-z0-9_])")
+_LOCKDATEIEN = frozenset({"Cargo.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "go.sum", "uv.lock",
+                          "poetry.lock", "composer.lock", "Gemfile.lock", "Pipfile.lock"})
+
+
+def neutral_befunde(root: str, rels: list[str], eigen: bool = False) -> list[str]:
+    """`<file>:<line>: ...` for every line of `rels` (relative to `root`) that has a forbidden name.
+
+    `eigen=True` is the mode for the repo's own files (see above): lock files are skipped, the ambiguous noun needs a capital."""
+    treffer: list[str] = []
+    namen = NEUTRAL_NAMEN_SHA256_16 - {_MEHRDEUTIG_SHA256_16} if eigen else NEUTRAL_NAMEN_SHA256_16
+    for rel in rels:
+        voll = os.path.join(root, rel)
+        if not os.path.isfile(voll) or (eigen and os.path.basename(rel) in _LOCKDATEIEN):
+            continue
+        try:
+            with open(voll, encoding="utf-8") as fh:
+                zeilen = fh.read().split("\n")
+        except (UnicodeDecodeError, OSError):
+            continue           # binary: not text, nothing to read
+        zaehle_fall(len(zeilen))
+        for nr, zeile in enumerate(zeilen, 1):
+            if (eigen and _MEHRDEUTIG_GROSS.search(zeile)) or any(
+                    hashlib.sha256(w.encode()).hexdigest()[:16] in namen for w in sorted(_worte(zeile))):
+                treffer.append(f"{rel}:{nr}: names private infrastructure (public repos name none)")
+    return treffer
+
+
+def oeffentlich(root: str) -> bool:
+    """A repo is public when no workflow of it runs on `runs-on: self-hosted` (the same marker the auto-merge template uses)."""
+    wf = os.path.join(root, ".github", "workflows")
+    if not os.path.isdir(wf):
+        return True
+    eigener = re.compile(r"^\s*runs-on:\s*(?:\[\s*)?[\"']?self-hosted(?![\w-])"
+                         r"|^\s*runs-on:\s*\n\s*-\s*[\"']?self-hosted(?![\w-])", re.M)
+    for name in sorted(os.listdir(wf)):
+        if name.endswith((".yml", ".yaml")):
+            try:
+                with open(os.path.join(wf, name), encoding="utf-8") as fh:
+                    if eigener.search(fh.read()):
+                        return False
+            except (OSError, UnicodeDecodeError):
+                continue
+    return True
 
 
 def sha256(pfad: str) -> str:
@@ -59,6 +135,7 @@ def pruefe(root: str) -> list[str]:
         # obwohl gar nichts geprüft wurde.
         return ["MANIFEST.sha256 fehlt — nie gesynct?"]
     abweichungen: list[str] = []
+    manifest_rels: list[str] = []
     with open(pfad, encoding="utf-8") as fh:
         for nr, zeile in enumerate(fh, 1):
             zeile = zeile.strip()
@@ -71,6 +148,7 @@ def pruefe(root: str) -> list[str]:
                 abweichungen.append(f"MANIFEST.sha256 Zeile {nr}: unlesbar")
                 continue
             erwartet, rel = zeile.split("  ", 1)
+            manifest_rels.append(rel)
             zaehle_fall()
             voll = os.path.join(root, rel)
             if not os.path.exists(voll):
@@ -86,6 +164,8 @@ def pruefe(root: str) -> list[str]:
     abweichungen.extend(_wiederholung(root))
     # Since kit 0.84.0: no committed binaries (ELF/Mach-O/PE, files over 5 MiB), here for the same reason.
     abweichungen.extend(_binaerdateien(root))
+    # Since kit 0.89.0: the kit files name no private infrastructure.
+    abweichungen.extend(neutral_befunde(root, manifest_rels))
     return abweichungen
 
 

@@ -76,7 +76,7 @@ run_native_with_residue_check() {
     if [[ ! -x scripts/_residue_check.sh ]]; then
         echo "pre-push: ABGEBROCHEN — scripts/_residue_check.sh fehlt." >&2
         echo "Ohne den Rückstands-Check ist der native Lauf kein Netz." >&2
-        echo "Auf dem Tower: repokit sync" >&2
+        echo "Mit dem Kit nachziehen: repokit sync" >&2
         return 1
     fi
 

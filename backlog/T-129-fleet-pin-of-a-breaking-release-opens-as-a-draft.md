@@ -19,7 +19,7 @@ must do (API keys issued anew), so its rollout is a decision, not an automatism.
 ## Content (rewritten 2026-11-27)
 
 The hold belongs where the merge happens, not in the job that opens the pull request: since shared test kit 0.69.0
-(the FleetCommander incident of 0.31.0) the deployment repository's auto-merge holds a pin pull request as a draft when
+(a fleet incident with 0.31.0) the deployment repository's auto-merge holds a pin pull request as a draft when
 the release is breaking — the major differs (at 0.x the minor), or the source repository's CHANGELOG gains a line with
 `breaking`, `Upgrading from` or `Upgrade-Hinweis` between the old and the new tag, or anything of it cannot be read
 (fail safe). `fc-pin` lives in the kit (`scripts/_release_automatik.py`, not edited here), so a draft at the source

@@ -3,7 +3,7 @@
 #
 # WHY (PO 2026-11-23 "merge by fast-forward instead of squash, so main does not repeat the PR run"): after a
 # fast-forward merge (pr-mergen, or the kit auto-merge with the app) the default branch carries EXACTLY the commit whose
-# PR run was green. The push run of that SHA has nothing new to check. This script is the step `pr` of FleetCommander's
+# PR run was green. The push run of that SHA has nothing new to check. This script is the step `pr` of a CI pipeline's
 # job `art` (ci.yml), as a kit building block: it finds that green PR run, and the expensive jobs skip.
 # A squash commit never had a PR run of its own — it is not found, and the main run stays full. That is the whole
 # "fast-forward or squash" decision on the main side; no merge way is guessed from a commit message.

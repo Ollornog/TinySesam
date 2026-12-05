@@ -7,7 +7,7 @@
 
   "obergrenze": {
     "version": "3.15",
-    "begruendung": "PO-Entscheid 2026-10-22: 3.15 ins Gate (3.15.0 final 2026-10-09, PEP 790; 3.15.1 am 2026-10-21). Damit wandert nach der Drei-Minors-Regel auch die Untergrenze auf 3.13 (requires-python >=3.13). Vorher geprueft: kein Kit-Repo laeuft auf einem Host mit System-Python 3.12 (FleetWatch und paperless: Debian 13 mit 3.13.5; Abbilder auf python:3.14-slim; ollornog-site hebt seine Basis mit). Bis 2026-10-22 stand hier 3.14 mit Pruefung bis 2026-10-15 (verschoben auf 2026-11-01, weil die Frist ohne Entscheid ablief und alle Repos rot wurden).",
+    "begruendung": "PO-Entscheid 2026-10-22: 3.15 ins Gate (3.15.0 final 2026-10-09, PEP 790; 3.15.1 am 2026-10-21). Damit wandert nach der Drei-Minors-Regel auch die Untergrenze auf 3.13 (requires-python >=3.13). Vorher geprueft: kein Kit-Repo laeuft auf einem Host mit System-Python 3.12 (two internal hosts and paperless: Debian 13 mit 3.13.5; Abbilder auf python:3.14-slim; ollornog-site hebt seine Basis mit). Bis 2026-10-22 stand hier 3.14 mit Pruefung bis 2026-10-15 (verschoben auf 2026-11-01, weil die Frist ohne Entscheid ablief und alle Repos rot wurden).",
     "naechste_pruefung": "2027-10-31",
     "_am_pruefdatum_zu_entscheiden": "3.16 (erwartet 2027-10-06) ins Gate? Vorher messen, ob die Abnehmer (Hosts, Abbilder) 3.14 als neue Untergrenze tragen."
   },
