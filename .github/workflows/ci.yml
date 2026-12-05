@@ -112,7 +112,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: System package for SAML (xmlsec)
-        run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxmlsec1-dev pkg-config
+        run: scripts/_install_xmlsec.sh
       - name: Install (all extras)
         run: pip install -e '.[all,test]' setuptools wheel mypy
       # xmlsec has no wheel for every Python series (3.15: none). Then it builds against the system's libxml2,
@@ -570,7 +570,7 @@ jobs:
         working-directory: clients/js
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: System package for SAML (xmlsec)
-        run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxmlsec1-dev pkg-config
+        run: scripts/_install_xmlsec.sh
       - name: Install (all extras)
         run: pip install -e '.[all,test]' uvicorn websockets setuptools wheel mypy
       # Record the before state: since kit 0.20.1 the check, without it, reports a changed

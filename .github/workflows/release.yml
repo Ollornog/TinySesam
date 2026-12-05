@@ -195,7 +195,7 @@ jobs:
       - name: Run the suite before anything is published
         if: github.event_name != 'pull_request'
         run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxmlsec1-dev pkg-config
+          scripts/_install_xmlsec.sh  # T-258: retries update + install, names a sources list without Ubuntu archives
           # setuptools and wheel are part of it: tests/test_packaging.py BUILDS the package (offline, without
           # isolation) and without a build backend it does not skip itself but turns RED.
           # Right here that would be the most expensive — this job is supposed to check whether the package builds.
