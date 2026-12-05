@@ -3,7 +3,7 @@ id: M-4
 type: Milestone
 title: "Trust, hardening and launch — before TinySesam is promoted widely"
 status: offen
-rank: 4
+rank: 2
 tags: [security, hardening, supply-chain, launch, roadmap]
 created: 2026-11-23
 ---
@@ -27,6 +27,11 @@ created: 2026-11-23
 the inventory and the diet need the module cut) and after the core of
 [M-2](M-2-shell-and-headless-every-ui-mode-local-idp-mixed-users.md); not on the critical path of M-2. 1.0
 ([M-5](M-5-api-stable-1-0.md)) may come before; the launch comes after this milestone.
+
+**Order 2026-12-05:** rank 2, after [M-5](M-5-api-stable-1-0.md) (rank 1). Everything this milestone could build is
+built: of the tasks below only [T-123](T-123-independent-review-external-penetration-test-or-human.md) (the review
+itself — reviewer, budget and date lie with the PO; the own share is done) and [T-30](T-30-launch-plan.md) (the launch,
+public actions with the PO, after T-123 and 1.0) are open. 1.0 does not wait for them.
 
 ## Tasks
 
@@ -62,5 +67,8 @@ the inventory and the diet need the module cut) and after the core of
 | [T-225](T-225-test-that-factor-secrets-never-come-from-the-ident.md) | test that factor secrets never come from the provider (ADR-7) | 1 | 1–2 |
 | [T-226](T-226-number-the-fuzz-targets-uniquely.md) | number the fuzz targets uniquely | 1 | 1–2 |
 | **Sum** | | see `dokutool offen` | |
+
+**State 2026-12-05:** every task in the table is `erledigt` except T-123 and T-30 (checked file by file); the table
+stays as the record of the milestone.
 
 The external review itself takes calendar time outside the project. Estimates, not measured.

@@ -74,3 +74,10 @@ inclusion.
   environment of the same name in the repo settings.
 - The package name `tinysesam` was free on 2026-09-21 (`https://pypi.org/pypi/tinysesam/json` → 404).
   It stays free only until the first upload — by whoever.
+
+## Addendum (2026-12-05)
+
+The name is taken by this project: the first upload was 0.19.0 on 2026-09-22, and on 2026-12-05
+`https://pypi.org/pypi/tinysesam/json` lists 44 releases, the latest 0.36.0. "From 1.0" in the title describes the plan
+of 2026-09-21, not the state; what 1.0 still brings is the stability promise
+([M-5](M-5-api-stable-1-0.md)).
