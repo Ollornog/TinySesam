@@ -9,6 +9,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   image's `requirements.in`, since 1.46.1 fixes the break with FastAPI 0.165.x. The floor `>=1.45.2` stays (without it the
   lowest resolution takes 1.0.0 with known vulnerabilities).
 
+### Fixed
+- **CI: the xmlsec system package step survives a flaky archive and names a runner without Ubuntu archives** (T-258):
+  the step "System package for SAML (xmlsec)" in `ci.yml`, `nightly.yml` and `release.yml` runs
+  `scripts/_install_xmlsec.sh` instead of an inline `apt-get`. It retries `update` + `install` together (3 tries with a
+  pause) and, when the apt sources hold no Ubuntu archive, stops with that cause in the log instead of a bare exit 100.
+  `tests/test_install_xmlsec.py` runs it against stand-ins for `apt-get` and `sudo`.
+
 ## [0.36.0] — 2026-12-04
 
 **No breaking change, no schema change.** A 0.35.0 database opens as it is. **Who needs it:** anyone who installs
