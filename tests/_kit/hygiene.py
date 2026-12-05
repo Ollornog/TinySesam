@@ -13,7 +13,6 @@ so passt derselbe Code in ein `assert not pruefe_...(...)` wie in ein sammelndes
 from __future__ import annotations
 
 import ast
-import functools
 import glob
 import hashlib
 import json
@@ -81,33 +80,15 @@ def getrackte_dateien(root: str) -> list[str]:
 # `/.github export-ignore` fehlte dadurch `.github/`, und fünf Workflow-Prüfungen lasen NULL Dateien und waren grün. Dieselbe
 # Falle hatte `ci-local` am 2026-09-21 schon einmal, und es gibt sie überall, wo jemand eine
 # Dateiliste anders baut als gedacht.
-GESEHEN: dict[str, list[int]] = {}       # Prüfung → Fallzahl je Aufruf, in diesem Prozess
-LEER_IST_AUSSAGE: set[str] = set()       # Prüfungen, bei denen „null Fälle" eine WAHRE Aussage ist
-_LAUFEND: list[list] = []                # Stapel [Name, Zähler] der gerade laufenden Prüfungen
-
-
-def zaehle_fall(n: int = 1) -> None:
-    """Der laufenden Prüfung `n` angesehene Fälle gutschreiben (außerhalb einer Prüfung: nichts)."""
-    if _LAUFEND:
-        _LAUFEND[-1][1] += n
-
-
-def mit_fallzahl(name: str, fn):
-    """Hülle um eine Prüfung: legt je Aufruf die Fallzahl in `GESEHEN` ab.
-
-    Die Rückgabe bleibt unverändert, die Prüfung bleibt also in `assert not …` wie in
-    `r.check(…)` verwendbar. Verschachtelte Prüfungen zählen je für sich.
-    """
-    @functools.wraps(fn)
-    def huelle(*args, **kwargs):
-        _LAUFEND.append([name, 0])
-        try:
-            return fn(*args, **kwargs)
-        finally:
-            _, n = _LAUFEND.pop()
-            GESEHEN.setdefault(name, []).append(n)
-    huelle.__fallzahl__ = name
-    return huelle
+try:
+    from .faelle import GESEHEN, LEER_IST_AUSSAGE, mit_fallzahl, zaehle_fall  # noqa: F401 — dasselbe Objekt
+except ImportError:  # pragma: no cover — nur beim Laden ohne Paket
+    import importlib.util as _iu
+    _spec = _iu.spec_from_file_location("_kit_faelle_fuer_hygiene", os.path.join(os.path.dirname(os.path.abspath(__file__)), "faelle.py"))
+    _faelle = _iu.module_from_spec(_spec)
+    _spec.loader.exec_module(_faelle)
+    GESEHEN, LEER_IST_AUSSAGE = _faelle.GESEHEN, _faelle.LEER_IST_AUSSAGE
+    mit_fallzahl, zaehle_fall = _faelle.mit_fallzahl, _faelle.zaehle_fall
 
 
 def _lies(root: str, rel: str) -> str | None:

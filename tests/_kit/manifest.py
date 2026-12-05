@@ -27,7 +27,7 @@ import re
 # Stufe 3 (M-1): Fallzahl je Prüfung. Einzeln per Pfad geladen (so lädt `repokit` selbst
 # `manifest.py`) gibt es kein Paket und damit keine Zählung — dann bleibt alles wie vorher.
 try:
-    from .hygiene import mit_fallzahl, zaehle_fall
+    from .faelle import mit_fallzahl, zaehle_fall
 except ImportError:  # pragma: no cover — nur beim Laden ohne Paket
     def mit_fallzahl(name, fn):
         return fn
@@ -66,10 +66,20 @@ def _worte(zeile: str) -> set[str]:
 
 
 # Since kit 0.90.0 the check also reads the repo's OWN tracked files of a public repo (`neutral_befunde(..., eigen=True)`).
-# There one of the names is also an ordinary English noun (a radio mast, a Rust crate in a lock file), so it only counts
-# as a proper noun with a capital letter; lock files list dependency names and are skipped.
+# There one of the names is also an ordinary English noun (a radio mast in demo data, a Rust crate in a lock file), so
+# since kit 0.91.0 it only counts in the forms that mean our machine (the owner-handle compound is in the policy list): after an
+# article or preposition ("the X", "auf dem X"), as a compound ("X-Kontext"), as a line-opening label ("# X;", "X:",
+# "(X)") and inside a home path ("~/.../x"). Lock files list dependency names and are skipped.
 _MEHRDEUTIG_SHA256_16 = "ad2015263f339bff"
-_MEHRDEUTIG_GROSS = re.compile(r"(?<![\w.])T[o]wers?(?!\w|\.(?!(?:md|ya?ml|json|py|sh|txt)\b)[a-z0-9_])")
+_W = "T[o]wer"
+_MEHRDEUTIG_FORMEN = (
+    ("after article/preposition", re.compile(
+        r"(?i:\b(?:auf|von|vom|im|am|an|dem|den|der|on|the|our|my|unserem|unseren|unser|meinem)\s+(?:dem\s+)?)" + _W + r"(?!\w)")),
+    ("compound", re.compile(r"(?<![\w.])" + _W + r"-[A-Za-zÄÖÜäöü]")),
+    ("line label", re.compile(r"^\s*(?:[#/*>;-]+\s*)?" + _W + r"\s*[;:,]|\(" + _W + r"\)")),
+    ("home path", re.compile(r"~/\S*[Tt][o]wer")),
+)
+_MEHRDEUTIG_GROSS = re.compile("|".join(f"(?:{r.pattern})" for _, r in _MEHRDEUTIG_FORMEN))
 _LOCKDATEIEN = frozenset({"Cargo.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "go.sum", "uv.lock",
                           "poetry.lock", "composer.lock", "Gemfile.lock", "Pipfile.lock"})
 
