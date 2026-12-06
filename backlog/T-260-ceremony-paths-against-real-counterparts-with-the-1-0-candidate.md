@@ -2,7 +2,7 @@
 id: T-260
 type: Task
 title: "Ceremony paths against real counterparts again, with the 1.0 candidate (stage run of passkey, SAML, OIDC)"
-status: offen
+status: erledigt
 points: 3
 milestone: M-5
 tags: [e2e, passkey, oidc, saml, release]
@@ -38,3 +38,19 @@ What is real and what is not (measured 2026-12-05):
 ## Acceptance
 - One recorded run on a freshly built stage with the 1.0 candidate: `passkey: green · saml: green · oidc: green`, both
   control runs exit 1; the commit is named in this entry and in M-5.
+
+## Result (2026-12-06)
+
+Candidate `5c220d88` (head of the sprint branch with T-262 to T-264 in), on a freshly built stage:
+
+- `tests/e2e_stage.py`: `passkey: green · saml: green · oidc: green`, exit 0.
+- Control run SAML with a wrong password at the identity provider: exit 1. Control run OIDC with a wrong password at
+  the provider: exit 1. Both red, not skipped.
+- OIDC counterpart: a Keycloak in the stage's own stack (served on the stage's origin under `/idp`), password sign-in.
+  `tests/e2e_stage.py` gained `STAGE_OIDC_USER`/`STAGE_OIDC_PW` for that (form like the SAML one, the provider is
+  recognised by its URL prefix, a refused password stops the clicking and turns the part red); `STAGE_OIDC_CRED` for a
+  passwordless provider stays.
+- The stage's test client at the production OIDC provider of earlier runs was removed on 2026-11-10. Compatibility with
+  that provider is shown by the OIDC gateway mode, which runs in production against it (0.36.x).
+- SAML counterpart: the real SAML identity provider on the stage. Passkey: real `rp_id` and certificate, still a virtual
+  authenticator over CDP — a real authenticator stays [T-261](T-261-passkey-ceremony-with-a-real-authenticator.md).

@@ -11,8 +11,9 @@ in a public repo:
     STAGE_BASE_URL          https://<stage>            (required)
     STAGE_ADMIN_USER/_PW    local account for the passkey part
     STAGE_SAML_USER/_PW     account in the SAML IdP
-    STAGE_OIDC_CRED         file with an exported WebAuthn credential of the IdP account
-                            (JSON from WebAuthn.getCredentials) — the IdP signs in passwordless
+    STAGE_OIDC_USER/_PW     account at an OIDC provider that signs in with a password (e.g. Keycloak)
+    STAGE_OIDC_CRED         or: file with an exported WebAuthn credential of the IdP account
+                            (JSON from WebAuthn.getCredentials) — for a provider that signs in passwordless
 
     python tests/e2e_stage.py            # everything that is configured
     python tests/e2e_stage.py saml       # only one part
@@ -31,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -327,46 +329,69 @@ async def part_saml():
 async def part_oidc():
     """OIDC: authorization code flow against the real provider.
 
-    The provider signs in passwordless (passkey), so the virtual authenticator gets a
-    previously exported credential injected (`STAGE_OIDC_CRED`). Register once by hand,
-    then automatically as often as you like — without a secret ending up in the repo.
+    Two ways to sign in at the provider, whichever is configured:
+
+    * `STAGE_OIDC_USER`/`STAGE_OIDC_PW` — the provider shows a sign-in form with username and password (Keycloak,
+      for one); the form is filled like the SAML one.
+    * `STAGE_OIDC_CRED` — the provider signs in passwordless (passkey only): the virtual authenticator gets a
+      previously exported credential injected. Register once by hand, then automatically as often as you like —
+      without a secret ending up in the repo.
     """
+    user, pw = os.environ.get("STAGE_OIDC_USER"), os.environ.get("STAGE_OIDC_PW")
     cred_file = os.environ.get("STAGE_OIDC_CRED")
-    if not cred_file or not os.path.exists(cred_file):
-        return "skipped (STAGE_OIDC_CRED missing)"
-    with open(cred_file, encoding="utf-8") as fh:
-        cred = json.load(fh)
+    with_password = bool(user and pw)
+    if not with_password and not (cred_file and os.path.exists(cred_file)):
+        return "skipped (STAGE_OIDC_USER/_PW and STAGE_OIDC_CRED missing)"
+    cred = None
+    if not with_password:
+        with open(cred_file, encoding="utf-8") as fh:
+            cred = json.load(fh)
     async with Browser() as b:
-        await b.cmd("WebAuthn.enable")
-        auth_id = (
-            await b.cmd(
-                "WebAuthn.addVirtualAuthenticator",
-                {
-                    "options": {
-                        "protocol": "ctap2",
-                        "transport": "internal",
-                        "hasResidentKey": True,
-                        "hasUserVerification": True,
-                        "isUserVerified": True,
-                        "automaticPresenceSimulation": True,
-                    }
-                },
-            )
-        )["authenticatorId"]
-        await b.cmd("WebAuthn.addCredential", {"authenticatorId": auth_id, "credential": cred})
+        if cred is not None:
+            await b.cmd("WebAuthn.enable")
+            auth_id = (
+                await b.cmd(
+                    "WebAuthn.addVirtualAuthenticator",
+                    {
+                        "options": {
+                            "protocol": "ctap2",
+                            "transport": "internal",
+                            "hasResidentKey": True,
+                            "hasUserVerification": True,
+                            "isUserVerified": True,
+                            "automaticPresenceSimulation": True,
+                        }
+                    },
+                )
+            )["authenticatorId"]
+            await b.cmd("WebAuthn.addCredential", {"authenticatorId": auth_id, "credential": cred})
 
         await b.go("/auth/oidc/start", 4)
-        where_to = await b.js("location.origin")
-        assert BASE not in where_to, f"no redirect to the provider: {where_to}"
-        ok("Authorization request: redirected to the provider")
+        where_to = await b.js("location.href") or ""
+        assert not where_to.startswith(BASE + "/auth"), f"no redirect to the provider: {where_to}"
+        # Where the provider lives: its own origin, or — a provider on the stage's origin, like the stage's Keycloak
+        # under /idp — the origin plus the first path segment. "Still at the provider" means: below this prefix.
+        here = urllib.parse.urlsplit(where_to)
+        provider = f"{here.scheme}://{here.netloc}"
+        if provider == BASE:
+            provider += "/" + here.path.strip("/").split("/")[0]
+        ok(f"Authorization request: redirected to the provider ({provider})")
+
+        if with_password:
+            # The provider's own sign-in form (Keycloak: #username, #password). A wrong password leaves the browser
+            # on the provider's page — the check below then reports it red, never skipped.
+            await b.fill({"#username": user, "#password": pw})
+            ok("signed in at the provider with username and password")
 
         # The provider leads through several steps: first sign in (the passkey comes from the
         # injected credential), then agree to the approval. How many pages that is depends
         # on the provider and on whether it already knows the consent — so we keep clicking
         # as long as we are still at it, instead of assuming a fixed number of steps.
         for _ in range(4):
-            if BASE.startswith(await b.js("location.origin") or "x"):
+            if not (await b.js("location.href") or "").startswith(provider):
                 break
+            if with_password and await b.js("!!document.querySelector('#password')"):
+                break  # the sign-in form again: the provider refused the password — no button leads on from here
             clicked = await b.js(
                 """(() => {
                 const b = [...document.querySelectorAll('button')].find(e =>
