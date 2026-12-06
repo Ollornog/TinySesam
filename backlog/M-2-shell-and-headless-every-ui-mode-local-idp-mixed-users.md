@@ -3,7 +3,6 @@ id: M-2
 type: Milestone
 title: "Shell and headless: every UI mode, local/IdP/mixed users, library and server alike"
 status: erledigt
-rank: 2
 tags: [shell, headless, server, permissions]
 created: 2026-11-23
 ---

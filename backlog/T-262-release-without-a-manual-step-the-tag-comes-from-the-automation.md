@@ -2,7 +2,7 @@
 id: T-262
 type: Task
 title: "Release without a manual step: minor and patch releases cut and tagged by the release automation"
-status: offen
+status: erledigt
 points: 3
 milestone: M-5
 tags: [release, ci]
@@ -43,9 +43,17 @@ section. The gap is the repository's own path, not the kit.
   merge of the release pull request (and the go for minor/major).
 - M-5's condition table names that release as the proof.
 
-## Built, proof at the next release (2026-12-06)
+## Proof: v0.37.0 (2026-12-06)
 
-Status stays `offen`: the acceptance is the next real release, cut by `vorbereiten` and tagged by `taggen`.
+Status `erledigt`. v0.37.0 was cut by the release automation: `vorbereiten` minor (run 47604196580), release pull
+request #643 of the app merged by the maintainer (main `963cffbc`), `taggen` (run 47606370160). The tag v0.37.0 came
+out of that `automatik` run; its tag run 47606461972 is green with 20 jobs, `release-verify` and `go-module-verify`
+among them. The acceptance said "the tag's tagger is the automation"; the automation sets a lightweight tag without a
+tagger (a kit wish for an annotated tag lies with the kit owner), so the proof is the run that created the tag. The
+only manual acts were the merge of the release pull request (`RELEASE_DATEIEN` of the auto-merge does not contain
+`clients/go/README.md`, deliberately: the human gate stays) and the dispatch of `taggen` afterwards.
+
+## Built (2026-12-06)
 
 - **`scripts/_release.py`** leads to the automation. The epilogue (printed by `vorbereiten`, which runs the script as
   `versionsbefehl`) names the release pull request, `taggen` and `release-verify`; `--how patch|minor|major` prints the
