@@ -92,6 +92,31 @@ einem geänderten Extra fehlen damit Pakete.
 
 Danach den Dienst neu starten; `pip freeze | grep -i tinysesam` nennt den installierten Commit.
 
+## Ein Release schneiden
+
+Ein Release schneidet die Release-Automatik (`release.yml`, Job `automatik`), nicht die Hand — kein `git tag`, keine
+Prüfung der Artefakte von Hand. `python3 scripts/_release.py --how patch|minor|major` gibt den Weg mit der nächsten
+Version aus:
+
+1. **Zuerst die Zusammenfassung.** Bei einem Minor- oder Major-Release sagt der erste Absatz unter `## [Unreleased]` in
+   `CHANGELOG.md`, ob etwas bricht und wer das Release braucht; er entsteht im Abschluss-PR des Sprints, damit der
+   Release-PR keine Änderung braucht. Ein Patch-Release trägt dort nur die Kategorien `Fixed`, `Security` und
+   `Dependencies`, ohne Zusammenfassung: Über allem anderen verweigert die Automatik einen Patch.
+2. **Das Go** gibt der Maintainer: `gh workflow run release.yml -f automatik=vorbereiten -f stufe=<stufe>`, bei Minor
+   und Major mit der Zielversion als Freigabe (`-f version=X.Y.Z`; abgelehnt, wenn sie nicht die nächste Version ist
+   oder ein Bot auslöst). Patch-Releases nach einem Dependabot-Merge, der ein Abbild ändert, stößt der Auto-Merge an.
+3. **Der Release-PR** `release/v<version>` kommt von der App der Automatik; `scripts/_release.py <version>` hat die
+   Version überall gesetzt und den CHANGELOG geschlossen. Niemand ändert ihn. Er mergt selbst, sobald die
+   Pflicht-Checks grün sind und er nur die Release-Dateien ändert; sonst sagt der Auto-Merge in einem Kommentar warum,
+   und der Maintainer mergt ihn.
+4. **Den Tag** setzt `taggen`: nach dem Auto-Merge von selbst, nach einem Merge von Hand mit
+   `gh workflow run release.yml -f automatik=taggen`. Es prüft die Versionsdateien und `scripts/_release.py --check`
+   und setzt dann `v<version>`; `release.yml` setzt den Tag des Go-Moduls `clients/go/v<version>` auf denselben Commit,
+   zuletzt.
+5. **Die Prüfung** ist der Job `release-verify` des Tag-Laufs (Release-Dateien und Prüfsummen, Attestierungen,
+   Plattformen und Digests der Abbilder, PyPI, der Go-Proxy). Ein roter `release-verify` ist der Befund; niemand
+   wiederholt ihn von Hand.
+
 ## Modulkarte
 
 Der Kern ist in Bausteine geteilt, einen je Funktion (T-112); eine abgeschaltete Funktion lädt nichts von ihrem Code.

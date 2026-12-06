@@ -21,6 +21,16 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   version of the current major version, no backports to the previous major version.
 
 ### Changed
+- **A release is cut by the release automation, not by hand** (T-262, M-5): `scripts/_release.py` no longer ends with
+  "Set the tag: `git tag -a …`" and "check the artifacts yourself". Its guidance leads to the automation: the
+  maintainer's go is `gh workflow run release.yml -f automatik=vorbereiten -f stufe=<level>` (minor and major with the
+  target version as `-f version=X.Y.Z`), the app's release pull request is merged after its required checks, `taggen`
+  sets the tag, and the tag run's job `release-verify` checks what came out. `python3 scripts/_release.py --how
+  patch|minor|major` prints the whole path with the next version. The summary at the top of a minor or major release
+  ("who needs it") is written under `[Unreleased]` before, so nobody edits the release pull request; the convention is in
+  `CONTRIBUTING.md`, "Releasing". `tests/test_repo.py` holds the script to it (no command of the hand path in its source
+  or output, the dispatch per level, `taggen` and `release-verify` named). `tests/test_english_code.py` takes the kit's
+  input in the form `-f stufe=<level>` as a kit name, in code and in the docs.
 - **The surface guard calls a constant that only gained members an extension, not a break** (T-263):
   `SECURITY_EVENTS` with one more event, `FORWARD_HEADERS_DEFAULT` with one more header, `REASONS` with one more reason
   (`only_grown` in `tests/test_api_surface.py`). The guard stays red until `--update` either way; only the label

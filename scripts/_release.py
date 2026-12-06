@@ -1,8 +1,18 @@
 #!/usr/bin/env python3
-"""release — do the manual steps before a release and check them. stdlib-only.
+"""release — set the version everywhere, close the CHANGELOG, and say how a release is cut. stdlib-only.
 
-    python3 scripts/_release.py 0.17.0          set the version, close the CHANGELOG
-    python3 scripts/_release.py --check       check only, change nothing
+    python3 scripts/_release.py --how minor     how to cut the next release (patch | minor | major): the dispatch
+    python3 scripts/_release.py --check         check only, change nothing (also `taggen` before the tag)
+    python3 scripts/_release.py 0.17.0          set the version, close the CHANGELOG — called by the release automation
+
+**A release is cut by the release automation, not by hand** (T-262, M-5: "a release runs through without manual
+steps"). The maintainer's go is the dispatch of `release.yml` with `automatik=vorbereiten`, `stufe` and the target
+version as `version`; the automation runs this script (`versionsbefehl` in `.github/release-automatik.json`) and opens
+the release pull request `release/v<version>` under its app. That pull request is merged — by the auto-merge when it
+changes only the release files, otherwise by the maintainer —, and `taggen` sets the tag `v<version>` (it runs
+`--check` first). The tag run builds, publishes and checks what came out (`release-verify`): no `git tag` by hand, no
+artifact check by hand. Nobody edits the release pull request: the summary at the top of the section ("who needs this
+release") is written under `[Unreleased]` before (CONTRIBUTING.md, "Releasing").
 
 The version appears in eight places (package, module, two READMEs several times, two compose files, the `go get` of
 the Go client README) and in the CHANGELOG. By hand this has worked so far because a test enforces it — but "works because
@@ -10,9 +20,9 @@ a test complains" is not a procedure, it is a loop of error and correction. Mile
 explicitly requires that a release runs through without manual steps
 (`backlog/M-5-api-stable-1-0.md`).
 
-What this script deliberately does NOT do: tag and push. A human presses the button — the same
-separation as for rollout (delivery, not deployment). It prepares and says what follows. The Go module tag
-`clients/go/vX.Y.Z` is not a second button: release.yml sets it from the release tag (scripts/_go_module_tag.py).
+What this script deliberately does NOT do: tag and push. It prepares and says what follows; the tag comes from
+`taggen`. The Go module tag `clients/go/vX.Y.Z` is not a second button either: release.yml sets it from the release tag
+(scripts/_go_module_tag.py).
 """
 
 from __future__ import annotations
@@ -39,11 +49,49 @@ FILES = [
 ]
 CHANGELOG = ROOT / "CHANGELOG.md"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+#: The levels of `release.yml`'s input `stufe` (the kit's names).
+LEVELS = ("patch", "minor", "major")
 
 
 def current_version() -> str:
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     return re.search(r'^version\s*=\s*"([^"]+)"', text, re.M).group(1)
+
+
+def next_version(version: str, level: str) -> str:
+    """The version `vorbereiten` cuts from `version` at `level` (the kit counts from the latest tag, which is the version
+    in pyproject.toml between two releases)."""
+    major, minor, patch = (int(x) for x in version.split("."))
+    if level == "major":
+        return f"{major + 1}.0.0"
+    if level == "minor":
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def how(level: str) -> str:
+    """The path of a release at `level`, from the current version — the guidance this repository gives."""
+    new = next_version(current_version(), level)
+    approval = f" -f version={new}" if level != "patch" else ""
+    return "\n".join(
+        [
+            f"  Release {current_version()} → {new} ({level}) — cut by the release automation, nothing by hand:",
+            "    0. Minor or major: the summary (no breaking change? who needs this release?) stands as the first",
+            "       paragraph under [Unreleased] in CHANGELOG.md, written in the closing pull request of the sprint.",
+            "       Patch: only the categories Fixed, Security and Dependencies stand there, no summary paragraph (the",
+            "       automation refuses a patch over anything else, text without a category included).",
+            f"    1. The go: gh workflow run release.yml -f automatik=vorbereiten -f stufe={level}{approval}",
+            "       (minor and major only with the target version as approval, and only from a person, never a bot).",
+            f"    2. The app opens the release pull request release/v{new}. Do not edit it. It merges itself once the",
+            "       required checks are green and it changes only the release files; otherwise the auto-merge says why",
+            "       in a comment, and the maintainer merges it.",
+            "    3. After the auto-merge, `taggen` follows by itself; after a merge by hand: gh workflow run release.yml",
+            "       -f automatik=taggen. It checks the version files and this script's --check, then sets the tag",
+            f"       v{new}. release.yml sets the Go module tag {_go_module_tag.TAG_PREFIX}v{new} on the same commit, last.",
+            "    4. The tag run publishes; its job release-verify checks what came out (release files, checksums,",
+            "       attestations, images, PyPI, Go proxy). A red release-verify is the finding — nobody checks by hand.",
+        ]
+    )
 
 
 def check() -> int:
@@ -159,16 +207,14 @@ def set_value(new: str) -> int:
     else:
         print("    CHANGELOG: no [Unreleased] section found — please check by hand")
 
-    print("\n  What is still missing (and a human should decide):")
-    print("    1. Summarise at the top of the CHANGELOG section WHO needs this release.")
-    print("       For a breaking change, the warning belongs in the first line.")
-    print("    2. Run the suite, open the release PR against main, merge it.")
-    print(f'    3. Set the tag: git tag -a v{new} -m "…" && git push origin v{new}')
-    print(f"       Only this one: release.yml sets the Go module tag {_go_module_tag.TAG_PREFIX}v{new} on the same")
-    print("       commit by itself, last, once everything else is green (jobs go-module-*). Do not tag it by hand.")
-    print("    4. Then check the artifacts yourself — not the traffic light:")
-    print("       gh release view · manifest (both architectures, no latest) ·")
-    print(f"       gh attestation verify · go list -m {_go_module_tag.MODULE_PATH}@v{new}")
+    print("\n  What follows — the release automation, nothing by hand:")
+    print(f"    1. The release pull request release/v{new} carries these changes; nobody edits it (a summary was")
+    print("       written under [Unreleased] before). It is merged after its required checks.")
+    print(f"    2. `taggen` sets the tag v{new} (after --check); release.yml sets the Go module tag")
+    print(f"       {_go_module_tag.TAG_PREFIX}v{new} on the same commit, last, once everything else is green.")
+    print("    3. The tag run publishes, and its job release-verify checks the release files, checksums, attestations,")
+    print("       images, PyPI and the Go proxy.")
+    print("  The whole path: python3 scripts/_release.py --how patch|minor|major")
     return 0
 
 
@@ -178,6 +224,13 @@ def main(argv) -> int:
         return 0
     if argv[0] == "--check":
         return 1 if check() else 0
+    if argv[0] == "--how":
+        level = argv[1] if len(argv) > 1 else ""
+        if level not in LEVELS:
+            print(f"  --how needs a level: {' | '.join(LEVELS)}")
+            return 2
+        print(how(level))
+        return 0
     if not SEMVER.match(argv[0]):
         print(f"  '{argv[0]}' is not a version of the form X.Y.Z")
         return 2
