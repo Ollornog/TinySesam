@@ -4,6 +4,8 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.37.0] — 2026-12-06
+
 **No breaking API change, no schema change.** A 0.36.x database opens as it is. **Who needs it:** anyone who signs in
 through SAML or LDAP federation — a security fix (B-32, affected 0.20.0 to 0.36.1): whoever controlled a name at the
 configured SAML identity provider or in the LDAP directory could take over the local account of the same name, the
