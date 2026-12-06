@@ -4,6 +4,15 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+**No breaking API change, no schema change.** A 0.36.x database opens as it is. **Who needs it:** anyone who signs in
+through SAML or LDAP federation — a security fix (B-32, affected 0.20.0 to 0.36.1): whoever controlled a name at the
+configured SAML identity provider or in the LDAP directory could take over the local account of the same name, the
+local administrator included. Installations with OIDC only were not affected. Upgrading changes one behaviour: a local
+account with its own password, passkey or an administrator right is no longer bound by its name at the first SAML or
+LDAP sign-in; `auth.federation_unbind(source, user_id)` opens it on purpose. New besides, on the way to 1.0: the CI
+compares tier A with the latest release tag, the stability promise from 1.0.0 is written down, and releases are cut by
+the release automation. The gateway image still carries Debian's OpenSSL 3.5.9 until its pinned base is rebuilt.
+
 ### Security
 - **A local account is no longer bound to a SAML or LDAP identity by its name when it has a holder here or a large
   right** (B-32, affected 0.20.0 to 0.36.1). Whoever controlled a name at the configured SAML identity provider
