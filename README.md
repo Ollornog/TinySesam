@@ -3501,6 +3501,15 @@ red until then, so nothing becomes a promise by accident. The config fields are 
 one tombstone, marked in `CONFIGURATION.md`), and so are the error types (`TinySesamError`,
 `ConfigError`, `StateError`, `MissingExtra`, `MailNotConfigured`).
 
+**Tier A is also compared with the latest release.** `tests/test_api_surface_tags.py` reads
+`tests/api_surface.json` at the latest release tag reachable from HEAD and in the checked-out tree, and
+fails on every tier-A entry of the tag that went away, broke (as `tests/test_api_surface.py` judges a
+break) or dropped below tier A — accepting a change with `--update` does not hide it. An extension (a
+parameter appended with a default, a gained key or member, a new name) is no finding. A tier-A break
+may land only with a breaking version in `pyproject.toml`: from 1.0 a new major, before 1.0 a new minor
+(and it restarts the 1.0 count). The suite needs the history with its tags; a clone without them fails
+instead of skipping. It also prints since which release tier A has held still.
+
 **Tiers A and B are in English.** Up to 0.21.x some of these names were German
 (`foederation_nachbinden`, `kennung_vergeben`, `SICHERHEITSEREIGNISSE`, parameters such as
 `durch_betreiber`, `ConfigError.besitzer_id` …). 0.22.0 renames them **without an alias** — the
@@ -3689,7 +3698,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**212 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**213 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

@@ -106,7 +106,8 @@ jobs:
           persist-credentials: false
           # The whole history with its tags: tests/test_schema_baseline.py regenerates its fixture from the tag
           # v0.30.0 (T-127), tests/test_repo.py compares the breaking commits since it with the upgrade list
-          # (T-126). Both fail in a shallow clone instead of skipping.
+          # (T-126), tests/test_api_surface_tags.py compares tier A of tests/api_surface.json with the latest
+          # release tag (T-263). All three fail in a shallow clone instead of skipping; depth 0 fetches every tag.
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -178,7 +179,8 @@ jobs:
           persist-credentials: false
           # The whole history with its tags: tests/test_schema_baseline.py regenerates its fixture from the tag
           # v0.30.0 (T-127), tests/test_repo.py compares the breaking commits since it with the upgrade list
-          # (T-126). Both fail in a shallow clone instead of skipping.
+          # (T-126), tests/test_api_surface_tags.py compares tier A of tests/api_surface.json with the latest
+          # release tag (T-263). All three fail in a shallow clone instead of skipping; depth 0 fetches every tag.
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -291,7 +293,8 @@ jobs:
           persist-credentials: false
           # The whole history with its tags: tests/test_schema_baseline.py regenerates its fixture from the tag
           # v0.30.0 (T-127), tests/test_repo.py compares the breaking commits since it with the upgrade list
-          # (T-126). Both fail in a shallow clone instead of skipping.
+          # (T-126), tests/test_api_surface_tags.py compares tier A of tests/api_surface.json with the latest
+          # release tag (T-263). All three fail in a shallow clone instead of skipping; depth 0 fetches every tag.
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -543,7 +546,8 @@ jobs:
           persist-credentials: false
           # The whole history with its tags: tests/test_schema_baseline.py regenerates its fixture from the tag
           # v0.30.0 (T-127), tests/test_repo.py compares the breaking commits since it with the upgrade list
-          # (T-126). Both fail in a shallow clone instead of skipping.
+          # (T-126), tests/test_api_surface_tags.py compares tier A of tests/api_surface.json with the latest
+          # release tag (T-263). All three fail in a shallow clone instead of skipping; depth 0 fetches every tag.
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
