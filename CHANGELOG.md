@@ -35,6 +35,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   `SECURITY_EVENTS` with one more event, `FORWARD_HEADERS_DEFAULT` with one more header, `REASONS` with one more reason
   (`only_grown` in `tests/test_api_surface.py`). The guard stays red until `--update` either way; only the label
   changes, and the tag comparison above does not count such a change against tier A.
+- **E2E stage: OIDC also against a provider that signs in with a password** (T-260, M-5): `tests/e2e_stage.py` takes
+  `STAGE_OIDC_USER`/`STAGE_OIDC_PW` (the provider's sign-in form is filled like the SAML one, e.g. Keycloak) besides
+  `STAGE_OIDC_CRED` for a passwordless provider. A provider on the stage's own origin is recognised by its path prefix,
+  and a refused password stops the clicking, so the part turns red instead of wandering on. With it the 1.0 candidate
+  `5c220d88` ran green on a freshly built stage (`passkey: green · saml: green · oidc: green`); a wrong password at the
+  SAML and at the OIDC identity provider each exit 1. Nothing changes in the package.
 
 ## [0.36.1] — 2026-12-05
 
