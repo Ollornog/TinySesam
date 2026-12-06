@@ -3581,6 +3581,10 @@ aufgeführt in [`API.md`](../API.md):
 | **A — öffentlich, stabil ab 1.0** | was diese README zeigt, und was einbettende Apps nutzen | Kein Bruch über zwei Minor-Versionen — die Bedingung für 1.0. Gezählt wird ab 0.22.0. |
 | **B — für Fortgeschrittene** | Bausteine für eigene Konto- und Admin-Seiten (unten) | Bleibt. Entfernen oder umbauen erst nach einer `DeprecationWarning` über zwei Minor-Versionen. Eine Route kann nicht warnen: ein Pfad der Stufe B wird mindestens zwei Minor-Versionen vor dem Entfernen im CHANGELOG unter „Deprecated“ angekündigt. |
 
+**Stabilitätszusage:** Ab 1.0.0 bricht Stufe A nur in einer neuen Major-Version; Stufe B behält ihre Regel (eine
+`DeprecationWarning` über zwei Minor-Versionen, eine Route der Stufe B zwei Minor-Versionen vorher im
+CHANGELOG unter „Deprecated“ angekündigt); Stufe C und alles Ungenannte tragen keine Zusage.
+
 **Öffentlich ist, was die von Hand geschriebene Doku beschreibt** (entschieden vor 1.0): diese README,
 `CONFIGURATION.md`, `SECURITY.md` und `docs/OPERATIONS.md`. `API.md` wird aus dem Code erzeugt und führt
 jeden Namen mit seiner Stufe; dort aufgeführt zu sein, ist allein keine Zusage. Der Wächter schlägt an,

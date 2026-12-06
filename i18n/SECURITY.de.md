@@ -676,5 +676,8 @@ steht oben in [CHANGELOG.md](../CHANGELOG.md). Ältere Linien bekommen keine Rü
 Tag pinnen und den Pin weiterziehen, wenn ein Release etwas behebt. (Hier stand früher eine feste
 Version, und sie war dreizehn Minor-Versionen alt — ein Versprechen, das niemand nachgemessen hat.)
 
+Ab 1.0.0 gibt es Sicherheitsfixes nur für die neueste Minor-Version der aktuellen Major-Version; die
+vorige Major-Version bekommt keine Rückportierung.
+
 <br /><br />
 <p align="right"><img src="../docs/wizard.png" alt="TinySesam" width="60" height="60"></p>

@@ -17,6 +17,8 @@ source code.
 | **A — public, stable from 1.0** | documented and/or used by embedders | No break across two minor versions — the condition for 1.0 ([M-5](backlog/M-5-api-stable-1-0.md)). The counter starts with 0.22.0, the release that introduces the grading. |
 | **B — for advanced users** | Building blocks for your own account and admin pages, your own mail and token flows, extension points | Stays. Removal or rework only after a `DeprecationWarning` has pointed to it for two minor versions. Weaker than A: A rework with advance notice is allowed. A route cannot warn: a path in tier B is announced in the CHANGELOG under “Deprecated” at least two minor versions before it is removed or renamed. |
 
+**Stability promise:** From 1.0.0, tier A breaks only in a new major version; tier B keeps its rule (a `DeprecationWarning` for two minor versions, a tier-B route announced in the CHANGELOG under “Deprecated” two minor versions ahead); tier C and everything unnamed carry no promise.
+
 The tier is recorded per name in `tests/api_surface.json`. The guard `tests/test_api_surface.py` demands an explicit one for every public name: A new name comes in without a tier and keeps it red until someone decides — nothing is promised by accident.
 
 **Public is what the hand-written docs describe** (decided before 1.0): the READMEs, `CONFIGURATION.md`, `SECURITY.md` and `docs/OPERATIONS.md`. This page is generated and lists every name with its tier; being listed here alone is no promise. The guard checks that every tier-A/B Python name is named in those documents.

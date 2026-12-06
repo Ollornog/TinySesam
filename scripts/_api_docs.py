@@ -58,6 +58,22 @@ TIERS = {
     ),
 }
 
+#: The promise from 1.0.0 (T-264, M-5): one wording, word for word in this page's introduction, README.md,
+#: docs/OPERATIONS.md and backlog/M-5-api-stable-1-0.md, and as its translation in i18n/README.de.md.
+#: `tests/test_repo.py` ("The promise from 1.0.0") is red when one of the five places differs.
+STABILITY_PROMISE = {
+    "en": (
+        "From 1.0.0, tier A breaks only in a new major version; tier B keeps its rule (a `DeprecationWarning` for "
+        "two minor versions, a tier-B route announced in the CHANGELOG under “Deprecated” two minor versions ahead); "
+        "tier C and everything unnamed carry no promise."
+    ),
+    "de": (
+        "Ab 1.0.0 bricht Stufe A nur in einer neuen Major-Version; Stufe B behält ihre Regel (eine "
+        "`DeprecationWarning` über zwei Minor-Versionen, eine Route der Stufe B zwei Minor-Versionen vorher im "
+        "CHANGELOG unter „Deprecated“ angekündigt); Stufe C und alles Ungenannte tragen keine Zusage."
+    ),
+}
+
 #: The safe way for your own login pages (0.22.0): the building blocks that throttle, count and lock like the
 #: built-in routes. The page says so; if they are not in A, the sentence is no longer right.
 BLOCKS = ("login_password", "login_pin", "login_totp")
@@ -513,6 +529,7 @@ def build() -> str:
     for s, (title, was, promise) in TIERS.items():
         parts.append(f"| **{s} — {title}** | {was} | {promise} |\n")
     fields_a = sum(1 for f in fields if from_("TinySesamConfig.fields", f) == "A")
+    parts.append(f"\n**Stability promise:** {STABILITY_PROMISE['en']}\n")
     parts.append(
         "\nThe tier is recorded per name in `tests/api_surface.json`. The guard "
         "`tests/test_api_surface.py` demands an explicit one for every public name: "

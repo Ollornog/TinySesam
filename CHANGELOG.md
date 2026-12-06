@@ -12,6 +12,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
   version in `pyproject.toml` (from 1.0 a new major, before 1.0 a new minor, which restarts the M-5 count). Without a
   release tag (a shallow clone) the suite fails with the cause instead of skipping; the CI jobs that run it check out
   the whole history with its tags. It also prints the M-5 clock: tier A has not changed since 0.26.0.
+- **The stability promise from 1.0.0 is written down** (T-264, M-5): "From 1.0.0, tier A breaks only in a new major
+  version; tier B keeps its rule (a `DeprecationWarning` for two minor versions, a tier-B route announced in the
+  CHANGELOG under “Deprecated” two minor versions ahead); tier C and everything unnamed carry no promise." It stands
+  word for word in the introduction of `API.md`, `README.md`, `docs/OPERATIONS.md` and the milestone, translated in
+  `i18n/README.de.md`; `tests/test_repo.py` is red when one of the five places differs (source: `STABILITY_PROMISE` in
+  `scripts/_api_docs.py`). `SECURITY.md` names the supported line after 1.0: security fixes only for the latest minor
+  version of the current major version, no backports to the previous major version.
 
 ### Changed
 - **The surface guard calls a constant that only gained members an extension, not a break** (T-263):
