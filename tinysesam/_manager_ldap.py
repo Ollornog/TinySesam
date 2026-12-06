@@ -246,8 +246,14 @@ def _rebinding_reason(
 
     * **Released by the person** (T-99, `unlinked_by_holder`): the holder unlinked this source's identity on the
       account page — a later sign-in under the same name must not bind it back silently.
+    * **A holder here, or a right too large** (B-32, `local_sign_in`, `privileged_account`): an account with its own
+      local password or passkey, or with the administrator, owner or service right. Its name says who it is here, not
+      who has that name at the identity provider or in the directory: on a fresh database the local `admin` went,
+      within the window, to the first SAML NameID or LDAP entry named `admin`. An origin placeholder of this source is
+      exempt (the source mapped the account itself). The OIDC pre-creation binding refuses the same accounts
+      (`_precreated_by_mail`).
 
-    The last four are lifted by a binding opened by the operator (`federation_unbind`,
+    Everything from the self-chosen name on is lifted by a binding opened by the operator (`federation_unbind`,
     table `name_binding`)."""
     if not name_proven or name_invalid(str(account["username"] or "")):
         return "address_as_name"
@@ -279,7 +285,27 @@ def _rebinding_reason(
         return "name_from_other_source"
     if deadline and not self._name_deadline_unclosed(source, account, now):
         return "binding_window_expired"
+    # B-32: an account that already has a holder here — its own local password or passkey — or that carries the
+    # administrator, owner or service right is never bound by its name. The name says who the account is HERE, not who
+    # has that name at the identity provider or in the directory. Reproduced on a fresh database: the local `admin`
+    # (create_user with a password) went, within the window, to whoever signed in via SAML with the NameID `admin` or
+    # via LDAP with a directory entry `admin` and another password — with the administrator right. An origin
+    # placeholder of this source is exempt: the source itself mapped this account before.
+    placeholder = str(self.store.get_federated_identifier(source, account["id"]) or "").startswith(
+        self._WITHOUT_IDENTIFIER
+    )
+    if not placeholder:
+        if self._has_local_sign_in(account["id"]):
+            return "local_sign_in"
+        keys = account.keys() if hasattr(account, "keys") else ()
+        if any(account[k] for k in ("is_admin", "is_owner", "is_service") if k in keys):
+            return "privileged_account"
     return None
+
+
+def _has_local_sign_in(self, user_id) -> bool:
+    """Does the account sign in here with its own secret — a local password or a passkey (B-32)?"""
+    return bool(self.store.get_password_hash(user_id) or self.store.list_webauthn(user_id))
 
 
 def _name_binding_permitted(self, source: str, identifier: str, account, username: str) -> bool:
@@ -350,24 +376,30 @@ def _report_name_binding_inventory(self, source: str, since: int) -> None:
         accounts = self.store.without_binding(source)
     except sqlite3.OperationalError:
         return
-    if not accounts:
+    # Only the accounts the next sign-in could really bind (the same door, `_rebinding_reason`): a local account with
+    # its own password or passkey, an administrator, a self-chosen name never bind by the name (B-32) — counting them
+    # announced a binding that does not happen, the local `admin` of a fresh installation for one.
+    bindable = [k for k in accounts if self._rebinding_reason(source, "", k) is None]
+    if not bindable:
         return
-    without_pw = sum(1 for k in accounts if not k["has_password"])
     away = (
         f"auth.federation_bind_existing('{source}')"
         if source == "ldap"
         else f"auth.federation_bind_existing('{source}', mapping={{name: identifier}})"
     )
     security.seclog.warning(
-        "%s: %d account(s) without a binding to an identifier of the source (of which %d without a local "
-        "password). Until %s (federation_name_binding_days=%d) the next sign-in binds "
-        "them via the name, afterwards no longer — a dormant account would otherwise fall to the next "
-        "person with the same name. Bind now: %s (dry run), then with apply=True.",
+        "%s: %d of %d account(s) without a binding to an identifier of the source can be bound via the name. "
+        "Until %s (federation_name_binding_days=%d) the next sign-in binds them via the name, afterwards no "
+        "longer — a dormant account would otherwise fall to the next person with the same name. The others (a "
+        "local password or passkey, the administrator, owner or service right, a self-chosen name or one from "
+        "another source) never bind by the name; auth.federation_unbind('%s', user_id) opens one. "
+        "Bind now: %s (dry run), then with apply=True.",
         source.upper(),
+        len(bindable),
         len(accounts),
-        without_pw,
         time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(until)),
         days,
+        source,
         away,
     )
 
@@ -527,6 +559,8 @@ def federation_bind_existing(self, source: str, *, mapping: Optional[dict] = Non
         reason = self._rebinding_reason(source, identifier, account, name_proven=name_proven, deadline=False)
         if reason == "conflict":
             report["conflict"].append(dict(e, bound_to=self.store.get_federated_user(source, identifier)))
+        elif reason == "local_sign_in" and self.store.get_password_hash(account["id"]):
+            report["local_password"].append(e)
         elif reason:
             report["refused"].append(dict(e, reason=reason))
         elif self.store.get_password_hash(account["id"]):

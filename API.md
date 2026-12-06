@@ -806,7 +806,7 @@ Value: `('first_login', 'grace', 'strict')`
 
 Why an account is not bound via the name (`_rebinding_reason`) — short code and explanation, for the report of `federation_bind_existing` (`reason`).
 
-Keys: `address_as_name`, `invalid_identifier`, `conflict`, `bound_elsewhere`, `self_chosen_name`, `name_from_other_source`, `binding_window_expired`, `unlinked_by_holder`
+Keys: `address_as_name`, `invalid_identifier`, `conflict`, `bound_elsewhere`, `self_chosen_name`, `name_from_other_source`, `binding_window_expired`, `unlinked_by_holder`, `local_sign_in`, `privileged_account`
 
 ### `NAME_MAX` — Constant
 

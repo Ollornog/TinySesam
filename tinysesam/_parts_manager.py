@@ -253,6 +253,7 @@ PART_METHODS = {
     "ldap": (
         "_check_ldap",
         "_federation_since",
+        "_has_local_sign_in",
         "_identifier_two_accounts",
         "_ldap_bind",
         "_ldap_name_proven",

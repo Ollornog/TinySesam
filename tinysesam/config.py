@@ -835,7 +835,9 @@ class TinySesamConfig:
     #: then binds explicitly: `auth.federation_bind_existing(source)` (existing data, dry run as
     #: default) or `auth.federation_unbind(source, user_id)` (opens the binding for this
     #: account). `0` = explicit only (even a freshly created pre-provisioned account does not bind
-    #: itself), `-1` = unlimited, the behaviour up to 0.20.x (the config check warns).
+    #: itself), `-1` = unlimited, the behaviour up to 0.20.x (the config check warns). Never by the
+    #: name, whatever the deadline: an account with its own local password or passkey, or with the
+    #: administrator, owner or service right (B-32) — only `federation_unbind` opens one.
     federation_name_binding_days: int = 30
     ldap_enabled: bool = False       # check passwords against an LDAP/AD instead of locally — needs [ldap]
     ldap_url: str = ""                    # ldap://host:389 or ldaps://host:636

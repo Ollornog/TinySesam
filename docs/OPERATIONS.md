@@ -634,7 +634,13 @@ side and does not change:
   and a line to the security log with identifier and remedy. `0` = only explicitly,
   `-1` = unlimited as up to 0.20.x (the configuration check warns). The same applies to the replacement
   of an origin placeholder and — for a source without a stable identifier — to the first
-  assignment of an existing account.
+  assignment of an existing account. **Never by the name, whatever the deadline** (B-32): an account with its own
+  local password or passkey (`reason=local_sign_in`) or with the administrator, owner or service right
+  (`reason=privileged_account`) — its name says who it is here, not who has that name at the identity provider or in
+  the directory. A pre-created account without own credentials keeps binding; the source's own origin placeholder is
+  replaced as before. Switching local accounts over to LDAP or SAML: open each with
+  `auth.federation_unbind(source, user_id)` (the rejection's log line names the call); `federation_bind_existing`
+  reports accounts with a local password only, as before.
 - **Linking local and OIDC, pre-created OIDC accounts** (T-99, ADR-18) — never by an address alone:
   - *By the person:* the account page offers "Link with <provider>" (a form, `POST /auth/oidc/link` with the CSRF
     token). It needs a fresh confirmation here (`_require_fresh`) and an active sign-in at the provider

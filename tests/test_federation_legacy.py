@@ -354,15 +354,28 @@ g.federation_unbind("ldap", eve)
 u = _sign_in(g, "boss", {"id": "uuid-boss"}, pw="ldap-pw")
 r.check("The operator decides explicitly (federation_unbind): then it binds", u is not None and u["id"] == eve)
 
-# Renaming by the operator: the name stands for the operator.
+# Renaming by the operator: the marker goes, the name stands for the operator. Until B-32 such an account bound itself
+# by the name — although it has its own local password: whoever is `oskar` in the directory, with another password,
+# took it over. Now the local password refuses it, and the operator binds it explicitly.
 op = g.create_user("olaf", password=PW)
 g.store.set_username(op, "olga", itself_chosen=True)
 g.change_username(op, "oskar", by_operator=True)
 u = _sign_in(g, "oskar", {"id": "uuid-oskar"})
 r.check(
-    "Renamed by the operator (by_operator=True): marker 0, binds", _flag(g, op) == 0 and u is not None and u["id"] == op
+    "Renamed by the operator (by_operator=True): marker 0, but its local password refuses the binding by the name (B-32)",
+    _flag(g, op) == 0
+    and u is None
+    and g.store.get_federated_identifier("ldap", op) is None
+    and _audit(g, "ldap_name_binding_closed")[-1]["detail"] == "reason=local_sign_in identifier=uuid-oskar",
+    str(u),
 )
 r.check("… the audit row says by=operator", _audit(g, "username_changed")[-1]["detail"] == "old=olga by=operator")
+g.federation_unbind("ldap", op)
+u = _sign_in(g, "oskar", {"id": "uuid-oskar"})
+r.check(
+    "… the operator binds it explicitly (federation_unbind): then the next sign-in binds",
+    u is not None and u["id"] == op and g.store.get_federated_identifier("ldap", op) == "uuid-oskar",
+)
 
 # SAML and without identifier: the same rule.
 s2 = _saml()
@@ -938,6 +951,172 @@ if ldap3 is not None:
 else:  # pragma: no cover
     print("  – real search path against ldap3 not run (extra [ldap] missing); the rest of the suite runs")
 
+
+# ══ B-32: a holder here or a large right is never bound by the name ══════════════════════════════════════════════════
+# Seen on a fresh stage (the startup line counted the local `admin`), reproduced: on a fresh database the local `admin`
+# (create_user with a password, administrator) went, within the window, to whoever signed in via SAML with the NameID
+# `admin` or via LDAP with a directory entry `admin` and ANOTHER password — with the administrator right. OIDC never
+# binds by the name. A pre-created account without own credentials and rights keeps binding: that is pre-creation.
+def _check_b32(auth, label, uid, u, reason, source="saml"):
+    to = _audit(auth, f"{source}_name_binding_closed")
+    r.check(
+        f"B-32 {source.upper()}: {label} — not taken over by the name (reason={reason})",
+        u is None
+        and auth.store.get_federated_identifier(source, uid) is None
+        and bool(to)
+        and to[-1]["detail"].startswith(f"reason={reason} "),
+        f"{u} {to[-1:] if to else to}",
+    )
+
+
+for _label, _kw, _reason in (
+    ("local account with a password", dict(password=PW), "local_sign_in"),
+    ("administrator with a password", dict(password=PW, is_admin=True), "local_sign_in"),
+    ("administrator without own credentials (pre-created)", dict(is_admin=True), "privileged_account"),
+):
+    fresh = _saml()
+    uid = fresh.create_user("admin", **_kw)
+    _check_b32(fresh, _label, uid, fresh._check_saml("nid-admin", {"uid": ["admin"]}), _reason)
+fresh = _saml()
+uid = fresh.create_user("pat")
+fresh.store.add_webauthn(uid, b"cred-pat", b"key", 0, ["internal"], "laptop")
+_check_b32(fresh, "account with a passkey only", uid, fresh._check_saml("nid-pat", {"uid": ["pat"]}), "local_sign_in")
+uid = fresh.create_service("svc-report")
+_check_b32(fresh, "service account", uid, fresh._check_saml("nid-svc", {"uid": ["svc-report"]}), "privileged_account")
+uid = fresh.create_user("nadia", roles=["editor"])
+u = fresh._check_saml("nid-nadia", {"uid": ["nadia"]})
+r.check(
+    "B-32 SAML: a pre-created account without own credentials (with a role) still binds — that is pre-creation",
+    u is not None and u["id"] == uid and fresh.store.get_federated_identifier("saml", uid) == "nid-nadia",
+)
+fresh_adm = fresh.create_user("root", password=PW, is_admin=True)
+fresh.federation_unbind("saml", fresh_adm)
+u = fresh._check_saml("nid-root", {"uid": ["root"]})
+r.check(
+    "B-32 SAML: the operator opens it explicitly (federation_unbind) — then the next sign-in binds",
+    u is not None and u["id"] == fresh_adm and fresh.store.get_federated_identifier("saml", fresh_adm) == "nid-root",
+)
+
+# LDAP: the directory entry `admin` with another password than the local one.
+la = _ldap()
+uid = la.create_user("admin", password=PW, is_admin=True)
+_check_b32(
+    la,
+    "local administrator, directory entry with another password",
+    uid,
+    _sign_in(la, "admin", {"id": "uuid-dir-admin", "groups": ["cn=chefs"]}, pw="directory-pw"),
+    "local_sign_in",
+    source="ldap",
+)
+r.check(
+    "… the local administrator keeps signing in with the local password, without a role from the directory",
+    la._check_password("admin", PW) is not None and la.user_roles(la.store.get_user(uid)) == [],
+)
+
+# OIDC: no binding by the name at all — a provider identity named `admin` gets an account of its own.
+oa, oapp = _with_oidc()
+uid = oa.create_user("admin", password=PW, is_admin=True)
+st, me = _oidc_sign_in(oa, oapp, {"sub": "idp-admin", "preferred_username": "admin"})
+r.check(
+    "B-32 OIDC: preferred_username `admin` gets an account of its own, the local administrator stays untouched",
+    st == 303
+    and me is not None
+    and me["id"] != uid
+    and not me["is_admin"]
+    and oa.store.get_oidc_user(IDP, "idp-admin") != uid,
+    str(me),
+)
+
+# The source's own placeholder is exempt: LDAP without identifier created the account, the person added a passkey, then
+# the directory supplies an identifier — it replaces the placeholder as before.
+ph = _ldap()
+lina = _sign_in(ph, "lina", {})
+ph.store.add_webauthn(lina["id"], b"cred-lina", b"key", 0, ["internal"], "phone")
+u = _sign_in(ph, "lina", {"id": "uuid-lina"})
+r.check(
+    "B-32 LDAP: the source's own placeholder is replaced although the account has a passkey",
+    u is not None and u["id"] == lina["id"] and ph.store.get_federated_identifier("ldap", lina["id"]) == "uuid-lina",
+    str(ph.store.get_federated_identifier("ldap", lina["id"])),
+)
+
+# The existing-account binding asks the same door: an administrator is refused, a password stays "only reported".
+bx = _saml()
+ba = bx.create_user("boss-admin", is_admin=True)
+bp = bx.create_user("pw-holder", password=PW)
+rep = bx.federation_bind_existing("saml", mapping={"boss-admin": "nid-a", "pw-holder": "nid-p"}, apply=True)
+r.check(
+    "B-32 federation_bind_existing: administrator refused (privileged_account), local password only reported",
+    [(e["username"], e["reason"]) for e in rep["refused"]] == [("boss-admin", "privileged_account")]
+    and [e["username"] for e in rep["local_password"]] == ["pw-holder"]
+    and rep["bound"] == []
+    and bx.store.get_federated_identifier("saml", ba) is None
+    and bx.store.get_federated_identifier("saml", bp) is None,
+    str(rep),
+)
+
+# The startup line of a fresh installation with only the local administrator: nothing to announce — the name binds
+# nobody (the line that started B-32 counted the administrator and promised a binding).
+path = _db()
+fs = _saml(path)
+fs.create_user("admin", password=PW, is_admin=True)
+fs.close()
+with Recording() as log:
+    _saml(path).close()
+r.check(
+    "B-32 startup message: a fresh installation with only the local administrator announces no binding by the name",
+    not log.lines("without a binding to an identifier"),
+    str(log.lines("without a binding")),
+)
+
+# The real ceremony: really signed assertions from the suites' test identity provider through the ACS route.
+import importlib.util as _iu  # noqa: E402
+
+if all(_iu.find_spec(m) for m in ("onelogin", "cryptography", "lxml")):
+    import _saml_idp  # noqa: E402
+
+    _BASE = "https://app.example.com"
+    _idp = _saml_idp.IdP(_BASE)
+    ra = TinySesam(
+        TinySesamConfig(
+            db_path=_db(), lang="en", cookie_secure=False, base_url=_BASE, passkey_enabled=False, **_idp.config()
+        )
+    )
+    ra.set_security("rate_limit_max", 1000)
+    _app = FastAPI()
+    _app.include_router(ra.router())
+    adm = ra.create_user("admin", password=PW, is_admin=True)
+    pre = ra.create_user("vera")
+
+    def _acs(name):
+        c = TestClient(_app, base_url=_BASE, follow_redirects=False)
+        resp = _saml_idp.round_trip(c, _idp, name)
+        me = c.get("/auth/me")
+        return resp.status_code, (me.json() if me.status_code == 200 else None)
+
+    st, me = _acs("admin")
+    r.check(
+        "B-32 SAML ACS (fresh database): the NameID `admin` does not sign in as the local administrator",
+        st == 403 and me is None and ra.store.get_federated_identifier("saml", adm) is None,
+        f"HTTP {st} {me}",
+    )
+    st, me = _acs("vera")
+    r.check(
+        "… a pre-created account without own credentials binds through the ACS as before",
+        st == 303 and me is not None and me["id"] == pre and ra.store.get_federated_identifier("saml", pre) == "vera",
+        f"HTTP {st} {me}",
+    )
+    ra.federation_unbind("saml", adm)
+    st, me = _acs("admin")
+    r.check(
+        "… after federation_unbind the next assertion binds the administrator — the operator's explicit step",
+        st == 303 and me is not None and me["id"] == adm,
+        f"HTTP {st} {me}",
+    )
+else:  # pragma: no cover
+    print(
+        "  – B-32 through the SAML ACS not run (extra [saml], cryptography or lxml missing); the rest of the suite runs"
+    )
+
 # ══ Startup message ═══════════════════════════════════════════════════════════════════════════════
 path = _db()
 sm = _ldap(path)
@@ -952,10 +1131,11 @@ with Recording() as log:
 line = log.lines("without a binding to an identifier")
 r.check(
     "Startup message: 3 accounts without identifier (service account and bound one do not count, the "
-    "placeholder does), of which 2 without local password, with the way out",
+    "placeholder does), of which 2 can be bound by the name (not the one with a local password, B-32), with the "
+    "way out",
     len(line) == 1
-    and "LDAP: 3 account(s)" in line[0]
-    and "of which 2 without a local password" in line[0]
+    and "LDAP: 2 of 3 account(s)" in line[0]
+    and "auth.federation_unbind('ldap', user_id)" in line[0]
     and "auth.federation_bind_existing('ldap')" in line[0],
     str(line),
 )
@@ -987,7 +1167,7 @@ with Recording() as log:
     _saml(path)
 r.check(
     "SAML startup message names the mapping",
-    any("SAML: 1 account(s)" in z and "mapping=" in z for z in log.lines("without a binding")),
+    any("SAML: 1 of 1 account(s)" in z and "mapping=" in z for z in log.lines("without a binding")),
     str(log.lines("without a binding")),
 )
 
