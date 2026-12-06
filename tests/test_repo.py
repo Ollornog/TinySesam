@@ -3212,6 +3212,58 @@ print(
     f"{len(_storage['log.lines'])} log atoms and {len(_storage['log.loggers'])} loggers"
 )
 
+# ---------- The promise from 1.0.0: one wording in five places (T-264) ----------
+# M-5 asks for the rule that holds from 1.0.0 on, written down once and the same everywhere a user or an operator reads
+# it: the generated introduction of API.md, README.md, docs/OPERATIONS.md and the milestone carry the English sentence
+# word for word, i18n/README.de.md its translation. The source is `STABILITY_PROMISE` in scripts/_api_docs.py. Line
+# breaks do not count (Markdown wraps), every word and every mark does. SECURITY.md (and its translation) names the
+# line that gets security fixes after 1.0 (maintainer decision 2026-12-06: no backports to the previous major).
+from _api_docs import STABILITY_PROMISE  # noqa: E402
+
+
+def promise_findings(texts: dict, promise: dict) -> list:
+    """The places of `texts` ({path: (language, text)}) that do not carry `promise[language]` word for word."""
+    return [
+        f"{path} ({language})"
+        for path, (language, text) in texts.items()
+        if " ".join(promise[language].split()) not in " ".join(text.split())
+    ]
+
+
+_promise_places = {
+    "API.md": ("en", _apidoc),
+    "README.md": ("en", _readmes["README.md"]),
+    "docs/OPERATIONS.md": ("en", _read("docs/OPERATIONS.md")),
+    "backlog/M-5-api-stable-1-0.md": ("en", _read("backlog/M-5-api-stable-1-0.md")),
+    "i18n/README.de.md": ("de", _readmes["i18n/README.de.md"]),
+}
+_findings = promise_findings(_promise_places, STABILITY_PROMISE)
+assert not _findings, (
+    "the stability promise (STABILITY_PROMISE in scripts/_api_docs.py) differs or is missing in:\n  "
+    + "\n  ".join(_findings)
+)
+# Self-probe: one word changed in one place is a finding; a different line break is none.
+_probe = {"x.md": ("en", STABILITY_PROMISE["en"].replace("major", "minor", 1))}
+assert promise_findings(_probe, STABILITY_PROMISE) == ["x.md (en)"], "the promise guard misses a changed word"
+_probe = {"x.md": ("en", STABILITY_PROMISE["en"].replace(" ", "\n", 3))}
+assert promise_findings(_probe, STABILITY_PROMISE) == [], "the promise guard counts a line break as a difference"
+#: The supported line after 1.0 and the heading of the section that must carry it, per language.
+_SUPPORTED_LINE = {
+    "en": "From 1.0.0, security fixes are released only for the latest minor version of the current major version; "
+    "the previous major version gets no backports.",
+    "de": "Ab 1.0.0 gibt es Sicherheitsfixes nur für die neueste Minor-Version der aktuellen Major-Version; die vorige "
+    "Major-Version bekommt keine Rückportierung.",
+}
+_SUPPORTED_HEAD = {"en": "## Supported versions", "de": "## Unterstützte Versionen"}
+_supported_places = {}
+for _file, _language in (("SECURITY.md", "en"), ("i18n/SECURITY.de.md", "de")):
+    _section = _read(_file).split(_SUPPORTED_HEAD[_language])
+    assert len(_section) == 2, f"{_file}: section {_SUPPORTED_HEAD[_language]!r} missing"
+    _supported_places[_file] = (_language, _section[1].split("\n## ", 1)[0])
+_findings = promise_findings(_supported_places, _SUPPORTED_LINE)
+assert not _findings, "the supported line after 1.0 is missing or worded differently in:\n  " + "\n  ".join(_findings)
+print(f"  the stability promise from 1.0.0: word for word in {len(_promise_places)} places, SECURITY.md names the line")
+
 # ---------- The installation leads with the pinned PyPI path ----------
 # Until 2026-09-27 this guard forbade every PyPI line ("only from 1.0") — by then TinySesam had been
 # there since 0.19.0: According to ADR-6 every tag goes to PyPI via Trusted Publishing. The guard thereby

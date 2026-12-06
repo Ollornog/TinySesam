@@ -36,7 +36,14 @@ Each criterion of the done line, measured on `main` @ `b1a82cc0`:
 | Passkey against a real counterpart | ❌ | real `rp_id` and certificate on the stage, but always a **virtual authenticator** over CDP | [T-261](T-261-passkey-ceremony-with-a-real-authenticator.md) (maintainer at a device) |
 | Release without manual steps | ❌ | test case and artifact checks are jobs (T-228, `release-verify` green at v0.35.0, T-236); but v0.34.0–v0.36.0 were tagged by hand, `scripts/_release.py` still asks for a hand tag and a hand artifact check | [T-262](T-262-release-without-a-manual-step-the-tag-comes-from-the-automation.md) |
 | No open security findings | ✅ | no open `B-` entry; the nine OpenSSL scanner exceptions run until 2026-12-19 | [T-259](T-259-gateway-image-openssl-3-5-10-drop-the-scanner-exceptions.md) (M-7) before 1.0 |
-| The 1.0 promise written down | ❌ | the docs state the tier rules before 1.0 only; `SECURITY.md` names no line after 1.0 | [T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md) |
+| The 1.0 promise written down | ✅ | since 2026-12-06 one wording in `API.md`, both READMEs, `docs/OPERATIONS.md` and here, guarded by `tests/test_repo.py`; `SECURITY.md` names the supported line after 1.0 ([T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md)) | — |
+
+**Stability promise** (written down 2026-12-06, [T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md)):
+From 1.0.0, tier A breaks only in a new major version; tier B keeps its rule (a `DeprecationWarning` for
+two minor versions, a tier-B route announced in the CHANGELOG under “Deprecated” two minor versions ahead);
+tier C and everything unnamed carry no promise.
+The same wording stands in the introduction of `API.md`, both READMEs and `docs/OPERATIONS.md`; `tests/test_repo.py` is
+red when one of them differs. Security fixes after 1.0: `SECURITY.md`, "Supported versions".
 
 Then the release itself: [T-265](T-265-release-1-0-0.md) (needs the PO's go — a published version is final).
 

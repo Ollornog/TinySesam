@@ -3490,6 +3490,10 @@ Not everything without a leading underscore is a promise. Since 0.22.0 every pub
 | **A — public, stable from 1.0** | what this README shows, and what embedding apps use | No breaking change across two minor releases — the condition for 1.0. The count starts with 0.22.0. |
 | **B — for advanced use** | building blocks for your own account and admin pages (below) | Stays. Removed or reshaped only after a `DeprecationWarning` across two minor releases. A route has no warning: a path in tier B is announced in the CHANGELOG under “Deprecated” at least two minor releases before it goes. |
 
+**Stability promise:** From 1.0.0, tier A breaks only in a new major version; tier B keeps its rule (a `DeprecationWarning` for
+two minor versions, a tier-B route announced in the CHANGELOG under “Deprecated” two minor versions ahead);
+tier C and everything unnamed carry no promise.
+
 **Public is what the hand-written docs describe** (decided before 1.0): this README,
 `CONFIGURATION.md`, `SECURITY.md` and `docs/OPERATIONS.md`. `API.md` is generated from the code and
 lists every name with its tier; being listed there alone is no promise. The guard fails when a

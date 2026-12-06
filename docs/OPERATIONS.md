@@ -124,7 +124,11 @@ tier B: path and method stay, the HTML does not.
 
 **Removing or renaming a tier-B path** (a route cannot raise a `DeprecationWarning`): the CHANGELOG announces it
 under “Deprecated” at least **two minor versions** before the release that removes it. Tier A follows the 1.0
-rule — a break resets the clock.
+rule — before 1.0 a break resets the clock.
+
+**Stability promise:** From 1.0.0, tier A breaks only in a new major version; tier B keeps its rule (a `DeprecationWarning` for
+two minor versions, a tier-B route announced in the CHANGELOG under “Deprecated” two minor versions ahead);
+tier C and everything unnamed carry no promise.
 
 **The query parameter that marks a sign-out** is `signed_out=1` (`/.tinysesam/start`, `/auth/login`); up to this
 release it was `abgemeldet=1`. A bookmarked or in-flight link with the old name still works, but without the hint

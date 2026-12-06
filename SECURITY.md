@@ -739,5 +739,8 @@ Security fixes land on the latest released minor version — see the top of
 when a release fixes something. (This used to name a fixed version here, and it was
 thirteen minors out of date — a promise nobody was measuring.)
 
+From 1.0.0, security fixes are released only for the latest minor version of the current major version; the
+previous major version gets no backports.
+
 <br /><br />
 <p align="right"><img src="docs/wizard.png" alt="TinySesam" width="60" height="60"></p>
