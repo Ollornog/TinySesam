@@ -29,14 +29,16 @@ Each criterion of the done line, measured on `main` @ `b1a82cc0`:
 
 | Criterion | State | Proof | Open |
 |---|---|---|---|
-| Tier A unbroken across two minors | ✅ | tier-A entries of `tests/api_surface.json` compared tag by tag: v0.33.0→v0.34.0→v0.35.0→v0.36.0→`main` no removal, no break, no downgrade (one extension: `login_totp(…, trust=…)`); the CHANGELOG of 0.34.0, 0.35.0 and 0.36.0 opens with "No breaking change"; **compared in CI since 2026-12-06** (`tests/test_api_surface_tags.py`, [T-263](T-263-ci-compares-tier-a-with-the-last-two-release-tags.md)): no tier-A change since v0.26.0 | — |
+| Tier A unbroken across two minors | ✅ | tier-A entries of `tests/api_surface.json` compared tag by tag: v0.33.0→v0.34.0→v0.35.0→v0.36.0→`main` no removal, no break, no downgrade (one extension: `login_totp(…, trust=…)`); the CHANGELOG of 0.34.0, 0.35.0 and 0.36.0 opens with "No breaking change"; **compared in CI since 2026-12-06** (the check runs in the CI, `tests/test_api_surface_tags.py`, [T-263](T-263-ci-compares-tier-a-with-the-last-two-release-tags.md)): no tier-A change since v0.26.0 | — |
 | `_deprecated.py` gone, no aliases left | ✅ | the file is gone (T-111), no `DeprecationWarning` in `tinysesam/` | — |
 | OIDC against a real counterpart | ✅ | stage run 2026-12-06 with the candidate `5c220d88` against a Keycloak in the stage's stack, control run with a wrong password exit 1 ([T-260](T-260-ceremony-paths-against-real-counterparts-with-the-1-0-candidate.md)); the OIDC gateway mode runs in production against a production OIDC provider (0.36.x) | — |
 | SAML against a real counterpart | ✅ | stage run 2026-12-06 with the candidate `5c220d88` against a real SAML identity provider, control run with a wrong password exit 1 ([T-260](T-260-ceremony-paths-against-real-counterparts-with-the-1-0-candidate.md)); in CI the signing stand-in and the image recipe | — |
 | Passkey against a real counterpart | ❌ | real `rp_id` and certificate on the stage, but always a **virtual authenticator** over CDP (green with it on 2026-12-06, candidate `5c220d88`) | [T-261](T-261-passkey-ceremony-with-a-real-authenticator.md) (maintainer at a device) |
-| Release without manual steps | ❌ | test case and artifact checks are jobs (T-228, `release-verify` green at v0.35.0, T-236); but v0.34.0–v0.36.0 were tagged by hand; since 2026-12-06 `scripts/_release.py` and the docs lead to the automation (no hand tag, no hand check) — the proof is the next release | [T-262](T-262-release-without-a-manual-step-the-tag-comes-from-the-automation.md) |
-| No open security findings | ✅ | no open `B-` entry; the nine OpenSSL scanner exceptions run until 2026-12-19 | [T-259](T-259-gateway-image-openssl-3-5-10-drop-the-scanner-exceptions.md) (M-7) before 1.0 |
+| Release without manual steps | ✅ | v0.37.0 (2026-12-06): `vorbereiten` minor (run 47604196580), release pull request #643 merged by the maintainer, `taggen` (run 47606370160), the tag created in that `automatik` run, tag run 47606461972 green with 20 jobs including `release-verify` and `go-module-verify`; the merge of the release pull request stays by hand (`clients/go/README.md` is not in `RELEASE_DATEIEN`, deliberately) ([T-262](T-262-release-without-a-manual-step-the-tag-comes-from-the-automation.md)) | — |
+| No open security findings | ✅ | no open `B-` entry (B-32, the name binding of SAML and LDAP, fixed in 0.37.0); the nine OpenSSL scanner exceptions run until 2026-12-19 | [T-259](T-259-gateway-image-openssl-3-5-10-drop-the-scanner-exceptions.md) (M-7) before 1.0 |
 | The 1.0 promise written down | ✅ | since 2026-12-06 one wording in `API.md`, both READMEs, `docs/OPERATIONS.md` and here, guarded by `tests/test_repo.py`; `SECURITY.md` names the supported line after 1.0 ([T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md)) | — |
+
+**Open for 1.0 (2026-12-06):** [T-259](T-259-gateway-image-openssl-3-5-10-drop-the-scanner-exceptions.md) (the OpenSSL exceptions), [T-261](T-261-passkey-ceremony-with-a-real-authenticator.md) (passkey with a real authenticator) and [T-265](T-265-release-1-0-0.md) (the release itself, needs the go).
 
 **Stability promise** (written down 2026-12-06, [T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md)):
 From 1.0.0, tier A breaks only in a new major version; tier B keeps its rule (a `DeprecationWarning` for
@@ -55,7 +57,9 @@ Then the release itself: [T-265](T-265-release-1-0-0.md) (needs the PO's go — 
 | [T-263](T-263-ci-compares-tier-a-with-the-last-two-release-tags.md) | CI compares tier A with the release tags | 3 |
 | [T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md) | stability promise and deprecation policy for 1.0 | 2 |
 | [T-265](T-265-release-1-0-0.md) | release 1.0.0 | 2 |
-| **Sum** | | **15** |
+| [T-266](T-266-the-rejection-log-line-of-a-name-binding-still-points-to-federation-bind-existing.md) | rejection log line of a name binding names only the fitting way | 1 |
+| [T-267](T-267-readme-the-tier-a-clock-is-measured-since-0-26-0.md) | README: the tier-A clock is measured since 0.26.0 | 1 |
+| **Sum** | | **17** |
 
 **Order in the roadmap (2026-12-05):** rank 1 — the next open milestone. M-4 ([M-4](M-4-trust-hardening-and-launch.md))
 says itself that 1.0 may come before; what is left there waits for the PO (review budget) and then for the review.
@@ -146,7 +150,7 @@ That was repaired first. Everything else would have been built on sand.
 | Condition | Status |
 |---|---|
 | Ceremonies against real counterparts | met (2026-10-07, on 0.20.x; passkey only with a virtual authenticator) — **re-measured 2026-12-05:** see "Plan to 1.0" above, T-260/T-261 |
-| Release without manual steps | **not met on 2026-12-05:** the tags are still set by hand (T-262). Recorded before: met — since 2026-12-02 ([T-228](T-228-release-without-manual-steps-release-test-case-and.md)) also the release test case before the tag (suite `tests/test_release_case.py`) and the checks after publishing (job `release-verify`); the maintainer only merges the release pull request; the first run of `release-verify` inside release.yml comes with the next tag ([T-236](T-236-watch-the-first-release-verify-run-at-the-next-rel.md)) |
+| Release without manual steps | **met (2026-12-06, v0.37.0):** cut by `vorbereiten`, tagged by `taggen` in the `automatik` run (run 47606370160), tag run 47606461972 green including `release-verify` ([T-262](T-262-release-without-a-manual-step-the-tag-comes-from-the-automation.md)); not met on 2026-12-05 (tags by hand). The maintainer merges the release pull request, as before |
 | Two minor versions without API breakage | **clock restarts with 0.18.0** |
 | **No open security findings** | **new — see M-7** |
 

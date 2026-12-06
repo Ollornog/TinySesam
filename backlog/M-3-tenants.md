@@ -3,7 +3,6 @@ id: M-3
 type: Milestone
 title: "Tenants — one instance for many customers, each with its own accounts and sign-in"
 status: erledigt
-rank: 3
 tags: [tenants, gateway, security, roadmap]
 created: 2026-11-28
 ---
