@@ -356,7 +356,8 @@ GERMAN_DATA_TABLES = {
 GUARD_FILES = ("tests/test_english_code.py", "tests/_german_words.py", "tests/test_api_surface.py")
 #: Names that the shared test kit dictates and that stay as they are in a string: the worker-count variable, the
 #: workflow list of the auto-merge file, the kit scripts and their options (`--seit`; `$FOLGE` of the auto-merge
-#: template), the release automation level (`stufe` input of release.yml, `--stufe`, kit 0.80.0), the backlog status value of the kit
+#: template), the release automation level (`stufe` input of release.yml, `--stufe`, kit 0.80.0; `-f stufe=<level>` in the
+#: dispatch `scripts/_release.py --how` prints, T-262), the backlog status value of the kit
 #: convention (`status: offen`), the output `nur_text` of a classifier job (`hygiene.pruefe_nur_text` reads it in the
 #: workflows, T-131), the file name of the repo's extra of the kit's pre-push hook (`.githooks/pre-push.zusatz`, read by
 #: `.githooks/pre-push`, T-248), and the German OUTPUT of the kit's report
@@ -364,7 +365,7 @@ GUARD_FILES = ("tests/test_english_code.py", "tests/_german_words.py", "tests/te
 #: `tests/voraussetzung.py`), which `tests/run_all.py` reads and `tests/test_runner.py` imitates.
 KIT_NAMES = re.compile(
     r"CI_KERNE|PFLICHT_WORKFLOWS|[\w./-]*(?:_nur_text|_residue_check|nur-text-verengung)[\w./-]*|\bnur_text\b|[\w./-]*pre-push\.zusatz\b"
-    r"|--seit\b|\$FOLGE\b|--stufe\b|\bSTUFE\b|\binputs\.stufe\b|\bstufe:|\bstufe minor\b|\bstatus: offen\b|\bFEHL\b|\b\d+ ok, \d+ Fehler\b|, \d+ übersprungen\b|\buebersprungen:"
+    r"|--seit\b|\$FOLGE\b|--stufe\b|\bSTUFE\b|\binputs\.stufe\b|\bstufe:|\bstufe=|\bstufe minor\b|\bstatus: offen\b|\bFEHL\b|\b\d+ ok, \d+ Fehler\b|, \d+ übersprungen\b|\buebersprungen:"
 )
 #: Patterns that must NOT appear in the English and the German docs (the German half is the point): exact strings.
 GERMAN_DOC_PATTERNS = frozenset({"within a few days|innerhalb weniger Tage"})
@@ -646,12 +647,13 @@ def nonpython_text_findings(path: str, text: str) -> list:
 
 def doc_findings(path: str, text: str) -> list:
     """[(path:line, text, words)] — German words in an English Markdown doc, also inside backticks and code blocks,
-    except in the places that talk about the past (`history_lines`) and the language switch to the German files."""
+    except in the places that talk about the past (`history_lines`), the language switch to the German files and the
+    names the kit dictates (`KIT_NAMES`: a doc that shows the dispatch `-f stufe=minor` quotes the kit's input, T-262)."""
     out, exempt = [], history_lines(text)
     for n, line in enumerate(text.split("\n"), 1):
         if n in exempt:
             continue
-        line = urls_and_hashes().sub(" ", line)
+        line = KIT_NAMES.sub(" ", urls_and_hashes().sub(" ", line))
         if ".de.md" in line:
             line = line.replace("Deutsch", " ")
         found = german_in_text(line, quoted=True)

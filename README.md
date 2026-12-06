@@ -81,7 +81,8 @@ pip install "tinysesam[all]==0.36.1"
 ```
 
 Every release goes to PyPI from its git tag, via trusted publishing (no token), and each file
-carries a PEP 740 attestation of the commit it was built from. The same version also installs
+carries a PEP 740 attestation of the commit it was built from. The tag comes from the release automation, not from a
+hand (CONTRIBUTING.md, “Releasing”). The same version also installs
 straight from the tag:
 
 ```bash

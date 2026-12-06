@@ -42,3 +42,34 @@ section. The gap is the repository's own path, not the kit.
   is the automation, not a person), and its tag run including `release-verify` is green — the only human act is the
   merge of the release pull request (and the go for minor/major).
 - M-5's condition table names that release as the proof.
+
+## Built, proof at the next release (2026-12-06)
+
+Status stays `offen`: the acceptance is the next real release, cut by `vorbereiten` and tagged by `taggen`.
+
+- **`scripts/_release.py`** leads to the automation. The epilogue (printed by `vorbereiten`, which runs the script as
+  `versionsbefehl`) names the release pull request, `taggen` and `release-verify`; `--how patch|minor|major` prints the
+  whole path with the next version: summary under `[Unreleased]` (minor/major), the dispatch
+  `gh workflow run release.yml -f automatik=vorbereiten -f stufe=<level>` (minor/major with `-f version=X.Y.Z`), the
+  app's release pull request, `taggen` (by itself after the auto-merge, `-f automatik=taggen` after a merge by hand),
+  `release-verify`. No `git tag`, no artifact check by hand.
+- **Docs:** `CONTRIBUTING.md` "Releasing" and `i18n/CONTRIBUTING.de.md` "Ein Release schneiden" (the convention for the
+  summary), one sentence in both READMEs, `AGENTS.md`.
+- **Guard:** `tests/test_repo.py` (`release_guidance_findings`): no command of the hand path (`git tag -a`,
+  `git push origin v`, "artifacts yourself", `gh release view`, `gh attestation verify`, `go list -m`) in the source or
+  the epilogue, the dispatch per level, `taggen`, `release-verify`, `[Unreleased]`, `release/v<version>`; self-probes.
+- **Mutations** (red with the mutation, green without; restored from a saved copy): R1 the hand tag back in the
+  epilogue; R2 `--how` without the approval version (minor and major red); R3 "check the artifacts yourself" in the
+  epilogue; R4 `--how` without the `taggen` dispatch; R5 the guard's pattern matches nothing — its self-probe red.
+- **The human gate stays:** the go (the dispatch; minor and major only with the target version, never from a bot) and,
+  where the auto-merge declines, the merge of the release pull request.
+- **Found while building (open):** the auto-merge accepts a release pull request only when it changes nothing but
+  `RELEASE_DATEIEN` (`.github/workflows/dependabot-auto-merge.yml`, block per repo). `scripts/_release.py` also changes
+  `clients/go/README.md` (the `go get …@vX.Y.Z` pin of the Go module), which is not in that list. Read from the two
+  lists (not observed, no automated release ran since): every release pull request would be declined, the maintainer
+  merges it by hand and dispatches `taggen` by hand — still no hand tag, but two acts instead of one. Adding `clients/go/README.md` to `RELEASE_DATEIEN` would let the pull request merge
+  itself after green checks (the go stays the dispatch); that is the maintainer's decision, not made here.
+- **Also seen:** the kit refuses a patch release over a summary paragraph under `[Unreleased]` (text without a category),
+  so a patch carries no "who needs it" line; and `taggen` creates the tag through the API as a lightweight tag (`POST git/refs`
+  in `scripts/_release_automatik.py`: a ref of the app, no tag object with a tagger) — the proof at the next release is "created by the app in the `automatik` run",
+  not a tagger field.

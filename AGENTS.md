@@ -105,7 +105,8 @@ already hold one.
   the UI translation (`lang="de"`, `tinysesam/messages.py`, `i18n/`). `tests/test_english_code.py` enforces it.
 - `i18n/README.de.md` mirrors the structure of `README.md` (same sections): change both.
 - `CHANGELOG.md` (`## [Unreleased]`) and the docs change in the same commit as the code.
-- Releases, tags and version bumps are the maintainer's (`scripts/_release.py`); do not bump versions in a change.
+- Releases, tags and version bumps go through the release automation; the go is the maintainer's
+  (`python3 scripts/_release.py --how minor`, CONTRIBUTING.md “Releasing”). Do not bump versions or tag in a change.
 
 ## Security rules of this repository
 

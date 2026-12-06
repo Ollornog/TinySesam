@@ -2645,6 +2645,75 @@ with tempfile.TemporaryDirectory() as _tmp:
         assert fh.read().startswith("# Changelog\n\n## [Unreleased]\n\n## [1.1.0] — "), "no reopened section"
 print("  Release script: the kit refuses a patch over Added/Changed/… (probe), a closing leaves [Unreleased] open")
 
+# T-262 — a release runs without a manual step: the tag comes from the automation (`taggen`), the artifacts are checked
+# by the tag run's job `release-verify`. Until 2026-12-06 the script ended with "Set the tag: git tag -a …" and "check
+# the artifacts yourself", and v0.34.0–v0.36.0 were tagged by hand. Now its guidance (the epilogue the automation prints
+# in `vorbereiten`, and `--how` for the maintainer) leads to the dispatch: `vorbereiten` with `stufe` and `version`, the
+# app's release pull request, `taggen`, `release-verify`; and no command of the hand path appears in it or in the source.
+_HAND_PATH = re.compile(
+    r"git tag -a|git tag v|git push origin v|artifacts yourself|gh release view|gh attestation verify|go list -m"
+)
+
+
+def release_guidance_findings(epilogue: str, source: str, how_out: dict) -> list:
+    """What keeps the release script's guidance from leading to the automation (T-262). Empty = it leads there."""
+    found = [
+        f"hand path {m.group(0)!r} in the {where}"
+        for where, text in (("epilogue", epilogue), ("source", source))
+        for m in _HAND_PATH.finditer(text)
+    ]
+    for need in ("taggen", "release-verify", "release pull request"):
+        if need not in epilogue:
+            found.append(f"the epilogue does not name {need!r}")
+    for level, (version, out) in how_out.items():
+        approval = f" -f version={version}" if level != "patch" else ""
+        dispatch = f"gh workflow run release.yml -f automatik=vorbereiten -f stufe={level}{approval}"
+        if dispatch not in " ".join(out.split()):
+            found.append(f"--how {level} does not give the dispatch {dispatch!r}")
+        if level == "patch" and "-f version=" in out.split("automatik=vorbereiten", 1)[-1].split("\n", 1)[0]:
+            found.append("--how patch asks for an approval version")
+        for need in ("automatik=taggen", "release-verify", "[Unreleased]", f"release/v{version}"):
+            if need not in out:
+                found.append(f"--how {level} does not name {need!r}")
+        found += [f"hand path {m.group(0)!r} in --how {level}" for m in _HAND_PATH.finditer(out)]
+    return found
+
+
+with tempfile.TemporaryDirectory() as _tmp:
+    os.makedirs(os.path.join(_tmp, "scripts"))
+    for _s in ("scripts/_release.py", "scripts/_go_module_tag.py"):
+        with open(os.path.join(_tmp, _s), "w", encoding="utf-8") as fh:
+            fh.write(read(_s))
+    with open(os.path.join(_tmp, "pyproject.toml"), "w", encoding="utf-8") as fh:
+        fh.write('version = "1.4.2"\n')
+    _how = {}
+    for _level, _version in (("patch", "1.4.3"), ("minor", "1.5.0"), ("major", "2.0.0")):
+        _h = subprocess.run(
+            [sys.executable, os.path.join(_tmp, "scripts/_release.py"), "--how", _level],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert _h.returncode == 0, (_level, _h.stdout, _h.stderr)
+        _how[_level] = (_version, _h.stdout)
+    _bad = subprocess.run(
+        [sys.executable, os.path.join(_tmp, "scripts/_release.py"), "--how", "huge"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert _bad.returncode == 2, f"--how with an unknown level does not fail: {_bad.stdout!r}"
+_guidance = release_guidance_findings(_r.stdout, read("scripts/_release.py"), _how)
+assert not _guidance, "scripts/_release.py does not lead to the release automation:\n  " + "\n  ".join(_guidance)
+# Self-probes: the old hand step in the epilogue, a missing `taggen`, and a wrong dispatch are each a finding.
+assert release_guidance_findings(_r.stdout + '\n    3. Set the tag: git tag -a v1.1.0 -m "x"', "", _how), (
+    "hand tag missed"
+)
+assert release_guidance_findings(_r.stdout.replace("taggen", "tagging"), "", _how), "missing taggen missed"
+_wrong = {"minor": (_how["minor"][0], _how["minor"][1].replace("stufe=minor", "stufe=patch"))}
+assert release_guidance_findings(_r.stdout, "", _wrong), "a wrong dispatch is missed"
+print("  Release script leads to the automation: the dispatch per level, release PR, taggen, release-verify")
+
 # ---------- Docs travel along: the changelog knows the current state ----------
 changelog = read("CHANGELOG.md")
 assert any(k in changelog for k in ("## [Unreleased]", f"## [{pv}]")), (

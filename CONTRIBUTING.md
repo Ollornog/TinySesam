@@ -101,6 +101,28 @@ changed extra that leaves packages missing.
 
 Restart the service afterwards; `pip freeze | grep -i tinysesam` names the commit that is installed.
 
+## Releasing
+
+A release is cut by the release automation (`release.yml`, job `automatik`), not by hand — no `git tag`, no artifact
+check by hand. `python3 scripts/_release.py --how patch|minor|major` prints the path with the next version:
+
+1. **The summary first.** For a minor or major release, the first paragraph under `## [Unreleased]` in `CHANGELOG.md`
+   says whether anything breaks and who needs the release; it is written in the closing pull request of the sprint, so
+   the release pull request needs no edit. A patch release carries only the categories `Fixed`, `Security` and
+   `Dependencies` there, without a summary paragraph: the automation refuses a patch over anything else.
+2. **The go** is the maintainer's: `gh workflow run release.yml -f automatik=vorbereiten -f stufe=<level>`, for minor
+   and major with the target version as approval (`-f version=X.Y.Z`; refused when it is not the next version, or when
+   a bot dispatches it). Patch releases after a Dependabot merge that changes an image are dispatched by the auto-merge.
+3. **The release pull request** `release/v<version>` comes from the automation's app; `scripts/_release.py <version>`
+   has set the version everywhere and closed the CHANGELOG. Nobody edits it. It merges itself once the required checks
+   are green and it changes only the release files; otherwise the auto-merge says why in a comment and the maintainer
+   merges it.
+4. **The tag** comes from `taggen`: after the auto-merge by itself, after a merge by hand with
+   `gh workflow run release.yml -f automatik=taggen`. It checks the version files and `scripts/_release.py --check`,
+   then sets `v<version>`; `release.yml` sets the Go module tag `clients/go/v<version>` on the same commit, last.
+5. **The check** is the tag run's job `release-verify` (release files and checksums, attestations, image platforms and
+   digests, PyPI, the Go proxy). A red `release-verify` is the finding; nobody repeats it by hand.
+
 ## Module map
 
 The core is split into building blocks, one per feature (T-112); a feature that is switched off loads none of its code.

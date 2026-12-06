@@ -75,7 +75,8 @@ pip install "tinysesam[all]==0.36.1"
 ```
 
 Jedes Release geht aus seinem Git-Tag nach PyPI, per Trusted Publishing (ohne Token), und jede
-Datei trägt eine PEP-740-Beglaubigung des Commits, aus dem sie gebaut ist. Dieselbe Fassung
+Datei trägt eine PEP-740-Beglaubigung des Commits, aus dem sie gebaut ist. Den Tag setzt die
+Release-Automatik, nicht eine Hand (CONTRIBUTING.de.md, „Ein Release schneiden“). Dieselbe Fassung
 installiert sich auch direkt vom Tag:
 
 ```bash
