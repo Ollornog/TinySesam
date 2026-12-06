@@ -3592,6 +3592,17 @@ Ein neuer öffentlicher Name hat keine Stufe, bis jemand entscheidet; so lange i
 sind Stufe A (bis auf einen Grabstein, markiert in `CONFIGURATION.md`), ebenso die Fehlertypen
 (`TinySesamError`, `ConfigError`, `StateError`, `MissingExtra`, `MailNotConfigured`).
 
+**Stufe A wird auch mit dem letzten Release verglichen.** `tests/test_api_surface_tags.py` liest
+`tests/api_surface.json` am jüngsten von HEAD erreichbaren Release-Tag und im ausgecheckten Baum und
+schlägt bei jedem Eintrag der Stufe A des Tags an, der weggefallen ist, gebrochen ist (so, wie
+`tests/test_api_surface.py` einen Bruch beurteilt) oder unter Stufe A gefallen ist — eine mit
+`--update` angenommene Änderung verdeckt das nicht. Eine Erweiterung (ein hinten angefügter Parameter
+mit Vorgabe, ein neuer Schlüssel oder ein neues Element, ein neuer Name) ist kein Befund. Ein Bruch der
+Stufe A darf nur mit einer brechenden Version in `pyproject.toml` kommen: ab 1.0 einer neuen Major,
+vor 1.0 einer neuen Minor (und er setzt die Zählung bis 1.0 zurück). Die Suite braucht die Historie mit
+ihren Tags; ein Klon ohne sie scheitert, statt zu überspringen. Sie gibt auch aus, seit welchem
+Release die Stufe A stillhält.
+
 **Stufen A und B heissen englisch.** Bis 0.21.x waren einige dieser Namen deutsch
 (`foederation_nachbinden`, `kennung_vergeben`, `SICHERHEITSEREIGNISSE`, Parameter wie
 `durch_betreiber`, `ConfigError.besitzer_id` …). 0.22.0 benennt sie **ohne Alias** um — die
@@ -3790,7 +3801,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**212 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**213 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht

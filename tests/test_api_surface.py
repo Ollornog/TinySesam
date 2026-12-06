@@ -446,6 +446,24 @@ def only_added_headers(old: str, new: str) -> bool:
     return a[1] <= n[1] and a[2] <= n[2]
 
 
+def only_grown(old: str, new: str) -> bool:
+    """Did a constant only gain members (T-263)? A tuple, list, set or dict literal whose new value keeps every member of
+    the old one — `SECURITY_EVENTS` with one more event, `FORWARD_HEADERS_DEFAULT` with one more header, the `REASONS` of
+    a result type with one more reason. A signature is no literal and never matches here. Code that reads
+    the old members keeps working. A lost or changed member, another type, or a scalar is no extension."""
+    try:
+        a, n = ast.literal_eval(old), ast.literal_eval(new)
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return False
+    if type(a) is not type(n) or a == n:
+        return False
+    if isinstance(a, dict):
+        return all(k in n and n[k] == v for k, v in a.items())
+    if isinstance(a, (tuple, list, set, frozenset)):
+        return all(x in n for x in a)
+    return False
+
+
 def assess(old: dict, new: dict, tiers: "dict | None" = None):
     """(breaks, extensions) — both with a readable description.
 
@@ -489,6 +507,8 @@ def assess(old: dict, new: dict, tiers: "dict | None" = None):
             line = f"{area}.{name}:\n        before {a[name]}\n        now    {n[name]}"
             if isinstance(a[name], str) and a[name].startswith("(") and only_extended(a[name], now):
                 extensions.append(line + "\n        (only appended, with default value — existing calls keep working)")
+            elif isinstance(a[name], str) and isinstance(now, str) and only_grown(a[name], now):
+                extensions.append(line + "\n        (only members added — code that reads the old ones keeps working)")
             elif area == "http.forward" and only_added_headers(a[name], now):
                 extensions.append(
                     line + "\n        (only response headers added — a proxy that reads the old ones keeps working)"

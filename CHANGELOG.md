@@ -4,6 +4,21 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **CI compares tier A with the latest release tag** (T-263, M-5): `tests/test_api_surface_tags.py` reads
+  `tests/api_surface.json` at the latest release tag reachable from HEAD and in the checked-out tree and fails on every
+  tier-A entry of the tag that went away, broke or dropped below tier A. Until now only the committed baseline was
+  compared, and a tier-A break accepted with `--update` showed only in the diff. A break may land only with a breaking
+  version in `pyproject.toml` (from 1.0 a new major, before 1.0 a new minor, which restarts the M-5 count). Without a
+  release tag (a shallow clone) the suite fails with the cause instead of skipping; the CI jobs that run it check out
+  the whole history with its tags. It also prints the M-5 clock: tier A has not changed since 0.26.0.
+
+### Changed
+- **The surface guard calls a constant that only gained members an extension, not a break** (T-263):
+  `SECURITY_EVENTS` with one more event, `FORWARD_HEADERS_DEFAULT` with one more header, `REASONS` with one more reason
+  (`only_grown` in `tests/test_api_surface.py`). The guard stays red until `--update` either way; only the label
+  changes, and the tag comparison above does not count such a change against tier A.
+
 ## [0.36.1] — 2026-12-05
 
 **No breaking change, no schema change, no change to the `tinysesam` package code.** A 0.36.0 database opens as it is.

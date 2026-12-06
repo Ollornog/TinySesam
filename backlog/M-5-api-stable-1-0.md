@@ -29,7 +29,7 @@ Each criterion of the done line, measured on `main` @ `b1a82cc0`:
 
 | Criterion | State | Proof | Open |
 |---|---|---|---|
-| Tier A unbroken across two minors | ✅ | tier-A entries of `tests/api_surface.json` compared tag by tag: v0.33.0→v0.34.0→v0.35.0→v0.36.0→`main` no removal, no break, no downgrade (one extension: `login_totp(…, trust=…)`); the CHANGELOG of 0.34.0, 0.35.0 and 0.36.0 opens with "No breaking change" | the comparison runs by hand — [T-263](T-263-ci-compares-tier-a-with-the-last-two-release-tags.md) |
+| Tier A unbroken across two minors | ✅ | tier-A entries of `tests/api_surface.json` compared tag by tag: v0.33.0→v0.34.0→v0.35.0→v0.36.0→`main` no removal, no break, no downgrade (one extension: `login_totp(…, trust=…)`); the CHANGELOG of 0.34.0, 0.35.0 and 0.36.0 opens with "No breaking change"; **compared in CI since 2026-12-06** (`tests/test_api_surface_tags.py`, [T-263](T-263-ci-compares-tier-a-with-the-last-two-release-tags.md)): no tier-A change since v0.26.0 | — |
 | `_deprecated.py` gone, no aliases left | ✅ | the file is gone (T-111), no `DeprecationWarning` in `tinysesam/` | — |
 | OIDC against a real counterpart | ✅ | stage run 2026-10-07 against a production OIDC provider ([T-25](T-25-oidc-on-the-stage.md)); the OIDC gateway mode runs in production against a production OIDC provider (0.36.0) | re-run with the candidate — [T-260](T-260-ceremony-paths-against-real-counterparts-with-the-1-0-candidate.md) |
 | SAML against a real counterpart | ✅ (dated) | stage run 2026-10-07 against a real SAML identity provider; in CI only the signing stand-in and the image recipe | last run on 0.20.x — [T-260](T-260-ceremony-paths-against-real-counterparts-with-the-1-0-candidate.md) |
