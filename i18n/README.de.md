@@ -3151,7 +3151,9 @@ Lokale Passwörter und LDAP koexistieren (erst lokal, dann LDAP). Rollen/2FA/Ket
 > nächste Person, die im Verzeichnis denselben Namen bekommt. Den Rest bindet man ausdrücklich:
 > `auth.federation_bind_existing("ldap")` (Vorgabe Trockenlauf, `apply=True` schreibt; SAML
 > mit `mapping={name: nameid}`), oder man öffnet ein einzelnes Konto mit
-> `auth.federation_unbind(source, user_id)`. Ein selbst gewählter Name (Registrierung,
+> `auth.federation_unbind(source, user_id)`. Ein Konto mit eigenem lokalem Passwort oder Passkey oder mit Admin-,
+> Inhaber- oder Dienstkonto-Recht bindet ebenfalls nie über den Namen (B-32): Sein Name sagt, wer es hier ist, nicht,
+> wer beim IdP so heißt — ist es dieselbe Person, öffnet `federation_unbind` es. Ein selbst gewählter Name (Registrierung,
 > Umbenennen in der Selbstbedienung) bindet nie über den Namen, ebenso wenig ein Name, den eine
 > andere Quelle beim Anlegen mitgebracht hat (ein über OIDC angelegtes Konto bindet sich nie über
 > den Namen an LDAP oder SAML — beim IdP kann der Name selbst gewählt sein). Liefert das Verzeichnis keine

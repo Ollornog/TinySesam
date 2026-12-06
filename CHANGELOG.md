@@ -4,6 +4,24 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Security
+- **A local account is no longer bound to a SAML or LDAP identity by its name when it has a holder here or a large
+  right** (B-32, affected 0.20.0 to 0.36.1). Whoever controlled a name at the configured SAML identity provider
+  (self-registration, or an administrator there) or in the LDAP directory took over the local account of the same name
+  within `federation_name_binding_days` — on a fresh installation the local administrator too, because the window runs
+  from the first start and from each account's creation. Reproduced with really signed assertions through
+  `/auth/saml/acs`: the NameID `admin` signed in as the local `admin` with its administrator right; via LDAP a
+  directory entry `admin` with another password did the same. OIDC was not affected (it never binds by the name). Now
+  the one decision for sign-in and existing-account binding (`_rebinding_reason`) refuses an account with its own local
+  password or passkey (`local_sign_in`) or with the administrator, owner or service right (`privileged_account`), two
+  new reasons in `NAME_BINDING_REFUSALS` (tier B, only members added); the source's own origin placeholder is replaced
+  as before, and a pre-created account without own credentials keeps binding. `federation_bind_existing` reports
+  accounts with a local password only, as before, and refuses administrators. The startup line counts only the
+  accounts the next sign-in can really bind and is silent when there are none. **Upgrading:** an installation that
+  switches local accounts over to LDAP or SAML no longer gets them bound at the first sign-in — the sign-in is refused,
+  the audit line `<source>_name_binding_closed` carries the reason, and the security log line names
+  `auth.federation_unbind(source, user_id)`, which opens the account for its next sign-in.
+
 ### Added
 - **CI compares tier A with the latest release tag** (T-263, M-5): `tests/test_api_surface_tags.py` reads
   `tests/api_surface.json` at the latest release tag reachable from HEAD and in the checked-out tree and fails on every

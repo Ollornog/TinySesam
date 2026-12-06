@@ -819,6 +819,10 @@ class TinySesam(metaclass=_BuildingBlocks):
         "in this one",
         "binding_window_expired": "the window for binding by name has passed (federation_name_binding_days)",
         "unlinked_by_holder": "the person unlinked this source's identity from the account themselves",
+        "local_sign_in": "the account signs in here with its own local password or passkey — its name says who it "
+        "is here, not who has that name at the identity provider or in the directory",
+        "privileged_account": "the account carries the administrator, owner or service right — too much to hand "
+        "over on a name alone",
     }
     #: The same reasons in the security log (the audit line `<source>_name_binding_closed … reason=` carries
     #: the code itself).
@@ -836,6 +840,10 @@ class TinySesam(metaclass=_BuildingBlocks):
         "that name in this one",
         "binding_window_expired": "the window for binding by name has passed (federation_name_binding_days)",
         "unlinked_by_holder": "the person unlinked this source's identity from the account themselves",
+        "local_sign_in": "the account signs in here with its own local password or passkey — its name says who it "
+        "is here, not who has that name at the identity provider or in the directory",
+        "privileged_account": "the account carries the administrator, owner or service right — too much to hand "
+        "over on a name alone",
     }
 
     @staticmethod
