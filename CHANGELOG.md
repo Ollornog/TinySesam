@@ -4,6 +4,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.37.1] — 2026-12-07
+
+### Changed
+
+Patch release cut by the release automation (image rebuilt).
+
 ### Security
 - **The gateway image now carries OpenSSL 3.5.10** (libssl3t64 3.5.10-1~deb13u1): the distroless runtime base is pinned to its rebuilt `nonroot` digest. This closes nine High findings in 3.5.9 (CVE-2026-107493, CVE-2026-107494, CVE-2026-107496, CVE-2026-121482, CVE-2026-124709, CVE-2026-84786, CVE-2026-88823, CVE-2026-95691, CVE-2026-95692); the temporary scan exceptions are removed. The Go client example image moves with it.
 
