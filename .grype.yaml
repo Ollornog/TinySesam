@@ -15,61 +15,8 @@
 #
 # 2026-11-24 (T-118): the two glibc findings (CVE-2026-19499, CVE-2026-5435) are gone with the rebuilt bases, both rules
 # were removed. The list is empty again.
-# 2026-12-05: nine High OpenSSL findings in libssl3t64 3.5.9 (gateway image, fixed in Debian 3.5.10). The fixed package is
-# published, the pinned bases (distroless, python slim) are not rebuilt yet, and a newer upstream digest does not help
-# (checked 2026-12-05). One rule per CVE, until 2026-12-19. The Caddy image needs none: built fresh, it scans clean.
-ignore:
-  - vulnerability: CVE-2026-107493
-    package:
-      name: libssl3t64
-      version: 3.5.9-1~deb13u1
-      type: deb
-    reason: "until 2026-12-19: Debian 13 security carries OpenSSL 3.5.10-1~deb13u1, but the pinned distroless and python slim bases are not rebuilt with it yet (fixed in 3.5.10-1~deb13u1); the rule goes with Dependabot's digest bump"
-  - vulnerability: CVE-2026-107494
-    package:
-      name: libssl3t64
-      version: 3.5.9-1~deb13u1
-      type: deb
-    reason: "until 2026-12-19: Debian 13 security carries OpenSSL 3.5.10-1~deb13u1, but the pinned distroless and python slim bases are not rebuilt with it yet (fixed in 3.5.10-1~deb13u1); the rule goes with Dependabot's digest bump"
-  - vulnerability: CVE-2026-107496
-    package:
-      name: libssl3t64
-      version: 3.5.9-1~deb13u1
-      type: deb
-    reason: "until 2026-12-19: Debian 13 security carries OpenSSL 3.5.10-1~deb13u1, but the pinned distroless and python slim bases are not rebuilt with it yet (fixed in 3.5.10-1~deb13u1); the rule goes with Dependabot's digest bump"
-  - vulnerability: CVE-2026-121482
-    package:
-      name: libssl3t64
-      version: 3.5.9-1~deb13u1
-      type: deb
-    reason: "until 2026-12-19: Debian 13 security carries OpenSSL 3.5.10-1~deb13u1, but the pinned distroless and python slim bases are not rebuilt with it yet (fixed in 3.5.10-1~deb13u1); the rule goes with Dependabot's digest bump"
-  - vulnerability: CVE-2026-124709
-    package:
-      name: libssl3t64
-      version: 3.5.9-1~deb13u1
-      type: deb
-    reason: "until 2026-12-19: Debian 13 security carries OpenSSL 3.5.10-1~deb13u1, but the pinned distroless and python slim bases are not rebuilt with it yet (fixed in 3.5.10-1~deb13u1); the rule goes with Dependabot's digest bump"
-  - vulnerability: CVE-2026-84786
-    package:
-      name: libssl3t64
-      version: 3.5.9-1~deb13u1
-      type: deb
-    reason: "until 2026-12-19: Debian 13 security carries OpenSSL 3.5.10-1~deb13u1, but the pinned distroless and python slim bases are not rebuilt with it yet (fixed in 3.5.10-1~deb13u1); the rule goes with Dependabot's digest bump"
-  - vulnerability: CVE-2026-88823
-    package:
-      name: libssl3t64
-      version: 3.5.9-1~deb13u1
-      type: deb
-    reason: "until 2026-12-19: Debian 13 security carries OpenSSL 3.5.10-1~deb13u1, but the pinned distroless and python slim bases are not rebuilt with it yet (fixed in 3.5.10-1~deb13u1); the rule goes with Dependabot's digest bump"
-  - vulnerability: CVE-2026-95691
-    package:
-      name: libssl3t64
-      version: 3.5.9-1~deb13u1
-      type: deb
-    reason: "until 2026-12-19: Debian 13 security carries OpenSSL 3.5.10-1~deb13u1, but the pinned distroless and python slim bases are not rebuilt with it yet (fixed in 3.5.10-1~deb13u1); the rule goes with Dependabot's digest bump"
-  - vulnerability: CVE-2026-95692
-    package:
-      name: libssl3t64
-      version: 3.5.9-1~deb13u1
-      type: deb
-    reason: "until 2026-12-19: Debian 13 security carries OpenSSL 3.5.10-1~deb13u1, but the pinned distroless and python slim bases are not rebuilt with it yet (fixed in 3.5.10-1~deb13u1); the rule goes with Dependabot's digest bump"
+# 2026-12-05: nine High OpenSSL findings in libssl3t64 3.5.9 were excepted until 2026-12-19, because the pinned bases were
+# not rebuilt with Debian's 3.5.10 yet.
+# 2026-12-07: the distroless digest bump carries libssl3t64 3.5.10-1~deb13u1, the nine rules are removed. The list is
+# empty again.
+ignore: []
