@@ -2,7 +2,7 @@
 id: T-259
 type: Task
 title: "Gateway image on OpenSSL 3.5.10 — drop the nine scanner exceptions before 2026-12-19"
-status: offen
+status: erledigt
 points: 2
 milestone: M-7
 tags: [supply-chain, images, deadline]
