@@ -2,7 +2,7 @@
 id: T-261
 type: Task
 title: "Passkey ceremony with a real authenticator, not only the virtual one over CDP (maintainer at the device)"
-status: offen
+status: erledigt
 points: 2
 milestone: M-5
 tags: [passkey, webauthn, e2e, release]
