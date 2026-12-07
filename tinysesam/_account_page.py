@@ -245,6 +245,7 @@ ACCOUNT_CSS = """
     .tsmain .msg.evhint{margin:0 0 8px}
     .tsmain .msg.good,.tsmain .ok{color:var(--ts-ok-ink);background:none;padding:0}
     .tsmain .msg.bad,.tsmain .bad{color:var(--ts-err-ink)}
+    .tsmain .msg.again{display:block;margin:0 0 12px;font-size:14px}
     .tsmain ul{list-style:none;padding:0;margin:0 0 8px}
     .tsmain li{padding:4px 0;font-size:13px;border-bottom:1px solid var(--ts-line-soft)}
     .tsmain a{color:var(--ts-link)}
@@ -368,6 +369,7 @@ _ACCOUNT_TEXT = {
         "sv_pick": "Choose at least one application.",
         "pc_title": "Pairing code",
         "pc_note": "Enter it in the setup script now. It works once and for __MIN__ minutes; never pass it on.",
+        "again": "Confirmed — but the action was not carried out. Please do it again.",
     },
     "de": {
         "locale": "de-DE",
@@ -415,6 +417,7 @@ _ACCOUNT_TEXT = {
         "sv_pick": "Mindestens eine Anwendung wählen.",
         "pc_title": "Kopplungscode",
         "pc_note": "Jetzt im Einrichtungsskript eingeben. Er gilt einmal und __MIN__ Minuten; nie weitergeben.",
+        "again": "Bestätigt — die Aktion wurde aber nicht ausgeführt. Bitte noch einmal auslösen.",
     },
 }
 
@@ -440,7 +443,10 @@ async function J(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Typ
   // 403 + X-TinySesam-Reauth: factor management has required a fresh confirmation since R3-3.
   // Without this switch the button failed silently once the freshness had expired.
   const re=r.headers.get('X-TinySesam-Reauth');
-  if(r.status===403&&re){location.href=re+'?next='+encodeURIComponent(location.pathname+location.search);return r}
+  // B-35: the refused call is NOT replayed after the confirmation (a POST sent again on its own would act without the
+  // person seeing it) — the way back carries ts_again=1, and the page says the action was not carried out.
+  if(r.status===403&&re){const q=new URLSearchParams(location.search);q.set('ts_again','1');
+    location.href=re+'?next='+encodeURIComponent(location.pathname+'?'+q);return r}
   return r}
 // An action page (T-105) marks its way back as done after the first change that worked.
 function done(){if(typeof tsActionDone==='function')tsActionDone()}
@@ -577,9 +583,16 @@ async function addpk(){
 """
 
 
-# Back from reauth with `?revoke_others=1`: ask once more, then end. Not silently
+# Back from reauth with `?ts_again=1` (B-35): the action that asked for the confirmation was not carried out — say
+# so once and take the marker out of the address. Back with `?revoke_others=1`: ask once more, then end. Not silently
 # executed — otherwise every foreign link to this address would end the other sessions.
 _ACCOUNT_RETURN_JS = """<script>
+if(new URLSearchParams(location.search).get('ts_again')==='1'){
+  const keep=new URLSearchParams(location.search);keep.delete('ts_again');
+  history.replaceState(null,'',location.pathname+(keep.toString()?'?'+keep.toString():''));
+  const n=document.createElement('p');n.id='ts_again';n.className='msg bad again';n.setAttribute('role','status');
+  n.textContent=TXT.again;const h=document.querySelector('header')||document.querySelector('h1');
+  if(h)h.insertAdjacentElement('afterend',n);else document.body.prepend(n)}
 if(new URLSearchParams(location.search).get('revoke_others')==='1'){
   const keep=new URLSearchParams(location.search);keep.delete('revoke_others');
   history.replaceState(null,'',location.pathname+(keep.toString()?'?'+keep.toString():''));

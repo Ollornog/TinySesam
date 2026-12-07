@@ -530,8 +530,9 @@ def logout(self, request, response):
     # Here too, not only in the route class: `logout()` is public and is called from
     # own routes of the app that the class does not cover.
     self._delete_old_names(request, response)
-    # T-52 (ASVS 14.3.1): the browser drops what it cached from this origin — pages of the app that a shared
-    # computer could otherwise show again with the back button. Only "cache": TinySesam keeps nothing in
-    # browser storage, "storage" would wipe the app's own data (and the light/dark choice), and "cookies"
-    # would sign out every app under the same registrable domain. The browser honours it over HTTPS only.
-    response.headers.setdefault("Clear-Site-Data", '"cache"')
+    # No `Clear-Site-Data: "cache"` any more (B-34, which took back that part of T-52): Chrome holds the sign-out's
+    # navigation until it has walked its WHOLE disk cache, measured at 1.5 to 12.6 seconds with a filled cache
+    # against 56 ms without the header. ASVS 14.3.1 is met without it: every TinySesam response carries
+    # `Cache-Control: no-store` (`_header_lines_in`), so the browser keeps nothing of TinySesam's to clear, and
+    # TinySesam keeps nothing in browser storage. An app whose own pages show account data sends `no-store` on them
+    # (README, "Response headers"); one that wants the header anyway sets it on the response it passes in here.

@@ -5,9 +5,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- **The reauth page confirms with a passkey** (B-33, found in the passkey acceptance T-261): `/auth/reauth` offered TOTP, PIN and password only, so a passkey could not refresh a session's step-up window, and an account with a passkey only was told to sign in again. The page now offers "Confirm with a passkey": `POST /auth/reauth/passkey` (new, tier B) returns WebAuthn options whose challenge is SHA-256(`"tinysesam-reauth:"` ‖ nonce ‖ session ‖ account), the nonce kept for one request of this session; the answer goes to `POST /auth/reauth` (new field `webauthn`) and is consumed whatever the outcome. A gesture made for the sign-in, an approval or an administration action does not fit, nor one of another session. Success makes the session fresh exactly like a typed secret (new token, audit `stepup`). `stepup_options()` names `passkey` (after `totp`, `pin`, `password`), and `stepup_methods`/`stepup_strict` accept the name (`passkey_enabled` must be on).
+- **An account page action refused for step-up says so after the confirmation** (B-35): the browser went to the reauth page and back, but the refused action (deleting a passkey, for example) had not happened and nothing said so. The way back now carries `ts_again=1`, and the account page (and its action pages) shows "Confirmed — but the action was not carried out. Please do it again." (en/de), then takes the marker out of the address. The refused request is deliberately not replayed.
 - **The rejection line of a name binding names only the way that works** (T-266): for the reasons `local_sign_in` and `privileged_account` it no longer points to `federation_bind_existing`, which refuses those accounts too — only `federation_unbind` lifts them.
 
 ### Changed
+- **Sign-out no longer sends `Clear-Site-Data: "cache"`** (B-34, takes back that part of T-52): Chrome holds the sign-out's navigation until it has walked its whole disk cache — measured with headless Chrome 158 and a filled cache at 225 ms to 12.6 s (median 5.3 s over five runs) against 55–58 ms without the header. ASVS 14.3.1 rests on `Cache-Control: no-store`, which every TinySesam response already carries (pinned by `tests/test_csp.py` and now `tests/test_response_hardening.py`). An application whose own pages show account data sends `no-store` on them; one that wants the header anyway sets it on the response it passes to `auth.logout()`.
+- **The audit line `stepup` names the method** (`amr=password|pin|totp|passkey`, B-33).
 - **The tier-A clock is measured since 0.26.0** (T-267): both READMEs said "counted from 0.22.0"; `tests/test_api_surface_tags.py` measures it since v0.26.0.
 
 ### Security

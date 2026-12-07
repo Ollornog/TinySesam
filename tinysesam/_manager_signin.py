@@ -791,15 +791,19 @@ def _stepup_secret(self, request: Request, u: dict, procedure: str, secret, nxt:
 
 
 def _confirm(self, request: Request, procedure: str, secret, next: str, csrf: Optional[str]) -> LoginResult:
-    """The one source of `confirm_password`, `confirm_pin` and `confirm_totp` — and thus of
-    `POST /auth/reauth`, which calls one of them depending on the field filled in."""
+    """The one source of `confirm_password`, `confirm_pin`, `confirm_totp` and the reauth page's passkey
+    (`_confirm_passkey`, B-33) — and thus of `POST /auth/reauth`, which calls one of them depending on the field
+    filled in."""
     cfg = self.cfg
     self.require_csrf(request, self._csrf_sent_along(request, csrf))
     nxt = self.safe_next(next, request)
     u, without = self._only_with_session(request, "reauth")
     if u is None:
         return self._sign_in_no("no_session", without[0], without[1], self.browser_path(request, cfg.login_path))
-    refused = self._stepup_secret(request, u, procedure, secret, nxt)
+    if procedure == "passkey":
+        refused = self._stepup_passkey(request, u, secret, nxt)
+    else:
+        refused = self._stepup_secret(request, u, procedure, secret, nxt)
     if refused is not None:
         return refused
     s = self._session_from_request(request)
@@ -810,10 +814,34 @@ def _confirm(self, request: Request, procedure: str, secret, next: str, csrf: Op
         # hold exactly the session that has just received sudo rights. The old one still applies for
         # `session_rotation_grace_sec`, without freshness (A-6). The CSRF token stays.
         new = self.store.rotate_session(s["token_hash"], self._mercy())
-    self.audit("stepup", u["username"], self.client_ip(request))
+    self.audit("stepup", u["username"], self.client_ip(request), f"amr={procedure}")
     return LoginResult._with_session(
         self, new, ok=True, reason="ok", status=303, next_url=nxt, done=True, user=self.get_user(u["id"])
     )
+
+
+def _stepup_passkey(self, request: Request, u: dict, answer, nxt: str) -> Optional[LoginResult]:
+    """Check the reauth page's passkey answer (B-33) — None when it holds, otherwise the refusal.
+
+    Only when `stepup_options` offers the passkey (`stepup_methods`, `stepup_strict`); the challenge is the one
+    `webauthn_.reauth_options` bound to THIS session for one request, consumed here whatever the outcome. An answer made
+    for a sign-in, an approval or an administration action does not fit, nor one of another session. A failed answer
+    is logged like a wrong password on this page (`webauthn_.approval_verify`); it cannot be guessed, so it books no
+    attempt."""
+    if self.webauthn is None or "passkey" not in self.stepup_options(u):
+        return self._sign_in_no("method_disabled", 403, "err.reauth", nxt)
+    if not answer:
+        return self._sign_in_no("missing", 400, "err.required", nxt)
+    if not self.webauthn.reauth_verify(self, request, u, str(answer)):
+        return self._sign_in_no("invalid", 401, "err.reauth", nxt)
+    return None
+
+
+def _confirm_passkey(self, request: Request, answer: str, *, next: str = "", csrf: Optional[str] = None) -> LoginResult:
+    """Freshly confirm the session with a passkey (B-33): the answer to the options of `POST /auth/reauth/passkey`.
+    The same path as `confirm_password` from the CSRF check to the new token and the audit line `stepup`
+    (`amr=passkey`); `POST /auth/reauth` calls it when the page's passkey button filled the field `webauthn`."""
+    return self._confirm(request, "passkey", answer, next, csrf)
 
 
 def confirm_password(
@@ -1352,7 +1380,9 @@ def _confirm_options(self, user) -> list:
     provider when the account is linked there (OIDC `max_age=0`, SAML `ForceAuthn`). Each of the last three is bound to
     the one action by the caller (its challenge, its one-time grant) — never the session's freshness window."""
     out = list(self.stepup_options(user))
-    if self.webauthn is not None and self.store.list_webauthn(user["id"]):
+    # Since B-33 `stepup_options` names the passkey itself — unless `stepup_methods` leaves it out; one action is
+    # confirmed with it all the same (T-156), never twice in the list.
+    if "passkey" not in out and self.webauthn is not None and self.store.list_webauthn(user["id"]):
         out.append("passkey")
     if self._confirms_at_oidc(user):
         out.append("oidc")

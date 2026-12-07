@@ -1032,7 +1032,7 @@ def _stepup_field(auth, method, first) -> str:
 
 def _reauth(auth, ctx) -> str:
     """ctx: next, error, username, methods (list from auth.stepup_options).
-    Sudo freshness: confirm a factor again (step-up).
+    Sudo freshness: confirm a factor again (step-up) — with a typed secret or a passkey (B-33).
 
     An **empty** methods list is a statement and not a missing value: this account has
     nothing with which it could confirm here (`stepup_strict`, or no factor
@@ -1063,11 +1063,29 @@ def _reauth(auth, ctx) -> str:
         )
     if not methods:
         return _page(auth, t("reauth.title"), head + fuss, below=messages, ctx=ctx)
-    fields = f"<div class=or>{_e(t('or'))}</div>".join(_stepup_field(auth, m, i == 0) for i, m in enumerate(methods))
+    secrets_ = [m for m in methods if m in ("totp", "pin", "password")]
+    parts = []
+    if secrets_:
+        parts.append(
+            f"<div class=or>{_e(t('or'))}</div>".join(_stepup_field(auth, m, i == 0) for i, m in enumerate(secrets_))
+            + f"<button type=submit>{_e(t('reauth.submit'))}</button>"
+        )
+    pk = ""
+    if "passkey" in methods:
+        # B-33: a gesture whose challenge `POST /auth/reauth/passkey` binds to this session and this one request; the
+        # answer travels in the hidden field to `POST /auth/reauth`, like a typed secret.
+        parts.append(
+            f"<button type=button class=btn2 id=reauthpk>{_e(t('reauth.passkey'))}</button>"
+            "<input type=hidden name=webauthn id=reauthwa value=''>"
+        )
+        pk = _csrf_js(auth) + ctx.get("dialog", "") + _bound_passkey_js(auth, "reauthpk", "reauthform", "reauthwa")
     body = (
-        head + f"<form method=post action='__TS_P__/auth/reauth'>"
+        head + f"<form method=post id=reauthform action='__TS_P__/auth/reauth'>"
         f"<input type=hidden name=next value='{_e(ctx.get('next', '/'))}'>{_cf(ctx)}"
-        f"{fields}<button type=submit>{_e(t('reauth.submit'))}</button></form>" + fuss
+        + f"<div class=or>{_e(t('or'))}</div>".join(parts)
+        + "</form>"
+        + pk
+        + fuss
     )
     return _page(auth, t("reauth.title"), body, below=messages, ctx=ctx)
 

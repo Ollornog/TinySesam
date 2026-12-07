@@ -288,7 +288,11 @@ test behind every promise (the hygiene test refuses a promise without one). In s
   old `AuthnInstant` and is caught the same way; `saml_reauth_check=False` restores the behaviour up to 0.31.x. **LDAP** (T-99): an account whose password lives in the directory confirms with it on the
   confirmation page — a fresh bind through the same directory check as the sign-in (group gate, one identifier one
   account), which must lead to this account; counted in the confirmation's own bucket, a directory outage is a 503
-  and no failed attempt.
+  and no failed attempt. **Passkey** (B-33): the confirmation page offers it when the account has one (and
+  `stepup_methods` leaves it in); its WebAuthn challenge is SHA-256(`"tinysesam-reauth:"` ‖ server nonce ‖ session ‖
+  account), the nonce kept for one request of this session and consumed by the answer. A gesture made for the sign-in,
+  an approval or an administration action does not fit, nor one of another session; one made here confirms none of
+  them. An account with a passkey only confirms with it instead of signing in again.
 - **Linking accounts with an identity provider is never done by an address** (T-99, ADR-18): the person links on
   the account page with a fresh confirmation here and an active sign-in at the provider, in the session that started
   it (a POST with the CSRF token — a link a foreign page could start would bind whatever identity the browser is

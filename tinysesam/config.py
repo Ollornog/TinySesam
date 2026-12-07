@@ -212,7 +212,8 @@ class TinySesamConfig:
                                           # behind another factor, it is never a first factor there.
     pin_min_length: int = 4               # minimum length when setting a PIN
     # What confirms a step-up (require(mfa=True))? Empty = everything the user has set up
-    # (order totp → pin → password). E.g. ["pin"] = PIN for sensitive areas.
+    # (order totp → pin → password → passkey; names "totp", "pin", "password", "passkey").
+    # E.g. ["pin"] = PIN for sensitive areas, ["passkey"] = a passkey on the reauth page.
     # If the user has none of the listed methods, their best available method applies.
     # The same list decides which factor on the sign-in pages refreshes a session that is already
     # signed in (passkey, OIDC and SAML always do; a sign-in link or QR approval never does).

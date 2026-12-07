@@ -890,7 +890,7 @@ INNER = {
     "_session_from_request",
 }
 ROUTES = {
-    "reauth_submit": {"confirm_password", "confirm_pin", "confirm_totp"},
+    "reauth_submit": {"confirm_password", "confirm_pin", "confirm_totp", "_confirm_passkey"},  # B-33: the passkey
     "change_own_password": {"change_password"},
 }
 
@@ -911,13 +911,14 @@ def _routes_findings(source_text):
 _itself = {
     "clean": (
         "def reauth_submit(r):\n    e = auth.confirm_totp(r, 'c') if c else auth.confirm_pin(r, 'p')\n"
-        "    return e or auth.confirm_password(r, 'x')\n"
+        "    return e or auth.confirm_password(r, 'x') or auth._confirm_passkey(r, 'w')\n"
         "async def change_own_password(r):\n    return await run_in_threadpool(auth.change_password, r)\n",
         [],
     ),
     "double": (
         "def reauth_submit(r):\n    auth._verify_user_password(1, 'x')\n"
         "    return auth.confirm_totp(r, 'c') or auth.confirm_pin(r, 'p') or auth.confirm_password(r, 'x')\n"
+        "    return auth._confirm_passkey(r, 'w')\n"
         "async def change_own_password(r):\n    auth.set_password(1, 'n')\n"
         "    return auth.change_password(r, 'a', 'b')\n",
         ["reauth_submit calls _verify_user_password itself", "change_own_password calls set_password itself"],

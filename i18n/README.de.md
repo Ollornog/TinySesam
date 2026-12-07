@@ -954,8 +954,11 @@ TinySesamConfig.local_accounts(          # nur Benutzername + Passwort, nirgends
 ```
 
 - `Depends(auth.require(mfa=True))` → die Route verlangt eine *frische* Bestätigung. `/auth/reauth`
-  bietet TOTP, PIN oder Passwort an — eingeschränkt durch `stepup_methods`, sonst das, was der Nutzer
-  eingerichtet hat (`auth.stepup_options(user)`). Die Frische verfällt nach `stepup_max_age_sec`.
+  bietet TOTP, PIN, Passwort oder einen Passkey an — eingeschränkt durch `stepup_methods` (Namen `totp`, `pin`,
+  `password`, `passkey`), sonst das, was der Nutzer eingerichtet hat (`auth.stepup_options(user)`). Die Frische
+  verfällt nach `stepup_max_age_sec`. Die Challenge des Passkeys kommt von `POST /auth/reauth/passkey`, gebunden an
+  die Sitzung und diese eine Anfrage, und gilt einmal; ein Konto nur mit Passkey bestätigt damit, statt sich neu
+  anzumelden.
 - `Depends(auth.require(factors=["password", "pin"]))` → eine geordnete Kette pro Route. Wer schon
   eingeloggt ist, bekommt nur das fehlende Feld, nicht noch einmal die ganze Login-Seite.
 
@@ -1468,7 +1471,10 @@ Nach dem Vorbild von Authelia/Fail2Ban — die Schwellen sind **im Admin-Panel /
 - **Audit-Log:** Login / Logout / Fehlversuche in der DB (`store.recent_audit()`), fürs Admin-Panel.
 - **Antwort-Header:** Jede eingebaute Seite läuft unter einer strengen Nonce-CSP (`csp="strict"`) mit
   `X-Frame-Options: SAMEORIGIN` und `Cross-Origin-Opener-Policy: same-origin`; jede Antwort trägt `nosniff`,
-  `Referrer-Policy: same-origin` und `no-store`; die Abmeldung schickt `Clear-Site-Data: "cache"`. Mit
+  `Referrer-Policy: same-origin` und `no-store` — der Browser behält nach der Abmeldung also nichts von TinySesam,
+  und die Abmeldung schickt kein `Clear-Site-Data` (Chrome hielt die Abmeldung damit sekundenlang auf, während er
+  seinen ganzen Cache durchging). Eine App, deren eigene Seiten Kontodaten zeigen, schickt dort selbst
+  `Cache-Control: no-store`. Mit
   `csp_report=True` melden Browser Verstöße an `/auth/csp-report`, je eine gedrosselte Zeile im Sicherheitslog —
   an Dritte geht nichts.
 - **CSRF:** Double-Submit-Token (`csrf_enabled`, Default an) auf allen state-ändernden POSTs — die
@@ -3808,7 +3814,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**213 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**215 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht

@@ -1345,7 +1345,12 @@ def _proxies_and_passkey(config, error: list, warnings: list) -> None:
 
 
 #: What may appear in `stepup_methods`, and which switch turns the method on.
-STEPUP_PROCEDURE = {"totp": "totp_enabled", "pin": "pin_enabled", "password": "password_enabled"}
+STEPUP_PROCEDURE = {
+    "totp": "totp_enabled",
+    "pin": "pin_enabled",
+    "password": "password_enabled",
+    "passkey": "passkey_enabled",  # B-33: the reauth page confirms with a passkey too
+}
 
 
 def _stepup(config, error: list, warnings: list) -> None:

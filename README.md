@@ -934,8 +934,10 @@ TinySesamConfig.local_accounts(          # username + password only, no email an
 ```
 
 - `Depends(auth.require(mfa=True))` → the route demands a *fresh* confirmation. `/auth/reauth` offers
-  TOTP, PIN or password — restricted by `stepup_methods`, otherwise whatever the user has set up
-  (`auth.stepup_options(user)`). Freshness expires after `stepup_max_age_sec`.
+  TOTP, PIN, password or a passkey — restricted by `stepup_methods` (names `totp`, `pin`, `password`, `passkey`),
+  otherwise whatever the user has set up (`auth.stepup_options(user)`). Freshness expires after `stepup_max_age_sec`.
+  The passkey's challenge comes from `POST /auth/reauth/passkey`, bound to the session and that one request, and
+  counts once; an account with a passkey only confirms with it instead of signing in again.
 - `Depends(auth.require(factors=["password", "pin"]))` → an ordered chain per route. Someone already
   signed in only gets the missing field, not the whole login page again. A route chain tightens the
   global rule and never undercuts it: a session that still owes the global sign-in a factor (TOTP of
@@ -1439,7 +1441,9 @@ Modeled on Authelia/Fail2Ban — the thresholds are changeable **in the admin pa
 - **Audit log:** login / logout / failed attempts in the DB (`store.recent_audit()`), for the admin panel.
 - **Response headers:** every built-in page runs under a strict nonce CSP (`csp="strict"`) with `X-Frame-Options:
   SAMEORIGIN` and `Cross-Origin-Opener-Policy: same-origin`; every response carries `nosniff`, `Referrer-Policy:
-  same-origin` and `no-store`; sign-out sends `Clear-Site-Data: "cache"`. `csp_report=True` lets browsers report
+  same-origin` and `no-store` — so the browser keeps nothing of TinySesam's after sign-out, and sign-out sends no
+  `Clear-Site-Data` (Chrome held the sign-out for seconds on it while it walked its whole cache). An app whose own
+  pages show account data sends `Cache-Control: no-store` on them. `csp_report=True` lets browsers report
   violations to `/auth/csp-report`, one throttled line each in the security log — nothing goes to a third party.
 - **CSRF:** double-submit token (`csrf_enabled`, on by default) on all state-changing POSTs — the
   built-in forms/JS handle this automatically (`_csrf` field or `X-CSRF-Token` header);
@@ -3705,7 +3709,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**213 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**215 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).
