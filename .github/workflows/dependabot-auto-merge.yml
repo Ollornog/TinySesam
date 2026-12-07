@@ -57,7 +57,7 @@
 # zwei Arten von PRs der App (Autor `ollornog-auto-merge[bot]`), wenn das Repo sie im Block je Repo einträgt (`APP_PR`):
 #   - `release` (App-Repos): Zweig `release/v<version>`, nur die Dateien aus `RELEASE_DATEIEN` (Versionsdateien,
 #     CHANGELOG). Nach dem Merge stößt er `release.yml` mit `automatik=taggen` an (Tag → Tag-Lauf baut das Abbild).
-#   - `pin` (Flotten-Repo ohne Branch-Schutz, `--auto` geht dort nicht): Zweig `pin/…`, nur `stacks/*/compose.yaml`, und
+#   - `pin` (Flotten-Repo ohne Branch-Schutz, `--auto` geht dort nicht): Zweig `pin/…`, nur `<ordner>/<name>/compose.yaml` (eine Compose-Datei zwei Ebenen unter der Wurzel), und
 #     jede geänderte Zeile ist eine Pin-Zeile `image: <PIN_PRAEFIX><name>:<tag>@sha256:<digest>` — dieselben Abbilder
 #     entfernt wie hinzugefügt. Die Startprobe der Pflicht-Checks nimmt den neuen Pin ab, danach der Converge.
 #     Release-Anhänge (seit 0.48.0): Nennt `PIN_ANHAENGE` (Leerzeichen-getrennt `<owner/repo>=<ordner>:<datei|*>`) das
@@ -158,6 +158,10 @@
 #   (c) anything of it cannot be read: tag forms that differ or are unknown (`v1.2.3`, `vJJJJ.MM.TT[.n]` and
 #       `main-<sha>` are known), more than one new tag, config or changelog unreadable (API error, private repo without
 #       the app). Fail safe: only a complete pass lets the PR on.
+# Per source, (a) can be relaxed for the 0.x minor (since 0.93.0, PO 2026-12-06: TinySesam minors before 1.0 are held only
+# when the changelog marks a break): `PIN_0X_MINOR_FREI: "<name> …"` in the block per repo, a space separated list of source
+# names (the `<name>` of the branch `pin/<name>[-<tag>]`, lowercase); the default is empty, nothing is relaxed. For a listed
+# source a 0.x minor step no longer holds; the major step, the changelog check (b) and the fail-safe (c) stay.
 # Date tags and `main-<sha>` carry no semver statement; for them only (b) holds. The source repo is `<owner>/<name>` of
 # the branch `pin/<name>[-<tag>]` (fc-pin names it so); private source repos are read with a short-lived app token
 # (`quelle`, contents: read, only that repo). Holding is `zurueckhalten`: a comment with the reason (old → new tag), then
@@ -524,7 +528,7 @@ jobs:
             done
             [ "$n" -gt 0 ] && [ "$(sort <<<"$minus")" = "$(sort <<<"$plus")" ]
           }
-          # Inventory pin lines (since 0.83.0, see the head). stdin = one line per file outside stacks/*/compose.yaml:
+          # Inventory pin lines (since 0.83.0, see the head). stdin = one line per file outside <folder>/<name>/compose.yaml:
           # "<status>\x1f<file>\x1f<patch base64>"; $1 = PIN_FRAGMENTE (folder or empty), further = PIN_ZEILEN entries
           # "<file>=<key>". Output: "pin <file>" per accepted file, "rest <status> <file>" per file it does not allow.
           # Accepted: a modified file of PIN_ZEILEN whose every changed line is `<key>: <40 hex>` with a key listed for that
@@ -593,12 +597,13 @@ jobs:
             else echo unbekannt; fi
           }
           # Does the step from $1 to $2 (both semver) break? The major differs, or at 0.x the minor. Output: the reason.
+          # $3 = "frei" (the source is in PIN_0X_MINOR_FREI): the 0.x minor does not count, the major still does.
           semver_bruch() {
             local a1 a2 b1 b2
             IFS=. read -r a1 a2 _ <<<"${1#v}"
             IFS=. read -r b1 b2 _ <<<"${2#v}"
             if [ "$((10#$a1))" -ne "$((10#$b1))" ]; then echo "major step"; return 0; fi
-            if [ "$((10#$a1))" -eq 0 ] && [ "$((10#$a2))" -ne "$((10#$b2))" ]; then
+            if [ "${3:-}" != frei ] && [ "$((10#$a1))" -eq 0 ] && [ "$((10#$a2))" -ne "$((10#$b2))" ]; then
               echo "minor step at 0.x (before 1.0 the minor breaks)"; return 0
             fi
             return 1
@@ -903,13 +908,17 @@ jobs:
             quelle="${REPO%%/*}/$name"
             [[ "$name" =~ ^[a-z0-9._-]+$ ]] || { echo "source repo of branch $ZWEIG not readable"; return; }
             tok="${QUELLE_TOKEN:-$GH_TOKEN}"
+            # PIN_0X_MINOR_FREI (since 0.93.0): sources whose 0.x minor step does not hold (the changelog check (b) and
+            # the major step still do). Names as in the branch (pin/<name>), lowercase, space separated.
+            frei=""
+            if [[ " ${PIN_0X_MINOR_FREI:-} " == *" $name "* ]]; then frei=frei; fi
             while read -r alt neu; do
               [ "$alt" != "$neu" ] || continue
               art="$(tag_art "$neu")"
               [ "$(tag_art "$alt")" = "$art" ] || { echo "$quelle $alt → $neu: tag forms differ"; return; }
               case "$art" in
                 semver)
-                  if g="$(semver_bruch "$alt" "$neu")"; then echo "$quelle $alt → $neu: $g"; return; fi
+                  if g="$(semver_bruch "$alt" "$neu" "$frei")"; then echo "$quelle $alt → $neu: $g"; return; fi
                   ref_a="$alt"; ref_n="$neu" ;;
                 datum) ref_a="$alt"; ref_n="$neu" ;;
                 main) ref_a="${alt#main-}"; ref_n="${neu#main-}" ;;
@@ -1049,15 +1058,15 @@ jobs:
             fi
             if [ -z "$GRUND" ] && [ "$ART" = pin ]; then
               ANDERE="$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
-                -q '.[] | select(.filename | test("^stacks/[A-Za-z0-9._-]+/compose\\.yaml$") | not) | "\(.status) \(.filename)"')"
+                -q '.[] | select(.filename | test("^[A-Za-z0-9_-][A-Za-z0-9._-]*/[A-Za-z0-9_-][A-Za-z0-9._-]*/compose\\.yaml$") | not) | "\(.status) \(.filename)"')"
               PATCHES="$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
-                -q '.[] | select(.filename | test("^stacks/[A-Za-z0-9._-]+/compose\\.yaml$")) | .patch // "PATCH FEHLT"')"
+                -q '.[] | select(.filename | test("^[A-Za-z0-9_-][A-Za-z0-9._-]*/[A-Za-z0-9_-][A-Za-z0-9._-]*/compose\\.yaml$")) | .patch // "PATCH FEHLT"')"
               # Inventory pin lines (since 0.83.0): files of PIN_ZEILEN (and a changelog fragment) leave ANDERE when they
               # pass inventar_pins; INVENTAR counts the accepted pin files.
               INVENTAR=0
               if [ -n "${PIN_ZEILEN:-}" ] && [ -n "$ANDERE" ]; then
                 ROH="$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
-                  -q '.[] | select(.filename | test("^stacks/[A-Za-z0-9._-]+/compose\\.yaml$") | not) | "\(.status)\u001f\(.filename)\u001f\(.patch // "" | @base64)"')"
+                  -q '.[] | select(.filename | test("^[A-Za-z0-9_-][A-Za-z0-9._-]*/[A-Za-z0-9_-][A-Za-z0-9._-]*/compose\\.yaml$") | not) | "\(.status)\u001f\(.filename)\u001f\(.patch // "" | @base64)"')"
                 # shellcheck disable=SC2086  # PIN_ZEILEN ist eine Liste
                 if INV="$(inventar_pins "${PIN_FRAGMENTE:-}" ${PIN_ZEILEN} <<<"$ROH")"; then
                   ANDERE="$(sed -n 's/^rest //p' <<<"$INV")"
@@ -1072,7 +1081,7 @@ jobs:
               elif ! QUELLE="$(anhang_quelle "$ZWEIG" ${PIN_ANHAENGE:-})"; then
                 GRUND="PIN_ANHAENGE: zwei Quell-Repos passen zum Zweig $ZWEIG"
               elif [ -z "$QUELLE" ] && [ -n "$ANDERE" ]; then
-                GRUND="Pin-PR ändert mehr als stacks/*/compose.yaml"
+                GRUND="Pin-PR ändert mehr als <ordner>/<name>/compose.yaml"
               elif { [ -n "$PATCHES" ] || [ "$INVENTAR" = 0 ]; } && ! nur_pin_zeilen "${PIN_PRAEFIX:-}" <<<"$PATCHES"; then
                 GRUND="Pin-PR ändert mehr als Pin-Zeilen von ${PIN_PRAEFIX:-(PIN_PRAEFIX fehlt)}"
               elif [ -n "$QUELLE" ] && ! ANHANG="$(anhaenge_pruefen "${QUELLE% *}" "${QUELLE#* }")"; then

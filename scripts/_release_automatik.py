@@ -35,10 +35,12 @@ Konfiguration je Repo: `.github/release-automatik.json`
     }
 
 Schutz vor falschen Patch-Releases (seit 0.55.0): `vorbereiten` schneidet nur einen Patch. Steht unter [Unreleased] aber
-Neues (`### Added`, `### Changed` …) oder Text ohne Kategorie, verweigert es (seit 0.65.0 als grüner Halt, rc 0 mit Meldung samt Job-Summary; bis 0.64 rc 1): Das ist ein
+Neues (`### Added`, `### Changed` …) oder Listeneinträge ohne Kategorie, verweigert es (seit 0.65.0 als grüner Halt, rc 0 mit Meldung samt Job-Summary; bis 0.64 rc 1): Das ist ein
 Minor und gehört einem Menschen. Erlaubt sind die Kategorien aus `changelog.erlaubt` (Namen ohne Beachtung der
 Groß-/Kleinschreibung; ein Zusatz nach ` — ` an der Überschrift zählt nicht); Vorgabe je Sprache: en Fixed, Security,
 Dependencies · de Behoben, Sicherheit, Abhängigkeiten. `["*"]` schaltet die Prüfung ab. Gilt für `keepachangelog`.
+Eine Zusammenfassung ohne Kategorie (Fließtext vor der ersten `###`-Überschrift, seit 0.93.0) ist erlaubt und wandert
+in den Release-Abschnitt.
 
 Minor und Major (seit 0.80.0): `vorbereiten --stufe minor|major --version X.Y.Z` schneidet sie über denselben Weg (PR der App
 → Auto-Merge → `taggen`), nur semver und nur mit ausdrücklicher Freigabe: `--version` muss genau die berechnete Version
@@ -220,8 +222,10 @@ ERLAUBT = {"de": ["Behoben", "Sicherheit", "Abhängigkeiten"], "en": ["Fixed", "
 
 
 def unreleased_unerlaubt(text: str, erlaubt: list[str]) -> list[str]:
-    """Kategorien unter [Unreleased], die kein Patch-Release tragen dürfen (leer = alles in Ordnung). Text ohne
-    Kategorie-Überschrift zählt als `(ohne Kategorie)`. `*` in `erlaubt` schaltet die Prüfung ab."""
+    """Kategorien unter [Unreleased], die kein Patch-Release tragen dürfen (leer = alles in Ordnung). Eine Zusammenfassung
+    (Fließtext vor der ersten Kategorie-Überschrift) ist erlaubt und wandert in den Release-Abschnitt. Listeneinträge
+    ohne Kategorie-Überschrift zählen als `(ohne Kategorie)`: ein Eintrag gehört unter eine Kategorie, sonst lässt sich
+    nicht sagen, ob er ein Patch ist. `*` in `erlaubt` schaltet die Prüfung ab."""
     if "*" in erlaubt:
         return []
     m = UNVEROEFFENTLICHT.search(text)
@@ -241,7 +245,7 @@ def unreleased_unerlaubt(text: str, erlaubt: list[str]) -> list[str]:
             name = re.split(r"\s+[—–-]\s+", h.group(1), maxsplit=1)[0].strip()
             if name.casefold() not in ok and name not in schlecht:
                 schlecht.append(name)
-        elif zeile.strip() and not in_kategorie:
+        elif not in_kategorie and re.match(r"^\s*(?:[-*+]|\d+[.)])\s", zeile):
             lose = True
     return (["(ohne Kategorie)"] if lose else []) + schlecht
 
@@ -1176,7 +1180,7 @@ def anhaenge(repo: str, tag: str, ziel: str, basis: str, regeln: list[tuple[str,
 
 def fc_pin(root: str, repo: str, tag: str, ziel: str, digests: dict[str, str] | None = None,
            anhang_text: str | None = None) -> str | None:
-    """Pin-PR im Ziel-Repo: jede Compose unter stacks/*/compose.yaml, die ein Abbild dieses Release pinnt — und, mit
+    """Pin-PR im Ziel-Repo: jede Compose-Datei eines Stack-Ordners des Ziel-Repos (<ordner>/<name>/compose.yaml), die ein Abbild dieses Release pinnt — und, mit
     PIN_ANHAENGE, die Release-Anhänge, die sich im Ziel unterscheiden."""
     k = lade_konfig(root)
     regeln = anhang_regeln(os.environ.get("PIN_ANHAENGE", "") if anhang_text is None else anhang_text)
