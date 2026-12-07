@@ -11,6 +11,9 @@ ersten grünen; TinySesam ließ Majors durch, die anderen nicht. Jetzt gibt es e
     AUTO_OEKO          Ökosysteme, die ein Pflicht-Check wirklich abnimmt
     PFLICHT_WORKFLOWS  Workflows (Dateinamen), deren Jobs das Repo als Abnahme gelten lässt
     DOKU_PR            optional "aus": keine Doku-Schnellspur (Zweige doku/…, backlog) in diesem Repo
+    PIN_0X_MINOR_FREI  optional (since 0.93.0), with APP_PR "pin": source names (space separated, as in the branch
+                       pin/<name>) whose 0.x minor step no longer holds a pin PR; default empty. The changelog check,
+                       the major step and the fail-safe stay
     DOKU_SPRACHE       optional "de" (since 0.53.0): the language rule of the docs fast lane accepts German docs
                        (root README/CHANGELOG, docs/); the backlog stays English
 
@@ -437,6 +440,17 @@ def release_automatik(root: str, je_repo: str, wfs: dict[str, str]) -> list[str]
         praefix = _wert(je_repo, "PIN_PRAEFIX") or ""
         if not re.fullmatch(r"[a-z0-9.-]+/[a-z0-9._-]+/", praefix):
             probleme.append(f'APP_PR: "pin" ohne gültiges PIN_PRAEFIX (registry/owner/, ist "{praefix}")')
+    frei = _wert(je_repo, "PIN_0X_MINOR_FREI")
+    if frei is not None:
+        # Sources whose 0.x minor does not hold a pin PR (since 0.93.0): only with APP_PR pin, names as the branch
+        # pin/<name> has them (the template compares the lowercase name; a capital letter would never match).
+        if art != "pin":
+            probleme.append('PIN_0X_MINOR_FREI without APP_PR: "pin" — there is no pin PR to relax')
+        if not frei.split():
+            probleme.append("PIN_0X_MINOR_FREI is empty — leave the entry out instead")
+        for e in frei.split():
+            if not re.fullmatch(r"[a-z0-9._-]+", e):
+                probleme.append(f"PIN_0X_MINOR_FREI: {e!r} is not a source name (lowercase letters, digits, . _ -)")
     anhaenge = _wert(je_repo, "PIN_ANHAENGE")
     if anhaenge is not None:
         # Release-Anhänge im Pin-PR (seit 0.48.0): nur mit APP_PR pin, jeder Eintrag <owner/repo>=<ordner>:<datei|*>.
