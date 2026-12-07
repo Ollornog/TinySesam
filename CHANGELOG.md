@@ -4,6 +4,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Security
+- **Rust gate client lockfile**: `serde_json` 1.0.154 → 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650); `cargo audit` is green again.
+
 ## [0.37.1] — 2026-12-07
 
 ### Changed
