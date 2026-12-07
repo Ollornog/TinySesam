@@ -983,6 +983,45 @@ fresh.store.add_webauthn(uid, b"cred-pat", b"key", 0, ["internal"], "laptop")
 _check_b32(fresh, "account with a passkey only", uid, fresh._check_saml("nid-pat", {"uid": ["pat"]}), "local_sign_in")
 uid = fresh.create_service("svc-report")
 _check_b32(fresh, "service account", uid, fresh._check_saml("nid-svc", {"uid": ["svc-report"]}), "privileged_account")
+
+
+# T-266: the rejection line names only the way that works per reason. `federation_bind_existing` refuses a holder here
+# and a privileged account too, so for those two reasons only `federation_unbind` may be named.
+def _rejection_line(auth, uid):
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    previous = seclog.level
+    seclog.addHandler(handler)
+    seclog.setLevel(logging.WARNING)
+    try:
+        permitted = auth._name_binding_permitted("saml", "nid-t266", auth.store.get_user(uid), "t266")
+    finally:
+        seclog.removeHandler(handler)
+        seclog.setLevel(previous)
+    return permitted, stream.getvalue()
+
+
+for _label, _kw in (
+    ("holder here (local password)", dict(password=PW)),
+    ("privileged account (administrator, no credentials)", dict(is_admin=True)),
+):
+    fresh = _saml()
+    uid = fresh.create_user("t266", **_kw)
+    permitted, line = _rejection_line(fresh, uid)
+    r.check(
+        f"T-266: {_label} — the rejection line names federation_unbind and not federation_bind_existing",
+        permitted is False and "federation_unbind('saml'" in line and "federation_bind_existing" not in line,
+        line,
+    )
+fresh = _saml()
+uid = fresh.create_user("t266b")
+fresh.store._exec("UPDATE users SET name_self_chosen=1 WHERE id=?", (uid,))
+permitted, line = _rejection_line(fresh, uid)
+r.check(
+    "T-266: a reason for which the bulk binding fits (self-chosen name) still names both ways",
+    permitted is False and "federation_unbind('saml'" in line and "federation_bind_existing('saml')" in line,
+    line,
+)
 uid = fresh.create_user("nadia", roles=["editor"])
 u = fresh._check_saml("nid-nadia", {"uid": ["nadia"]})
 r.check(

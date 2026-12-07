@@ -316,11 +316,15 @@ def _name_binding_permitted(self, source: str, identifier: str, account, usernam
         return True
     text = self._REBINDING_LOG.get(reason, reason)
     days = int(self.cfg.federation_name_binding_days)
+    # T-266: `federation_bind_existing` refuses a holder here and a privileged account too — only the unbind helps there.
+    hint = "."
+    if reason not in ("local_sign_in", "privileged_account"):
+        hint = f"; existing accounts are bound by auth.federation_bind_existing('{source}')."
     security.seclog.warning(
         "%s: account %s (user_id=%s) is not bound by name to the identifier %s — %s. "
         "The sign-in is rejected. If it is the same person: "
         "auth.federation_unbind('%s', %s) opens the binding for the next sign-in "
-        "(%d day(s)); existing accounts are bound by auth.federation_bind_existing('%s').",
+        "(%d day(s))%s",
         source,
         security.for_log(username),
         account["id"],
@@ -329,7 +333,7 @@ def _name_binding_permitted(self, source: str, identifier: str, account, usernam
         source,
         account["id"],
         max(days, 1),
-        source,
+        hint,
     )
     self.audit(
         f"{source}_name_binding_closed",
