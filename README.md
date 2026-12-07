@@ -3490,7 +3490,7 @@ Not everything without a leading underscore is a promise. Since 0.22.0 every pub
 
 | Tier | What | Promise |
 |---|---|---|
-| **A — public, stable from 1.0** | what this README shows, and what embedding apps use | No breaking change across two minor releases — the condition for 1.0. The count starts with 0.22.0. |
+| **A — public, stable from 1.0** | what this README shows, and what embedding apps use | No breaking change across two minor releases — the condition for 1.0. It is measured since 0.26.0. |
 | **B — for advanced use** | building blocks for your own account and admin pages (below) | Stays. Removed or reshaped only after a `DeprecationWarning` across two minor releases. A route has no warning: a path in tier B is announced in the CHANGELOG under “Deprecated” at least two minor releases before it goes. |
 
 **Stability promise:** From 1.0.0, tier A breaks only in a new major version; tier B keeps its rule (a `DeprecationWarning` for
@@ -3723,7 +3723,7 @@ package cover them structurally, because they cannot dial out.
 
 Two security audits went through the code in 2026-09 (see the `CHANGELOG`). The version is
 deliberately **not** 1.0 yet: the tier-A surface ([Public API](#public-api-two-tiers)) has to
-hold still for two minor releases first, counted from 0.22.0.
+hold still for two minor releases first, measured since 0.26.0.
 
 MIT license.
 

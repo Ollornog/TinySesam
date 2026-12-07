@@ -4,6 +4,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- **The rejection line of a name binding names only the way that works** (T-266): for the reasons `local_sign_in` and `privileged_account` it no longer points to `federation_bind_existing`, which refuses those accounts too — only `federation_unbind` lifts them.
+
+### Changed
+- **The tier-A clock is measured since 0.26.0** (T-267): both READMEs said "counted from 0.22.0"; `tests/test_api_surface_tags.py` measures it since v0.26.0.
+
 ### Security
 - **Rust gate client lockfile**: `serde_json` 1.0.154 → 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650); `cargo audit` is green again.
 

@@ -2,7 +2,7 @@
 id: T-266
 type: Task
 title: The rejection log line of a name binding still points to federation_bind_existing for accounts it cannot bind
-status: offen
+status: erledigt
 points: 1
 milestone: M-5
 tags: [federation, saml, ldap, logging]

@@ -2,7 +2,7 @@
 id: T-267
 type: Task
 title: "README: the tier-A clock is measured since 0.26.0, not counted from 0.22.0"
-status: offen
+status: erledigt
 points: 1
 milestone: M-5
 tags: [docs, api]

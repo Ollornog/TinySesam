@@ -3581,7 +3581,7 @@ aufgeführt in [`API.md`](../API.md):
 
 | Stufe | Was | Zusage |
 |---|---|---|
-| **A — öffentlich, stabil ab 1.0** | was diese README zeigt, und was einbettende Apps nutzen | Kein Bruch über zwei Minor-Versionen — die Bedingung für 1.0. Gezählt wird ab 0.22.0. |
+| **A — öffentlich, stabil ab 1.0** | was diese README zeigt, und was einbettende Apps nutzen | Kein Bruch über zwei Minor-Versionen — die Bedingung für 1.0. Gemessen wird seit 0.26.0. |
 | **B — für Fortgeschrittene** | Bausteine für eigene Konto- und Admin-Seiten (unten) | Bleibt. Entfernen oder umbauen erst nach einer `DeprecationWarning` über zwei Minor-Versionen. Eine Route kann nicht warnen: ein Pfad der Stufe B wird mindestens zwei Minor-Versionen vor dem Entfernen im CHANGELOG unter „Deprecated“ angekündigt. |
 
 **Stabilitätszusage:** Ab 1.0.0 bricht Stufe A nur in einer neuen Major-Version; Stufe B behält ihre Regel (eine
@@ -3828,7 +3828,7 @@ sie strukturell ab, weil sie nicht nach draussen telefonieren können.
 Zwei Sicherheitsaudits sind im September 2026 durch den Code gegangen (siehe `CHANGELOG`). Die
 Version ist bewusst noch **nicht** 1.0: Die Oberfläche der Stufe A
 ([Öffentliche API](#öffentliche-api-zwei-stufen)) muss dafür zwei Minor-Versionen stillhalten,
-gezählt ab 0.22.0.
+gemessen seit 0.26.0.
 
 MIT-Lizenz.
 
