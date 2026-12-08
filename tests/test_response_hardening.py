@@ -6,7 +6,9 @@
   carry `Reporting-Endpoints`, and the endpoint logs one line per report — without the query of the page (tokens),
   with only the origin of the blocked resource, throttled per IP and in total, size-capped (ASVS 3.4.7).
   Nothing goes to a third party; the policy stays as strict as before.
-- `Clear-Site-Data: "cache"` on every sign-out (ASVS 14.3.1), nothing broader.
+- No `Clear-Site-Data` on sign-out (B-34, T-52 taken back for it): Chrome stalled the sign-out for seconds while it
+  walked its whole disk cache. ASVS 14.3.1 rests on `Cache-Control: no-store` on every TinySesam response instead —
+  the sign-out's own answer included, and the pages behind it.
 """
 
 import json
@@ -81,17 +83,25 @@ for csp in ("off", "default-src 'self'; script-src 'nonce-{nonce}'"):
 ok("own policy or csp='off': no COOP (the proxy/app decides, like X-Frame-Options)")
 
 
-# ---------- Clear-Site-Data on sign-out ----------
+# ---------- Sign-out: no Clear-Site-Data, no-store instead (B-34) ----------
+# (Mutation probe: `response.headers.setdefault("Clear-Site-Data", '"cache"')` back in `logout()` → red.)
+account_page = c.get("/auth/account")
+assert account_page.status_code == 200 and account_page.headers.get("cache-control") == "no-store", dict(
+    account_page.headers
+)
 r = c.get("/auth/logout", follow_redirects=False)
-assert r.status_code == 303 and r.headers.get("clear-site-data") == '"cache"', dict(r.headers)
+assert r.status_code == 303 and "clear-site-data" not in r.headers, dict(r.headers)
+assert r.headers.get("cache-control") == "no-store", dict(r.headers)
 assert c.post("/auth/login", data={"username": "chef", "password": PW}, follow_redirects=False).status_code in (
     200,
     303,
 )
 r = c.post("/auth/logout", follow_redirects=False)
-assert r.headers.get("clear-site-data") == '"cache"'
-assert "clear-site-data" not in c.get("/auth/login").headers
-ok('sign-out (GET and POST) sends Clear-Site-Data: "cache" — and only there, nothing broader')
+assert "clear-site-data" not in r.headers and r.headers.get("cache-control") == "no-store", dict(r.headers)
+ok(
+    "sign-out (GET and POST) sends no Clear-Site-Data (Chrome stalled on it, B-34); the signed-in page and the "
+    "sign-out carry Cache-Control: no-store"
+)
 
 
 # ---------- CSP reporting: off by default ----------

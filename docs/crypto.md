@@ -77,12 +77,12 @@ Random tokens (sessions, API keys, links, codes, `jti`s, nonces) come from the o
 | **S3** | OAuth service client assertion (`private_key_jwt`), pairing proof, key rotation proof, DPoP proof (T-68, RFC 9449: the key travels in the proof's `jwk`, the token is bound to its RFC 7638 thumbprint) | JWS via joserfc; `Ed25519`, `EdDSA` (same key), `ES256` — the header's `alg` must belong to the stored key's type (DPoP: the type of the key in the proof) | K6 | forgery later |
 | **S4** | OIDC ID tokens from the provider | JWS via joserfc against the provider's JWKS; allow-list `RS256…RS512`, `PS256…PS512`, `ES256…ES512`, `EdDSA` (`OIDCClient.ID_TOKEN_ALGS`), never HMAC or `none` | the provider's | forgery later (the provider's keys) |
 | **S5** | SAML assertions from the identity provider | XML-DSig via python3-saml/xmlsec; assertions must be signed; SHA-1 in signature or digest refused (`rejectDeprecatedAlgorithm`) | the provider's X.509 certificate | forgery later |
-| **S6** | passkeys: registration, sign-in, approval and admin-action confirmation; the user handle | WebAuthn via py_webauthn; offered `EdDSA` (-8), `ES256` (-7), `RS256` (-257); challenge 32 random bytes or SHA-256 over a bound context; user handle HMAC-SHA-512(salt, account id) | K7, K9 | forgery later |
+| **S6** | passkeys: registration, sign-in, approval, admin-action and reauth (step-up) confirmation; the user handle | WebAuthn via py_webauthn; offered `EdDSA` (-8), `ES256` (-7), `RS256` (-257); challenge 32 random bytes or SHA-256 over a bound context; user handle HMAC-SHA-512(salt, account id) | K7, K9 | forgery later |
 | **S7** | trusted browser (T-208, T-209): the browser proves its key on each use | ECDSA P-256 with SHA-256 over `tinysesam-trusted-browser:` ‖ challenge; challenge single-use, 120 s; the cookie token kept as a peppered digest (D1) | K8 | forgery later |
 | **D1** | stored digests of tokens: sessions, API keys, app passwords, OAuth codes and tokens, magic links, recovery codes, QR device secrets, trusted-browser tokens | HMAC-SHA-256 with the pepper over a label, the kind and the token (sessions: over the SHA-256 of the token) | K4 | none |
 | **D2** | API keys of 0.30.x and older: looked up once by their plain SHA-256, then rewritten as D1 | SHA-256 (the keys are 256-bit random, not passwords) | — | none |
 | **D3** | key IDs | HMAC-SHA-256 (symmetric keys, K1/K4), SHA-256 of the public key (Ed25519 keys) | — | none |
-| **D4** | bindings and challenges: PKCE S256, approval and admin-action passkey challenges, approval payload digest, pairing-code binding, OIDC flow secrets held in memory, DPoP `ath` (the access token's hash in a proof, T-68) | SHA-256 | — | none |
+| **D4** | bindings and challenges: PKCE S256, approval, admin-action and reauth passkey challenges (the reauth flow key too), approval payload digest, pairing-code binding, OIDC flow secrets held in memory, DPoP `ath` (the access token's hash in a proof, T-68) | SHA-256 | — | none |
 | **D5** | not security: the shell's `ETag`, a short stable suffix for a generated user name (`ldap-…`, `saml-…`, `oidc-…`) | SHA-256 (truncated) | — | none |
 | **P1** | passwords and PINs | Argon2id (argon2-cffi defaults: t = 3, m = 64 MiB, p = 4, 32-byte hash, 16-byte salt) with the `[argon2]` extra; else scrypt n = 2^15, r = 8, p = 3; rehash on sign-in when weaker | — | none |
 | **P2** | "the same wrong password again" (not counted twice) | PBKDF2-HMAC-SHA-256, 20,000 rounds, truncated to 64 bits, memory only, per window | K9 | none |
@@ -317,4 +317,6 @@ names the row of the tables above.
 | S6 | `tinysesam/webauthn_.py` | `register_passkey_routes.login_finish` | `webauthn.verify_authentication_response` |
 | S6 | `tinysesam/webauthn_.py` | `register_passkey_routes.reg_begin` | `webauthn.generate_registration_options` |
 | S6 | `tinysesam/webauthn_.py` | `register_passkey_routes.reg_finish` | `webauthn.verify_registration_response` |
+| D4 | `tinysesam/webauthn_.py` | `reauth_challenge` | `hashlib.sha256` |
+| D4 | `tinysesam/webauthn_.py` | `reauth_flow_key` | `hashlib.sha256` |
 <!-- crypto-sites:end -->

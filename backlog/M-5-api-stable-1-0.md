@@ -33,12 +33,12 @@ Each criterion of the done line, measured on `main` @ `b1a82cc0`:
 | `_deprecated.py` gone, no aliases left | ✅ | the file is gone (T-111), no `DeprecationWarning` in `tinysesam/` | — |
 | OIDC against a real counterpart | ✅ | stage run 2026-12-06 with the candidate `5c220d88` against a Keycloak in the stage's stack, control run with a wrong password exit 1 ([T-260](T-260-ceremony-paths-against-real-counterparts-with-the-1-0-candidate.md)); the OIDC gateway mode runs in production against a production OIDC provider (0.36.x) | — |
 | SAML against a real counterpart | ✅ | stage run 2026-12-06 with the candidate `5c220d88` against a real SAML identity provider, control run with a wrong password exit 1 ([T-260](T-260-ceremony-paths-against-real-counterparts-with-the-1-0-candidate.md)); in CI the signing stand-in and the image recipe | — |
-| Passkey against a real counterpart | ❌ | real `rp_id` and certificate on the stage, but always a **virtual authenticator** over CDP (green with it on 2026-12-06, candidate `5c220d88`) | [T-261](T-261-passkey-ceremony-with-a-real-authenticator.md) (maintainer at a device) |
+| Passkey against a real counterpart | ✅ | **T-261 accepted 2026-12-07** by the maintainer with a platform authenticator (a synced passkey in the browser's password manager), Chrome on Linux, `main` @ `2f5eeee`: all five steps through; findings [B-33](B-33-step-up-page-offers-no-passkey-although-the-accoun.md) (the reauth page offered no passkey), [B-34](B-34-sign-out-takes-several-seconds-in-chrome-check-cle.md) (sign-out slow in Chrome: `Clear-Site-Data`) and [B-35](B-35-an-account-page-action-refused-for-step-up-is-not.md) (a refused account action not resumed), all three fixed. Before: always a virtual authenticator over CDP (2026-12-06, candidate `5c220d88`) | — |
 | Release without manual steps | ✅ | v0.37.0 (2026-12-06): `vorbereiten` minor (run 47604196580), release pull request #643 merged by the maintainer, `taggen` (run 47606370160), the tag created in that `automatik` run, tag run 47606461972 green with 20 jobs including `release-verify` and `go-module-verify`; the merge of the release pull request stays by hand (`clients/go/README.md` is not in `RELEASE_DATEIEN`, deliberately) ([T-262](T-262-release-without-a-manual-step-the-tag-comes-from-the-automation.md)) | — |
 | No open security findings | ✅ | no open `B-` entry (B-32, the name binding of SAML and LDAP, fixed in 0.37.0); the nine OpenSSL scanner exceptions run until 2026-12-19 | [T-259](T-259-gateway-image-openssl-3-5-10-drop-the-scanner-exceptions.md) (M-7) before 1.0 |
 | The 1.0 promise written down | ✅ | since 2026-12-06 one wording in `API.md`, both READMEs, `docs/OPERATIONS.md` and here, guarded by `tests/test_repo.py`; `SECURITY.md` names the supported line after 1.0 ([T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md)) | — |
 
-**Open for 1.0 (2026-12-06):** [T-259](T-259-gateway-image-openssl-3-5-10-drop-the-scanner-exceptions.md) (the OpenSSL exceptions), [T-261](T-261-passkey-ceremony-with-a-real-authenticator.md) (passkey with a real authenticator) and [T-265](T-265-release-1-0-0.md) (the release itself, needs the go).
+**Open for 1.0 (2026-12-08):** [T-259](T-259-gateway-image-openssl-3-5-10-drop-the-scanner-exceptions.md) (the OpenSSL exceptions) and [T-265](T-265-release-1-0-0.md) (the release itself, needs the go). T-261 is accepted (2026-12-07), its findings B-33 to B-35 are fixed.
 
 **Stability promise** (written down 2026-12-06, [T-264](T-264-stability-promise-and-deprecation-policy-for-1-0.md)):
 From 1.0.0, tier A breaks only in a new major version; tier B keeps its rule (a `DeprecationWarning` for
@@ -59,7 +59,10 @@ Then the release itself: [T-265](T-265-release-1-0-0.md) (needs the PO's go — 
 | [T-265](T-265-release-1-0-0.md) | release 1.0.0 | 2 |
 | [T-266](T-266-the-rejection-log-line-of-a-name-binding-still-points-to-federation-bind-existing.md) | rejection log line of a name binding names only the fitting way | 1 |
 | [T-267](T-267-readme-the-tier-a-clock-is-measured-since-0-26-0.md) | README: the tier-A clock is measured since 0.26.0 | 1 |
-| **Sum** | | **17** |
+| [B-33](B-33-step-up-page-offers-no-passkey-although-the-accoun.md) | the reauth page confirms with a passkey (T-261 finding) | 3 |
+| [B-34](B-34-sign-out-takes-several-seconds-in-chrome-check-cle.md) | sign-out without `Clear-Site-Data` (T-261 finding, measured) | 2 |
+| [B-35](B-35-an-account-page-action-refused-for-step-up-is-not.md) | a refused account action says so after the confirmation (T-261 finding) | 1 |
+| **Sum** | | **23** |
 
 **Order in the roadmap (2026-12-05):** rank 1 — the next open milestone. M-4 ([M-4](M-4-trust-hardening-and-launch.md))
 says itself that 1.0 may come before; what is left there waits for the PO (review budget) and then for the review.

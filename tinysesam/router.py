@@ -1026,6 +1026,7 @@ def build_router(auth) -> APIRouter:
         code: str = Form(""),
         password: str = Form(""),
         pin: str = Form(""),
+        webauthn: str = Form(""),
         next: str = Form(""),
         csrf_tok: str = Form("", alias="_csrf"),
     ):
@@ -1035,7 +1036,9 @@ def build_router(auth) -> APIRouter:
         # custom step-up pages. Here only the choice is made which field is filled in — in the
         # order of the page —, and the result becomes the page. This route calls no inner
         # checker itself (guard in `tests/test_confirm.py`).
-        if code:
+        if webauthn:  # B-33: the page's passkey button filled it
+            erg = auth._confirm_passkey(request, webauthn, next=next, csrf=csrf_tok)
+        elif code:
             erg = auth.confirm_totp(request, code, next=next, csrf=csrf_tok)
         elif pin:
             erg = auth.confirm_pin(request, pin, next=next, csrf=csrf_tok)

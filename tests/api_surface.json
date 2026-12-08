@@ -3386,8 +3386,13 @@
         "form:code",
         "form:next",
         "form:password",
-        "form:pin"
+        "form:pin",
+        "form:webauthn"
       ],
+      "tier": "B"
+    },
+    "POST /auth/reauth/passkey": {
+      "keys": [],
       "tier": "B"
     },
     "POST /auth/register": {

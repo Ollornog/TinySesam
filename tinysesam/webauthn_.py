@@ -9,8 +9,11 @@ exact browser origin). Testable via http://localhost, in production only over HT
 """
 
 from __future__ import annotations
+import base64
+import hashlib
 import json as _json
 import secrets
+from typing import Optional
 
 from fastapi import Request, HTTPException
 from fastapi.responses import Response, JSONResponse
@@ -330,6 +333,24 @@ def register_passkey_routes(router, auth):
             raise HTTPException(404, auth.t("api.not_found"))
         return {"ok": True, "other_sessions": auth.count_other_sessions(request, u)}  # B1-7
 
+    # ---------- Step-up of the session on the reauth page (B-33) ----------
+    @router.post("/auth/reauth/passkey")
+    def reauth_begin(request: Request):
+        """WebAuthn request options for the reauth page's passkey button, bound to this session and this one request
+        (`reauth_options`). The answer goes to `POST /auth/reauth` (field `webauthn`)."""
+        auth.require_csrf(request, request.headers.get("x-csrf-token"))
+        # Throttled like the reauth page itself: every call writes a flow row for `REAUTH_TTL`.
+        if not auth._rate_ok(auth.client_ip(request), login=False):
+            raise HTTPException(429, auth.t("err.rate"))
+        if auth.session_user(request) is None:
+            if auth.cfg.apikey_enabled and auth._extract_api_key(request):
+                raise HTTPException(403, auth.t("api.stepup_session"))
+            raise HTTPException(401, auth.t("api.not_signed_in"))
+        options = reauth_options(auth, request)
+        if options is None:
+            raise HTTPException(403, auth.t("err.reauth"))
+        return Response(content=options, media_type="application/json", headers={"Cache-Control": "no-store"})
+
 
 # ---------- Approvals: a passkey gesture bound to one approval (stage A) ----------
 
@@ -404,3 +425,62 @@ def approval_verify(auth, user, answer: str, challenge: bytes, context: str = "a
         return False
     auth.store.update_webauthn_signcount(row["id"], v.new_sign_count)
     return True
+
+
+# ---------- The reauth page: a passkey gesture bound to the session and one request (B-33) ----------
+
+#: The challenge of one reauth request: SHA-256(prefix ‖ nonce ‖ session ‖ "|" ‖ account). The prefix keeps the purposes
+#: apart: a sign-in challenge is random, an approval's and an administration action's carry prefixes of their own
+#: (`tinysesam.approvals`, `_admin_actions`) — an answer made for one of them never fits here, and one made here fits
+#: none of them.
+REAUTH_CHALLENGE_PREFIX = b"tinysesam-reauth:"
+#: The waiting nonce, under a key derived from the session — never the session's own handle in the flow table.
+REAUTH_FLOW = "reauthpk:"
+#: How long a reauth challenge stays usable.
+REAUTH_TTL = 300
+
+
+def _b64u(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _unb64u(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def reauth_flow_key(session: dict) -> str:
+    """Where the waiting nonce of this session's reauth request lies. One per session: a new request replaces it."""
+    return REAUTH_FLOW + hashlib.sha256(b"tinysesam-reauth-flow:" + str(session["token_hash"]).encode()).hexdigest()
+
+
+def reauth_challenge(nonce: bytes, session: dict, user_id: int) -> bytes:
+    """SHA-256(prefix ‖ nonce ‖ session ‖ "|" ‖ account) — the challenge of one reauth request."""
+    return hashlib.sha256(
+        REAUTH_CHALLENGE_PREFIX + nonce + str(session["token_hash"]).encode() + b"|" + str(int(user_id)).encode()
+    ).digest()
+
+
+def reauth_options(auth, request: Request) -> Optional[str]:
+    """WebAuthn request options for the reauth page, bound to this request of this full session — None without one, or
+    when `stepup_options` offers its account no passkey (`stepup_methods`, `stepup_strict`)."""
+    user = auth.session_user(request)
+    session = auth._session_from_request(request) if user is not None else None
+    if user is None or session is None or "passkey" not in auth.stepup_options(user):
+        return None
+    nonce = secrets.token_bytes(32)
+    auth.store.put_flow(reauth_flow_key(session), {"nonce": _b64u(nonce), "user_id": int(user["id"])}, ttl=REAUTH_TTL)
+    return approval_options(auth, user, reauth_challenge(nonce, session, user["id"]))
+
+
+def reauth_verify(auth, request: Request, user: dict, answer: str) -> bool:
+    """Does `answer` confirm THIS session's waiting reauth request? The nonce is consumed whatever the outcome, so an
+    answer counts once; the challenge is rebuilt from the session of this request, so another session's answer does
+    not fit."""
+    session = auth._session_from_request(request)
+    if session is None:
+        return False
+    waiting = auth.store.pop_flow(reauth_flow_key(session))
+    if not waiting or waiting.get("user_id") != int(user["id"]):
+        return False
+    expected = reauth_challenge(_unb64u(str(waiting["nonce"])), session, user["id"])
+    return approval_verify(auth, user, answer, expected, context="reauth")

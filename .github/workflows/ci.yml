@@ -372,6 +372,12 @@ jobs:
         run: python tests/test_related_origins_browser.py
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
+      # B-33, B-35: the reauth page's passkey (a virtual authenticator) and the account page after a refused action.
+      - name: Browser test of the step-up
+        if: matrix.suite == 'pages'
+        run: python tests/test_stepup_browser.py
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
       # T-103: the shell component, the side layout (Ex2, library) and the shell on top (Ex1, Go behind a proxy).
       - name: Browser test of the shell
         if: matrix.suite == 'shell'

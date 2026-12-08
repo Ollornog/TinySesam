@@ -289,6 +289,11 @@ Test ab). Kurz:
   dessen Passwort im Verzeichnis liegt, bestätigt auf der Bestätigungsseite damit — eine frische Bindung über dieselbe
   Verzeichnisprüfung wie die Anmeldung (Gruppensperre, eine Kennung ein Konto), die zu diesem Konto führen muss;
   gezählt im eigenen Topf der Bestätigung, ein Ausfall des Verzeichnisses ist ein 503 und kein Fehlversuch.
+  **Passkey** (B-33): die Bestätigungsseite bietet ihn an, wenn das Konto einen hat (und `stepup_methods` ihn
+  zulässt); seine WebAuthn-Challenge ist SHA-256(`"tinysesam-reauth:"` ‖ Server-Nonce ‖ Sitzung ‖ Konto), die Nonce
+  für eine Anfrage dieser Sitzung aufbewahrt und von der Antwort verbraucht. Eine Geste für die Anmeldung, eine
+  Freigabe oder eine Verwaltungsaktion passt nicht, ebenso wenig eine einer anderen Sitzung; eine hier gemachte
+  bestätigt nichts davon. Ein Konto nur mit Passkey bestätigt damit, statt sich neu anzumelden.
 - **Konten werden nie über eine Adresse mit einem Identitätsanbieter verknüpft** (T-99, ADR-18): die Person verknüpft
   auf der Kontoseite mit einer frischen Bestätigung hier und einer aktiven Anmeldung beim Anbieter, in der Sitzung, die
   es begonnen hat (ein POST mit dem CSRF-Token — eine Verknüpfung, die eine fremde Seite starten könnte, bände die

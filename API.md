@@ -33,7 +33,7 @@ The configuration fields are in [CONFIGURATION.md](CONFIGURATION.md): 189 of 245
 
 **`auth.store` is internals**: the storage layer of the built-in routes, without tier, without promise and without transition period — its methods can change with every release. What an app needs is listed below as a method of `TinySesam` (e.g. `set_disabled` instead of `auth.store.set_disabled`).
 
-**Status:** A 427 · B 378 names.
+**Status:** A 427 · B 379 names.
 
 ## A · Methods of `TinySesam`
 
@@ -1339,7 +1339,8 @@ The HTML pages (sign-in, registration, account, admin panel, the pages behind e-
 | POST | `/auth/qr/start` | `form:_csrf`, `form:next` |
 | POST | `/auth/qr/status` | `form:code`, `form:secret` |
 | GET | `/auth/reauth` | `query:error`, `query:next` |
-| POST | `/auth/reauth` | `form:_csrf`, `form:code`, `form:next`, `form:password`, `form:pin` |
+| POST | `/auth/reauth` | `form:_csrf`, `form:code`, `form:next`, `form:password`, `form:pin`, `form:webauthn` |
+| POST | `/auth/reauth/passkey` | — |
 | GET | `/auth/register` | `query:invite`, `query:next` |
 | POST | `/auth/register` | `form:_csrf`, `form:email`, `form:invite`, `form:next`, `form:password`, `form:username` |
 | GET | `/auth/reset` | `query:token` |

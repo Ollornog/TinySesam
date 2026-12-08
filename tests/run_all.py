@@ -77,6 +77,7 @@ BROWSER_SUITES = (
     "test_trusted_pages_browser.py",
     "test_escaping_browser.py",
     "test_related_origins_browser.py",
+    "test_stepup_browser.py",
 )
 
 #: These suites start FIRST in a parallel run — the slowest, measured 2026-09-27 (0.22.0).

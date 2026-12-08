@@ -213,7 +213,11 @@ def stepup_options(self, user) -> list[str]:
 
     Whoever wants the barrier sets `stepup_strict=True`: then the list stays empty if nothing
     wished for is set up, and the area stays closed until the user sets up the
-    method."""
+    method.
+
+    A passkey (B-33) is offered when passkeys are on and the account has one: the reauth page confirms with a gesture
+    whose challenge is bound to the session and that one request (`webauthn_.reauth_options`). An account with a
+    passkey only therefore confirms instead of being told to sign in again."""
     cfg = self.cfg
     avail = []
     if cfg.totp_enabled and self.store.has_confirmed_totp(user["id"]):
@@ -222,6 +226,8 @@ def stepup_options(self, user) -> list[str]:
         avail.append("pin")
     if cfg.password_enabled and (self.store.get_password_hash(user["id"]) or self._directory_password(user)):
         avail.append("password")
+    if self.webauthn is not None and self.store.list_webauthn(user["id"]):
+        avail.append("passkey")
     wanted = [m for m in (cfg.stepup_methods or []) if m in avail]
     if wanted:
         return wanted

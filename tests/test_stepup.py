@@ -674,6 +674,8 @@ SIGN_IN_FLOW = {
     "/auth/pin",
     "/auth/magic/request",
     "/auth/reauth",
+    # B-33: the WebAuthn options of the reauth page's passkey (they change nothing; the answer goes to /auth/reauth).
+    "/auth/reauth/passkey",
     "/auth/forgot",
     "/auth/reset",
     "/auth/register",
