@@ -1,42 +1,38 @@
-"""Der Dependabot-Auto-Merge-Workflow eines Repos — aus der Vorlage gebaut und gegen sie geprüft.
+"""The Dependabot auto-merge workflow of a repo: a thin caller of the reusable workflow, built and checked here.
 
-Diese Datei wird von `repokit sync` hierher kopiert — nicht von Hand ändern.
+This file is copied here by `repokit sync`; do not edit it by hand.
 
-WARUM (PO 2026-10-11, alle Repos: „alles automatisch mergen solange tests grün … auch majors“):
-Bis dahin trug jedes Repo seine eigene Fassung des Workflows. Zehn Fassungen derselben Logik
-laufen auseinander — TinySesam wartete auf alle Pflicht-Workflows, die anderen mergten beim
-ersten grünen; TinySesam ließ Majors durch, die anderen nicht. Jetzt gibt es eine Vorlage
-(`vorlage_dependabot_auto_merge.yml.in`), und je Repo frei sind nur zwei Werte:
+WHY (since 0.96.0, PO 2026-12-05/12-08, todo @d14c7e): up to 0.95 the whole auto-merge logic (about 1 500 lines) was
+rendered into every repo. Each kit release meant a sync PR in every repo, and a sync that changed a workflow could not
+be pushed by the guard (no workflow permission). Now the logic lives in the public repository
+`Ollornog/repokit-workflows` (`auto-merge.yml`, `on: workflow_call`), and every repo carries a caller of about
+60 lines, pinned to a commit SHA. Dependabot raises that SHA; the reusable workflow never merges its own bump (a human
+does, once the checks are green).
 
-    AUTO_OEKO          Ökosysteme, die ein Pflicht-Check wirklich abnimmt
-    PFLICHT_WORKFLOWS  Workflows (Dateinamen), deren Jobs das Repo als Abnahme gelten lässt
-    DOKU_PR            optional "aus": keine Doku-Schnellspur (Zweige doku/…, backlog) in diesem Repo
-    PIN_0X_MINOR_FREI  optional (since 0.93.0), with APP_PR "pin": source names (space separated, as in the branch
-                       pin/<name>) whose 0.x minor step no longer holds a pin PR; default empty. The changelog check,
-                       the major step and the fail-safe stay
-    DOKU_SPRACHE       optional "de" (since 0.53.0): the language rule of the docs fast lane accepts German docs
-                       (root README/CHANGELOG, docs/); the backlog stays English
+Free per repo is the block between "per repo: start" and "per repo: end" (inputs of the reusable workflow):
 
-Alles andere leitet `rendere()` aus den Workflows des Repos ab: den Auslöser (`workflows:` =
-deren `name:`) und den Nachlauf (jeder Workflow, den ein Push auf den Standardzweig startet).
-`pruefe()` baut den Workflow mit den Werten aus der Datei neu und vergleicht — weicht etwas ab,
-hat jemand die Logik von Hand geändert oder einen Workflow umbenannt, ohne nachzuziehen.
+    required_workflows   workflows (file names) whose jobs count as verification
+    auto_ecosystems      ecosystems a required check really verifies
+    post_merge_verified  actions verified only by a post-merge workflow on the default branch
+    docs_pr              optional "off": no docs fast lane
+    docs_language        optional "de": the docs fast lane accepts German docs
+    app_pr               optional release | pin, with release_files, image_paths, pin_prefix, pin_attachments,
+                         pin_lines, pin_fragments
 
-Zusätzlich die Bedingungen, ohne die die Vorlage still falsch wird:
-  - Ein Pflicht-Workflow läuft auf `pull_request` OHNE Pfadfilter. Sonst gibt es für manche PRs
-    nie einen Lauf, und der Merge wartet ewig (Skip ist kein Grün).
-  - Jeder Nachlauf-Workflow kennt `workflow_dispatch` — sonst kann ihn der Nachlauf nicht anstoßen.
+Everything else `rendere()` derives from the repo: the trigger (`workflows:` = the `name:` of the required workflows),
+the runner (self-hosted if another workflow runs there, else ubuntu-latest), the post-merge workflows (every workflow a
+push to the default branch starts), the weekly rebuild cron (repos with own images). `pruefe()` rebuilds the caller
+with the values and the pin from the file and compares.
 
-PINS DER VORLAGE (seit 0.36.0, W8): Die Vorlage nennt ihre Actions nur als Platzhalter
-`@@PIN:<owner>/<action>@@`. Den Pin liefert der Spiegel `vorlage_actions.yml` neben ihr — in repokit ein
-echter Workflow (`.github/workflows/vorlage-actions.yml`), den Dependabot dort hebt und der nach dem
-Merge den neuen Pin abnimmt. Vorher stand der SHA wörtlich in der Vorlage: Dependabot hob ihn in jedem
-Ziel-Repo, die Datei wich danach von der Vorlage ab, und der PR wurde nie grün. In den
-Ziel-Repos ignoriert Dependabot diese Actions deshalb (`pruefe` verlangt das); der neue Pin kommt mit
-dem nächsten `repokit sync`.
+The conditions without which the caller silently goes wrong:
+  - A required workflow runs on `pull_request` WITHOUT a path filter. Otherwise some PRs never get a run, and the merge
+    waits forever (a skip is no green).
+  - Every post-merge workflow knows `workflow_dispatch`, otherwise the post-merge run cannot start it.
 
-stdlib-only: kein YAML-Parser. Gelesen wird nur der Kopf (`on:`) und `name:` — Einrückung und
-die üblichen Schreibweisen (Block, Liste, Einzelwort).
+Migration: a workflow from the old template (block "je Repo: Anfang/Ende" with env lines) is converted: the entries
+are renamed (AUTO_OEKO -> auto_ecosystems, ...), `DOKU_PR: "aus"` becomes `docs_pr: "off"`.
+
+stdlib-only: no YAML parser. Only the head (`on:`) and `name:` are read.
 """
 from __future__ import annotations
 
@@ -46,27 +42,31 @@ import os
 import re
 
 WORKFLOW = ".github/workflows/dependabot-auto-merge.yml"
-# `.yml.in`, nicht `.yml` (0.30.1): Mit Platzhaltern ist die Vorlage kein gültiges YAML, und ein
-# YAML-Lint über alle *.yml eines Repos (ci-infra) wurde daran rot.
+# `.yml.in`, not `.yml`: with placeholders the template is no valid YAML.
 VORLAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vorlage_dependabot_auto_merge.yml.in")
-# Der Spiegel der Pins (siehe Kopf). In repokit ein Symlink auf den Workflow, den Dependabot hebt.
-SPIEGEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vorlage_actions.yml")
-SPIEGEL_WORKFLOW = ".github/workflows/vorlage-actions.yml"
-PIN_PLATZHALTER = re.compile(r"@@PIN:([\w.-]+/[\w./-]+?)@@")
-PIN_ZEILE = re.compile(r"^\s*(?:-\s+)?uses:\s*(([\w.-]+/[\w./-]+?)@[0-9a-f]{40}(?:\s+#.*)?)\s*$")
-# Load note at failure (0.64.0): one source, scripts/_load_note.sh (kit/scripts in repokit, scripts/ in a repo — both two
-# levels above this file). The templates have no checkout, so its body is rendered into their read-only jobs.
-LASTVERMERK = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                           "scripts", "_load_note.sh")
-# The grype image of the weekly rebuild check (0.64.0): a Dockerfile, so that Dependabot (docker) raises it in repokit.
-# `grype.Dockerfile`, not `grype/Dockerfile`: Dependabot (docker) matches any name containing "dockerfile", the kit's Go
-# check (`pruefe_dependabot_go`) and a repo's own coverage tests look for files named `Dockerfile*` — a synced
-# `Dockerfile` would demand a Dependabot entry in every repo, and a bump there would break the manifest.
-GRYPE_DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "grype.Dockerfile")
-GRYPE_ZEILE = re.compile(r"^FROM (anchore/grype:v[0-9.]+@sha256:[0-9a-f]{64})\s*$", re.M)
-ANFANG = "          # --- je Repo: Anfang\n"
-ENDE = "          # --- je Repo: Ende\n"
+# The repository of the reusable workflows and the pin a new caller starts with. Dependabot raises the pin in every
+# repo; `rendere` keeps the pin a caller already has, so this value only matters for a first build.
+ZENTRAL_REPO = "Ollornog/repokit-workflows"
+ZENTRAL_PIN = "151b562b688569272e9b1dcb06aa311c1eba03c6  # v1.0.0"
+# `uses: Ollornog/repokit-workflows/.github/workflows/<file>@<40 hex>  # vX.Y.Z` — the exact form Dependabot writes.
+ZENTRAL_ZEILE = re.compile(r"^\s*uses:\s*" + re.escape(ZENTRAL_REPO) + r"/\.github/workflows/([\w.-]+\.yml)"
+                           r"@([0-9a-f]{40}  # v\d+\.\d+\.\d+)\s*$", re.M)
+ANFANG = "      # --- per repo: start\n"
+ENDE = "      # --- per repo: end\n"
+ALT_ANFANG = "          # --- je Repo: Anfang\n"
+ALT_ENDE = "          # --- je Repo: Ende\n"
 STANDARDZWEIGE = ("main", "master")
+# Entries of the block per repo (inputs of auto-merge.yml) and the names of the old template they replace.
+EINTRAEGE = {
+    "required_workflows": "PFLICHT_WORKFLOWS", "auto_ecosystems": "AUTO_OEKO",
+    "post_merge_verified": "NACH_MERGE_ABGENOMMEN", "docs_pr": "DOKU_PR", "docs_language": "DOKU_SPRACHE",
+    "app_pr": "APP_PR", "release_files": "RELEASE_DATEIEN", "image_paths": "ABBILD_PFADE",
+    "pin_prefix": "PIN_PRAEFIX", "pin_attachments": "PIN_ANHAENGE", "pin_lines": "PIN_ZEILEN",
+    "pin_fragments": "PIN_FRAGMENTE",
+}
+# Old entries nobody reads any more: dropped by the migration. PIN_0X_MINOR_FREI: since 0.94.0 a 0.x minor alone holds
+# no pin PR.
+VERALTET = ("PIN_0X_MINOR_FREI",)
 
 
 def _zeilen(text: str) -> list[str]:
@@ -152,25 +152,8 @@ def laeuft_auf_standardzweig(text: str) -> bool:
     return not re.search(r"\btags(-ignore)?\s*:", block)
 
 
-def pins(text: str | None = None) -> dict[str, str]:
-    """Action -> `owner/action@<sha>  # vX` aus dem Spiegel (Vorgabe: die Datei neben der Vorlage)."""
-    if text is None:
-        text = _lies(SPIEGEL) or ""
-    aus: dict[str, str] = {}
-    for z in _zeilen(text):
-        m = PIN_ZEILE.match(z)
-        if m:
-            aus.setdefault(m.group(2), m.group(1).rstrip())
-    return aus
-
-
-def vorlagen_actions() -> list[str]:
-    """Die Actions, die die Vorlage über einen Platzhalter nennt."""
-    return sorted(set(PIN_PLATZHALTER.findall(_lies(VORLAGE) or "")))
-
-
-def _dependabot_actions_bloecke(text: str) -> list[tuple[int, list[str]]]:
-    """(Zeilennummer, Zeilen) je `updates:`-Eintrag mit `package-ecosystem: github-actions`.
+def _dependabot_actions_bloecke(text: str, oekos: tuple[str, ...] = ("github-actions",)) -> list[tuple[int, list[str]]]:
+    """(Zeilennummer, Zeilen) je `updates:`-Eintrag mit `package-ecosystem: github-actions` (or one of `oekos`).
 
     Die Einträge sind die Listenpunkte direkt unter `updates:` (gleicher Einzug wie der erste); ein Eintrag
     reicht bis zum nächsten Punkt dieses Einzugs oder bis zur ersten Zeile mit kleinerem Einzug.
@@ -200,8 +183,8 @@ def _dependabot_actions_bloecke(text: str) -> list[tuple[int, list[str]]]:
     bloecke = []
     for n, st in enumerate(starts):
         block = zeilen[st:(starts[n + 1] if n + 1 < len(starts) else ende)]
-        if any(re.match(r"^\s*(?:-\s+)?package-ecosystem:\s*[\"']?github-actions[\"']?\s*(?:#.*)?$", z)
-               for z in block):
+        if any((m := re.match(r"^\s*(?:-\s+)?package-ecosystem:\s*[\"']?([\w-]+)[\"']?\s*(?:#.*)?$", z))
+               and m.group(1) in oekos for z in block):
             bloecke.append((st + 1, block))
     return bloecke
 
@@ -226,28 +209,44 @@ def _ignoriert(block: list[str], action: str) -> bool:
 
 
 def pruefe_dependabot(root: str) -> list[str]:
-    """Hebt Dependabot hier einen Pin, den die Vorlage besitzt? Dann bräche jeder solche PR die Vorlage.
+    """Dependabot findings of the caller (since 0.96.0) plus the own-package rule (0.95.0).
 
-    Im Ziel-Repo muss jeder `github-actions`-Eintrag die Vorlagen-Actions ignorieren; im Haus des
-    Spiegels (repokit) darf er es gerade NICHT — dort soll Dependabot sie heben.
+    Every `github-actions` entry must exclude the reusable workflows from the cooldown (`cooldown: exclude:` with
+    `Ollornog/*` or the repository itself, PO 2026-12-05): with the default cooldown of three days the first bump of a
+    new release comes days late, measured in the spike. And no entry may ignore `actions/create-github-app-token` any
+    more: up to 0.95 the kit template owned that pin; now the repo's own workflows (release.yml) own it, and an ignore
+    would let it age silently.
     """
     text = _lies(os.path.join(root, ".github", "dependabot.yml"))
     if text is None:
         return []
-    spiegel_hier = os.path.exists(os.path.join(root, SPIEGEL_WORKFLOW))
-    fehler = []
+    fehler = _eigene_befunde(root)[0]
     for nr, block in _dependabot_actions_bloecke(text):
-        for action in vorlagen_actions():
-            ign = _ignoriert(block, action)
-            if spiegel_hier and ign:
-                fehler.append(f".github/dependabot.yml:{nr}: ignoriert {action} — hier liegt der Spiegel "
-                              f"{SPIEGEL_WORKFLOW}, Dependabot soll den Pin genau hier heben")
-            elif not spiegel_hier and not ign:
-                fehler.append(f".github/dependabot.yml:{nr}: github-actions ignoriert {action} nicht — den Pin "
-                              f"besitzt die repokit-Vorlage; ein Bump hier wiche von ihr ab, und der PR würde nie grün. "
-                              f"Eintragen: `ignore: [{{dependency-name: \"{action}\"}}]` (der neue Pin kommt mit "
-                              f"`repokit sync`)")
+        if _ignoriert(block, APP_TOKEN_ACTION):
+            fehler.append(f".github/dependabot.yml:{nr}: github-actions ignores {APP_TOKEN_ACTION} — since kit 0.96.0 "
+                          f"the repo's own workflows own that pin; remove the ignore entry")
+        if not _cooldown_ausgenommen(block):
+            fehler.append(f".github/dependabot.yml:{nr}: github-actions has no `cooldown: exclude: [\"Ollornog/*\"]` — "
+                          f"the bump of {ZENTRAL_REPO} would wait three days")
     return fehler
+
+
+def _cooldown_ausgenommen(block: list[str]) -> bool:
+    """Does this entry exclude `Ollornog/*` (or the reusable workflow repository) from its cooldown?"""
+    text = "\n".join(z.split("#", 1)[0] for z in block)
+    m = re.search(r"^(\s*)cooldown:\s*\n((?:\1\s+.*\n?)+)", text, re.M)
+    if not m:
+        return False
+    rumpf = m.group(2)
+    eintraege: list[str] = []
+    liste = re.search(r"^\s*exclude:\s*\[(.*?)\]", rumpf, re.M)
+    if liste:
+        eintraege = [e.strip().strip("\"'") for e in liste.group(1).split(",")]
+    else:
+        unter = re.search(r"^(\s*)exclude:\s*\n((?:\1\s+-.*\n?)+)", rumpf, re.M)
+        if unter:
+            eintraege = [e.strip().lstrip("-").strip().strip("\"'") for e in unter.group(2).split("\n") if e.strip()]
+    return any(e in ("Ollornog/*", ZENTRAL_REPO, "*") for e in eintraege)
 
 
 # `runs-on: self-hosted` oder `runs-on: [self-hosted, …]` (Block-Liste `- self-hosted` ebenso) — Kommentare zählen nicht.
@@ -268,106 +267,88 @@ def nachlauf(root: str) -> list[str]:
     return [n for n, t in _workflows(root).items() if laeuft_auf_standardzweig(t)]
 
 
-def rendere(root: str, je_repo: str) -> tuple[str, list[str]]:
-    """Den Workflow für dieses Repo bauen. `je_repo` ist der freie Block (eingerückte env-Zeilen).
+def zentral_ruf(root: str, datei: str, alt: str | None) -> str:
+    """The `uses:` target of a reusable workflow `datei` for this repo.
 
-    Gibt (Text, Probleme) zurück; Probleme sind Bedingungen, ohne die die Vorlage still falsch wird.
+    In the repository of the reusable workflows itself: `./.github/workflows/<datei>` (the same commit decides). Else the
+    pin of the existing caller if it has the exact form (Dependabot raises it, a sync must not lower it), else the kit
+    default `ZENTRAL_PIN`.
+    """
+    eigen = _lies(os.path.join(root, ".github", "workflows", datei))
+    if eigen is not None and re.search(r"^  workflow_call:", eigen, re.M):
+        return f"./.github/workflows/{datei}"
+    for m in ZENTRAL_ZEILE.finditer(alt or ""):
+        if m.group(1) == datei:
+            return f"{ZENTRAL_REPO}/.github/workflows/{datei}@{m.group(2)}"
+    return f"{ZENTRAL_REPO}/.github/workflows/{datei}@{ZENTRAL_PIN}"
+
+
+def rendere(root: str, je_repo: str, alt: str | None = None) -> tuple[str, list[str]]:
+    """Build the caller for this repo. `je_repo` is the free block (`with:` lines), `alt` the existing caller (its pin
+    is kept).
+
+    Returns (text, problems); problems are conditions without which the caller silently goes wrong.
     """
     probleme: list[str] = []
     vorlage = _lies(VORLAGE)
     if vorlage is None:
-        return "", [f"Vorlage fehlt: {VORLAGE}"]
+        return "", [f"template missing: {VORLAGE}"]
     wfs = _workflows(root)
-    m = re.search(r'PFLICHT_WORKFLOWS:\s*"([^"]*)"', je_repo)
-    pflicht = m.group(1).split() if m else []
+    for z in _zeilen(je_repo):
+        m = re.match(r"^\s*([a-z_]+):", z)
+        if z.strip() and not z.strip().startswith("#") and (not m or m.group(1) not in EINTRAEGE):
+            probleme.append(f"unknown entry in the block per repo: `{z.strip()}`")
+    pflicht = (_wert(je_repo, "required_workflows") or "").split()
     if not pflicht:
-        probleme.append("PFLICHT_WORKFLOWS fehlt oder ist leer")
-    if not re.search(r'AUTO_OEKO:\s*"[^"]*"', je_repo):
-        probleme.append("AUTO_OEKO fehlt")
+        probleme.append("required_workflows missing or empty")
+    if _wert(je_repo, "auto_ecosystems") is None:
+        probleme.append("auto_ecosystems missing")
     namen = []
     for wf in pflicht:
         text = wfs.get(wf)
         if text is None:
-            probleme.append(f"Pflicht-Workflow {wf} gibt es nicht")
+            probleme.append(f"required workflow {wf} does not exist")
             continue
         n = _name(text)
         if not n:
-            probleme.append(f"{wf}: kein `name:` — `workflow_run` braucht ihn")
+            probleme.append(f"{wf}: no `name:` — `workflow_run` needs it")
             continue
         namen.append(n)
         pr = ausloeser(text).get("pull_request")
         if pr is None:
-            probleme.append(f"{wf} läuft nicht auf `pull_request` — er nimmt keinen PR ab")
+            probleme.append(f"{wf} does not run on `pull_request` — it verifies no PR")
         elif re.search(r"\bpaths(-ignore)?\s*:", " ".join(pr)):
-            probleme.append(f"{wf}: `pull_request` mit Pfadfilter — manche PRs bekämen nie einen Lauf")
+            probleme.append(f"{wf}: `pull_request` with a path filter — some PRs would never get a run")
     probleme += release_automatik(root, je_repo, wfs)
     probleme += release_stufe(wfs.get("release.yml"), _schema(root))
-    # Doku-Schnellspur (seit 0.52.0): an ist der Normalfall, abschalten mit genau "aus" — jeder andere Wert wäre
-    # still „an“ (die Vorlage fragt nur `!= aus`), also kein Tippfehler, der still nichts tut.
-    doku = _wert(je_repo, "DOKU_PR")
-    if doku is not None and doku != "aus":
-        probleme.append(f'DOKU_PR "{doku}": nur "aus" (abschalten) — ohne den Eintrag ist die Doku-Schnellspur an')
-    # German docs per repo (since 0.53.0, PO 2026-11-22): exactly "de". The template asks `= de`, so any other value
-    # ("DE", "deutsch", "en") would silently do nothing — a typo must not pass as a switch.
-    # Quoted or not: YAML reads `DOKU_SPRACHE: de` as the string too, so an unquoted typo must not slip past.
-    ms = re.search(r'^\s*DOKU_SPRACHE:[ \t]*(.*?)[ \t]*(?:#.*)?$', je_repo, re.M)
-    sprache = ms.group(1) if ms else None
-    if sprache is not None and sprache not in ('"de"', "'de'", "de"):
-        probleme.append(f'DOKU_SPRACHE "{sprache}": only "de" (German docs allowed) — without the entry docs are English')
+    doku = _wert(je_repo, "docs_pr")
+    if doku is not None and doku != "off":
+        probleme.append(f'docs_pr "{doku}": only "off" (switch off) — without the entry the docs fast lane is on')
+    sprache = _wert(je_repo, "docs_language")
+    if sprache is not None and sprache != "de":
+        probleme.append(f'docs_language "{sprache}": only "de" (German docs allowed) — without the entry docs are English')
     nach = nachlauf(root)
-    # Abnahme nach dem Merge (seit 0.32.0): Jede so eingetragene Action muss in einem Workflow stehen,
-    # den der Nachlauf auf dem Standardzweig startet — sonst nähme sie gar nichts ab, und ihr Update
-    # mergte ungeprüft. (Tag-Workflows zählen nicht: Die laufen erst beim nächsten Release.)
-    mn = re.search(r'NACH_MERGE_ABGENOMMEN:\s*"([^"]*)"', je_repo)
-    for action in (mn.group(1).split() if mn else []):
+    # Verified after the merge: every such action must stand in a workflow the post-merge run starts on the default
+    # branch — otherwise it would verify nothing, and its update would merge unchecked. (Tag workflows do not count.)
+    for action in (_wert(je_repo, "post_merge_verified") or "").split():
         muster = re.compile(r"uses:\s*" + re.escape(action) + r"(/[^@\s]*)?@")
         if not any(muster.search(wfs[wf]) for wf in nach):
-            probleme.append(f"NACH_MERGE_ABGENOMMEN: {action} läuft in keinem Nachlauf-Workflow "
-                            f"({', '.join(nach) or 'keiner'}) — nach dem Merge nähme sie nichts ab")
+            probleme.append(f"post_merge_verified: {action} runs in no post-merge workflow "
+                            f"({', '.join(nach) or 'none'}) — after the merge it would verify nothing")
     for wf in nach:
         if "workflow_dispatch" not in ausloeser(wfs[wf]):
-            probleme.append(f"{wf} läuft auf dem Standardzweig, kennt aber kein `workflow_dispatch` "
-                            f"— der Nachlauf kann ihn nicht anstoßen")
+            probleme.append(f"{wf} runs on the default branch but knows no `workflow_dispatch` "
+                            f"— the post-merge run cannot start it")
     workflows = "[" + ", ".join(f'"{n}"' for n in namen) + "]"
-    nachlauf_zeilen = "".join(
-        f'          gh workflow run {wf} --repo "$REPO" --ref "$STANDARD"\n' for wf in nach)
-    gepinnt = pins()
-    def pin(m: re.Match) -> str:
-        if m.group(1) not in gepinnt:
-            probleme.append(f"Vorlage nennt {m.group(1)}, der Spiegel {os.path.basename(SPIEGEL)} pinnt es nicht")
-            return m.group(0)
-        return gepinnt[m.group(1)]
-    vorlage = PIN_PLATZHALTER.sub(pin, vorlage)
     text = (vorlage.replace("@@WORKFLOWS@@", workflows)
-            .replace("@@JE_REPO@@\n", je_repo if je_repo.endswith("\n") else je_repo + "\n")
-            .replace("@@NACHLAUF@@\n", nachlauf_zeilen)
+            .replace("@@JE_REPO@@\n", je_repo if je_repo.endswith("\n") or not je_repo else je_repo + "\n")
+            .replace("@@NACHLAUF@@", " ".join(nach))
             .replace("@@RUNNER@@", runner(wfs))
             .replace("@@NEUBAU_CRON@@\n", neubau_cron(root, je_repo))
-            .replace("@@GRYPE@@", grype_bild(probleme))
-            .replace("@@LASTVERMERK@@\n", lastvermerk_schritt(probleme)))
+            .replace("@@ZENTRAL@@", zentral_ruf(root, "auto-merge.yml", alt)))
+    if "@@ZENTRAL_PIN@@" in text:
+        probleme.append("the kit has no default pin of the reusable workflow yet (ZENTRAL_PIN)")
     return text, probleme
-
-
-def lastvermerk_schritt(probleme: list[str]) -> str:
-    """The step `if: failure()` with the body of scripts/_load_note.sh (between `# >>> body` and `# <<< body`)."""
-    text = _lies(LASTVERMERK)
-    m = re.search(r"^# >>> body\n(.*?)^# <<< body$", text or "", re.S | re.M)
-    if not m:
-        probleme.append(f"load note missing or without body markers: {LASTVERMERK}")
-        return ""
-    rumpf = "".join(f"          {z}\n" if z.strip() else "\n" for z in _zeilen(m.group(1)))
-    return ("      - name: Load at failure (from scripts/_load_note.sh)\n"
-            "        if: failure()\n"
-            "        run: |\n" + rumpf)
-
-
-def grype_bild(probleme: list[str]) -> str:
-    """`anchore/grype:v…@sha256:…` from tests/_kit/grype.Dockerfile."""
-    m = GRYPE_ZEILE.search(_lies(GRYPE_DATEI) or "")
-    if not m:
-        probleme.append(f"grype pin missing: {GRYPE_DATEI} needs `FROM anchore/grype:v<version>@sha256:<digest>`")
-        return "@@GRYPE@@"
-    return m.group(1)
 
 
 WOCHENTAGE = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -383,7 +364,7 @@ def neubau_zeit(abbild: str) -> tuple[int, int, int]:
 
 def neubau_cron(root: str, je_repo: str) -> str:
     """The weekly cron entry (with its time comment) for a repo with release automation and own images, else ""."""
-    if _wert(je_repo, "APP_PR") != "release":
+    if _wert(je_repo, "app_pr") != "release":
         return ""
     try:
         konfig = json.loads(_lies(os.path.join(root, ".github", "release-automatik.json")) or "{}")
@@ -404,65 +385,52 @@ def _wert(je_repo: str, name: str) -> str | None:
 
 
 def release_automatik(root: str, je_repo: str, wfs: dict[str, str]) -> list[str]:
-    """Bedingungen der Release-Automatik (seit 0.45.0), ohne die sie still nichts täte.
+    """Conditions of the release automation without which it would silently do nothing.
 
-    `APP_PR: "release"` und `ABBILD_PFADE` verlangen ein `release.yml`, das `automatik` und `version` als Eingaben von
-    `workflow_dispatch` kennt (sonst schlägt der Anstoß nach dem Merge fehl), die Konfiguration
-    `.github/release-automatik.json` und `scripts/_release_automatik.py`. `APP_PR: "pin"` verlangt `PIN_PRAEFIX`
-    (registry/owner/), sonst nähme die Diff-Prüfung jede Zeile an oder keine. `PIN_ANHAENGE` (seit 0.48.0) nur mit
-    `APP_PR: "pin"` und in der Form `<owner/repo>=<ordner>:<datei|*>`.
+    `app_pr: "release"` and `image_paths` need a `release.yml` whose `workflow_dispatch` knows the inputs `automatik` and
+    `version` (else the dispatch after the merge fails), the config `.github/release-automatik.json` and
+    `scripts/_release_automatik.py`. `app_pr: "pin"` needs `pin_prefix` (registry/owner/), else the diff check would
+    accept every line or none. `pin_attachments` only with `app_pr: "pin"`, each entry `<owner/repo>=<folder>:<file|*>`.
     """
     probleme: list[str] = []
-    art = _wert(je_repo, "APP_PR")
-    abbild = _wert(je_repo, "ABBILD_PFADE")
+    art = _wert(je_repo, "app_pr")
+    abbild = _wert(je_repo, "image_paths")
     if art not in (None, "release", "pin"):
-        probleme.append(f'APP_PR "{art}": release oder pin')
+        probleme.append(f'app_pr "{art}": release or pin')
     if abbild is not None and art != "release":
-        probleme.append('ABBILD_PFADE ohne APP_PR: "release" — den Release-PR der Automatik nähme niemand an')
+        probleme.append('image_paths without app_pr: "release" — nobody would accept the release PR of the automation')
     if abbild is not None and not abbild.split():
-        probleme.append("ABBILD_PFADE ist leer")
+        probleme.append("image_paths is empty")
     if art == "release":
-        if not (_wert(je_repo, "RELEASE_DATEIEN") or "").split():
-            probleme.append('APP_PR: "release" ohne RELEASE_DATEIEN — der Release-PR dürfte keine Datei ändern')
+        if not (_wert(je_repo, "release_files") or "").split():
+            probleme.append('app_pr: "release" without release_files — the release PR could change no file')
         rel = wfs.get("release.yml")
         if rel is None:
-            probleme.append('APP_PR: "release" ohne .github/workflows/release.yml')
+            probleme.append('app_pr: "release" without .github/workflows/release.yml')
         else:
             block = " ".join(ausloeser(rel).get("workflow_dispatch", []))
             for eingabe in ("automatik", "version"):
                 if not re.search(rf"(^|\s){eingabe}:", block):
-                    probleme.append(f"release.yml: workflow_dispatch ohne Eingabe `{eingabe}` — der Anstoß der "
-                                    "Release-Automatik schlüge fehl")
+                    probleme.append(f"release.yml: workflow_dispatch without input `{eingabe}` — the dispatch of the "
+                                    "release automation would fail")
         for pfad in (".github/release-automatik.json", "scripts/_release_automatik.py"):
             if not os.path.exists(os.path.join(root, pfad)):
-                probleme.append(f'APP_PR: "release" ohne {pfad}')
+                probleme.append(f'app_pr: "release" without {pfad}')
     if art == "pin":
-        praefix = _wert(je_repo, "PIN_PRAEFIX") or ""
+        praefix = _wert(je_repo, "pin_prefix") or ""
         if not re.fullmatch(r"[a-z0-9.-]+/[a-z0-9._-]+/", praefix):
-            probleme.append(f'APP_PR: "pin" ohne gültiges PIN_PRAEFIX (registry/owner/, ist "{praefix}")')
-    frei = _wert(je_repo, "PIN_0X_MINOR_FREI")
-    if frei is not None:
-        # Sources whose 0.x minor does not hold a pin PR (since 0.93.0): only with APP_PR pin, names as the branch
-        # pin/<name> has them (the template compares the lowercase name; a capital letter would never match).
-        if art != "pin":
-            probleme.append('PIN_0X_MINOR_FREI without APP_PR: "pin" — there is no pin PR to relax')
-        if not frei.split():
-            probleme.append("PIN_0X_MINOR_FREI is empty — leave the entry out instead")
-        for e in frei.split():
-            if not re.fullmatch(r"[a-z0-9._-]+", e):
-                probleme.append(f"PIN_0X_MINOR_FREI: {e!r} is not a source name (lowercase letters, digits, . _ -)")
-    anhaenge = _wert(je_repo, "PIN_ANHAENGE")
+            probleme.append(f'app_pr: "pin" without a valid pin_prefix (registry/owner/, is "{praefix}")')
+    anhaenge = _wert(je_repo, "pin_attachments")
     if anhaenge is not None:
-        # Release-Anhänge im Pin-PR (seit 0.48.0): nur mit APP_PR pin, jeder Eintrag <owner/repo>=<ordner>:<datei|*>.
         if art != "pin":
-            probleme.append('PIN_ANHAENGE ohne APP_PR: "pin" — den Pin-PR nähme niemand an')
+            probleme.append('pin_attachments without app_pr: "pin" — nobody would accept the pin PR')
         if not anhaenge.split():
-            probleme.append("PIN_ANHAENGE ist leer")
+            probleme.append("pin_attachments is empty")
         for e in anhaenge.split():
             m = re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+=([A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*)"
                              r":(\*|[A-Za-z0-9._-]+)", e)
             if not m:
-                probleme.append(f"PIN_ANHAENGE: {e!r} nicht in der Form <owner/repo>=<ordner>:<datei|*>")
+                probleme.append(f"pin_attachments: {e!r} is not of the form <owner/repo>=<folder>:<file|*>")
     return probleme
 
 
@@ -587,201 +555,177 @@ def app_token_pins(wfs: dict[str, str]) -> list[str]:
     return probleme
 
 
-def _version(pin: str) -> tuple[int, ...] | None:
-    """`(3, 4, 0)` from a pin's version comment `# v3.4.0`; None without a readable version."""
-    m = re.search(r"#\s*v(\d+(?:\.\d+)*)", pin)
-    return tuple(int(t) for t in m.group(1).split(".")) if m else None
+# Own packages in Dependabot (since 0.95.0, todo @2bfc5d): a release of an own library (TinySesam) reached the apps only
+# with the next Dependabot run of a monthly pip/uv entry, and inside the catch-all group it waited for every other bump
+# of that group (one red neighbour held it). Rule for every `pip`/`uv` entry whose directory names an own package in a
+# manifest (requirements*.in/.txt, pyproject.toml) and does not ignore it:
+#   - the interval is weekly or daily — monthly is a finding (measured 2026-12-08 over all repos: none monthly);
+#   - the own packages have a group of their own, ahead of the catch-all `["*"]` (Dependabot puts an update into the
+#     first group it matches) — missing it is a warning: three repos (all weekly) still bundle it into `klein`.
+# The rest of the entry stays as it is.
+EIGENE_PAKETE = ("tinysesam",)
 
 
-def _hebt(ist: str, soll: str) -> bool:
-    """Does the kit pin raise this pin? Only to a strictly higher version — a sync never lowers a pin (0.66.0)."""
-    alt, neu = _version(ist), _version(soll)
-    return alt is not None and neu is not None and neu > alt
+def _eigene_pakete_in(root: str, verz: str) -> list[str]:
+    """Own packages named outside comments in the manifests of `verz` (repo path, "/" = root), not recursive."""
+    ordner = os.path.join(root, verz.strip("/"))
+    try:
+        namen = sorted(os.listdir(ordner))
+    except OSError:
+        return []
+    gefunden: set[str] = set()
+    for name in namen:
+        if not (re.fullmatch(r"requirements[\w.-]*\.(?:in|txt)", name) or name == "pyproject.toml"):
+            continue
+        # The project's own name (`name = "tinysesam"` in its pyproject.toml) is no dependency.
+        text = "\n".join(z for z in (_lies(os.path.join(ordner, name)) or "").split("\n")
+                         if not re.match(r"^\s*name\s*=", z))
+        for paket in EIGENE_PAKETE:
+            if re.search(rf"(?im)^[^#\n]*?(?<![\w.-]){re.escape(paket)}(?![\w.-])", text):
+                gefunden.add(paket)
+    return sorted(gefunden)
 
 
-def _fremde_pins(root: str) -> list[tuple[str, int, str, str]]:
-    """(workflow, line index, current pin, template pin) for every SHA pin of a template action that differs.
-
-    Only a repo's own workflows (not the auto-merge workflow, which `rendere` builds) and only lines in the exact pin
-    form `<action>@<40 hex>  # v…` — anything else is a finding of `app_token_pins`, never rewritten by guessing.
-    """
-    soll_pins = pins()
-    aus: list[tuple[str, int, str, str]] = []
-    for name, text in sorted(_workflows(root).items()):
-        for i, z in enumerate(_zeilen(text)):
-            m = PIN_ZEILE.match(z)
-            if not m or m.group(2) not in soll_pins:
+def _dependabot_verzeichnisse(block: list[str]) -> list[str]:
+    aus: list[str] = []
+    liste = False
+    for z in block:
+        z = z.split("#", 1)[0].rstrip()
+        if liste:
+            if m := re.match(r"^\s+-\s*[\"']?([^\"'\s]+)", z):
+                aus.append(m.group(1))
                 continue
-            ist, soll = m.group(1).rstrip(), soll_pins[m.group(2)]
-            if ist != soll and re.fullmatch(re.escape(m.group(2)) + r"@[0-9a-f]{40}  # v\d\S*", ist):
-                aus.append((name, i, ist, soll))
+            liste = False
+        if m := re.match(r"^\s*(?:-\s+)?directory:\s*[\"']?([^\"'\s]+)", z):
+            aus.append(m.group(1))
+        elif m := re.match(r"^\s*directories:\s*\[(.*)\]\s*$", z):
+            aus.extend(d.strip().strip("\"'") for d in m.group(1).split(",") if d.strip())
+        elif re.match(r"^\s*directories:\s*$", z):
+            liste = True
     return aus
+
+
+def _gruppen_muster(block: list[str]) -> list[tuple[str, list[str]]]:
+    """(group, patterns) in file order. Inline lists only (`patterns: ["a", "b"]`) — the form every repo uses."""
+    aus: list[tuple[str, list[str]]] = []
+    einzug = None
+    for z in block:
+        if not z.strip() or z.lstrip().startswith("#"):
+            continue
+        tiefe = len(z) - len(z.lstrip())
+        if re.match(r"^\s*groups:\s*(?:#.*)?$", z):
+            einzug = tiefe
+            continue
+        if einzug is None:
+            continue
+        if tiefe <= einzug:
+            einzug = None
+            continue
+        if m := re.match(r"^\s*([\w-]+):\s*(?:#.*)?$", z):
+            aus.append((m.group(1), []))
+        elif (m := re.match(r"^\s*patterns:\s*\[(.*)\]", z)) and aus:
+            aus[-1][1].extend(p.strip().strip("\"'") for p in m.group(1).split(",") if p.strip())
+    return aus
+
+
+def _eigene_befunde(root: str) -> tuple[list[str], list[str]]:
+    """(findings, warnings) of the own-package rule above."""
+    text = _lies(os.path.join(root, ".github", "dependabot.yml"))
+    if text is None:
+        return [], []
+    befunde, warnungen = [], []
+    for nr, block in _dependabot_actions_bloecke(text, ("pip", "uv")):
+        eigene = sorted({p for v in _dependabot_verzeichnisse(block) for p in _eigene_pakete_in(root, v)
+                         if not _ignoriert(block, p)})
+        if not eigene:
+            continue
+        intervall = next((m.group(1) for z in block if (m := re.match(r"^\s*interval:\s*[\"']?(\w+)", z))), "")
+        if intervall not in ("daily", "weekly"):
+            befunde.append(f".github/dependabot.yml:{nr}: names own packages ({', '.join(eigene)}) with interval "
+                           f"`{intervall or 'missing'}` — `weekly` (or `daily`): a release of an own library must not "
+                           f"wait a month")
+        gruppen = _gruppen_muster(block)
+        alle = next((i for i, (_, m) in enumerate(gruppen) if "*" in m), len(gruppen))
+        for paket in eigene:
+            if not any(paket in m for _, m in gruppen[:alle]):
+                warnungen.append(f".github/dependabot.yml:{nr}: own package {paket} has no group of its own ahead of "
+                                 f"the catch-all — e.g. `eigene: {{patterns: [\"{paket}\"]}}` first under `groups:`, so "
+                                 f"its bump does not wait for the rest of the group")
+    return befunde, warnungen
 
 
 def pin_warnungen(root: str) -> list[str]:
-    """Warnings (never a failure, since 0.65.0): a repo's own workflow pins a template action differently from the kit.
+    """Warnings, never a failure: the own-package rule (0.95.0). Since 0.96.0 the kit raises no action pins in a repo's
+    own workflows any more (the template has none); Dependabot raises them."""
+    return _eigene_befunde(root)[1]
 
-    Dependabot ignores these actions in the target repo (`pruefe_dependabot`), so without this line the pin would age
-    silently. Since 0.66.0 `repokit sync` raises an older pin; what is left here is a pin the kit does not raise (its
-    own version is the same or newer, or unreadable).
+
+def migriere(alt_block: str) -> str:
+    """The block of the old template (env lines `          NAME: "value"  # comment`) as `with:` lines of the caller.
+
+    Renamed per EINTRAEGE, `DOKU_PR: "aus"` becomes `docs_pr: "off"`, obsolete entries are dropped, comment lines keep
+    their text. An unknown name stays as it is, and `rendere` reports it.
     """
-    aus = []
-    for name, i, ist, soll in _fremde_pins(root):
-        was = ("`repokit sync` raises it" if _hebt(ist, soll)
-               else "not raised (same or newer version, or no version to compare) — check it by hand")
-        aus.append(f".github/workflows/{name}:{i + 1}: `{ist}` differs from the kit pin `{soll}` — {was}")
-    return aus
-
-
-def pins_heben(root: str) -> list[str]:
-    """Raise every older SHA pin of a template action in the repo's own workflows to the kit pin (since 0.65.0).
-
-    Only the pin itself is replaced (indentation, `- `, the rest of the line, line endings stay); a pin with the same
-    or a newer version is never lowered (0.66.0). Returns the changed workflow paths. Called by `repokit sync` (since
-    0.66.0, PO 2026-11-24 "yes, but strict") and `repokit automerge`. The repokit guard pushes such a diff only when
-    `pin_diff_befunde` confirms that every changed line is exactly such a raised pin line (`repokit pins --pruefe`).
-    """
-    geaendert: list[str] = []
-    je_datei: dict[str, list[tuple[int, str, str]]] = {}
-    for name, i, ist, soll in _fremde_pins(root):
-        if _hebt(ist, soll):
-            je_datei.setdefault(name, []).append((i, ist, soll))
-    for name, treffer in je_datei.items():
-        pfad = os.path.join(root, ".github", "workflows", name)
-        try:            # newline="": CRLF stays CRLF — only the pin may change, not every line ending of the file
-            with open(pfad, encoding="utf-8", newline="") as fh:
-                zeilen = fh.read().split("\n")
-        except OSError:
+    alt_zu_neu = {v: k for k, v in EINTRAEGE.items()}
+    aus: list[str] = []
+    for z in _zeilen(alt_block):
+        s = z.strip()
+        if not s:
             continue
-        for i, ist, soll in treffer:
-            zeilen[i] = zeilen[i].replace(ist, soll, 1)
-        with open(pfad, "w", encoding="utf-8", newline="") as fh:
-            fh.write("\n".join(zeilen))
-        geaendert.append(f".github/workflows/{name}")
-    return geaendert
-
-
-# A path whose diff `pin_diff_befunde` may confirm: a workflow file directly in .github/workflows/.
-PIN_DIFF_PFAD = re.compile(r"\.github/workflows/[A-Za-z0-9._-]+\.ya?ml")
-_DIFF_KOPF = re.compile(r"^(?:index [0-9a-f]+\.\.[0-9a-f]+(?: [0-7]{6})?|--- a/\S.*|\+\+\+ b/\S.*)$")
-_HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
-
-
-def pin_diff_befunde(diff: str, pfad: str, soll_pins: dict[str, str] | None = None) -> list[str]:
-    """Findings for a unified diff (`git diff HEAD -- <pfad>`) that is meant to raise kit action pins only (0.66.0).
-
-    Empty list = confirmed: the diff touches exactly `pfad`, and every changed line is a pin line of a kit-known action
-    (`uses: <action>@<40 hex>  # vX.Y.Z`) replaced by the very line `pins_heben` writes — same line, only the pin
-    swapped for the kit pin, to a higher version. Anything else is a finding, and the repokit guard pushes nothing
-    (PO 2026-11-24, "yes, but strict"): an extra line, a removed or added line without partner, an unknown action, a
-    tag, a lowered pin, a mode change, a new, deleted, renamed or binary file, an empty diff. Fail-closed: a line of
-    the diff this parser does not know is a finding, never skipped.
-    """
-    soll_pins = pins() if soll_pins is None else soll_pins
-    befunde: list[str] = []
-    if not PIN_DIFF_PFAD.fullmatch(pfad):
-        return [f"{pfad}: not a workflow file directly in .github/workflows/ — only those are checked"]
-    zeilen = diff.split("\n")
-    if zeilen and zeilen[-1] == "":
-        zeilen.pop()
-    if not zeilen:
-        return [f"{pfad}: no change against HEAD (a new or untracked file is no pin change)"]
-    kopf_erwartet = f"diff --git a/{pfad} b/{pfad}"
-    hunks: list[tuple[int, list[str], list[str], list[str]]] = []      # (diff line, removed, added, markers)
-    im_kopf = False
-    dateien = 0
-    for nr, z in enumerate(zeilen, 1):
-        if z.startswith("diff --git "):
-            dateien += 1
-            if z != kopf_erwartet:
-                befunde.append(f"{pfad}: diff line {nr} names another file: {z!r}")
-            im_kopf = True
+        if s.startswith("#"):
+            aus.append(f"      {s}\n")
             continue
-        if im_kopf and _DIFF_KOPF.match(z):
-            if z.startswith(("--- ", "+++ ")) and z[6:] != pfad:
-                befunde.append(f"{pfad}: diff line {nr} names another file: {z!r}")
+        m = re.match(r"^([A-Z0-9_]+):\s*(.*)$", s)
+        if not m:
+            aus.append(f"      {s}\n")
             continue
-        if _HUNK.match(z) and dateien:
-            im_kopf = False
-            hunks.append((nr, [], [], []))
+        name, rest = m.group(1), m.group(2)
+        if name in VERALTET:
             continue
-        if not im_kopf and hunks and z[:1] in ("-", "+"):
-            hunks[-1][1 if z[0] == "-" else 2].append(z[1:])
-            hunks[-1][3].append(z[0])
-            continue
-        if not im_kopf and hunks and z == "\\ No newline at end of file":
-            hunks[-1][3].append("\\" + (hunks[-1][3][-1] if hunks[-1][3] else "?"))
-            continue
-        if not im_kopf and hunks and z.startswith(" "):
-            continue            # context line: unchanged
-        befunde.append(f"{pfad}: diff line {nr} is not a pin change: {z!r}")
-    if dateien != 1:
-        befunde.append(f"{pfad}: the diff must cover exactly this one file (found {dateien})")
-    if not hunks and not befunde:
-        befunde.append(f"{pfad}: the diff changes no line")
-    for nr, weg, dazu, marken in hunks:
-        if "\\-" in marken and "\\+" not in marken or "\\+" in marken and "\\-" not in marken:
-            befunde.append(f"{pfad}: hunk at diff line {nr} changes the newline at the end of the file")
-        if len(weg) != len(dazu) or not weg:
-            befunde.append(f"{pfad}: hunk at diff line {nr} removes {len(weg)} and adds {len(dazu)} lines — "
-                           "a pin change replaces each line by one line")
-            continue
-        for alt, neu in zip(weg, dazu):
-            befunde.extend(_pin_paar_befunde(pfad, nr, alt, neu, soll_pins))
-    return befunde
-
-
-def _pin_paar_befunde(pfad: str, nr: int, alt: str, neu: str, soll_pins: dict[str, str]) -> list[str]:
-    """Findings for one removed/added line pair of a pin diff (empty = exactly the line `pins_heben` writes)."""
-    m = PIN_ZEILE.match(alt.rstrip("\r"))
-    if not m:
-        return [f"{pfad}: hunk at diff line {nr}: {alt.strip()!r} is no pin line (`uses: <action>@<40 hex>  # vX`)"]
-    action, ist = m.group(2), m.group(1).rstrip()
-    if action not in soll_pins:
-        return [f"{pfad}: hunk at diff line {nr}: {action} is no kit action (kit pins: {', '.join(sorted(soll_pins))})"]
-    soll = soll_pins[action]
-    if not re.fullmatch(re.escape(action) + r"@[0-9a-f]{40}  # v\d\S*", ist):
-        return [f"{pfad}: hunk at diff line {nr}: `{ist}` is not in the exact pin form, the kit does not rewrite it"]
-    if not _hebt(ist, soll):
-        return [f"{pfad}: hunk at diff line {nr}: `{ist}` → `{soll}` does not raise the version"]
-    if neu != alt.replace(ist, soll, 1):
-        return [f"{pfad}: hunk at diff line {nr}: {neu.strip()!r} is not the line with only the kit pin swapped in "
-                f"(expected {alt.replace(ist, soll, 1).strip()!r})"]
-    return []
+        neu = alt_zu_neu.get(name, name)
+        if neu == "docs_pr":
+            rest = re.sub(r'^"aus"', '"off"', rest)
+        aus.append(f"      {neu}: {rest}\n")
+    return "".join(aus)
 
 
 def je_repo_block(text: str) -> str | None:
-    if ANFANG not in text or ENDE not in text:
-        return None
-    return text.split(ANFANG, 1)[1].split(ENDE, 1)[0]
+    """The block per repo of a caller; for a workflow from the old template the migrated block."""
+    if ANFANG in text and ENDE in text:
+        return text.split(ANFANG, 1)[1].split(ENDE, 1)[0]
+    if ALT_ANFANG in text and ALT_ENDE in text:
+        return migriere(text.split(ALT_ANFANG, 1)[1].split(ALT_ENDE, 1)[0])
+    return None
 
 
 def pruefe(root: str) -> list[str]:
-    """Abweichungen des Auto-Merge-Workflows von der Vorlage; leer heißt „stimmt“.
+    """Deviations of the caller from the template; empty means it matches.
 
-    Ohne Workflow ist das ein Befund, kein Erfolg: Ein Repo mit Dependabot, aber ohne Auto-Merge
-    lässt jeden PR liegen.
+    Without the workflow that is a finding, not a success: a repo with Dependabot but without auto-merge leaves every PR
+    lying.
     """
     text = _lies(os.path.join(root, WORKFLOW))
     dependabot = pruefe_dependabot(root)
     app_pins = [f".github/workflows/{p}" for p in app_token_pins(_workflows(root))]
     if text is None:
         if os.path.exists(os.path.join(root, ".github", "dependabot.yml")):
-            return [f"{WORKFLOW} fehlt — Dependabot-PRs blieben liegen (`repokit automerge` baut ihn)"] + app_pins
+            return [f"{WORKFLOW} missing — Dependabot PRs would lie (`repokit automerge` builds it)"] + app_pins
         return app_pins
-    block = je_repo_block(text)
-    if block is None:
-        return [f"{WORKFLOW}: Block „je Repo: Anfang/Ende“ fehlt — nicht aus der Vorlage gebaut"] + app_pins
-    soll, probleme = rendere(root, block)
+    if ANFANG not in text or ENDE not in text:
+        if ALT_ANFANG in text:
+            return [f"{WORKFLOW}: still the full workflow of kit 0.95 or older — `repokit sync` writes the caller of "
+                    f"{ZENTRAL_REPO}"] + dependabot + app_pins
+        return [f"{WORKFLOW}: block \"per repo: start/end\" missing — not built from the template"] + app_pins
+    soll, probleme = rendere(root, je_repo_block(text) or "", text)
     fehler = [f"{WORKFLOW}: {p}" for p in probleme] + dependabot + app_pins
     if text != soll:
         ist_z, soll_z = _zeilen(text), _zeilen(soll)
         for nr, (a, b) in enumerate(zip(ist_z, soll_z), 1):
             if a != b:
-                fehler.append(f"{WORKFLOW}:{nr}: weicht von der Vorlage ab — ist `{a.strip()}`, "
-                              f"soll `{b.strip()}` (`repokit automerge` baut ihn neu)")
+                fehler.append(f"{WORKFLOW}:{nr}: differs from the template — is `{a.strip()}`, "
+                              f"should be `{b.strip()}` (`repokit automerge` rebuilds it)")
                 break
         else:
-            fehler.append(f"{WORKFLOW}: Länge weicht von der Vorlage ab ({len(ist_z)} statt "
-                          f"{len(soll_z)} Zeilen)")
+            fehler.append(f"{WORKFLOW}: length differs from the template ({len(ist_z)} instead of "
+                          f"{len(soll_z)} lines)")
     return fehler

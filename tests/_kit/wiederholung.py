@@ -414,7 +414,7 @@ def suite_aus(text: str) -> str | None:
     return m.group(1) if m else None
 
 
-def rendere(root: str, je_repo: str, suite: str) -> tuple[str, list[str]]:
+def rendere(root: str, je_repo: str, suite: str, alt: str | None = None) -> tuple[str, list[str]]:
     """Build the workflow for this repo. Returns (text, problems); problems are conditions without which the run would
     be silently wrong or would not start."""
     probleme: list[str] = []
@@ -446,7 +446,10 @@ def rendere(root: str, je_repo: str, suite: str) -> tuple[str, list[str]]:
             .replace("@@RECHTE@@\n", _rechte_zeilen(text_suite))
             .replace("@@SECRETS@@\n", geheim)
             .replace("@@RUNNER@@", am.runner(wfs))
-            .replace("@@LASTVERMERK@@\n", am.lastvermerk_schritt(probleme)))
+            .replace("@@GATE@@", am.zentral_ruf(root, "repeat-gate.yml", alt))
+            .replace("@@COMPARE@@", am.zentral_ruf(root, "repeat-compare.yml", alt)))
+    if "@@ZENTRAL_PIN@@" in text:
+        probleme.append("the kit has no default pin of the reusable workflows yet (automerge.ZENTRAL_PIN)")
     return text, probleme
 
 
@@ -458,7 +461,7 @@ def baue(root: str, suite: str | None = None) -> tuple[str, list[str]]:
         block = standard_cron(os.path.basename(os.path.abspath(root)))
     if suite is None:
         suite = (suite_aus(alt) if alt else None) or STANDARD_SUITE
-    return rendere(root, block, suite)
+    return rendere(root, block, suite, alt)
 
 
 def pruefe(root: str) -> list[str]:
@@ -472,7 +475,7 @@ def pruefe(root: str) -> list[str]:
     suite = suite_aus(text)
     if suite is None:
         return [f"{WORKFLOW}: no `uses: ./.github/workflows/<file>` — not built from the template"]
-    soll, probleme = rendere(root, block, suite)
+    soll, probleme = rendere(root, block, suite, text)
     fehler = [f"{WORKFLOW}: {p}" for p in probleme]
     if text != soll:
         ist_z, soll_z = text.split("\n"), soll.split("\n")

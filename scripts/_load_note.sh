@@ -11,8 +11,8 @@
 #         if: failure()
 #         run: scripts/_load_note.sh
 #
-# The kit templates (dependabot auto-merge, nightly-repeat) have no checkout; `repokit` renders the body between the
-# markers below into their jobs, so this file is the only source.
+# The reusable workflows of Ollornog/repokit-workflows (auto-merge, nightly repeat run) have no checkout and carry a
+# copy of the body between the markers below; that repository checks its copies against its own script.
 #
 # Output, one line, the same in three places:
 #   - the job summary ($GITHUB_STEP_SUMMARY), as a bullet

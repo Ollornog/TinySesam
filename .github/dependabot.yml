@@ -11,10 +11,14 @@ updates:
     directory: /
     # Waiting period before version updates (PO 2026-09-28), does not apply to security updates.
     cooldown:
+      exclude: ["Ollornog/*"]
       default-days: 3
     schedule:
       interval: monthly
     groups:
+      # Ollornog/repokit-workflows: auto-merge, nightly gate and compare in one PR (kit 0.96.0).
+      repokit-workflows:
+        patterns: ["Ollornog/repokit-workflows/*"]
       # Several parts of ONE action (`github/codeql-action/init` and `/analyze`) must have the same
       # version: bumped singly, `init` stood at 4.38.2 and `analyze` at 4.38.1, and
       # CodeQL aborted ("Loaded a configuration file for version '4.38.2', but running version
@@ -37,10 +41,6 @@ updates:
   # line by line and did not add new transitive dependencies (fastapi 0.142 → opentelemetry-api, #126 red).
   # The two tool lists stay here — they are called `tools.in`, and whether the uv ecosystem finds the output file for
   # them is not clear from the source (it looks for `<name>.txt` or the .in at the end of the header line).
-    ignore:
-      # The pin belongs to the repokit template (`tests/_kit/vorlage_actions.yml`), it arrives with `repokit sync`.
-      # A bump here would deviate from the template, and the PR would never turn green (kit 0.36.0).
-      - dependency-name: "actions/create-github-app-token"
   - package-ecosystem: pip
     directories: ["/.github/packaging", "/.github/audit", "/.github/lint"]
     # Waiting period before version updates (PO 2026-09-28), does not apply to security updates.
