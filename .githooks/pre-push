@@ -608,6 +608,10 @@ schnell() {
             *.rs) rs+=("$f") ;;
             *.js|*.mjs|*.cjs|*.jsx|*.ts|*.mts|*.cts|*.tsx) js+=("$f") ;;
             *.md|*.json|*.yml|*.yaml|*.toml|*.txt|*.html|*.css) ;;
+            # A Jinja template (`run.sh.j2` with a shebang) is no shell script until rendered: `{% … %}` made shellcheck
+            # red (SC1054) on every change of such a template (kit 0.95.0). Its rendered output is tested where it is
+            # rendered (the repo's own tests), not here.
+            *.j2|*.jinja|*.jinja2) ;;
             *)  # a script without extension: by its shebang
                 # tr -d '\0': a binary file (JPEG without extension) has NUL in its first bytes, bash warns about each (kit 0.84.0)
                 if [[ "$(head -c 64 "$f" 2>/dev/null | tr -d '\0' | head -n 1)" =~ ^#!.*[/[:space:]](ba)?sh([[:space:]]|$) ]]; then

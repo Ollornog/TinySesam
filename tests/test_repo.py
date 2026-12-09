@@ -950,7 +950,11 @@ for _wf in sorted(pathlib.Path(ROOT, ".github", "workflows").glob("*.yml")):
         _jobs_seen += 1
         # A job that calls a reusable workflow (`uses:` at job level, T-55) may not carry a limit itself — GitHub
         # rejects `timeout-minutes` there; every job of the called workflow carries its own (checked in its file).
-        if re.search(r"\n    uses: (\.|\$)/\.github/workflows/[\w.-]+\.yml(?:  #[^\n]*)?\n", _block):
+        # Since kit 0.96.0 also the SHA-pinned call of Ollornog/repokit-workflows (auto-merge, nightly gate/compare).
+        if re.search(
+            r"\n    uses: (?:\.|\$|[\w.-]+/[\w.-]+)/\.github/workflows/[\w.-]+\.yml(?:@[0-9a-f]{40})?(?:  #[^\n]*)?\n",
+            _block,
+        ):
             continue
         if not re.search(r"\n    timeout-minutes: [1-9][0-9]*\n", _block):
             _without_limit.append(f"{_wf.name}: {_m.group(1)}")
@@ -1308,29 +1312,9 @@ PERMITTED_WITH_RIGHT = {
 }
 
 # Writes of the git refs API bound to ONE job and ONE whole command line each — never `gh api` wholesale, never for
-# another job. Kit 0.67 (fast-forward auto-merge): `ausfuehren` moves the base to the checked head with `force=false`
-# (GitHub refuses everything but a fast-forward), `aufraeumen` deletes only the head branch `nachsehen` named.
-# Kit 0.69 holds a pin PR of a breaking release as a draft: `ausfuehren` runs `gh pr ready --undo` — a whole line, since
-# `gh pr ready` without `--undo` would release a held PR. (Mutation probes: `-F force=true` in `ausfuehren`; the DELETE
-# line in `ausfuehren`; a third `gh api` in `aufraeumen`; `--undo` dropped → each red.)
-# Kit 0.74 marks a Dependabot image PR without a registry date with the label `waiting-period`: exactly that label on
-# exactly that PR, a whole line — never the issues API wholesale (it could close or edit the PR). (Mutation probe: the
-# entry here naming another label → red; a changed line in the workflow is caught first by the kit manifest.)
-PERMITTED_LINE_IN_JOB = {
-    (".github/workflows/dependabot-auto-merge.yml", "ausfuehren"): {
-        'gh api "repos/$REPO/git/refs/heads/$BASIS" -X PATCH -f sha="$HEAD_SHA" -F force=false',
-        'GH_TOKEN="${APP_TOKEN:-$GH_TOKEN}" gh pr ready "$PR" --repo "$REPO" --undo',
-        'gh api "repos/$REPO/issues/$PR/labels" -f "labels[]=waiting-period" > /dev/null',
-    },
-    (".github/workflows/dependabot-auto-merge.yml", "aufraeumen"): {
-        'AUS="$(gh api "repos/$REPO/git/refs/heads/$ZWEIG" -X DELETE 2>&1)" && exit 0',
-        'case "$AUS" in',
-        '*"Reference does not exist (HTTP 422)"* | *"(HTTP 404)"*) echo "branch $ZWEIG is already gone"; exit 0 ;;',
-        "esac",
-        'echo "$AUS"',
-        "exit 1",
-    },
-}
+# another job. Since kit 0.96.0 the auto-merge jobs (fast-forward, branch deletion, draft hold, waiting-period label)
+# live in Ollornog/repokit-workflows and are checked there; this repo's caller has no run lines.
+PERMITTED_LINE_IN_JOB: dict[tuple[str, str], set[str]] = {}
 
 
 def _commands(line: str) -> list[str]:
@@ -1446,57 +1430,30 @@ print(
     f"{'/'.join(sorted(PERMITTED_WITH_RIGHT))}, checkout only with a justified exception"
 )
 
-# Dependabot auto-merge (PO 2026-09-28): The logic lives in the job without write permission, the job with
-# write permission only calls `gh pr merge`/`gh workflow run`/`gh pr comment` (the loop above checks that).
-# Here the rest. (Mutation probes: delete `--match-head-commit`; add `--auto`; delete the
-# `head_repository` condition; `on: pull_request_target`; take a mandatory workflow out of
-# `workflows:`; delete a follow-up trigger → each red.)
+# Dependabot auto-merge (PO 2026-09-28; since kit 0.96.0 a caller of Ollornog/repokit-workflows): the logic — the read
+# job decides, the write job only merges exactly the checked head — lives in the reusable workflow and is tested there.
+# Here the caller: its trigger, its pin and the values it passes. (Mutation probes: `on: pull_request_target`; a tag
+# instead of the SHA; a required workflow missing in `workflows:`; a follow-up missing in post_merge_workflows → red.)
 _am = read(".github/workflows/dependabot-auto-merge.yml")
-_am_jobs = _jobs(_am)
 _am_on = "\n".join(_code(_am.split("\njobs:", 1)[0]))
-# Triggered by the end of the mandatory workflows, never by `pull_request_target` (foreign context with
-# write permission). `workflow_run` runs in the context of main — PR code is never checked out (the
-# loop above forbids checkout in jobs with permission; `entscheiden` uses no action but the app token).
 assert re.search(r"^  workflow_run:", _am_on, re.M) and "pull_request_target" not in _am_on, (
     "dependabot-auto-merge.yml: trigger must be `workflow_run`"
 )
-# Kit 0.69: `entscheiden` mints a read-only app token for the source repo of a pin PR (to read its changelog) — that
-# action alone, SHA-pinned like every action; checkout or any other action stays red.
-# (Mutation probe: `uses: actions/checkout@…` in `entscheiden` → red.)
-_am_uses = [z.split("uses:", 1)[1].split("@", 1)[0].strip() for z in _am_jobs.get("entscheiden", []) if "uses:" in z]
-assert set(_am_uses) <= {"actions/create-github-app-token"}, (
-    f"dependabot-auto-merge.yml: `entscheiden` uses {sorted(set(_am_uses))} (checkout?) — API and app token only"
-)
-_am_ent = " ".join(z.strip() for z in _am_jobs.get("entscheiden", []))
-assert (
-    "github.event.workflow_run.event == 'pull_request'" in _am_ent
-    and "github.event.workflow_run.head_repository.full_name == github.repository" in _am_ent
-), "dependabot-auto-merge.yml: `entscheiden` does not strictly check PR run AND own repo"
-# Kit 0.65 (a PR out of the draft): `pull_request` — never `_target` — and only the type `ready_for_review`; a fork gets a
-# read-only token there, and `entscheiden` still only takes a head of the own repo.
-# (Mutation probes: `types: [ready_for_review, synchronize]`; delete the `pull_request.head.repo` condition → each red.)
 _am_pr = re.search(r"^  pull_request:\s*\n((?:    .*\n?)*)", _am_on + "\n", re.M)
-if _am_pr:
-    assert re.fullmatch(r"\s*types:\s*\[ready_for_review\]\s*", _am_pr.group(1)), (
-        f"dependabot-auto-merge.yml: `pull_request` with more than `types: [ready_for_review]`: {_am_pr.group(1)!r}"
-    )
-    assert (
-        "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository"
-        in _am_ent
-    ), "dependabot-auto-merge.yml: `entscheiden` takes a `pull_request` event without the own-repo check"
-assert not _permissions_job(_am_jobs.get("entscheiden", []), _permissions_above(_am)) & {"*"} and not re.search(
-    r"\bwrite\b", " ".join(_am_jobs.get("entscheiden", []))
-), "dependabot-auto-merge.yml: `entscheiden` holds a write permission — the logic belongs in the read job"
-_am_kmd = _command_list(_am_jobs.get("ausfuehren", []))
-_am_merge = [k for k in _am_kmd if k.startswith("gh pr merge")]
-# Without `--auto`: With `--auto` GitHub would merge later, and the follow-up below would run into the void.
-assert _am_merge and all("--match-head-commit" in k and "--auto" not in k for k in _am_merge), (
-    f"dependabot-auto-merge.yml: what is merged is not directly exactly the checked head: {_am_merge}"
+assert _am_pr and re.fullmatch(r"\s*types:\s*\[ready_for_review\]\s*", _am_pr.group(1)), (
+    "dependabot-auto-merge.yml: `pull_request` only with `types: [ready_for_review]`"
 )
-# The trigger names exactly the mandatory workflows (by `name:`), otherwise nobody merges if a
-# missing one finishes last.
-_required_wf = re.search(r'PFLICHT_WORKFLOWS:\s*"([^"]+)"', _am)
-assert _required_wf, "dependabot-auto-merge.yml: PFLICHT_WORKFLOWS missing"
+assert re.search(
+    r"^    uses: Ollornog/repokit-workflows/\.github/workflows/auto-merge\.yml@[0-9a-f]{40}  # v\d+\.\d+\.\d+$",
+    _am,
+    re.M,
+), "dependabot-auto-merge.yml: the reusable workflow is not pinned by commit SHA"
+assert not re.search(r"^\s+run:", _am, re.M) and "secrets: inherit" not in _am, (
+    "dependabot-auto-merge.yml: the caller holds no script and passes no secret wholesale"
+)
+# The trigger names exactly the required workflows (by `name:`), otherwise nobody merges if a missing one finishes last.
+_required_wf = re.search(r'required_workflows:\s*"([^"]+)"', _am)
+assert _required_wf, "dependabot-auto-merge.yml: required_workflows missing"
 _wf_name = {}
 for _wf in WORKFLOWS:
     _n = re.search(r"^name:\s*(.+?)\s*$", read(_wf), re.M)
@@ -1504,11 +1461,11 @@ for _wf in WORKFLOWS:
 _trigger = re.search(r"workflows:\s*\[([^\]]*)\]", _am_on)
 _trigger = {w.strip().strip("\"'") for w in _trigger.group(1).split(",")} if _trigger else set()
 assert _trigger == {_wf_name.get(w) for w in _required_wf.group(1).split()}, (
-    f"dependabot-auto-merge.yml: `workflows:` {sorted(_trigger)} ≠ PFLICHT_WORKFLOWS "
+    f"dependabot-auto-merge.yml: `workflows:` {sorted(_trigger)} ≠ required_workflows "
     f"{sorted(_wf_name.get(w) or w for w in _required_wf.group(1).split())}"
 )
-# Follow-up: What a push to main starts is triggered after the merge via `workflow_dispatch` —
-# exactly that, and each of them must know `workflow_dispatch`.
+# Follow-up: what a push to main starts is dispatched after a merge without the app — exactly that, and each of them
+# must know `workflow_dispatch`.
 _on_main = set()
 for _wf in WORKFLOWS:
     _head = "\n".join(_code(read(_wf).split("\njobs:", 1)[0]))
@@ -1517,18 +1474,12 @@ for _wf in WORKFLOWS:
         assert re.search(r"^  workflow_dispatch:", _head, re.M), (
             f"{_wf} runs on main but has no `workflow_dispatch` — the follow-up cannot trigger it"
         )
-# The release automation (kit 0.47.0) also dispatches release.yml after a merge, with `-f automatik=…` — that is not the
-# follow-up of a push to main (release.yml does not run on main), so it does not count here.
-_triggered = {
-    m.group(1) for k in _am_kmd for m in [re.match(r"gh workflow run (\S+)", k)] if m and "-f automatik=" not in k
-}
-assert any(k.startswith("gh workflow run release.yml") and '-f automatik="$FOLGE"' in k for k in _am_kmd), (
-    "dependabot-auto-merge.yml: the release automation dispatch is missing"
+_triggered = re.search(r'post_merge_workflows:\s*"([^"]*)"', _am)
+assert _triggered and set(_triggered.group(1).split()) == _on_main, (
+    f"dependabot-auto-merge.yml: post_merge_workflows {_triggered.group(1) if _triggered else None} ≠ workflows on main "
+    f"{sorted(_on_main)}"
 )
-assert _triggered == _on_main, (
-    f"dependabot-auto-merge.yml: follow-up {sorted(_triggered)} ≠ workflows on main {sorted(_on_main)}"
-)
-print("  Dependabot auto-merge: logic without write permission, only own Dependabot PRs, exactly the checked head")
+print("  Dependabot auto-merge: caller of the pinned reusable workflow, trigger and follow-up match the workflows")
 
 # An action used with several subpaths (`github/codeql-action/init` and
 # `/analyze`) must be in ONE Dependabot group: Bumped individually the parts ran in
@@ -2438,6 +2389,9 @@ for wf, t in _all_wf.items():
             u
             for u in re.findall(r"^\s+(?:- )?uses:\s*(\S+)", t, re.M)
             if not re.fullmatch(r"actions/create-github-app-token@[0-9a-f]{40}", u)
+            # Since kit 0.96.0 the auto-merge is a call of the SHA-pinned reusable workflow; it holds the same rule
+            # (no checkout, API and app token only) and is tested in its own repository.
+            and not re.fullmatch(r"Ollornog/repokit-workflows/\.github/workflows/auto-merge\.yml@[0-9a-f]{40}", u)
         ]
         assert not _foreign, (
             f"{wf}: `workflow_run` with an action {_foreign} — API only, never code from the PR (Scorecard Dangerous-Workflow)"
@@ -2897,12 +2851,15 @@ print(
 # ---------- A breaking change since the last release is marked where the fleet's auto-merge reads it (T-129) ----------
 # The pin PR of a release opens in the maintainer's deployment repository; since kit 0.69 its auto-merge holds it as a
 # draft when the release is breaking — at 0.x every minor, and whatever release gains a CHANGELOG line with one of the
-# marks below (the regex is read from the generated auto-merge, so it follows the kit). A release is cut from
+# marks below. Since kit 0.96.0 the auto-merge is a reusable workflow (Ollornog/repokit-workflows, `changelog_break`);
+# the marks are copied from there — this suite runs offline. A release is cut from
 # `[Unreleased]`, so a breaking commit since the latest release tag needs such a line there already — otherwise a
 # breaking 1.x minor or a patch would be merged into the fleet unseen (0.31.0's pin was merged after seven minutes).
-_marks = re.search(r"local z re='([^']+)'", read(".github/workflows/dependabot-auto-merge.yml"))
-assert _marks, "the auto-merge no longer names the breaking marks (`local z re='…'`) — check the kit (0.69+)"
-BREAKING_MARKS = re.compile(_marks.group(1), re.I)
+# The `mark` alternatives of `changelog_break` in Ollornog/repokit-workflows auto-merge.yml (v1.0.0).
+BREAKING_MARKS = re.compile(
+    r"upgrading from|upgrade-hinweis|migrationshinweis|migration guide|breaking change|breaking release|\*\*breaking",
+    re.I,
+)
 
 
 def unreleased_section(text: str, latest: str = "") -> str:

@@ -13,7 +13,9 @@ Hand. Sicherheitsfixes erreichten den Betrieb so nie von selbst. Die Kette:
       → Pflicht-Checks grün → Auto-Merge (Autor die App, nur die Dateien aus `RELEASE_DATEIEN`)
       → release.yml per workflow_dispatch, `automatik=taggen`: dieses Skript prüft den Stand und setzt den Tag
       → Tag-Lauf von release.yml baut das Abbild, danach `fc-pin`: Pin-PR `pin/<repo>` im Ziel-Repo (EINER je Quell-Repo,
-        fortgeschrieben; mit PIN_ANHAENGE `pin/<repo>-<tag>`, ältere werden geschlossen — seit 0.58.0)
+        fortgeschrieben; mit PIN_ANHAENGE `pin/<repo>-<tag>`, ältere werden geschlossen — seit 0.58.0). Right of way
+        (since 0.95.0): a pin PR whose CI may still run is not superseded; the new state is stacked on it as
+        `pin/<repo>-<tag>` and merges after it (see `vortritt_waehlen`).
       → dort Startprobe und Auto-Merge (nur Pin-Zeilen), danach der Converge der Flotte.
 
 Warum ein Release-PR statt eines direkten Commits: Öffentliche Repos verlangen Pflicht-Checks auf `main`; ein direkter
@@ -583,12 +585,64 @@ def pr_oeffnen(repo: str, basis: str, zweig: str, dateien: dict[str, str | bytes
     return pr["html_url"]
 
 
+# Right of way (since 0.95.0, todo "rolling pin PR starves"): paperlaiss v0.18…v0.22 came every 35–60 min, the fleet
+# repo's pin PR CI takes about 90 min, and every release closed the PR before it — five PRs, none merged during the
+# burst. A pin PR that is not a draft, sits as ONE commit on the base and was written less than VORTRITT_STUNDEN ago is
+# now left alone; the new state is stacked on its head (`pin/<repo>-<tag>`, one commit on top) and the auto-merge of the
+# target lets the stacked PR wait while the PR below is open, young and not red (template, `stapel_unter`). Older than
+# that (stuck, red, forgotten) it is superseded as before — the stacked PR never waits forever.
+VORTRITT_STUNDEN = 6
+
+
+def vortritt_waehlen(kandidaten: list[dict], jetzt: datetime.datetime, stunden: int = VORTRITT_STUNDEN) -> dict | None:
+    """The open pin PR of a source repo that keeps its place, or None.
+
+    `kandidaten`: {"pr": <PR object>, "vor": <ahead_by of base...head>, "datum": <ISO committer date of the head>}.
+    It qualifies when it is no draft (a draft is held for a human; a new release supersedes it as before), sits as
+    exactly one commit on the base (a stacked PR waits itself and has no right of way) and its head is younger than
+    `stunden`. An unreadable date never qualifies. Several: the lowest number, the one furthest along."""
+    passend = []
+    for k in kandidaten:
+        pr = k.get("pr") or {}
+        if pr.get("draft") or k.get("vor") != 1:
+            continue
+        try:
+            datum = datetime.datetime.fromisoformat(str(k.get("datum") or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if datum.tzinfo is None or not datetime.timedelta(0) <= jetzt - datum < datetime.timedelta(hours=stunden):
+            continue
+        passend.append(pr)
+    return min(passend, key=lambda p: p.get("number", 0)) if passend else None
+
+
+def pin_pr_der_quelle(pr: dict, repo: str, name: str, aktuell: str = "") -> bool:
+    """A pin PR of the app for source repo `name` in `repo` (no fork, title `<name>: pin …`), other than `aktuell`."""
+    return ((pr.get("user") or {}).get("login") == APP_LOGIN and (pr.get("head") or {}).get("repo", {}).get("full_name") == repo
+            and alter_pin_zweig((pr.get("head") or {}).get("ref", ""), name, aktuell)
+            and pr.get("title", "").startswith(f"{name}: pin "))
+
+
 def alter_pin_zweig(ref: str, name: str, aktuell: str) -> bool:
     """Ist `ref` ein anderer Pin-Zweig desselben Quell-Repos — der feste `pin/<name>` oder einer nach dem Muster bis
     0.57.0, `pin/<name>-<tag>` mit Tag `v…` oder `main-…`? `pin/app-agg` ist kein Zweig von `app` (kein Tag-Anfang)."""
     if ref == aktuell:
         return False
     return ref == f"pin/{name}" or bool(re.fullmatch(rf"pin/{re.escape(name)}-(?:v|main-)[A-Za-z0-9._-]+", ref))
+
+
+def _vortritt(ziel: str, basis: str, name: str) -> dict | None:
+    """The pin PR of source `name` in `ziel` with right of way (`vortritt_waehlen`), read per API: one compare per open
+    pin PR of that source (ahead of the base, date of its head)."""
+    kandidaten = []
+    for pr in _offene_prs(ziel):
+        if not pin_pr_der_quelle(pr, ziel, name) or pr.get("draft"):
+            continue
+        v = gh(f"repos/{ziel}/compare/{basis}...{pr['head']['sha']}") or {}
+        commits = v.get("commits") or []
+        datum = ((commits[-1].get("commit") or {}).get("committer") or {}).get("date", "") if commits else ""
+        kandidaten.append({"pr": pr, "vor": v.get("ahead_by"), "datum": datum})
+    return vortritt_waehlen(kandidaten, datetime.datetime.now(datetime.timezone.utc))
 
 
 def gh_seiten(pfad: str) -> list[dict]:
@@ -609,11 +663,14 @@ def _offene_prs(repo: str) -> list[dict]:
 
 
 def pin_pr_fortschreiben(repo: str, basis: str, zweig: str, name: str, dateien: dict[str, str | bytes], titel: str,
-                         text: str, modi: dict[str, str] | None = None) -> str:
+                         text: str, modi: dict[str, str] | None = None, unter: dict | None = None) -> str:
     """Der eine Pin-PR eines Quell-Repos (seit 0.58.0): `zweig` wird bei jedem Lauf neu auf den Kopf von `basis` gebaut
     (ein Commit, immer auf main-Stand — das braucht ein Fast-Forward-Merge im Ziel), ein offener PR dafür bekommt Titel
     und Text des neuen Stands, sonst wird einer geöffnet. Danach schließt es die anderen offenen Pin-PRs desselben
     Quell-Repos (siehe `alter_pin_zweig`) mit Verweis und löscht ihre Zweige. Gibt die PR-URL.
+
+    `unter` (since 0.95.0): the pin PR with right of way. The commit then sits on its head instead of the base (a stacked
+    PR) and that PR stays open.
 
     Force-with-lease über die API, die keinen Vergleich beim Schreiben kennt: Der Zweig wird nur überschrieben, wenn
     (1) alle seine Commits seit `basis` von der App stammen — ein Mensch, der etwas daraufgelegt hat, verliert es nicht
@@ -623,7 +680,7 @@ def pin_pr_fortschreiben(repo: str, basis: str, zweig: str, name: str, dateien: 
     """
     eigner = repo.split("/")[0]
     offen = (gh(f"repos/{repo}/pulls?state=open&head={eigner}:{zweig}") or [None])[0]
-    kopf = gh(f"repos/{repo}/git/ref/heads/{basis}")["object"]["sha"]
+    kopf = unter["head"]["sha"] if unter else gh(f"repos/{repo}/git/ref/heads/{basis}")["object"]["sha"]
     try:
         gelesen = gh(f"repos/{repo}/git/ref/heads/{zweig}")["object"]["sha"]
     except Fehler:
@@ -659,12 +716,13 @@ def pin_pr_fortschreiben(repo: str, basis: str, zweig: str, name: str, dateien: 
         url = gh(f"repos/{repo}/pulls", "POST", {"title": titel, "head": zweig, "base": basis, "body": text})["html_url"]
     for pr in _offene_prs(repo):
         ref = pr["head"]["ref"]
-        if ((pr.get("user") or {}).get("login") != APP_LOGIN or pr["head"].get("repo", {}).get("full_name") != repo
-                or not alter_pin_zweig(ref, name, zweig) or not pr.get("title", "").startswith(f"{name}: pin ")):
+        if not pin_pr_der_quelle(pr, repo, name, zweig) or (unter and pr.get("number") == unter.get("number")):
             continue
+        weil = (f"it is stacked on #{unter['number']}, which keeps its place while its checks run" if unter else
+                f"the release automation keeps one rolling pin PR per source repo (branch `{zweig}`), rebuilt on "
+                f"`{basis}` for each new state")
         gh(f"repos/{repo}/issues/{pr['number']}/comments", "POST", {"body":
-           f"Superseded by {url}: the release automation now keeps one rolling pin PR per source repo "
-           f"(branch `{zweig}`), rebuilt on `{basis}` for each new state. Closing this one."})
+           f"Superseded by {url}: {weil}. Closing this one."})
         gh(f"repos/{repo}/pulls/{pr['number']}", "PATCH", {"state": "closed"})
         try:
             gh(f"repos/{repo}/git/refs/heads/{ref}", "DELETE")
@@ -1189,13 +1247,18 @@ def fc_pin(root: str, repo: str, tag: str, ziel: str, digests: dict[str, str] | 
         raise Fehler(f"{KONFIG}: keine abbilder — fc-pin weiß nicht, was es heben soll")
     digests = digests or {a: digest_von(a, tag) for a in abbilder}
     basis = gh(f"repos/{ziel}")["default_branch"]
+    name = repo.split("/")[-1].lower()
+    unter = _vortritt(ziel, basis, name)
+    # With right of way the new state is computed against the head of that PR — what it changes stays, what this
+    # release changes again comes on top (also an asset that this release sets back to the base's content).
+    lese = unter["head"]["sha"] if unter else basis
     geaendert: dict[str, str] = {}
-    for eintrag in gh(f"repos/{ziel}/contents/stacks?ref={basis}") or []:
+    for eintrag in gh(f"repos/{ziel}/contents/stacks?ref={lese}") or []:
         if eintrag.get("type") != "dir":
             continue
         pfad = f"stacks/{eintrag['name']}/compose.yaml"
         try:
-            datei = gh(f"repos/{ziel}/contents/{pfad}?ref={basis}")
+            datei = gh(f"repos/{ziel}/contents/{pfad}?ref={lese}")
         except Fehler:
             continue
         text = base64.b64decode(datei["content"]).decode("utf-8")
@@ -1206,13 +1269,15 @@ def fc_pin(root: str, repo: str, tag: str, ziel: str, digests: dict[str, str] | 
         if summe:
             geaendert[pfad] = neu
     if not geaendert:
+        if unter:
+            print(f"Pin-PR #{unter['number']} ({unter.get('title', '')}) pinnt schon {tag} — kein weiterer Pin-PR")
+            return unter.get("html_url")
         print(f"Kein Stack in {ziel} pinnt {', '.join(abbilder)} anders als {tag} — kein Pin-PR")
         return None
     modi: dict[str, str] = {}
     anhang_dateien: dict[str, bytes] = {}
     if regeln:
-        anhang_dateien, modi = anhaenge(repo, tag, ziel, basis, regeln)
-    name = repo.split("/")[-1].lower()
+        anhang_dateien, modi = anhaenge(repo, tag, ziel, lese, regeln)
     zeilen = "\n".join(f"- `{a}:{tag}@{digests[a]}`" for a in abbilder)
     hinweis = "Only pin lines change; the auto-merge checks that."
     if regeln:
@@ -1220,12 +1285,19 @@ def fc_pin(root: str, repo: str, tag: str, ziel: str, digests: dict[str, str] | 
                    f"{SUMMEN} of release {tag}; the auto-merge checks pin lines and assets against that release.")
     # Ein fester Zweig je Quell-Repo (seit 0.58.0). Mit Anhängen bleibt der Tag im Namen: der Auto-Merge des Ziels liest
     # Quelle und Release der Anhänge aus `pin/<repo>-<tag>` (Vorlage, anhang_quelle) — auch dann bleibt es EIN offener PR.
-    zweig = zweigname("pin", name, tag) if regeln else zweigname("pin", name)
+    # Stacked (since 0.95.0): always with the tag — `pin/<repo>` may be the branch below, and the target's auto-merge
+    # reads the source from `pin/<repo>-<tag>` (pin_quelle) either way.
+    zweig = zweigname("pin", name, tag) if regeln or unter else zweigname("pin", name)
+    if unter:
+        stapel = (f"Stacked on #{unter['number']} ({unter.get('title', '')}): that PR keeps its place while its checks run, "
+                  f"this one carries its commit plus {tag} and merges after it — the auto-merge waits for #{unter['number']} "
+                  f"while it is open, younger than {VORTRITT_STUNDEN} h and not red. A newer state replaces this PR.")
+    else:
+        stapel = f"Rolling PR: each new state of {repo} rebuilds `{zweig}` on `{basis}` and updates this PR."
     url = pin_pr_fortschreiben(ziel, basis, zweig, name, {**geaendert, **anhang_dateien}, f"{name}: pin {tag}",
                                f"Pin from the release run of {repo} {tag} (release automation):\n\n{zeilen}\n\n"
-                               f"Files: {', '.join(sorted(geaendert))}. {hinweis}\n\n"
-                               f"Rolling PR: each new state of {repo} rebuilds `{zweig}` on `{basis}` and updates this PR.",
-                               modi)
+                               f"Files: {', '.join(sorted(geaendert))}. {hinweis}\n\n{stapel}",
+                               modi, unter)
     print(f"Pin-PR: {url}")
     return url
 
