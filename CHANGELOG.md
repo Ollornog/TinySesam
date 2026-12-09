@@ -4,6 +4,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added — CODEOWNERS
+
+- `.github/CODEOWNERS` names the maintainer as owner of every path. Repository rulesets (no deletion or force-push of the default branch, tags cannot be moved or deleted) are settings, not files.
+
 ## [0.38.0] — 2026-12-08
 
 ### Fixed
