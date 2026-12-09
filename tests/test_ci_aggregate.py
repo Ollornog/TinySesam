@@ -342,8 +342,8 @@ for wf, exempt in LANE.items():
 CALLER_IF = "${{ !cancelled() && ("
 SKIP_INPUT = "skip: ${{ github.ref_type != 'tag' && needs.classify.outputs.nur_text == 'ja' }}"
 _am = (ROOT / ".github/workflows/dependabot-auto-merge.yml").read_text(encoding="utf-8")
-_m = re.search(r'PFLICHT_WORKFLOWS: "([^"]+)"', _am)
-assert _m, "dependabot-auto-merge.yml: PFLICHT_WORKFLOWS missing"
+_m = re.search(r'required_workflows: "([^"]+)"', _am)  # since kit 0.96.0 an input of the reusable workflow
+assert _m, "dependabot-auto-merge.yml: required_workflows missing"
 _callers_seen = 0
 for wf in _m.group(1).split():
     jobs = jobs_of((ROOT / ".github/workflows" / wf).read_text(encoding="utf-8"))
