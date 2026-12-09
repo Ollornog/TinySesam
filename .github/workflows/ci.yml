@@ -543,8 +543,9 @@ jobs:
   # Afterwards the tree must be unchanged: a suite that writes is no longer
   # repeatable on the next run. Local equivalent: `ci-local --full`.
   # Deliberately NOT in the pre-push hook — that doubled the wait on every push.
+  # 45 minutes: two full runs took 22-28 min on ubuntu-latest (2026-12-09) and one run hit the old 30.
   repeat:
-    timeout-minutes: 30
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

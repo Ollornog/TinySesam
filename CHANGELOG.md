@@ -8,6 +8,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 - `.github/CODEOWNERS` names the maintainer as owner of every path. Repository rulesets (no deletion or force-push of the default branch, tags cannot be moved or deleted) are settings, not files.
 
+### Security — Rust client lockfile
+
+- **Rust gate client lockfile**: `serde`, `serde_core`, `serde_derive` 1.0.229 → 1.0.230 (1.0.229 is yanked; `cargo audit --deny warnings` in `client-rust` was red on main). No behaviour change.
+- CI: the `repeat` job (the suite twice) may take 45 minutes instead of 30. Two full runs took 22–28 min on `ubuntu-latest`, and the run of this change was cancelled at 30 min in its second pass.
+
 ## [0.38.0] — 2026-12-08
 
 ### Fixed
