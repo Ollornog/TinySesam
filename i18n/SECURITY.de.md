@@ -10,7 +10,7 @@ Bitte Sicherheitslücken **nicht** über öffentliche Issues melden. Zwei vertra
 1. **Private Schwachstellenmeldung auf GitHub** — Reiter *Security* → *Report a vulnerability*
    (<https://github.com/Ollornog/TinySesam/security/advisories/new>). Bevorzugt: Meldung,
    Rückfragen und das spätere Advisory bleiben an einer Stelle.
-2. **E-Mail** an <tinysesam-github@ollornog.de> mit dem Betreff `[security] TinySesam` — für alle
+2. **E-Mail** an <mail@ollornog.de> mit dem Betreff `[security] TinySesam` — für alle
    ohne GitHub-Konto, oder wenn das Formular nicht erreichbar ist.
 
 Worauf Verlass ist (Kalendertage, ab Eingang der Meldung):
