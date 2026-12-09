@@ -13,10 +13,6 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 - `tests/test_fuzz_admin.py`: the planted error of the `hoster_api` self-probe now lets only host-name characters through. Its old stand-in ("any text is a host") also let a scheme through, which crashes the tenant's build (`base_url`); Hypothesis 6.17x finds that crash next to the broken rule, and a self-probe accepts only broken rules — red in `release` (verify) and in every full CI run since. The product is unchanged.
 - `tests/test_fuzz_http.py`: the `approvals_api` target no longer expects anna's browser to open an approval whose `subject` the fuzzer turned into another active person (the account another target created) — that page is a 404 by design, and the check now pins exactly that (red in the nightly long run).
 
-### Added — CODEOWNERS
-
-- `.github/CODEOWNERS` names the maintainer as owner of every path. Repository rulesets (no deletion or force-push of the default branch, tags cannot be moved or deleted) are settings, not files.
-
 ### Security — Rust client lockfile
 
 - **Rust gate client lockfile**: `serde`, `serde_core`, `serde_derive` 1.0.229 → 1.0.230 (1.0.229 is yanked; `cargo audit --deny warnings` in `client-rust` was red on main). No behaviour change.
