@@ -10,7 +10,7 @@ Please do **not** report security issues via public issues. Two private channels
 1. **GitHub private vulnerability reporting** — the *Security* tab → *Report a vulnerability*
    (<https://github.com/Ollornog/TinySesam/security/advisories/new>). Preferred: the report,
    the discussion and the later advisory stay in one place.
-2. **E-mail** to <tinysesam-github@ollornog.de> with the subject `[security] TinySesam` — for
+2. **E-mail** to <mail@ollornog.de> with the subject `[security] TinySesam` — for
    anyone without a GitHub account, or when the form is unavailable.
 
 What you can rely on (calendar days, counted from your report):

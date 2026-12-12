@@ -168,7 +168,7 @@ wird gesendet, bevor du abschickst. Siehe README, [„Einen Fehler melden“](RE
 
 Für Sicherheitsprobleme **kein** öffentliches Issue öffnen. Nutze GitHubs privates
 Schwachstellen-Reporting (den Knopf *Report a vulnerability* unter *Security*) oder schreib an
-tinysesam-github@ollornog.de. Siehe [`SECURITY.de.md`](SECURITY.de.md).
+mail@ollornog.de. Siehe [`SECURITY.de.md`](SECURITY.de.md).
 
 <br /><br />
 <p align="right"><img src="../docs/wizard.png" alt="TinySesam" width="60" height="60"></p>
