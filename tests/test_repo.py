@@ -2251,6 +2251,23 @@ assert "/" not in _dependabot_dirs("pip"), (
 # to exactly ONE of the two — both at once would give two PRs for the same jump, and the pip PR would again be the broken one.
 _pip, _uv = _dependabot_dirs("pip"), _dependabot_dirs("uv")
 assert not _pip & _uv, f"dependabot: pip AND uv for {sorted(_pip & _uv)}"
+# The uv entry names PyPI as the only index (`replaces-base`): without it Dependabot's hash refresh gets a blank index URL
+# from its git_source credential and the run dies with `unknown url type` whenever a release ships fewer files
+# (dependabot-core#12260; paperlaiss #300, ci-infra #389). Only the uv entry references it — on a pip entry it raises
+# `unexpected_external_code`.
+_reg = re.search(r"^registries:\n((?:[ ]{2,}.*\n)+)", _dep + "\n", re.M)
+assert _reg and "type: python-index" in _reg.group(1) and "replaces-base: true" in _reg.group(1), (
+    "dependabot: `registries: pypi` (python-index, replaces-base: true) is missing — the uv hash refresh gets a blank index URL"
+)
+for _entry in re.split(r"\n  - ", _dep)[1:]:
+    _eco = _entry.splitlines()[0]
+    _refs = re.search(r"^\s*registries:\s*\[pypi\]", _entry, re.M) is not None
+    if re.match(r"package-ecosystem:\s*uv\s*$", _eco):
+        assert _refs, "dependabot: a uv entry without `registries: [pypi]` (blank index URL in the hash refresh)"
+    else:
+        assert not _refs, (
+            f"dependabot: `registries` on `{_eco}` — only the uv entry may reference it (unexpected_external_code)"
+        )
 for rel in BLOCKLISTS:
     assert "/" + os.path.dirname(rel) in _pip | _uv, f"Dependabot does not bump {rel}"
 for _d in _uv:
