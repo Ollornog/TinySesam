@@ -586,6 +586,11 @@ def check_approvals(body, show=True):
         return
     page = browser().get(f"/auth/approvals/{out['id']}")
     common(page, "approval page")
+    # The browser is anna's session; a `subject` the fuzzer turned into another active person (an account another
+    # target created, e.g. "3") makes the approval someone else's: the page is not anna's to see.
+    if int(auth.store.get_approval(out["id"])["subject_id"]) != int(anna):
+        assert page.status_code == 404, (page.status_code, body)
+        return
     assert page.status_code == 200, page.status_code
     bad = injected(page.text)
     assert not bad, f"the approval page carries elements or attributes from the request: {sorted(bad)} — {body!r}"

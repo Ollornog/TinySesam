@@ -260,10 +260,19 @@ def check_hoster(drawn):
 
 
 def lenient_hosts(hosts):
-    """The planted error: a host check that takes any text (lower-cased) as a host name."""
-    if not isinstance(hosts, list) or not hosts or not all(isinstance(h, str) and h for h in hosts):
+    """The planted error: a host check that takes any run of host-name characters (lower-cased) as a host name — a
+    trailing dot, an empty label or a leading hyphen get through. Only host-name characters on purpose: a scheme or a
+    path let through would crash the tenant's build (`base_url`) instead of breaking the stored-form rule, and a
+    self-probe must fail on a broken rule, not on a crash (`_fuzz.must_fail`); Hypothesis 6.17x finds both in the same
+    short run."""
+    if not isinstance(hosts, list) or not hosts or not all(isinstance(h, str) and h.strip() for h in hosts):
+        raise _hoster_store.Refused("invalid", "host names")
+    if not all(set(h.strip()) <= _HOST_CHARACTERS for h in hosts):
         raise _hoster_store.Refused("invalid", "host names")
     return [h.strip().lower() for h in hosts]
+
+
+_HOST_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
 
 
 # ---------- 15. the admin panel's API ----------
