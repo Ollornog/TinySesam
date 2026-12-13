@@ -100,7 +100,7 @@ RUN set -eu; \
 # only with a Python release, so a fixed zlib waited there for weeks (CVE-2026-85091). The project publishes floating
 # tags only (`nonroot`, `latest`, `debug…`); the digest pins one state of `nonroot`, and Dependabot moves the digest
 # when the tag moves (dependabot.yml, `docker`).
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:b829eafe301110cc1d4e506c54a34d3bec972934911e26c10cbd2900f85ab252
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75
 
 COPY --from=build /rootfs/ /
 COPY --from=build /opt/venv /opt/venv
