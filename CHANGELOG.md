@@ -4,6 +4,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: the auto-merge's `release_files` lacked `clients/go/README.md`, which `scripts/_release.py` bumps since #336, so a release PR of the automation waited without a merge (v0.38.1). The list now matches the release script, and `tests/test_repo.py` keeps the two equal.
+
 ## [0.38.1] — 2026-12-13
 
 ### Changed

@@ -2451,6 +2451,20 @@ assert "SLSA Build L3, since 0.20.0): the" in _new2 and "SLSA Build L3, seit 0.2
 assert "since 0.18.0 and seit 0.19.0 stay" in _new2, _new2
 print('  Release script: sdist pin and "from the release after X" (en/de) follow the new version')
 
+# The auto-merge takes a release PR only when it changes nothing beyond `release_files`. `_release.py` also bumps
+# `clients/go/README.md` since #336, the list did not know it, and the v0.38.1 release PR waited without a merge.
+# (Mutation probe: drop `clients/go/README.md` from `release_files` → red.)
+_am = read(".github", "workflows", "dependabot-auto-merge.yml")
+_rf = re.search(r'^\s*release_files:\s*"([^"]*)"', _am, re.M)
+assert _rf, "dependabot-auto-merge.yml: release_files missing"
+_want = set(_release.FILES) | {"CHANGELOG.md"}
+_have = set(_rf.group(1).split())
+assert _have == _want, (
+    f"release_files must be scripts/_release.py FILES plus CHANGELOG.md — missing {sorted(_want - _have)}, "
+    f"extra {sorted(_have - _want)}"
+)
+print(f"  Auto-merge release_files: the {len(_want)} files the release script writes")
+
 # A Dependabot merge cut 0.27.1 (and 0.26.3) as a PATCH release with the whole open CHANGELOG section — new API
 # included — and the closing left no `## [Unreleased]`, so the next entry (#317) went into the published section.
 # Two parts. (1) Our closing leaves an empty `## [Unreleased]` above the new section. (2) The refusal itself lives in the
