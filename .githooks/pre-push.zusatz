@@ -29,6 +29,12 @@ for cand in .venv/bin/python "${common%/.git}/.venv/bin/python" "${VIRTUAL_ENV:+
     fi
 done
 
+# Fuzz suites: without Hypothesis they skip themselves, and a skip is not a green. A change of one is red here, not silent.
+if grep -qE '^tests/(test_fuzz_[a-z_]+|_fuzz)\.py$' <<<"$changed" && ! "${py:-python3}" -c 'import hypothesis' >/dev/null 2>&1; then
+    echo "  fuzz suites changed but ${py:-python3} has no Hypothesis (the suites would skip): run scripts/check.sh once or pip install -e '.[test]'" >&2
+    exit 1
+fi
+
 # 0. ruff at the pinned version when none is on PATH (T-248). The kit's stage runs `ruff check` and `ruff format --check`
 #    on the changed Python files only with a `ruff` on PATH; without one it gives a note and the push goes on — in S7 a
 #    file that was not formatted went out that way (#607). This builds the version of the CI job `lint`
