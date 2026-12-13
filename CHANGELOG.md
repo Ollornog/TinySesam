@@ -4,6 +4,22 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.38.1] — 2026-12-13
+
+### Changed
+
+Patch release cut by the release automation after Dependabot merges:
+
+- ci: bump taiki-e/install-action from 2.90.11 to 2.90.18
+- ci: bump actions/setup-node from 7.1.0 to 7.2.0 (#664)
+- ci: bump registry from 3.1.2 to 3.1.3 in /tools/rehearsal (#669)
+- ci: bump the all group across 1 directory with 5 updates (#670)
+- client-rust: bump http in /clients/rust in the all group (#666)
+- ci: bump cryptography from 50.0.2 to 51.0.1 in /deploy/gateway (#663)
+- ci: bump the all group across 1 directory with 4 updates
+- ci: bump node from '0b8e30c' to '454d0b0' in /clients/js/examples/ex4
+- ci: bump node from '0b8e30c' to '454d0b0' in /clients/js/examples/ex3
+
 Patch release: glibc fix in the gateway image, fuzz suite repairs, Rust client lockfile. Housekeeping: the contact
 address is now mail@ollornog.de (no behaviour change).
 
