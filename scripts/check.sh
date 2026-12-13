@@ -36,6 +36,17 @@ if [[ -z "$PY" ]]; then
         || fail "uv pip install"
     PY=".venv/bin/python"
 fi
+# Test extras (`[test]` in pyproject.toml: Hypothesis for the fuzz suites). A .venv made before the extra existed lacks
+# them, and the fuzz suites then skip themselves — a skip is not a green. The repo's own .venv is topped up with uv;
+# any other interpreter (or no uv) without Hypothesis fails loudly.
+if ! "$PY" -c "import hypothesis" 2>/dev/null; then
+    if [[ "$PY" == ".venv/bin/python" ]] && command -v uv >/dev/null; then
+        step "Hypothesis missing in .venv — installing the [test] extra"
+        VIRTUAL_ENV=".venv" uv pip install -q -e ".[test]" || fail "uv pip install .[test]"
+    fi
+    "$PY" -c "import hypothesis" 2>/dev/null \
+        || fail "$PY has no Hypothesis, so the fuzz suites would skip. → pip install -e '.[test]'"
+fi
 # This line is the EVIDENCE for `ci-local --matrix`: the runner reads it back and
 # compares the version number with the requested leg. Until 2026-09-22 this held
 # only `sys.executable` — a path like /opt/venvs/py313/bin/python names no version,
