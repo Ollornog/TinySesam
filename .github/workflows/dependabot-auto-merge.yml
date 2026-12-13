@@ -86,7 +86,9 @@ jobs:
       # release, so a Caddy or caddy-jwt bump reaches users only through the next one.
       image_paths: "Dockerfile deploy/gateway/requirements.txt deploy/gateway/requirements.in deploy/forward-auth/caddy-gate/"
       app_pr: "release"
-      release_files: "pyproject.toml tinysesam/__init__.py README.md i18n/README.de.md deploy/forward-auth/docker-compose.yml deploy/quickstart/docker-compose.yml CHANGELOG.md"
+      # Exactly scripts/_release.py FILES plus CHANGELOG.md (tests/test_repo.py): a release PR touching one file more
+      # waits forever (v0.38.1 waited on clients/go/README.md).
+      release_files: "pyproject.toml tinysesam/__init__.py README.md i18n/README.de.md deploy/forward-auth/docker-compose.yml deploy/quickstart/docker-compose.yml clients/go/README.md CHANGELOG.md"
       # --- per repo: end
     secrets:
       AUTOMERGE_APP_KEY: ${{ secrets.AUTOMERGE_APP_KEY }}

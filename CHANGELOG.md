@@ -4,6 +4,11 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: the auto-merge's `release_files` lacked `clients/go/README.md`, which `scripts/_release.py` bumps since #336, so a release PR of the automation waited without a merge (v0.38.1). The list now matches the release script, and `tests/test_repo.py` keeps the two equal.
+- CI `gate-caddy`: the reference-stack step reads the release tag through the API with the job token instead of an anonymous `git ls-remote` (the checkout keeps no credentials), which GitHub once answered with 403. A missing tag is an empty list; any other failure stops the step.
+
 ## [0.38.1] — 2026-12-13
 
 ### Changed
