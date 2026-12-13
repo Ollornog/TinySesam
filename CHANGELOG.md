@@ -4,6 +4,9 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+Patch release: glibc fix in the gateway image, fuzz suite repairs, Rust client lockfile. Housekeeping: the contact
+address is now mail@ollornog.de (no behaviour change).
+
 ### Security — glibc in the runtime base
 
 - **The gateway image now carries glibc 2.41-12+deb13u6** (libc6): the distroless runtime base is pinned to its rebuilt `nonroot` digest `90ec1ffe…`. This closes two High findings in 2.41-12+deb13u5 (CVE-2026-136270, CVE-2026-84243) plus four Medium and two Low ones; no scan exception was added while waiting for the rebuild. The Go client example image moves with it.
@@ -17,10 +20,6 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 - **Rust gate client lockfile**: `serde`, `serde_core`, `serde_derive` 1.0.229 → 1.0.230 (1.0.229 is yanked; `cargo audit --deny warnings` in `client-rust` was red on main). No behaviour change.
 - CI: the `repeat` job (the suite twice) may take 45 minutes instead of 30. Two full runs took 22–28 min on `ubuntu-latest`, and the run of this change was cancelled at 30 min in its second pass.
-
-### Changed
-
-- Contact address is now mail@ollornog.de.
 
 ## [0.38.0] — 2026-12-08
 
