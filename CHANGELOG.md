@@ -4,6 +4,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+
+- Dependabot: PyPI is now the only Python index of the `uv` entry (`registries:` with `replaces-base: true`), the cause fix for a failing hash refresh (`unknown url type: '/pypi/<name>/json'`, blank index URL of the `git_source` credential; upstream dependabot-core#12260). Test in `tests/test_repo.py`. To be removed once the upstream fix is released.
+
 ### Fixed
 
 - Nightly fuzz job (`test_fuzz_admin.py`): the panel target compared every `setting` row before and after a request, so the store's own `clock_state` (rewritten by any write at most once a minute) turned a request that crossed that minute into "admin changed the hardening". The row is no longer part of the compared state, and every example now starts with the clock write due, so the short run covers the case. Test-only change.

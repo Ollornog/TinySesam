@@ -6,6 +6,18 @@
 # Security updates for dependencies run separately through the repo switch
 # (Dependabot security updates) and need no configuration.
 version: 2
+# PyPI declared as the ONE Python index (2026-12-13, todo @8cf6a7; same fix as paperlaiss #300 and ci-infra #389).
+# Dependabot-core builds the index list for the hash lookup from EVERY job credential; the always-present git_source
+# credential becomes a blank URL and hashin fails with `unknown url type: '/pypi/<name>/json'` — when a new release
+# ships FEWER files than the old one, so single packages fail at random. With `replaces-base: true` the list holds only
+# this URL. Referenced ONLY by the uv entry (on pip entries it raises `unexpected_external_code`). Upstream:
+# dependabot/dependabot-core#12260, fix PR #16945 (open). Once it is released, this block and the `registries:` line of
+# the uv entry go again.
+registries:
+  pypi:
+    type: python-index
+    url: https://pypi.org/simple
+    replaces-base: true
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -65,6 +77,7 @@ updates:
   # (dependabot-core: uv/lib/dependabot/uv/file_updater/compile_file_updater.rb). Pattern: DashMyBoard /app.
   - package-ecosystem: uv
     directory: /deploy/gateway
+    registries: [pypi]
     # Transitive packages too (2026-11-14): without `allow`, Dependabot bumps only what requirements.in names.
     # opentelemetry-api (via fastapi) sat on 1.45.1 with CVE-2026-126360 although 1.45.2 had been out since 2026-10-29;
     # the only PR came as a security update through the pip ecosystem (GitHub maps requirements.txt to pip), and
