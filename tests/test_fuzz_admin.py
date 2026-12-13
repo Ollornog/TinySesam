@@ -518,7 +518,8 @@ def state() -> dict:
         return sorted(tuple(r) for r in panel.store._all(sql))
 
     return {
-        "settings": dict(rows("SELECT key, value FROM setting")),
+        # `clock_state` is bookkeeping of the store (rewritten by every write once a minute), not a setting an actor sets.
+        "settings": {k: v for k, v in rows("SELECT key, value FROM setting") if k != panel.store.CLOCK_STATE},
         "resources": rows("SELECT name, kind, label, hash FROM resource_secret"),
         "grants": rows("SELECT role, app, name, active FROM role_permission"),
         "catalog": rows("SELECT app, name, orphaned_at FROM app_permission"),
@@ -543,6 +544,15 @@ def check_panel(drawn):
         panel.session_cookie_name, panel.store.create_session(who, 86400, True, "password", factors=["password"])
     )
     c.cookies.set(panel.csrf_cookie_name, CSRF)
+    # The saved clock state is written by any write at most once a minute. A 120 s fuzz run crosses that edge between
+    # the session above and the request below now and then (nightly 2026-12-13: "admin changed the hardening" from a
+    # refreshed `clock_state`); here every example does: the stored value is a minute old and the write due.
+    with panel.store._lock:
+        panel.store.db.execute(
+            "UPDATE setting SET value = CAST(value AS INTEGER) - 60 WHERE key = ?", (panel.store.CLOCK_STATE,)
+        )
+        panel.store.db.commit()
+    panel.store._clock_secured = None
     before, held = snapshot(), state()
     path = PATHS[op].format(uid=segment(uid) if isinstance(uid, str) else uid)
     r = c.post(
