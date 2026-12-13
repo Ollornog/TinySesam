@@ -6,6 +6,7 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ### Fixed
 
+- Nightly fuzz job (`test_fuzz_admin.py`): the panel target compared every `setting` row before and after a request, so the store's own `clock_state` (rewritten by any write at most once a minute) turned a request that crossed that minute into "admin changed the hardening". The row is no longer part of the compared state, and every example now starts with the clock write due, so the short run covers the case. Test-only change.
 - `scripts/check.sh`: a repo `.venv` made before the `[test]` extra existed lacked Hypothesis, so the fuzz suites skipped silently in the fast pre-push. `check.sh` now installs the extra into `.venv` (or fails loudly for another interpreter), and the repo pre-push extra turns a changed fuzz suite without Hypothesis red.
 - CI: the auto-merge's `release_files` lacked `clients/go/README.md`, which `scripts/_release.py` bumps since #336, so a release PR of the automation waited without a merge (v0.38.1). The list now matches the release script, and `tests/test_repo.py` keeps the two equal.
 - CI `gate-caddy`: the reference-stack step reads the release tag through the API with the job token instead of an anonymous `git ls-remote` (the checkout keeps no credentials), which GitHub once answered with 403. A missing tag is an empty list; any other failure stops the step.
