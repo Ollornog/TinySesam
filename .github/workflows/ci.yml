@@ -316,7 +316,7 @@ jobs:
       # T-104, T-105: tests/test_hybrid_browser.py and tests/test_headless_browser.py run examples Ex3 and Ex4 (Node >=
       # 22.18 runs their TypeScript directly) behind the forward-auth proxy; without Node the suites are red, never skipped.
       # (and `pages`, T-168: see the next step).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         if: matrix.suite == 'hybrid' || matrix.suite == 'headless' || matrix.suite == 'pages'
         with:
           node-version: lts/*
@@ -572,7 +572,7 @@ jobs:
           cache: false
       # T-104, T-105: tests/test_hybrid_browser.py and tests/test_headless_browser.py run examples Ex3 and Ex4 (Node >=
       # 22.18 runs their TypeScript directly) behind the forward-auth proxy; without Node the suites are red, never skipped.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: lts/*
       # T-168: tests/test_headless_browser.py builds the gate client for Ex4 with the locked TypeScript of clients/js —
