@@ -170,7 +170,7 @@ it fills the bug form with a redacted report — no network request, nothing sen
 ## Reporting a vulnerability
 
 Do **not** open a public issue for security problems. Use GitHub's private vulnerability reporting
-(the *Report a vulnerability* button under *Security*), or write to tinysesam-github@ollornog.de. See
+(the *Report a vulnerability* button under *Security*), or write to mail@ollornog.de. See
 [`SECURITY.md`](SECURITY.md).
 
 <br /><br />
