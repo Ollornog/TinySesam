@@ -31,7 +31,7 @@ OWNER = {
     "street": "Hebbelstraße 22",
     "city": "23843 Bad Oldesloe",
     "country": "Deutschland",
-    "email": "tinysesam-github@ollornog.de",
+    "email": "mail@ollornog.de",
 }
 
 # Which address does this legal notice apply to? Only the official project page. Whoever hosts the code
