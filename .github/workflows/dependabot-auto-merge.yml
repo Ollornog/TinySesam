@@ -43,7 +43,7 @@ jobs:
       contents: write
       packages: read
       pull-requests: write
-    uses: Ollornog/repokit-workflows/.github/workflows/auto-merge.yml@a6113100f22c115ce93b6636be949a487e08e3bf  # v1.4.0
+    uses: Ollornog/repokit-workflows/.github/workflows/auto-merge.yml@b26b7716083d8b703a034dad33dce8977fb5663c  # v1.5.0
     with:
       runner: ubuntu-latest
       post_merge_workflows: "audit.yml ci.yml client-go.yml client-js.yml client-php.yml client-rust.yml codeql.yml pages.yml"
