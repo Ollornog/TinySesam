@@ -14,6 +14,8 @@ Free per repo is the block between "per repo: start" and "per repo: end" (inputs
     required_workflows   workflows (file names) whose jobs count as verification
     auto_ecosystems      ecosystems a required check really verifies
     post_merge_verified  actions verified only by a post-merge workflow on the default branch
+    action_pin_jobs      action pins without action.yml (never run), each verified by a required job that reads the pin:
+                         `<owner/repo>=<workflow>:<job>`, space separated (repokit-workflows since #3)
     docs_pr              optional "off": no docs fast lane
     docs_language        optional "de": the docs fast lane accepts German docs
     app_pr               optional release | pin, with release_files, image_paths, pin_prefix, pin_attachments,
@@ -28,6 +30,8 @@ The conditions without which the caller silently goes wrong:
   - A required workflow runs on `pull_request` WITHOUT a path filter. Otherwise some PRs never get a run, and the merge
     waits forever (a skip is no green).
   - Every post-merge workflow knows `workflow_dispatch`, otherwise the post-merge run cannot start it.
+  - With `app_pr: "release"`, `release_files` cover every file the release PR changes (version files, CHANGELOG and
+    what `versionsbefehl` writes, measured in a throwaway copy) — otherwise the green release PR waits for a human.
 
 Migration: a workflow from the old template (block "je Repo: Anfang/Ende" with env lines) is converted: the entries
 are renamed (AUTO_OEKO -> auto_ecosystems, ...), `DOKU_PR: "aus"` becomes `docs_pr: "off"`.
@@ -38,8 +42,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import datetime
 import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 
 WORKFLOW = ".github/workflows/dependabot-auto-merge.yml"
 # `.yml.in`, not `.yml`: with placeholders the template is no valid YAML.
@@ -59,7 +68,7 @@ STANDARDZWEIGE = ("main", "master")
 # Entries of the block per repo (inputs of auto-merge.yml) and the names of the old template they replace.
 EINTRAEGE = {
     "required_workflows": "PFLICHT_WORKFLOWS", "auto_ecosystems": "AUTO_OEKO",
-    "post_merge_verified": "NACH_MERGE_ABGENOMMEN", "docs_pr": "DOKU_PR", "docs_language": "DOKU_SPRACHE",
+    "post_merge_verified": "NACH_MERGE_ABGENOMMEN", "action_pin_jobs": "ACTION_PIN_JOBS", "docs_pr": "DOKU_PR", "docs_language": "DOKU_SPRACHE",
     "app_pr": "APP_PR", "release_files": "RELEASE_DATEIEN", "image_paths": "ABBILD_PFADE",
     "pin_prefix": "PIN_PRAEFIX", "pin_attachments": "PIN_ANHAENGE", "pin_lines": "PIN_ZEILEN",
     "pin_fragments": "PIN_FRAGMENTE",
@@ -327,6 +336,7 @@ def rendere(root: str, je_repo: str, alt: str | None = None) -> tuple[str, list[
     sprache = _wert(je_repo, "docs_language")
     if sprache is not None and sprache != "de":
         probleme.append(f'docs_language "{sprache}": only "de" (German docs allowed) — without the entry docs are English')
+    probleme += action_pin_jobs(root, je_repo, wfs)
     nach = nachlauf(root)
     # Verified after the merge: every such action must stand in a workflow the post-merge run starts on the default
     # branch — otherwise it would verify nothing, and its update would merge unchecked. (Tag workflows do not count.)
@@ -349,6 +359,90 @@ def rendere(root: str, je_repo: str, alt: str | None = None) -> tuple[str, list[
     if "@@ZENTRAL_PIN@@" in text:
         probleme.append("the kit has no default pin of the reusable workflow yet (ZENTRAL_PIN)")
     return text, probleme
+
+
+def jobs(text: str) -> set[str]:
+    """Display names of the jobs of a workflow as the API reports them: the `name:` of the job, else its id. (A name
+    with an expression is kept as written; no entry of `action_pin_jobs` can match it, which is right: the run
+    reports the rendered name.)"""
+    namen: set[str] = set()
+    im_jobs, aktuell, einzug = False, None, None
+    for z in _zeilen(text):
+        roh = z.rstrip("\n")
+        if not roh.strip() or roh.lstrip().startswith("#"):
+            continue
+        tiefe = len(roh) - len(roh.lstrip())
+        if tiefe == 0:
+            im_jobs = bool(re.match(r"^jobs\s*:\s*(#.*)?$", roh))
+            aktuell = None
+            continue
+        if not im_jobs:
+            continue
+        if einzug is None:
+            einzug = tiefe
+        if tiefe == einzug:
+            if aktuell:
+                namen.add(aktuell)
+            m = re.match(r"^\s*([A-Za-z0-9_-]+)\s*:", roh)
+            aktuell = m.group(1) if m else None
+        elif aktuell and tiefe == einzug + 2 and (m := re.match(r"^\s*name\s*:\s*(.+?)\s*(#.*)?$", roh)):
+            namen.add(m.group(1).strip("\"'"))
+            aktuell = None
+    if aktuell:
+        namen.add(aktuell)
+    return namen
+
+
+def _gepinnte_actions(root: str) -> set[str]:
+    """Actions pinned as `uses: <owner/repo>[/path]@<40 hex>` in an `action.yml`/`action.yaml` below a directory of a
+    github-actions entry of `.github/dependabot.yml` — the pins Dependabot raises there."""
+    text = _lies(os.path.join(root, ".github", "dependabot.yml")) or ""
+    verz: set[str] = set()
+    for _, block in _dependabot_actions_bloecke(text):
+        verz.update(_dependabot_verzeichnisse(block))
+    aus: set[str] = set()
+    for d in verz:
+        basis = os.path.join(root, d.strip("/").replace("*", "")) if d.strip("/") else root
+        for wurzel, unter, namen in os.walk(basis):
+            unter[:] = [u for u in unter if u not in (".git", "node_modules")]
+            for n in namen:
+                if n not in ("action.yml", "action.yaml"):
+                    continue
+                for m in re.finditer(r"^\s*(?:-\s+)?uses:\s*[\"']?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[^@\s\"']*)?@[0-9a-f]{40}\b",
+                                     _lies(os.path.join(wurzel, n)) or "", re.M):
+                    aus.add(m.group(1))
+    return aus
+
+
+def action_pin_jobs(root: str, je_repo: str, wfs: dict[str, str]) -> list[str]:
+    """Every entry `<owner/repo>=<workflow>:<job>` of `action_pin_jobs` must be able to verify: the workflow is a
+    required one, the job exists there under that name (what the reusable workflow compares with the run's jobs), and
+    the action is really pinned in an `action.yml` Dependabot raises. Otherwise the auto-merge waits for a job that
+    never runs, or the entry verifies a pin nobody has."""
+    wert = _wert(je_repo, "action_pin_jobs")
+    if wert is None:
+        return []
+    probleme: list[str] = []
+    pflicht = set((_wert(je_repo, "required_workflows") or "").split())
+    gepinnt = _gepinnte_actions(root)
+    gesehen: set[str] = set()
+    for e in wert.split():
+        m = re.fullmatch(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)=([A-Za-z0-9._-]+\.ya?ml):([A-Za-z0-9._-]+)", e)
+        if not m:
+            probleme.append(f"action_pin_jobs: {e!r} is not of the form <owner/repo>=<workflow>:<job>")
+            continue
+        action, wf, job = m.groups()
+        if action in gesehen:
+            probleme.append(f"action_pin_jobs: {action} twice")
+        gesehen.add(action)
+        if wf not in pflicht:
+            probleme.append(f"action_pin_jobs: {wf} is no required workflow — its job verifies nothing")
+        elif wf in wfs and job not in jobs(wfs[wf]):
+            probleme.append(f"action_pin_jobs: {wf} has no job {job!r} (name: or id) — the auto-merge would wait for it")
+        if action not in gepinnt:
+            probleme.append(f"action_pin_jobs: {action} is pinned in no action.yml of a github-actions entry of "
+                            ".github/dependabot.yml — the entry verifies nothing")
+    return probleme
 
 
 WOCHENTAGE = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -416,6 +510,7 @@ def release_automatik(root: str, je_repo: str, wfs: dict[str, str]) -> list[str]
         for pfad in (".github/release-automatik.json", "scripts/_release_automatik.py"):
             if not os.path.exists(os.path.join(root, pfad)):
                 probleme.append(f'app_pr: "release" without {pfad}')
+        probleme += release_dateien_deckung(root, (_wert(je_repo, "release_files") or "").split())
     if art == "pin":
         praefix = _wert(je_repo, "pin_prefix") or ""
         if not re.fullmatch(r"[a-z0-9.-]+/[a-z0-9._-]+/", praefix):
@@ -431,6 +526,122 @@ def release_automatik(root: str, je_repo: str, wfs: dict[str, str]) -> list[str]
                              r":(\*|[A-Za-z0-9._-]+)", e)
             if not m:
                 probleme.append(f"pin_attachments: {e!r} is not of the form <owner/repo>=<folder>:<file|*>")
+    return probleme
+
+
+# --- release_files cover what the release PR changes (todo @56d89a, S16)
+#
+# WHY: The auto-merge takes the app's release PR only if it changes nothing beyond `release_files` (exact paths). In
+# TinySesam the repo's own version tool (`versionsbefehl`) learned to bump one more file, `release_files` did not, and
+# the green release PR v0.38.1 waited for a human ("release PR changes more than RELEASE_FILES"). A list written by
+# hand next to a tool that decides for itself drifts silently. So the check measures instead of trusting: it runs the
+# version command in a throwaway copy of the repo and compares the changed paths with `release_files`.
+
+def _git_env() -> dict[str, str]:
+    """The environment without inherited git variables (pre-push sets GIT_DIR) and without tokens — the probe must
+    neither write into the real repository nor reach the network with credentials."""
+    return {k: v for k, v in os.environ.items()
+            if not k.startswith("GIT_") and k not in ("GH_TOKEN", "GITHUB_TOKEN")}
+
+
+def _repo_dateien(root: str) -> list[str]:
+    """Files of the working tree: tracked plus untracked-but-not-ignored (git), else every file outside `.git`."""
+    r = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                       capture_output=True, check=False, env=_git_env())
+    if r.returncode == 0:
+        return [p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0")
+                if p and os.path.lexists(os.path.join(root, p))]
+    dateien = []
+    for verz, unter, namen in os.walk(root):
+        unter[:] = [u for u in unter if u != ".git"]
+        dateien += [os.path.relpath(os.path.join(verz, n), root) for n in namen]
+    return dateien
+
+
+def _fingerabdruck(pfad: str) -> str:
+    if os.path.islink(pfad):
+        return "link:" + os.readlink(pfad)
+    with open(pfad, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def _probe_version(root: str, konfig: dict) -> str:
+    """A version the release automation could cut next: patch + 1 (semver) or today (datum)."""
+    if konfig.get("schema") == "datum":
+        return datetime.date.today().strftime("%Y.%m.%d")
+    for vd in konfig.get("versionsdateien") or []:
+        text = _lies(os.path.join(root, vd.get("datei", ""))) or ""
+        m = re.search(vd.get("muster", r"(?!)"), text, re.M)
+        if m and re.fullmatch(r"\d+\.\d+\.\d+", m.group("v")):
+            a, b, c = (int(x) for x in m.group("v").split("."))
+            return f"{a}.{b}.{c + 1}"
+    return "0.0.1"
+
+
+def versionsbefehl_probe(root: str, konfig: dict) -> tuple[set[str], str | None]:
+    """Run `versionsbefehl` in a throwaway copy; returns (changed pre-existing files, error or None).
+
+    Like `_release_automatik.py vorbereiten`: `{version}` replaced, a `.py` first argument run with this Python, and
+    only files that existed before count (the release PR takes `git status --untracked-files=no`)."""
+    argv0 = konfig.get("versionsbefehl") or []
+    if not isinstance(argv0, list) or not all(isinstance(a, str) for a in argv0) or not argv0:
+        return set(), "versionsbefehl is not a non-empty list of strings"
+    version = _probe_version(root, konfig)
+    argv = [a.replace("{version}", version) for a in argv0]
+    if argv[0].endswith(".py"):
+        argv = [sys.executable] + argv
+    kopie = tempfile.mkdtemp(prefix="repokit-release-probe-")
+    try:
+        vorher: dict[str, str] = {}
+        for rel in _repo_dateien(root):
+            ziel = os.path.join(kopie, rel)
+            os.makedirs(os.path.dirname(ziel), exist_ok=True)
+            quelle = os.path.join(root, rel)
+            if os.path.isdir(quelle) and not os.path.islink(quelle):
+                continue   # a submodule entry: nothing the version command writes
+            shutil.copy2(quelle, ziel, follow_symlinks=False)
+            vorher[rel] = _fingerabdruck(ziel)
+        try:
+            r = subprocess.run(argv, cwd=kopie, capture_output=True, text=True, check=False, timeout=300,
+                               env=_git_env())
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return set(), f"{' '.join(argv0)} did not run: {e}"
+        if r.returncode != 0:
+            rest = (r.stderr or r.stdout).strip().split("\n")[-3:]
+            return set(), f"{' '.join(argv0)} with {version} exited {r.returncode}: {' | '.join(rest)}"
+        geaendert = {rel for rel, fp in vorher.items()
+                     if not os.path.lexists(os.path.join(kopie, rel)) or _fingerabdruck(os.path.join(kopie, rel)) != fp}
+        return geaendert, None
+    finally:
+        shutil.rmtree(kopie, ignore_errors=True)
+
+
+def release_dateien_deckung(root: str, release_files: list[str]) -> list[str]:
+    """`release_files` must hold every file the release PR of the automation changes: the `versionsdateien`, the
+    `changelog.datei` and what `versionsbefehl` writes (measured by a probe in a throwaway copy)."""
+    text = _lies(os.path.join(root, ".github", "release-automatik.json"))
+    if text is None or not release_files:
+        return []   # reported above (missing config / empty release_files)
+    try:
+        konfig = json.loads(text)
+    except ValueError as e:
+        return [f".github/release-automatik.json is no valid JSON ({e}) — the release automation cannot run"]
+    if not isinstance(konfig, dict):
+        return [".github/release-automatik.json is no JSON object — the release automation cannot run"]
+    soll = {vd["datei"] for vd in konfig.get("versionsdateien") or [] if isinstance(vd, dict) and vd.get("datei")}
+    cl = konfig.get("changelog")
+    if isinstance(cl, dict) and cl.get("datei"):
+        soll.add(cl["datei"])
+    probleme = []
+    if konfig.get("versionsbefehl"):
+        geaendert, fehler = versionsbefehl_probe(root, konfig)
+        if fehler:
+            probleme.append(f"release_files: probe of versionsbefehl failed — {fehler}")
+        soll |= geaendert
+    fehlt = sorted(soll - set(release_files))
+    if fehlt:
+        probleme.append(f"release_files misses {' '.join(fehlt)} — the release PR of the automation changes it, and "
+                        "the auto-merge would refuse the green PR (\"release PR changes more than RELEASE_FILES\")")
     return probleme
 
 

@@ -1,31 +1,31 @@
 #!/usr/bin/env python3
-"""Textprüfung — tote Links, tote Anker, optional Frontmatter in Markdown (repokit T-16, Kit 0.35.0).
+"""Text check — dead links, dead anchors, optionally frontmatter in Markdown (repokit T-16, kit 0.35.0).
 
-    python3 tests/_kit/textpruefung.py [--wurzel DIR] [--frontmatter SCHLUESSEL,…] [DATEI …]
+    python3 tests/_kit/textpruefung.py [--wurzel DIR] [--frontmatter KEY,…] [FILE …]
     python3 tests/_kit/textpruefung.py --selbsttest
 
-Ohne DATEI: alle *.md unter der Wurzel (ohne .git, node_modules, .venv*). Exit 0 sauber · 1 Befunde · 2 nichts geprüft
-(eine Prüfung über null Dateien ist kein Grün).
+Without FILE: all *.md under the root (without .git, node_modules, .venv*). Exit 0 clean · 1 findings · 2 nothing checked
+(a check over zero files is no green).
 
-WARUM (PO 2026-10-15): Text- und Doku-Änderungen fahren nur noch ihre eigene Prüfung statt der ganzen Pipeline. Das
-Kit prüfte Texte bis dahin nur mit hygiene.py (Infrastruktur, Geheimnisse, Fremdressourcen); tote Links und Anker sah
-niemand. Dieser Baustein ist der Kern des Text-Schnellwegs (`scripts/_nur_text.sh`): Im Text-Modus laufen hygiene.py
-und er, sonst nichts. Er weiß nichts über eine Infrastruktur und braucht kein Repo — Wurzel und Pfadliste kommen als
-Argumente, damit auch ein Wiki-Werkzeug (dokutool lint) ihn rufen kann. Nur stdlib.
+WHY (PO 2026-10-15): Text and doc changes now run only their own check instead of the whole pipeline. Until then the
+kit checked texts only with hygiene.py (infrastructure, secrets, third-party resources); nobody saw dead links and anchors.
+This building block is the core of the text fast lane (`scripts/_nur_text.sh`): In text mode hygiene.py
+and it run, nothing else. It knows nothing about any infrastructure and needs no repo — root and path list come as
+arguments, so a wiki tool (dokutool lint) can call it as well. stdlib only.
 
-Was geprüft wird, je Markdown-Datei (Code — eingezäunt, eingerückt, inline — zählt nicht; ein zitiertes Beispiel ist
-kein Verweis):
-  * relative Links `[x](pfad)` und Bilder `![x](pfad)`: das Ziel existiert und liegt innerhalb der Wurzel. Externe
-    Ziele (`http:`, `mailto:` …) prüft er nicht — kein Netz.
-  * Anker `#frag` und `datei.md#frag`: die Zielseite hat die Überschrift (GitHub-Slug, doppelte mit -1, -2 …) oder ein
+What is checked, per Markdown file (code — fenced, indented, inline — does not count; a quoted example is
+no reference):
+  * relative links `[x](path)` and images `![x](path)`: the target exists and lies inside the root. External
+    targets (`http:`, `mailto:` …) it does not check — no network.
+  * anchors `#frag` and `file.md#frag`: the target page has the heading (GitHub slug, duplicates with -1, -2 …) or an
     `<a id|name="frag">`.
-  * Frontmatter: steht eine am Anfang (`---`), muss sie geschlossen sein, jede oberste Zeile `schluessel: wert`, und ein
-    unquotierter Wert mit `: ` ist ein Befund (YAML liest ihn als Abbildung). Mit --frontmatter muss jede Datei eine
-    tragen, mit genau diesen Pflichtschlüsseln.
-Nicht geprüft (bewusst): Referenz-Links `[x][ref]`, HTML-`href`, Wikilinks.
+  * frontmatter: if there is one at the start (`---`), it must be closed, every top-level line `key: value`, and an
+    unquoted value with `: ` is a finding (YAML reads it as a mapping). With --frontmatter every file must carry
+    one, with exactly these required keys.
+Not checked (deliberately): reference links `[x][ref]`, HTML `href`, wikilinks.
 
-Herkunft: Code-Ausblendung, Slug und Anker aus dokutool (LinuxTools, `bin/dokutool.py`, Stand 2026-10-15) übernommen,
-damit Wiki und Repos dieselbe Antwort geben.
+Origin: code masking, slug and anchors taken over from dokutool (LinuxTools, `bin/dokutool.py`, as of 2026-10-15),
+so that wiki and repos give the same answer.
 """
 from __future__ import annotations
 
@@ -45,8 +45,8 @@ AUSLASSEN = {".git", "node_modules", "__pycache__"}
 
 
 def zeilen_ohne_code(text: str):
-    """(zeile, ist_code) je Zeile: eingezäunter Code (``` / ~~~, auch eingerückt) und eingerückter Code (4 Leerzeichen
-    nach einer Leerzeile, außerhalb einer Liste)."""
+    """(line, is_code) per line: fenced code (``` / ~~~, also indented) and indented code (4 spaces
+    after a blank line, outside a list)."""
     in_fence, zeichen, laenge = False, "", 0
     nach_leer, in_liste = True, False
     for zeile in text.split("\n"):
@@ -81,7 +81,7 @@ def ohne_code(text: str) -> str:
 
 
 def github_slug(titel: str) -> str:
-    """Überschrift → Anker wie bei GitHub: Markup raus, klein, nur Buchstaben/Ziffern/_/-/Leerzeichen, Leerzeichen → -."""
+    """Heading → anchor as on GitHub: markup out, lower case, only letters/digits/_/-/spaces, spaces → -."""
     t = re.sub(r"<[^>]+>", "", titel)
     t = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", t)
     t = re.sub(r"[`*]", "", t).strip().lower()
@@ -110,26 +110,26 @@ def anker_von(text: str) -> set[str]:
 def frontmatter_befunde(rel: str, text: str, pflicht: list[str] | None) -> list[str]:
     zeilen = text.split("\n")
     if not zeilen or zeilen[0].strip() != "---":
-        return [f"{rel}: keine Frontmatter (Pflicht: {', '.join(pflicht)})"] if pflicht else []
+        return [f"{rel}: no frontmatter (required: {', '.join(pflicht)})"] if pflicht else []
     try:
         ende = next(i for i in range(1, len(zeilen)) if zeilen[i].strip() in ("---", "..."))
     except StopIteration:
-        return [f"{rel}: Frontmatter nicht geschlossen (fehlendes `---`)"]
+        return [f"{rel}: frontmatter not closed (missing `---`)"]
     befunde, schluessel = [], set()
     for n, z in enumerate(zeilen[1:ende], 2):
         if not z.strip() or z.lstrip().startswith("#") or z[0] in " \t-":
             continue
         m = re.match(r"^([A-Za-z_][\w-]*):(?:\s+(.*))?$", z)
         if not m:
-            befunde.append(f"{rel}:{n}: Frontmatter-Zeile ist kein `schluessel: wert`")
+            befunde.append(f"{rel}:{n}: frontmatter line is not `key: value`")
             continue
         schluessel.add(m[1])
         wert = (m[2] or "").strip()
         if wert and wert[0] not in "\"'[{|>" and ": " in wert:
-            befunde.append(f"{rel}:{n}: Wert von `{m[1]}` enthält `: ` ohne Anführungszeichen (YAML liest eine Abbildung)")
+            befunde.append(f"{rel}:{n}: value of `{m[1]}` contains `: ` without quotes (YAML reads a mapping)")
     for p in pflicht or []:
         if p not in schluessel:
-            befunde.append(f"{rel}: Frontmatter ohne Pflichtschlüssel `{p}`")
+            befunde.append(f"{rel}: frontmatter without required key `{p}`")
     return befunde
 
 
@@ -142,7 +142,7 @@ def alle_md(wurzel: str) -> list[str]:
 
 
 def pruefe(wurzel: str, dateien: list[str] | None = None, frontmatter: list[str] | None = None) -> tuple[list[str], int]:
-    """(Befunde, Zahl der geprüften Markdown-Dateien). `dateien` relativ zur Wurzel oder absolut; nur *.md zählen."""
+    """(findings, number of checked Markdown files). `dateien` relative to the root or absolute; only *.md count."""
     wurzel = os.path.realpath(wurzel)
     rels = [os.path.relpath(os.path.realpath(d) if os.path.isabs(d) else os.path.join(wurzel, d), wurzel)
             for d in (alle_md(wurzel) if dateien is None else dateien)]
@@ -169,13 +169,13 @@ def pruefe(wurzel: str, dateien: list[str] | None = None, frontmatter: list[str]
         quelle = os.path.join(wurzel, rel)
         text = lies(quelle)
         if text is None:
-            befunde.append(f"{rel}: nicht lesbar (UTF-8?)")
+            befunde.append(f"{rel}: not readable (UTF-8?)")
             continue
         befunde += frontmatter_befunde(rel, text, frontmatter)
         for n, zeile in enumerate(ohne_code(text).split("\n"), 1):
             for _titel, ziel in MD_LINK_RE.findall(zeile):
                 if SCHEMA_RE.match(ziel) or ziel.startswith("//"):
-                    continue                         # extern: kein Netz
+                    continue                         # external: no network
                 pfad, _, frag = ziel.partition("#")
                 pfad = urllib.parse.unquote(pfad.split("?", 1)[0])
                 frag = urllib.parse.unquote(frag).strip().lower()
@@ -183,17 +183,17 @@ def pruefe(wurzel: str, dateien: list[str] | None = None, frontmatter: list[str]
                     basis = wurzel if pfad.startswith("/") else os.path.dirname(quelle)
                     abs_ziel = os.path.realpath(os.path.join(basis, pfad.lstrip("/")))
                     if abs_ziel != wurzel and not abs_ziel.startswith(wurzel + os.sep):
-                        befunde.append(f"{rel}:{n}: Link {ziel} zeigt aus der Wurzel hinaus")
+                        befunde.append(f"{rel}:{n}: link {ziel} points outside the root")
                         continue
                     if not os.path.exists(abs_ziel):
-                        befunde.append(f"{rel}:{n}: toter Link {ziel}")
+                        befunde.append(f"{rel}:{n}: dead link {ziel}")
                         continue
                 else:
                     abs_ziel = quelle
                 if frag and not frag.startswith(":~:") and abs_ziel.endswith(".md") and os.path.isfile(abs_ziel):
                     a = anker(abs_ziel)
                     if a is not None and frag not in a:
-                        befunde.append(f"{rel}:{n}: toter Anker {ziel} (Überschrift bzw. <a id> fehlt im Ziel)")
+                        befunde.append(f"{rel}:{n}: dead anchor {ziel} (heading or <a id> missing in the target)")
     return befunde, len(rels)
 
 
@@ -214,15 +214,15 @@ def selbsttest() -> int:
         schreib("docs/bild.png", "png")
         befunde, n = pruefe(t)
         if befunde or n != 2:
-            rot.append(f"sauberer Baum: {befunde} ({n} Dateien)")
+            rot.append(f"clean tree: {befunde} ({n} files)")
         faelle = [
-            ("toter Link", "docs/a.md", "# A\n\n## Zweiter Teil\n\n[weg](../fehlt.md)\n", "toter Link"),
-            ("toter Anker", "docs/a.md", "# A\n\n## Anders\n\n[zurück](../README.md#start)\n", "toter Anker"),
-            ("Link aus der Wurzel hinaus", "docs/a.md", "# A\n\n## Zweiter Teil\n\n[raus](../../x.md)\n",
-             "aus der Wurzel"),
-            ("Frontmatter mit `: ` im Wert", "docs/a.md",
-             "---\ndescription: Wann: immer\n---\n# A\n\n## Zweiter Teil\n", "ohne Anführungszeichen"),
-            ("Frontmatter nicht geschlossen", "docs/a.md", "---\ntitle: A\n# A\n\n## Zweiter Teil\n", "nicht geschlossen"),
+            ("dead link", "docs/a.md", "# A\n\n## Zweiter Teil\n\n[weg](../fehlt.md)\n", "dead link"),
+            ("dead anchor", "docs/a.md", "# A\n\n## Anders\n\n[zurück](../README.md#start)\n", "dead anchor"),
+            ("link outside the root", "docs/a.md", "# A\n\n## Zweiter Teil\n\n[raus](../../x.md)\n",
+             "outside the root"),
+            ("frontmatter with `: ` in the value", "docs/a.md",
+             "---\ndescription: Wann: immer\n---\n# A\n\n## Zweiter Teil\n", "without quotes"),
+            ("frontmatter not closed", "docs/a.md", "---\ntitle: A\n# A\n\n## Zweiter Teil\n", "not closed"),
         ]
         for name, rel, inhalt, muster in faelle:
             with open(os.path.join(t, rel), encoding="utf-8") as fh:
@@ -230,19 +230,19 @@ def selbsttest() -> int:
             schreib(rel, inhalt)
             befunde, _ = pruefe(t)
             if not any(muster in b for b in befunde):
-                rot.append(f"{name}: nicht erkannt ({befunde})")
+                rot.append(f"{name}: not recognized ({befunde})")
             schreib(rel, alt)
         befunde, _ = pruefe(t, frontmatter=["title", "type"])
-        if not any("Pflichtschlüssel `type`" in b for b in befunde) or not any("keine Frontmatter" in b for b in befunde):
-            rot.append(f"--frontmatter: Pflicht nicht durchgesetzt ({befunde})")
+        if not any("required key `type`" in b for b in befunde) or not any("no frontmatter" in b for b in befunde):
+            rot.append(f"--frontmatter: requirement not enforced ({befunde})")
         befunde, n = pruefe(t, dateien=["docs/bild.png"])
         if n != 0:
-            rot.append("eine Nicht-Markdown-Datei wurde als geprüft gezählt")
+            rot.append("a non-Markdown file was counted as checked")
     for r in rot:
-        print(f"  ✗ textpruefung-Selbsttest: {r}", file=sys.stderr)
+        print(f"  ✗ textpruefung self-test: {r}", file=sys.stderr)
     if rot:
         return 1
-    print("  ✓ textpruefung: Selbsttest (sauber, toter Link, toter Anker, aus der Wurzel, Frontmatter)")
+    print("  ✓ textpruefung: self-test (clean, dead link, dead anchor, outside the root, frontmatter)")
     return 0
 
 
@@ -257,7 +257,7 @@ def main(argv: list[str]) -> int:
         elif a == "--frontmatter":
             pflicht = [p for p in next(it, "").split(",") if p]
         elif a.startswith("-"):
-            print(f"textpruefung: unbekannte Option {a}", file=sys.stderr)
+            print(f"textpruefung: unknown option {a}", file=sys.stderr)
             return 2
         else:
             dateien.append(a)
@@ -265,11 +265,11 @@ def main(argv: list[str]) -> int:
     for b in befunde:
         print(f"  ✗ {b}", file=sys.stderr)
     if n == 0:
-        print("textpruefung: keine Markdown-Datei geprüft — NICHTS geprüft (kein Grün)", file=sys.stderr)
+        print("textpruefung: no Markdown file checked — NOTHING checked (no green)", file=sys.stderr)
         return 2
     if befunde:
         return 1
-    print(f"  ✓ textpruefung: {n} Markdown-Datei(en), Links und Anker stimmen")
+    print(f"  ✓ textpruefung: {n} Markdown file(s), links and anchors are fine")
     return 0
 
 

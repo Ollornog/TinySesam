@@ -1,33 +1,34 @@
 #!/usr/bin/env bash
-# _nur_text.sh — Ist die Änderung gegenüber dem Standardzweig reiner Text? (repokit, seit Kit 0.35.0)
+# _nur_text.sh — Is the change against the default branch plain text? (repokit, since kit 0.35.0)
 #
-# Regel (2026-10-15, CI policy „Text- und Doku-Änderungen: nur ihr eigener Test“): Ändert ein Commit
-# bzw. PR nur Text, fährt die Pipeline nur die Prüfungen, die Text betreffen. Anlass: Ein reiner BACKLOG.md-PR kostete
-# ~25 min ci-local im pre-push und ~1 h CI. Diese Datei ist die EINE Stelle, an der das entschieden wird — für den
-# pre-push-Hook (check.sh nativ), für ci-local (reicht CI_AENDERUNGEN herein) und für die Jobs der Workflows (check.sh im
-# ersten Schritt). Pflicht-Checks laufen weiter und melden grün; ein Pfadfilter im Workflow (paths-ignore) ist verboten,
-# ein übersprungener Pflicht-Check blockiert den Merge dauerhaft.
+# Rule (2026-10-15, CI policy "text and doc changes: only their own test"): If a commit
+# or PR changes only text, the pipeline runs only the checks that concern text. Reason: A pure BACKLOG.md PR cost
+# ~25 min of ci-local in pre-push and ~1 h of CI. This file is the ONE place where that is decided — for the
+# pre-push hook (check.sh native), for ci-local (passes CI_AENDERUNGEN in) and for the workflow jobs (check.sh in the
+# first step). Required checks keep running and report green; a path filter in the workflow (paths-ignore) is forbidden,
+# a skipped required check blocks the merge permanently.
 #
-#   Exit 0  nur Text → check.sh fährt nur tests/test_repo.py (Hygiene samt Textprüfung) und endet
-#   Exit 1  volle Suite — auch bei jedem Zweifel: keine Basis, keine Änderung, eine Datei außerhalb der Liste
-#   stdout  EINE Zeile Begründung. Ausgeben! Niemand soll einen Hygiene-Lauf für die volle Suite halten.
+#   Exit 0  text only → check.sh runs only tests/test_repo.py (hygiene including the text check) and ends
+#   Exit 1  full suite ("volle Suite") — also on any doubt: no base, no change, a file outside the list
+#   stdout  ONE line of reason. Print it! Nobody should mistake a hygiene run for the full suite.
+#           (The prefixes "volle Suite:", "NUR TEXT" and "SPRINT LANE" are literal protocol tokens.)
 #
-# Verdrahtung in scripts/check.sh (das Kit verlangt sie, `hygiene.pruefe_nur_text`):
+# Wiring in scripts/check.sh (the kit requires it, `hygiene.pruefe_nur_text`):
 #     if grund="$(scripts/_nur_text.sh)"; then echo "$grund"; "$PY" tests/test_repo.py || fail "Repo-Hygiene"; exit 0; fi
 #     echo "$grund"
 #
-# Woher die Liste der geänderten Dateien kommt:
-#   * GitHub Actions, Ereignis pull_request: HEAD muss GITHUB_SHA sein, der Merge-Commit, den GitHub gebaut hat; Basis
-#     ist sein erster Elternteil (aus dem rohen Objekt — ein flacher Klon zeigt sonst keine Eltern). Fehlt er (actions/checkout holt nur Tiefe 1), wird genau dieser Commit nachgeholt. Scheitert das
-#     (privates Repo ohne Zugangsdaten, kein Netz): volle Suite.
-#   * CI_AENDERUNGEN gesetzt, nur mit CI_LOCAL_INSIDE=1 und nie in GitHub Actions → eine Datei je Zeile. (Ein
-#     vergessener `export` in einer gewöhnlichen Shell zählt so nicht.) ci-local erzeugt sie auf dem
-#     Host, wo der Standardzweig bekannt ist; im Prüfcontainer gibt es nur ein Mini-Repo ohne Historie. Leer gesetzt =
-#     volle Suite. In Actions zählt sie nicht: Dort darf keine Umgebungsvariable die Liste ersetzen.
-#   * sonst selbst: Basis = merge-base von HEAD mit dem Standardzweig (origin/$GITHUB_BASE_REF, origin/HEAD, origin/main,
-#     origin/master — der erste, den es gibt), Unterschied zum ARBEITSBAUM (gestagt und ungestagt) plus neue ungetrackte
-#     Dateien. `--no-renames`: ein Umzug roles/x.md → docs/x.md zeigte sonst nur den neuen Namen.
-#     Kein Standardzweig, merge-base scheitert → volle Suite. Ein veralteter Standardzweig vergrößert die Liste nur.
+# Where the list of changed files comes from:
+#   * GitHub Actions, event pull_request: HEAD must be GITHUB_SHA, the merge commit GitHub built; the base
+#     is its first parent (from the raw object — a shallow clone shows no parents otherwise). If it is missing (actions/checkout fetches only depth 1), exactly that commit is fetched. If that fails
+#     (private repo without credentials, no network): full suite.
+#   * CI_AENDERUNGEN set, only with CI_LOCAL_INSIDE=1 and never in GitHub Actions → one file per line. (A
+#     forgotten `export` in an ordinary shell does not count.) ci-local creates it on the
+#     host, where the default branch is known; the test container only has a mini repo without history. Set empty =
+#     full suite. In Actions it does not count: no environment variable may replace the list there.
+#   * otherwise itself: base = merge-base of HEAD with the default branch (origin/$GITHUB_BASE_REF, origin/HEAD, origin/main,
+#     origin/master — the first that exists), difference to the WORKING TREE (staged and unstaged) plus new untracked
+#     files. `--no-renames`: a move roles/x.md → docs/x.md would otherwise show only the new name.
+#     No default branch, merge-base fails → full suite. A stale default branch only enlarges the list.
 #   * GitHub Actions, event push to a branch (since kit 0.53.0, PO 2026-11-22: "main after a text-only commit runs
 #     only the fast check"): base is the `before` SHA of the event payload ($GITHUB_EVENT_PATH), compared with HEAD,
 #     which must be GITHUB_SHA. One commit: before = HEAD^ (a merge commit: its first parent). Several commits in one
@@ -44,30 +45,30 @@
 #     (an ordinary PR). `aus alles` in the narrowing (below) switches the sprint lane off as well. Push, schedule and
 #     every other event never take it.
 #   * Any other event in GitHub Actions (schedule, workflow_dispatch, release, merge_group …) → full suite, always.
-#   * Keine Änderung (Push auf den Standardzweig selbst) → volle Suite. Der Standardzweig wird immer voll geprüft.
+#   * No change (push to the default branch itself) → full suite. The default branch is always checked in full.
 #     Since 0.53.0 that holds outside Actions; in Actions a push that changes only text runs the fast check (above).
 #     Named limit: the fast check on a push trusts that before was checked in full — a red main stays red only
 #     in the earlier run, the text push itself turns green.
 #
-# STANDARD-ERLAUBNISLISTE (eine für alle Repos, nur hier): Markdown, das kein Programm liest, rendert oder ausliefert —
-#     *.md in der Wurzel · docs/**.md · backlog/**.md · changelog.d/**.md · i18n/**.md (translations of the root
+# STANDARD ALLOW LIST (one for all repos, only here): Markdown that no program reads, renders or ships —
+#     *.md in the root · docs/**.md · backlog/**.md · changelog.d/**.md · i18n/**.md (translations of the root
 #     community files and READMEs, since kit 0.57.0)
-#   Nichts sonst, auch kein .md unter roles/, templates/, playbooks/, src/, tests/, scripts/, .github/ … und kein Pfad mit
-#   Leerzeichen oder Steuerzeichen. Zusätzlich muss jede Datei eine gewöhnliche, nicht ausführbare Datei sein (kein
-#   Symlink, kein +x — ein ausführbares „.md“ ist ein Skript), und
-#   KEIN PROGRAMM DARF SIE BEIM NAMEN NENNEN: Steht ihr Dateiname (als Wort) in einer getrackten Datei, die selbst kein
-#   Text von der Liste ist, fährt die volle Suite — pyproject `readme = "README.md"`, ein Generator, der API.md schreibt,
-#   ein Release-Workflow, der CHANGELOG.md liest. Liegt die Datei in einem Unterordner (backlog/README.md), zählt der
-#   blosse Name nur aus ihrem Ordnerbaum oder aus einer Zeile, die auch einen Teil des Ordnerpfads als Wort nennt
-#   (den vollen Pfad oder `ROOT / "docs" / "API.md"`), seit Kit 0.52.2. Grenze: über Zeilen zusammengesetzte Pfade. Ausgenommen sind nur die Leser, die im Text-Modus ohnehin laufen:
-#   tests/test_repo.py und die Kit-Dateien, einzeln genannt (tests/_kit/, scripts/_nur_text.sh, _residue_check.sh,
+#   Nothing else, not even a .md under roles/, templates/, playbooks/, src/, tests/, scripts/, .github/ … and no path with
+#   spaces or control characters. In addition, every file must be an ordinary, non-executable file (no
+#   symlink, no +x — an executable ".md" is a script), and
+#   NO PROGRAM MAY NAME IT: If its file name (as a word) appears in a tracked file that is itself not
+#   a text from the list, the full suite runs — pyproject `readme = "README.md"`, a generator that writes API.md,
+#   a release workflow that reads CHANGELOG.md. If the file lies in a subfolder (backlog/README.md), the
+#   bare name counts only from its folder tree or from a line that also names part of the folder path as a word
+#   (the full path or `ROOT / "docs" / "API.md"`), since kit 0.52.2. Limit: paths assembled across lines. Exempt are only the readers that run in text mode anyway:
+#   tests/test_repo.py and the kit files, named individually (tests/_kit/, scripts/_nur_text.sh, _residue_check.sh,
 #   _backlog.py, .githooks/pre-push), dazu (since kit 0.57.0) the release automation scripts/_release_automatik.py with
 #   .github/release-automatik.json and every workflow without a text-mode gate (`nur_text` outside a comment): check.sh
-#   never runs them, their jobs run in CI regardless, so the full suite would add nothing. Eine Markdown-Datei, die ihn nennt (auch außerhalb der Liste, etwa i18n/), ist
-#   kein Leser — außer das Repo führt Markdown aus (Signatur doctest-glob, doctest.testfile, mktestdocs …) und ein
-#   Programm nennt diese Markdown-Datei (zweite Stufe, gleiche Ordnerregel). Ist die Datei über einen getrackten Symlink außerhalb der Liste erreichbar,
-#   fährt ebenfalls die volle Suite. Submodule zählen immer (`--ignore-submodules=none`).
-#   Grenze (benannt): Ein Programm, das Text per Glob liest (`docs/*.md`), nennt keinen Namen — das Repo verengt dann.
+#   never runs them, their jobs run in CI regardless, so the full suite would add nothing. A Markdown file that names it (also outside the list, e.g. i18n/), is
+#   no reader — unless the repo executes Markdown (signature doctest-glob, doctest.testfile, mktestdocs …) and a
+#   program names that Markdown file (second stage, same folder rule). If the file is reachable through a tracked symlink outside the list,
+#   the full suite runs as well. Submodules always count (`--ignore-submodules=none`).
+#   Limit (named): A program that reads text by glob (`docs/*.md`) names no name — the repo then narrows.
 #   NOT A READ (since kit 0.65.0): a mention on a comment line (the line starts with `#`, `//`, `/*`, `* `, `*/` or `<!--`)
 #   and a mention inside a URL (`https://…/blob/main/README.md`, a link in a page). Measured on 2026-11-24: C22 (a CSS
 #   comment, a link), EightPerDay and UnderDoc (a Go comment), paperlaiss (a link) ran the full suite for a pure README or
@@ -81,14 +82,15 @@
 #   read: `README.md`, `./README.md`, `../README.md`, a folder from a variable (`$ROOT/`, `${dir}/`, `{ROOT}/`) and a
 #   join with spaces (`ROOT / "README.md"`). A file in a subfolder keeps the folder rule above.
 #
-# VERENGEN, nie erweitern: scripts/nur-text-verengung.txt im Repo, je Zeile
-#     aus <ERE-Muster>   # Begründung      → eine passende Datei löst die volle Suite aus
-#     aus alles          # Begründung      → dieses Repo fährt immer voll (z. B. Doku ist Teil des Produkts)
-#   Muster sind POSIX-ERE (bash `=~`), keine Python-Regex: ein ungültiges Muster ergibt die volle Suite.
-#   Eine andere Form gibt es nicht; das Kit (pruefe_nur_text) lehnt jede Zeile ohne Begründung oder mit anderem
-#   Schlüssel ab. Eine kaputte Datei hier: volle Suite.
+# NARROW, never widen: scripts/nur-text-verengung.txt in the repo, per line
+#     aus <ERE pattern>   # reason      → a matching file triggers the full suite
+#     aus alles           # reason      → this repo always runs in full (e.g. docs are part of the product)
+#   (`aus` = "from"; the keyword and `alles` are literal German tokens.)
+#   Patterns are POSIX ERE (bash `=~`), not Python regex: an invalid pattern yields the full suite.
+#   There is no other form; the kit (pruefe_nur_text) rejects every line without a reason or with another
+#   key. A broken file here: full suite.
 set -uo pipefail
-cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || { echo "volle Suite: Repo nicht gefunden"; exit 1; }
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || { echo "volle Suite: repo not found"; exit 1; }
 
 VERENGUNG="scripts/nur-text-verengung.txt"
 # Base branch of a sprint PR (sprint lane, kit 0.68.0): sprint/<name>, a plain ref name. hygiene.SPRINT_ZWEIG is the
@@ -100,59 +102,59 @@ erlaubt() {
     [[ "$1" =~ ^(docs|backlog|changelog\.d|i18n)/[^[:space:][:cntrl:]]+\.md$ ]]
 }
 
-# Verengung lesen: Muster, die die volle Suite erzwingen. Jede unlesbare Zeile → volle Suite (nie stillschweigend weiter).
+# Read the narrowing: patterns that force the full suite. Any unreadable line → full suite (never continue silently).
 verengt=()
 if [[ -e "$VERENGUNG" ]]; then
     while IFS= read -r zeile || [[ -n "$zeile" ]]; do
         [[ "$zeile" =~ ^[[:space:]]*(#|$) ]] && continue
         if [[ "$zeile" =~ ^aus[[:space:]]+([^[:space:]]+)[[:space:]]+#[[:space:]]*[^[:space:]] ]]; then
             muster="${BASH_REMATCH[1]}"
-            # Das Muster ist POSIX-ERE (bash `=~`), nicht Python: `(?i)` ist ungültig (rc 2), `\d` trifft nichts.
-            # Ein ungültiges Muster hieße still „trifft nie“ — also volle Suite (Angriffsrunde 2026-10-21, Fund 1).
+            # The pattern is POSIX ERE (bash `=~`), not Python: `(?i)` is invalid (rc 2), `\d` matches nothing.
+            # An invalid pattern would silently mean "never matches" — so full suite (attack round 2026-10-21, finding 1).
             [[ "" =~ $muster ]]
             if [[ $? -eq 2 ]]; then
-                echo "volle Suite: $VERENGUNG: Muster $muster ist kein gültiger ERE-Ausdruck"
+                echo "volle Suite: $VERENGUNG: pattern $muster is not a valid ERE expression"
                 exit 1
             fi
             verengt+=("$muster")
         else
-            echo "volle Suite: $VERENGUNG hat eine Zeile, die keine Verengung ist: $zeile"
+            echo "volle Suite: $VERENGUNG has a line that is not a narrowing: $zeile"
             exit 1
         fi
     done < "$VERENGUNG"
 fi
 for m in "${verengt[@]}"; do
     if [[ "$m" == alles ]]; then
-        echo "volle Suite: dieses Repo verzichtet auf den Text-Schnellweg ($VERENGUNG)"
+        echo "volle Suite: this repo waives the text fast lane ($VERENGUNG)"
         exit 1
     fi
 done
 
 if [[ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" != true ]]; then
-    echo "volle Suite: kein git-Arbeitsbaum"
+    echo "volle Suite: no git working tree"
     exit 1
 fi
 
-# Liste der geänderten Dateien, NUL-getrennt (Umlaute bleiben lesbar, ein Zeilenumbruch im Namen bleibt erkennbar).
+# List of changed files, NUL-separated (umlauts stay readable, a newline in a name stays recognizable).
 dateien=()
 if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
-    # Die Eltern aus dem ROHEN Commit-Objekt: In einem flachen Klon (Tiefe 1) zeigt `git log --format=%P` keine — der
-    # Klon „pfropft“ HEAD als elternlos. Gefunden im Selbsttest, bevor es die CI gefunden hätte.
-    # Nur der Merge-Commit, den GitHub für DIESEN Lauf gebaut hat: Checkt ein Workflow den PR-Kopf aus und ist der
-    # ein „Update branch“-Merge, wäre Elternteil 1 eigener Code, nicht die Basis (Angriffsrunde, Fund 6).
+    # The parents from the RAW commit object: In a shallow clone (depth 1) `git log --format=%P` shows none — the
+    # clone "grafts" HEAD as parentless. Found in the self-test before CI would have found it.
+    # Only the merge commit GitHub built for THIS run: If a workflow checks out the PR head and that is
+    # an "Update branch" merge, parent 1 would be own code, not the base (attack round, finding 6).
     if [[ -z "${GITHUB_SHA:-}" || "$(git rev-parse -q --verify HEAD 2>/dev/null)" != "$GITHUB_SHA" ]]; then
-        echo "volle Suite: pull_request, aber HEAD ist nicht GITHUB_SHA (der Merge-Commit von GitHub)"
+        echo "volle Suite: pull_request, but HEAD is not GITHUB_SHA (the merge commit from GitHub)"
         exit 1
     fi
     mapfile -t eltern < <(git cat-file commit HEAD 2>/dev/null | sed -n '/^$/q; s/^parent //p')
     if [[ ${#eltern[@]} -ne 2 ]]; then
-        echo "volle Suite: pull_request, aber HEAD ist kein Merge-Commit (${#eltern[@]} Elternteil(e))"
+        echo "volle Suite: pull_request, but HEAD is not a merge commit (${#eltern[@]} parent(s))"
         exit 1
     fi
     basis="${eltern[0]}"
     if ! git cat-file -e "$basis^{commit}" 2>/dev/null \
             && ! git fetch -q --no-tags --depth=1 origin "$basis" 2>/dev/null; then
-        echo "volle Suite: Basis ${basis:0:7} des PR nicht abrufbar"
+        echo "volle Suite: base ${basis:0:7} of the PR not fetchable"
         exit 1
     fi
     # Sprint lane (since kit 0.68.0, see the head): a PR into sprint/<name> takes the fast lane whatever it changes.
@@ -162,11 +164,11 @@ if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == pull_request 
     fi
     git diff --quiet --no-renames --ignore-submodules=none "$basis" HEAD 2>/dev/null; rc=$?
     if [[ $rc -gt 1 ]]; then
-        echo "volle Suite: Unterschied zu ${basis:0:7} nicht lesbar"
+        echo "volle Suite: difference to ${basis:0:7} not readable"
         exit 1
     fi
     mapfile -d '' -t dateien < <(git diff -z --name-only --no-renames --ignore-submodules=none "$basis" HEAD 2>/dev/null)
-    woher="PR, Basis ${basis:0:7}"
+    woher="PR, base ${basis:0:7}"
 elif [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == push ]]; then
     # Push to a branch (since 0.53.0, see the header). Every doubt means the full suite.
     if [[ "${GITHUB_REF:-}" != refs/heads/* ]]; then
@@ -209,7 +211,7 @@ print(v if isinstance(v, str) else json.dumps(v)) if v is not None else None' "$
     fi
     git diff --quiet --no-renames --ignore-submodules=none "$basis" HEAD 2>/dev/null; rc=$?
     if [[ $rc -gt 1 ]]; then
-        echo "volle Suite: Unterschied zu ${basis:0:7} nicht lesbar"
+        echo "volle Suite: difference to ${basis:0:7} not readable"
         exit 1
     fi
     mapfile -d '' -t dateien < <(git diff -z --name-only --no-renames --ignore-submodules=none "$basis" HEAD 2>/dev/null)
@@ -219,7 +221,7 @@ elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
     exit 1
 elif [[ -n "${CI_AENDERUNGEN+x}" && "${GITHUB_ACTIONS:-}" != true && "${CI_LOCAL_INSIDE:-}" == 1 ]]; then
     mapfile -t dateien < <(printf '%s\n' "$CI_AENDERUNGEN" | sed '/^[[:space:]]*$/d')
-    woher="Liste von ci-local, Basis ${CI_AENDERUNGEN_BASIS:-?}"
+    woher="list from ci-local, base ${CI_AENDERUNGEN_BASIS:-?}"
 else
     standard=""
     for k in ${GITHUB_BASE_REF:+"origin/$GITHUB_BASE_REF"} \
@@ -228,20 +230,20 @@ else
         if git rev-parse -q --verify "$k^{commit}" >/dev/null 2>&1; then standard="$k"; break; fi
     done
     if [[ -z "$standard" ]] || ! basis="$(git merge-base HEAD "$standard" 2>/dev/null)" || [[ -z "$basis" ]]; then
-        echo "volle Suite: keine Basis (kein Standardzweig bekannt oder merge-base scheitert)"
+        echo "volle Suite: no base (no default branch known or merge-base fails)"
         exit 1
     fi
     git diff --quiet --no-renames --ignore-submodules=none "$basis" -- 2>/dev/null; rc=$?
     if [[ $rc -gt 1 ]]; then
-        echo "volle Suite: Unterschied zu ${basis:0:7} nicht lesbar"
+        echo "volle Suite: difference to ${basis:0:7} not readable"
         exit 1
     fi
     mapfile -d '' -t dateien < <(git diff -z --name-only --no-renames --ignore-submodules=none "$basis" -- 2>/dev/null
                                  git ls-files -z --others --exclude-standard 2>/dev/null)
-    woher="Basis merge-base mit $standard ${basis:0:7}"
+    woher="base merge-base with $standard ${basis:0:7}"
 fi
 
-# Doppelte heraus (gestagt + ungetrackt kann dieselbe Datei zweimal nennen), Reihenfolge stabil.
+# Drop duplicates (staged + untracked can name the same file twice), stable order.
 declare -A gesehen=()
 eindeutig=()
 for f in "${dateien[@]}"; do
@@ -251,13 +253,13 @@ for f in "${dateien[@]}"; do
 done
 dateien=("${eindeutig[@]}")
 if [[ ${#dateien[@]} -eq 0 ]]; then
-    echo "volle Suite: keine Änderung gegenüber dem Standardzweig ($woher) — der Standardzweig wird immer voll geprüft"
+    echo "volle Suite: no change against the default branch ($woher) — the default branch is always checked in full"
     exit 1
 fi
 
-# Leser, die im Text-Modus ohnehin laufen — ihre Nennung eines Dateinamens ist kein Grund für die volle Suite.
-# Einzeln genannt, kein Glob: `scripts/_*.sh` traf eigene Skripte der Repos (_abbild_probe.sh) und, weil `*` im
-# Pathspec auch `/` überspringt, scripts/_lib/… (Angriffsrunde, Fund 2).
+# Readers that run in text mode anyway — their mention of a file name is no reason for the full suite.
+# Named individually, no glob: `scripts/_*.sh` hit the repos' own scripts (_abbild_probe.sh) and, because `*` in a
+# pathspec also skips `/`, scripts/_lib/… (attack round, finding 2).
 # Since kit 0.57.0 also the kit's release automation (script and its config): it runs only in its own workflow, never
 # in check.sh, so the full suite cannot catch anything a text change breaks there; the CHANGELOG form it needs is
 # checked by the hygiene (version, categories), which does run in text mode. Before 0.57.0 its mention of CHANGELOG.md
@@ -282,7 +284,7 @@ workflow_liest() {
     return 0
 }
 
-# Getrackte Symlinks außerhalb der Liste, aufgelöst: Ein Programm kann einen Text unter anderem Namen lesen (Fund 5).
+# Tracked symlinks outside the list, resolved: A program can read a text under another name (finding 5).
 symlink_ziele=()
 while IFS= read -r -d '' eintrag; do
     [[ "$eintrag" == 120000\ * ]] || continue
@@ -329,23 +331,23 @@ echte_nennung() {  # echte_nennung <file> <name> [--wurzel] [-e <part>]…
     return 1
 }
 
-# Wer nennt den Namen? 0 = ein Programm (stdout: wer), 1 = niemand, 2 = Suche gescheitert. $2 = auch über Texte der
-# Liste weitersuchen (eine Stufe): Ein Text, der selbst ausgeführt wird (Doctest in der README), ist ein Leser, wenn
-# ihn ein Programm beim Namen nennt (Fund 4).
-genannt_von() {  # genannt_von <Name> <ja|nein> <eigener Pfad> [<Ordner> der Datei, leer = Wurzel]
+# Who names the name? 0 = a program (stdout: who), 1 = nobody, 2 = search failed. $2 = also keep searching through texts of the
+# list (one stage): A text that is itself executed (doctest in the README) is a reader if
+# a program names it (finding 4).
+genannt_von() {  # genannt_von <name> <ja|nein> <own path> [<folder> of the file, empty = root]
     local name="$1" weiter="$2" selbst="$3" ordner="${4:-}" treffer l rc teil gefiltert=""
     local -a teile=() muster=()
     treffer="$(git -c core.quotePath=false grep -l -F -w -e "$name" -- . "${text_leser[@]}" 2>/dev/null)"; rc=$?
     [[ $rc -gt 1 ]] && return 2
     if [[ -n "$ordner" ]]; then
-        # Datei in einem Unterordner (seit Kit 0.52.2 auch in der ersten Stufe): Der blosse Name zählt nur aus dem eigenen
-        # Ordnerbaum (eine Rolle nennt ihre README relativ) oder aus einer Zeile, die auch einen Teil des Ordnerpfads als
-        # Wort nennt — den vollen Pfad (`"backlog/README.md"`) oder zusammengesetzt (`ROOT / "docs" / "API.md"`). In
-        # derselben Zeile: Die Auto-Merge-Vorlage des Kits erwähnt den Zweig `backlog` im Kommentar, und eine
-        # Release-Liste nennt die Wurzel-README weiter unten (DashMyBoard) — das liest den Backlog-Index nicht.
-        # `readme = "README.md"` in pyproject meint die Wurzel, nicht backlog/README.md — und ein Go-Test mit einer
-        # Wiki-Seite "README.md" liest den Backlog-Index nicht (UnderDoc 2026-11-22: jeder `dokutool backlog`-Push fuhr
-        # deshalb die volle Suite, über 180 s). Gross-/Kleinschreibung zählt: Pfade auf Linux unterscheiden sie auch.
+        # File in a subfolder (since kit 0.52.2 also in the first stage): The bare name counts only from its own
+        # folder tree (a role names its README relatively) or from a line that also names part of the folder path as a
+        # word — the full path (`"backlog/README.md"`) or assembled (`ROOT / "docs" / "API.md"`). In the
+        # same line: The kit's auto-merge template mentions the branch `backlog` in a comment, and a
+        # release list names the root README further down (DashMyBoard) — that does not read the backlog index.
+        # `readme = "README.md"` in pyproject means the root, not backlog/README.md — and a Go test with a
+        # wiki page "README.md" does not read the backlog index (UnderDoc 2026-11-22: every `dokutool backlog` push ran
+        # the full suite because of it, over 180 s). Case counts: paths on Linux distinguish it too.
         IFS=/ read -r -a teile <<<"$ordner"
         for teil in "${teile[@]}"; do [[ -n "$teil" ]] && muster+=(-e "$teil"); done
         while IFS= read -r l; do
@@ -365,23 +367,23 @@ genannt_von() {  # genannt_von <Name> <ja|nein> <eigener Pfad> [<Ordner> der Dat
         treffer="$gefiltert"
     fi
     while IFS= read -r l; do
-        [[ -z "$l" || "$l" == "$selbst" ]] && continue       # eine Datei, die ihren eigenen Namen nennt, liest sich nicht
-        # Markdown liest nichts. Ein .md als „Leser“ (Verweis in einer Übersetzung, einem Index, einer Rollen-Doku) zählt
-        # nur, wenn seinerseits ein Programm IHN beim Namen nennt — Doctest in der README, Vorlage einer Rolle. Bis
-        # 0.36.0 galt jedes .md außerhalb der Liste als Programm; in zweisprachigen Repos (i18n/README.de.md verlinkt
-        # backlog/README.md) sprang der Schnellweg so nie an (gefunden beim Rollout, 2026-10-21).
+        [[ -z "$l" || "$l" == "$selbst" ]] && continue       # a file that names its own name does not read itself
+        # Markdown reads nothing. A .md as a "reader" (reference in a translation, an index, a role doc) counts
+        # only if a program in turn names IT — doctest in the README, a role's template. Until
+        # 0.36.0 every .md outside the list counted as a program; in bilingual repos (i18n/README.de.md links
+        # backlog/README.md) the fast lane thus never kicked in (found during the rollout, 2026-10-21).
         if [[ "$l" == *.md ]]; then
             [[ "$weiter" == ja ]] || continue
             local wer
-            # Zweite Stufe eng (gefunden beim Rollout 0.36.1, 2026-10-21): Mit dem blossen Namen hiesse
-            # `readme = "README.md"` in pyproject, dass auch backlog/README.md gelesen wird.
+            # Second stage narrow (found during the rollout 0.36.1, 2026-10-21): With the bare name,
+            # `readme = "README.md"` in pyproject would mean that backlog/README.md is read as well.
             local o="${l%/*}"; [[ "$o" == "$l" ]] && o=""
             if [[ -z "$o" ]]; then
                 wer="$(genannt_von "${l##*/}" nein "$l")"; rc=$?
             else
                 wer="$(genannt_von "${l##*/}" nein "$l" "$o")"; rc=$?
             fi
-            if [[ $rc -eq 0 ]]; then echo "$l (genannt von $wer)"; return 0; fi
+            if [[ $rc -eq 0 ]]; then echo "$l (named by $wer)"; return 0; fi
             [[ $rc -eq 2 ]] && return 2
             continue
         fi
@@ -394,51 +396,51 @@ genannt_von() {  # genannt_von <Name> <ja|nein> <eigener Pfad> [<Ordner> der Dat
     return 1
 }
 
-# Führt ein Programm Markdown aus (Doctest über *.md, mktestdocs …)? Nur dann zählt ein Text, der den geänderten nennt,
-# als Leser, sobald ein Programm IHN nennt (zweite Stufe). Ohne diese Signatur wäre jede Seite, die die README verlinkt,
-# „gelesen“ — pyproject nennt die README immer —, und der Schnellweg spränge nie an (gemessen beim Rollout 2026-10-21).
+# Does a program execute Markdown (doctest over *.md, mktestdocs …)? Only then does a text that names the changed one
+# count as a reader, as soon as a program names IT (second stage). Without this signature every page that links the README would be
+# "read" — pyproject always names the README — and the fast lane would never kick in (measured during the rollout 2026-10-21).
 md_laeuft=nein
 git -c core.quotePath=false grep -q -E -e 'doctest-glob|doctest\.testfile|mktestdocs|markdown-docs|pytest-markdown|phmdoctest' \
     -- . ':(exclude)*.md' "${text_leser[@]}" 2>/dev/null; rc=$?
 if [[ $rc -eq 0 ]]; then md_laeuft=ja; elif [[ $rc -gt 1 ]]; then
-    echo "volle Suite: Suche nach ausgeführtem Markdown gescheitert (git grep Exit $rc)"; exit 1
+    echo "volle Suite: search for executed Markdown failed (git grep exit $rc)"; exit 1
 fi
 
 for f in "${dateien[@]}"; do
     if ! erlaubt "$f"; then
-        echo "volle Suite: $f ist kein reiner Text ($woher, ${#dateien[@]} Datei(en))"
+        echo "volle Suite: $f is not plain text ($woher, ${#dateien[@]} file(s))"
         exit 1
     fi
     for m in "${verengt[@]}"; do
         [[ "$f" =~ $m ]]; rc=$?
         if [[ $rc -ne 1 ]]; then
-            echo "volle Suite: $f fällt unter die Verengung $m ($VERENGUNG)"
+            echo "volle Suite: $f falls under the narrowing $m ($VERENGUNG)"
             exit 1
         fi
     done
     if [[ -L "$f" ]] || { [[ -e "$f" ]] && { [[ ! -f "$f" ]] || [[ -x "$f" ]]; }; }; then
-        echo "volle Suite: $f ist keine gewöhnliche Textdatei (Symlink, Verzeichnis oder ausführbar)"
+        echo "volle Suite: $f is not an ordinary text file (symlink, directory or executable)"
         exit 1
     fi
     voll="$(readlink -m -- "$f")"
     for z in "${symlink_ziele[@]}"; do
         if [[ "$z" == "$voll" || "$voll" == "$z"/* ]]; then
-            echo "volle Suite: $f ist über einen Symlink erreichbar ($z)"
+            echo "volle Suite: $f is reachable through a symlink ($z)"
             exit 1
         fi
     done
     o="${f%/*}"; [[ "$o" == "$f" ]] && o=""
     leser="$(genannt_von "${f##*/}" "$md_laeuft" "$f" "$o")"; rc=$?
     if [[ $rc -eq 2 ]]; then
-        echo "volle Suite: Suche nach Lesern von $f gescheitert (git grep)"
+        echo "volle Suite: search for readers of $f failed (git grep)"
         exit 1
     fi
     if [[ -n "$leser" ]]; then
-        echo "volle Suite: $f wird von $leser beim Namen genannt — ein Programm liest es"
+        echo "volle Suite: $f is named by $leser — a program reads it"
         exit 1
     fi
 done
 mehr=""
 [[ ${#dateien[@]} -gt 5 ]] && mehr=" …"
-echo "NUR TEXT — Hygiene statt voller Suite: ${#dateien[@]} Datei(en) in der Erlaubnisliste ($woher): ${dateien[*]:0:5}$mehr"
+echo "NUR TEXT — hygiene instead of the full suite: ${#dateien[@]} file(s) on the allow list ($woher): ${dateien[*]:0:5}$mehr"
 exit 0

@@ -1,32 +1,32 @@
-"""Fallzahl je Prüfung (Stufe 3, M-1) — ein eigenes Modul, damit `hygiene` und `manifest` einander nicht importieren.
+"""Case count per check (stage 3, M-1) — a module of its own, so that `hygiene` and `manifest` do not import each other.
 
-Diese Datei wird von `repokit sync` hierher kopiert — nicht von Hand ändern.
+This file is copied here by `repokit sync` — do not edit by hand.
 
-WARUM (kit 0.92.0): `manifest` holte `mit_fallzahl`/`zaehle_fall` aus `hygiene`, und `hygiene` lud (seit 0.90.0) `manifest`
-in einer Funktion nach — ein Importzyklus, den CodeQL als „Cyclic import“ meldet. Der Zähler hängt von nichts ab; beide
-Module importieren ihn von hier, und es gibt keinen Zyklus mehr (`tests/test_importzyklen.py` prüft es am Kit selbst).
-Der Zähler wird hier definiert und in `hygiene` unter denselben Namen wieder angeboten (dasselbe Objekt, kein Abbild).
+WHY (kit 0.92.0): `manifest` took `mit_fallzahl`/`zaehle_fall` from `hygiene`, and `hygiene` loaded `manifest` (since 0.90.0)
+inside a function — an import cycle that CodeQL reports as "Cyclic import". The counter depends on nothing; both
+modules import it from here, and there is no cycle any more (`tests/test_importzyklen.py` checks it on the kit itself).
+The counter is defined here and offered again in `hygiene` under the same names (the same object, not a copy).
 """
 from __future__ import annotations
 
 import functools
 
-GESEHEN: dict[str, list[int]] = {}       # Prüfung → Fallzahl je Aufruf, in diesem Prozess
-LEER_IST_AUSSAGE: set[str] = set()       # Prüfungen, bei denen „null Fälle" eine WAHRE Aussage ist
-_LAUFEND: list[list] = []                # Stapel [Name, Zähler] der gerade laufenden Prüfungen
+GESEHEN: dict[str, list[int]] = {}       # check → case count per call, in this process
+LEER_IST_AUSSAGE: set[str] = set()       # checks for which "zero cases" is a TRUE statement
+_LAUFEND: list[list] = []                # stack [name, counter] of the checks currently running
 
 
 def zaehle_fall(n: int = 1) -> None:
-    """Der laufenden Prüfung `n` angesehene Fälle gutschreiben (außerhalb einer Prüfung: nichts)."""
+    """Credit `n` examined cases to the running check (outside a check: nothing)."""
     if _LAUFEND:
         _LAUFEND[-1][1] += n
 
 
 def mit_fallzahl(name: str, fn):
-    """Hülle um eine Prüfung: legt je Aufruf die Fallzahl in `GESEHEN` ab.
+    """Wrapper around a check: stores the case count in `GESEHEN` per call.
 
-    Die Rückgabe bleibt unverändert, die Prüfung bleibt also in `assert not …` wie in
-    `r.check(…)` verwendbar. Verschachtelte Prüfungen zählen je für sich.
+    The return value stays unchanged, so the check stays usable in `assert not …` as in
+    `r.check(…)`. Nested checks count each for themselves.
     """
     @functools.wraps(fn)
     def huelle(*args, **kwargs):

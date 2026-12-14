@@ -1,29 +1,29 @@
-"""Backlog-Prüfungen — stdlib-only, offline, ohne Prozessstart.
+"""Backlog checks — stdlib-only, offline, without starting a process.
 
-Der Backlog eines Repos lebt als Markdown mit Frontmatter unter `backlog/` im Repo-Root.
+A repo's backlog lives as Markdown with frontmatter under `backlog/` in the repo root.
 
-**Warum nicht `docs/`:** Dort liegt bei manchen Repos die GitHub-Pages-Site (`docs/` als
-Publish-Verzeichnis). Der Backlog gehoert nicht in die veroeffentlichte Website — und ein
-Test, der ueber den Inhalt von `docs/` wacht, faellt sonst ueber ihn. Aufgefallen beim
-TinySesam-Pilot 2026-07-23.
-Dieses Modul liest ihn und gibt **Listen von Verstößen zurück** — es wirft nicht und
-gibt nichts aus. Genau wie `hygiene.py`: so kann jede Suite ihr eigenes Idiom
-benutzen (`assert not fn()` oder `report.check(...)`).
+**Why not `docs/`:** In some repos that is where the GitHub Pages site sits (`docs/` as the
+publish directory). The backlog does not belong in the published website — and a
+test that watches the content of `docs/` would otherwise trip over it. Noticed in the
+TinySesam pilot 2026-07-23.
+This module reads it and returns **lists of violations** — it does not raise and
+prints nothing. Just like `hygiene.py`: so every suite can use its own idiom
+(`assert not fn()` or `report.check(...)`).
 
-Warum kein YAML-Parser: das Kit ist stdlib-only, damit `scripts/check.sh` ohne Netz
-und ohne Abhängigkeiten läuft. Das Frontmatter-Schema hier ist bewusst so eng, dass
-ein 40-Zeilen-Parser reicht — Schlüssel/Wert und flache Listen, sonst nichts.
+Why no YAML parser: the kit is stdlib-only, so that `scripts/check.sh` runs without network
+and without dependencies. The frontmatter schema here is deliberately so narrow that
+a 40-line parser suffices — key/value and flat lists, nothing else.
 
-Schema (siehe backlog/README-KONVENTION.md im Zielrepo):
+Schema (see backlog/README-KONVENTION.md in the target repo; the status values are literal German tokens):
 
     ---
-    id: T-012                  # Pflicht, eindeutig, Präfix passend zum type
-    type: Task                 # Pflicht: Milestone | Task | Decision | Bug
-    title: Kurzer Satz         # Pflicht
-    status: offen              # Pflicht: offen | in-arbeit | erledigt | verworfen
-    milestone: M2              # bei Task/Bug: auf welchen Meilenstein zahlt es ein
+    id: T-012                  # required, unique, prefix matching the type
+    type: Task                 # required: Milestone | Task | Decision | Bug
+    title: Short sentence      # required
+    status: offen              # required: offen | in-arbeit | erledigt | verworfen
+    milestone: M2              # for Task/Bug: which milestone it contributes to
     blocked_by: [T-011]        # optional
-    superseded_by: ADR-7       # bei verworfenen Decisions Pflicht
+    superseded_by: ADR-7       # required for rejected (verworfen) decisions
     tags: [auth, cookies]
     created: 2026-07-23
     ---
@@ -34,11 +34,11 @@ import os
 import re
 
 
-# Stufe 3 (M-1): Fallzahl je Prüfung. Einzeln per Pfad geladen (so lädt `repokit` selbst
-# `manifest.py`) gibt es kein Paket und damit keine Zählung — dann bleibt alles wie vorher.
+# Stage 3 (M-1): case count per check. Loaded individually by path (that is how `repokit` itself loads
+# `manifest.py`) there is no package and thus no counting — then everything stays as before.
 try:
     from .hygiene import LEER_IST_AUSSAGE, mit_fallzahl, zaehle_fall
-except ImportError:  # pragma: no cover — nur beim Laden ohne Paket
+except ImportError:  # pragma: no cover — only when loading without a package
     LEER_IST_AUSSAGE: set = set()
 
     def mit_fallzahl(name, fn):
@@ -47,8 +47,8 @@ except ImportError:  # pragma: no cover — nur beim Laden ohne Paket
     def zaehle_fall(n=1):
         return None
 
-# `zeilen_wie_grep` statt `splitlines()` — U+2028 verschiebt sonst jede Zeilennummer
-# (Register 2026-09-23). Eine Quelle, nicht zwei Fassungen desselben Schnitts.
+# `zeilen_wie_grep` instead of `splitlines()` — U+2028 would otherwise shift every line number
+# (register 2026-09-23). One source, not two versions of the same split.
 from . import hygiene
 
 BACKLOG_DIR = "backlog"
@@ -63,7 +63,7 @@ _ID = re.compile(r"\A(M|T|ADR|B)-\d{1,4}\Z")
 
 
 def _skalar(wert: str):
-    """'[a, b]' -> ['a','b'] · '"x"' -> 'x' · sonst der getrimmte Text."""
+    """'[a, b]' -> ['a','b'] · '"x"' -> 'x' · otherwise the trimmed text."""
     wert = wert.strip()
     if wert.startswith("[") and wert.endswith("]"):
         inner = wert[1:-1].strip()
@@ -74,7 +74,7 @@ def _skalar(wert: str):
 
 
 def frontmatter(text: str) -> tuple[dict, str]:
-    """-> (felder, rumpf). Ohne Frontmatter: ({}, text)."""
+    """-> (fields, body). Without frontmatter: ({}, text)."""
     m = _FM.match(text)
     if not m:
         return {}, text
@@ -86,9 +86,9 @@ def frontmatter(text: str) -> tuple[dict, str]:
         if not zeile.strip() or zeile.lstrip().startswith("#"):
             continue
         if zeile[:1] in " \t":
-            # Fortsetzung eines umbrochenen Werts (YAML-Dumper brechen bei ~80 Zeichen um):
-            # nur anhängen, wenn der Schlüssel davor schon einen Wert oder einen Blockindikator
-            # hatte. Verschachteltes YAML (leerer Wert + Einrückung) bleibt außen vor.
+            # Continuation of a wrapped value (YAML dumpers wrap at ~80 characters):
+            # only append if the key before already had a value or a block indicator.
+            # Nested YAML (empty value + indentation) stays out.
             if letzter is not None and (roh[letzter] or letzter in block):
                 roh[letzter].append(zeile.strip())
             continue
@@ -116,7 +116,7 @@ def frontmatter(text: str) -> tuple[dict, str]:
 
 
 def lade(root: str = ".") -> list[dict]:
-    """Alle Backlog-Einträge als Dicts (Felder + '_datei' + '_rumpf')."""
+    """All backlog entries as dicts (fields + '_datei' + '_rumpf')."""
     verz = os.path.join(root, BACKLOG_DIR)
     eintraege: list[dict] = []
     if not os.path.isdir(verz):
@@ -135,7 +135,7 @@ def lade(root: str = ".") -> list[dict]:
 
 
 def pruefe_backlog(root: str = ".") -> list[str]:
-    """Alle Strukturprüfungen. Leere Liste = sauber."""
+    """All structure checks. Empty list = clean."""
     eintraege = lade(root)
     zaehle_fall(len(eintraege))
     if not eintraege:
@@ -147,26 +147,26 @@ def pruefe_backlog(root: str = ".") -> list[str]:
         d = e["_datei"]
         for feld in PFLICHT:
             if not e.get(feld):
-                fehler.append(f"{d}: Pflichtfeld '{feld}' fehlt")
+                fehler.append(f"{d}: required field '{feld}' is missing")
         typ, ident, status = e.get("type"), e.get("id"), e.get("status")
 
         if typ and typ not in TYPEN:
-            fehler.append(f"{d}: type '{typ}' unbekannt (erlaubt: {sorted(TYPEN)})")
+            fehler.append(f"{d}: type '{typ}' unknown (allowed: {sorted(TYPEN)})")
         if status and status not in STATUS:
-            fehler.append(f"{d}: status '{status}' unbekannt (erlaubt: {sorted(STATUS)})")
+            fehler.append(f"{d}: status '{status}' unknown (allowed: {sorted(STATUS)})")
         if ident:
             if not _ID.match(str(ident)):
-                fehler.append(f"{d}: id '{ident}' folgt nicht dem Muster M-1 / T-12 / ADR-3 / B-7")
+                fehler.append(f"{d}: id '{ident}' does not follow the pattern M-1 / T-12 / ADR-3 / B-7")
             elif ident in ids:
-                fehler.append(f"{d}: id '{ident}' schon vergeben in {ids[ident]}")
+                fehler.append(f"{d}: id '{ident}' already taken in {ids[ident]}")
             else:
                 ids[ident] = d
             if typ in PRAEFIX and not str(ident).startswith(PRAEFIX[typ] + "-"):
-                fehler.append(f"{d}: id '{ident}' passt nicht zu type '{typ}' "
-                              f"(erwartet Präfix '{PRAEFIX[typ]}-')")
-        # Dateiname trägt die id -> im Verzeichnis sortiert und ohne Öffnen erkennbar
+                fehler.append(f"{d}: id '{ident}' does not fit type '{typ}' "
+                              f"(expected prefix '{PRAEFIX[typ]}-')")
+        # the file name carries the id -> sorted in the directory and recognizable without opening
         if ident and not os.path.basename(d).startswith(str(ident) + "-"):
-            fehler.append(f"{d}: Dateiname sollte mit '{ident}-' beginnen")
+            fehler.append(f"{d}: file name should start with '{ident}-'")
 
     bekannt = set(ids)
     for e in eintraege:
@@ -175,20 +175,20 @@ def pruefe_backlog(root: str = ".") -> list[str]:
             werte = e.get(feld) or []
             for w in ([werte] if isinstance(werte, str) else werte):
                 if w and w not in bekannt:
-                    fehler.append(f"{d}: {feld} verweist auf unbekannte id '{w}'")
-        # Eine verworfene Entscheidung ohne Nachfolger ist eine Sackgasse: der Leser
-        # sieht, dass es nicht mehr gilt, aber nicht, was stattdessen gilt.
+                    fehler.append(f"{d}: {feld} refers to unknown id '{w}'")
+        # A rejected decision without a successor is a dead end: the reader
+        # sees that it no longer applies, but not what applies instead.
         if typ == "Decision" and status == "verworfen" and not e.get("superseded_by"):
-            fehler.append(f"{d}: verworfene Decision braucht 'superseded_by' "
-                          "(sonst weiss niemand, was stattdessen gilt)")
+            fehler.append(f"{d}: rejected Decision needs 'superseded_by' "
+                          "(otherwise nobody knows what applies instead)")
         if typ in ("Task", "Bug") and not e.get("milestone"):
-            fehler.append(f"{d}: {typ} ohne 'milestone' — auf welchen Meilenstein zahlt es ein?")
+            fehler.append(f"{d}: {typ} without 'milestone' — which milestone does it contribute to?")
 
     return fehler
 
 
 def pruefe_keine_zyklen(root: str = ".") -> list[str]:
-    """`blocked_by` darf keinen Kreis bilden — sonst ist nichts mehr startbar."""
+    """`blocked_by` must not form a cycle — otherwise nothing can be started any more."""
     eintraege = lade(root)
     zaehle_fall(len(eintraege))
     kanten = {}
@@ -200,7 +200,7 @@ def pruefe_keine_zyklen(root: str = ".") -> list[str]:
     def lauf(knoten, pfad):
         if knoten in pfad:
             kreis = " -> ".join(pfad[pfad.index(knoten):] + [knoten])
-            fehler.append(f"blocked_by bildet einen Kreis: {kreis}")
+            fehler.append(f"blocked_by forms a cycle: {kreis}")
             return
         if knoten in gesehen:
             return
@@ -214,7 +214,7 @@ def pruefe_keine_zyklen(root: str = ".") -> list[str]:
 
 
 def offene_gegen_erledigten_milestone(root: str = ".") -> list[str]:
-    """Ein Meilenstein gilt als erledigt, seine Aufgaben aber nicht — einer von beiden lügt."""
+    """A milestone counts as done, but its tasks do not — one of the two lies."""
     eintraege = lade(root)
     ms_status = {e["id"]: e.get("status") for e in eintraege if e.get("type") == "Milestone" and e.get("id")}
     fehler = []
@@ -222,59 +222,59 @@ def offene_gegen_erledigten_milestone(root: str = ".") -> list[str]:
         if e.get("type") in ("Task", "Bug") and e.get("status") in ("offen", "in-arbeit"):
             m = e.get("milestone")
             if m and ms_status.get(m) == "erledigt":
-                fehler.append(f"{e['_datei']}: {e.get('status')}, aber Meilenstein {m} steht auf 'erledigt'")
+                fehler.append(f"{e['_datei']}: {e.get('status')}, but milestone {m} is set to 'erledigt'")
     return fehler
 
 
 def pruefe_backlog_vorhanden(root: str = ".") -> list[str]:
-    """Gibt es das `backlog/`-Verzeichnis ueberhaupt?
+    """Is there a `backlog/` directory at all?
 
-    WARUM (2026-09-23, gemeldet aus einem Kundenrepo, gemessen an drei Stellen):
-    `lade()` gibt bei fehlendem Verzeichnis eine leere Liste zurueck, und alle Pruefungen
-    darauf melden folgerichtig **nichts**. Der Aufrufer sieht einen gruenen Haken fuer eine
-    Pruefung, die kein einziges Element angesehen hat.
+    WHY (2026-09-23, reported from a customer repo, measured in three places):
+    `lade()` returns an empty list when the directory is missing, and all checks
+    on it consequently report **nothing**. The caller sees a green tick for a
+    check that did not look at a single element.
 
-    In repokit selbst stand dieser gruene Haken acht Freigaben lang: `scripts/check.sh` rief
-    `alle_pruefungen(".")`, und ein `backlog/` gab es hier gar nicht.
+    In repokit itself this green tick stood for eight releases: `scripts/check.sh` called
+    `alle_pruefungen(".")`, and there was no `backlog/` here at all.
 
-        *Eine Pruefung, die null Faelle gesehen hat, ist rot — nicht gruen.*
+        *A check that has seen zero cases is red — not green.*
 
-    Dieselbe Regel wie beim Sperr-Test in ci-infra und beim Rueckstands-Check seit 0.20.1:
-    „nichts messbar" ist nicht „alles in Ordnung". Sie fehlte dort, wo eine Pruefung ueber
-    eine LEERE MENGE laeuft — und eine leere Menge ist immer fehlerfrei.
+    The same rule as the lock test in ci-infra and the residue check since 0.20.1:
+    "nothing measurable" is not "all in order". It was missing where a check runs over
+    an EMPTY SET — and an empty set is always free of errors.
 
-    ⚠️ FEHLEND ist nicht LEER. Ein Verzeichnis ohne Eintraege ist in Ordnung (frisches Repo,
-    alles abgearbeitet) — dafuer gibt es `test_leerer_backlog_ist_sauber`. Gemeldet wird nur
-    das FEHLEN: `repokit sync` liefert `backlog/README-KONVENTION.md` aus, also hat jedes
-    gesyncte Repo das Verzeichnis. Fehlt es, hat jemand es entfernt oder nie gesynct.
+    ⚠️ MISSING is not EMPTY. A directory without entries is fine (fresh repo,
+    everything worked off) — `test_leerer_backlog_ist_sauber` covers that. Only the
+    MISSING is reported: `repokit sync` ships `backlog/README-KONVENTION.md`, so every
+    synced repo has the directory. If it is missing, someone removed it or never synced.
     """
     verz = os.path.join(root, BACKLOG_DIR)
     zaehle_fall()
     if os.path.isdir(verz):
         return []
-    return [f"{BACKLOG_DIR}/ fehlt — jede Backlog-Pruefung laeuft damit ueber eine leere "
-            f"Menge und meldet folgerichtig nichts. Das ist ein gruener Haken fuer eine "
-            f"Pruefung, die kein Element angesehen hat. `repokit sync` legt das Verzeichnis "
-            f"samt Konvention an; wer es bewusst nicht will, ruft die Backlog-Pruefungen nicht."]
+    return [f"{BACKLOG_DIR}/ is missing — every backlog check then runs over an empty "
+            f"set and consequently reports nothing. That is a green tick for a "
+            f"check that looked at no element. `repokit sync` creates the directory "
+            f"with the convention; whoever deliberately does not want it does not call the backlog checks."]
 
 
 def alle_pruefungen(root: str = ".") -> list[str]:
     fehlt = pruefe_backlog_vorhanden(root)
     if fehlt:
-        # Ohne Verzeichnis sind die drei folgenden Pruefungen per Konstruktion still —
-        # sie hier trotzdem zu rufen erzeugte nur den Eindruck, es sei etwas geprueft worden.
+        # Without the directory the three following checks are silent by construction —
+        # calling them anyway would only create the impression that something was checked.
         return fehlt
     return (pruefe_backlog(root)
             + pruefe_keine_zyklen(root)
             + offene_gegen_erledigten_milestone(root))
 
 
-# Ein LEERES backlog/ ist eine wahre Aussage („keine offenen Punkte"), kein Nichtsehen — die
-# Entscheidung aus T-1, belegt durch `test_leerer_backlog_ist_sauber`. Ein FEHLENDES meldet
-# `pruefe_backlog_vorhanden` selbst.
+# An EMPTY backlog/ is a true statement ("no open items"), not a not-seeing — the
+# decision from T-1, proven by `test_leerer_backlog_ist_sauber`. A MISSING one is reported by
+# `pruefe_backlog_vorhanden` itself.
 LEER_IST_AUSSAGE.update({"backlog.pruefe_backlog", "backlog.pruefe_keine_zyklen"})
 
-# Jede Prüfung dieses Moduls zählt ihre Fälle (M-1, Stufe 3) — Auswertung: hygiene.pruefe_etwas_gesehen.
+# Every check of this module counts its cases (M-1, stage 3) — evaluation: hygiene.pruefe_etwas_gesehen.
 pruefe_backlog = mit_fallzahl("backlog.pruefe_backlog", pruefe_backlog)
 pruefe_keine_zyklen = mit_fallzahl("backlog.pruefe_keine_zyklen", pruefe_keine_zyklen)
 pruefe_backlog_vorhanden = mit_fallzahl("backlog.pruefe_backlog_vorhanden", pruefe_backlog_vorhanden)

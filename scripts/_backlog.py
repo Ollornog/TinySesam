@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""backlog — Übersicht über den Repo-Backlog erzeugen und prüfen. stdlib-only.
+"""backlog — generate and check the overview of the repo backlog. stdlib-only.
 
-    python3 scripts/_backlog.py index    backlog/README.md neu erzeugen
-    python3 scripts/_backlog.py check    Strukturprüfung (Exit 1 bei Verstößen)
-    python3 scripts/_backlog.py list     offene Punkte, nach Meilenstein
+    python3 scripts/_backlog.py index    regenerate backlog/README.md
+    python3 scripts/_backlog.py check    structure check (exit 1 on violations)
+    python3 scripts/_backlog.py list     open items, by milestone
     python3 scripts/_backlog.py list --alle --type Decision
 
-Die Prüflogik liegt in `tests/_kit/backlog.py` — dieselbe Datei, die auch die
-Testsuite benutzt. Hier ist nur die Bedienoberfläche.
+The check logic lives in `tests/_kit/backlog.py` — the same file the
+test suite uses. Here is only the user interface.
+
+NOTE: The generated text of `backlog/README.md` (`index`) stays German on purpose: the repos' tests compare their
+committed index with it (`index --dry-run`), so changing the text means regenerating the index in every repo.
 """
 from __future__ import annotations
 
@@ -32,11 +35,11 @@ def cmd_check(args) -> int:
     fehler = bl.alle_pruefungen(args.root)
     if not fehler:
         n = len(bl.lade(args.root))
-        print(f"Backlog sauber ({n} Einträge).")
+        print(f"Backlog clean ({n} entries).")
         return 0
     for f in fehler:
         print(f"✗ {f}")
-    print(f"\n{len(fehler)} Verstoß/Verstöße.")
+    print(f"\n{len(fehler)} violation(s).")
     return 1
 
 
@@ -47,7 +50,7 @@ def cmd_list(args) -> int:
     if not args.alle:
         eintraege = [e for e in eintraege if e.get("status") in OFFEN]
     if not eintraege:
-        print("nichts gefunden.")
+        print("nothing found.")
         return 0
     nach_ms: dict[str, list[dict]] = {}
     for e in eintraege:
@@ -58,28 +61,28 @@ def cmd_list(args) -> int:
             s = SYMBOL.get(str(e.get("status")), "?")
             blk = e.get("blocked_by") or []
             blk = [blk] if isinstance(blk, str) else blk
-            hint = f"  (wartet auf {', '.join(blk)})" if blk else ""
+            hint = f"  (waiting for {', '.join(blk)})" if blk else ""
             print(f"   {s} {e.get('id'):<7} {e.get('title')}{hint}")
-    print(f"\n{len(eintraege)} Einträge.")
+    print(f"\n{len(eintraege)} entries.")
     return 0
 
 
 def cmd_index(args) -> int:
     eintraege = sorted(bl.lade(args.root), key=_sortier)
     if not eintraege:
-        print("kein Backlog gefunden — nichts zu tun.")
+        print("no backlog found — nothing to do.")
         return 0
 
     ms = [e for e in eintraege if e.get("type") == "Milestone"]
     zeilen = [
         "# Backlog",
         "",
-        # Klammern sind PFLICHT, nicht Geschmack: ohne sie liest CodeQL die beiden
-        # Zeilen als zwei Listeneinträge mit vergessenem Komma
-        # (py/implicit-string-concatenation-in-list) und haengt jedem PR einen
-        # Review-Thread an. In TinySesam #53 war der Alert schon behoben — und kam
-        # mit dem naechsten `repokit sync` zurueck, weil das Kit die alte Fassung
-        # ueberschrieb. Ein Fix, der nur im Zielrepo lebt, haelt einen Sync nicht aus.
+        # Parentheses are REQUIRED, not taste: without them CodeQL reads the two
+        # lines as two list entries with a forgotten comma
+        # (py/implicit-string-concatenation-in-list) and attaches a
+        # review thread to every PR. In TinySesam #53 the alert had already been fixed — and came
+        # back with the next `repokit sync`, because the kit overwrote it with the old
+        # version. A fix that lives only in the target repo does not survive a sync.
         ("<!-- GENERIERT von scripts/_backlog.py — nicht von Hand pflegen. Neu bauen: "
          "`python3 scripts/_backlog.py index` -->"),
         "",
@@ -112,33 +115,33 @@ def cmd_index(args) -> int:
         with open(ziel, encoding="utf-8") as fh:
             alt = fh.read()
     if alt == inhalt:
-        print("Index ist aktuell.")
+        print("Index is up to date.")
         return 0
     if args.dry_run:
-        print("Index würde sich ändern.")
+        print("Index would change.")
         return 1
     with open(ziel, "w", encoding="utf-8") as fh:
         fh.write(inhalt)
-    print(f"geschrieben: {os.path.relpath(ziel, args.root)}")
+    print(f"written: {os.path.relpath(ziel, args.root)}")
     return 0
 
 
 def main() -> int:
     p = argparse.ArgumentParser(prog="backlog", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--root", default=".", help="Repo-Wurzel (default: .)")
+    p.add_argument("--root", default=".", help="repo root (default: .)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("check", help="Strukturprüfung")
+    s = sub.add_parser("check", help="structure check")
     s.set_defaults(func=cmd_check)
 
-    s = sub.add_parser("list", help="Einträge auflisten")
-    s.add_argument("--alle", action="store_true", help="auch erledigte/verworfene")
+    s = sub.add_parser("list", help="list entries")
+    s.add_argument("--alle", action="store_true", help="also completed/rejected ones")
     s.add_argument("--type", choices=sorted(bl.TYPEN))
     s.set_defaults(func=cmd_list)
 
-    s = sub.add_parser("index", help="backlog/README.md erzeugen")
-    s.add_argument("--dry-run", action="store_true", help="Exit 1, wenn er sich ändern würde")
+    s = sub.add_parser("index", help="generate backlog/README.md")
+    s.add_argument("--dry-run", action="store_true", help="exit 1 if it would change")
     s.set_defaults(func=cmd_index)
 
     args = p.parse_args()

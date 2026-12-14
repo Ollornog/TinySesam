@@ -1,62 +1,62 @@
-# Backlog — Konvention
+# Backlog — Convention
 
-Der Backlog dieses Repos ist **Markdown im Repo**, keine externe Liste. Eine Datei je Vorgang,
-Frontmatter für die Struktur, Rumpf für die Begründung.
+This repo's backlog is **Markdown in the repo**, not an external list. One file per item,
+frontmatter for the structure, body for the rationale.
 
-## Warum hier und nicht in GitHub Issues
+## Why here and not in GitHub Issues
 
-**Issues sind der Posteingang, dieser Ordner ist die Wahrheit.** Jeder darf ein Issue öffnen —
-Bugreports, Wünsche, Fragen. Was davon angenommen wird, bekommt hier einen Eintrag. Gründe:
+**Issues are the inbox, this folder is the truth.** Anyone may open an issue —
+bug reports, wishes, questions. Whatever is accepted gets an entry here. Reasons:
 
-- **Der Eintrag wandert im selben Commit wie der Code.** Ein Task schließt sich im PR, der ihn
-  erledigt — im Diff sichtbar, nicht in einem separaten Board.
-- **Die Hygiene-Prüfung greift.** `scripts/check.sh` liest den Backlog wie jede andere Datei mit;
-  eine interne Adresse fällt sofort auf. In einem Issue fängt sie niemand — nie.
-- **Offline und ohne Token.** Kein API-Zugriff nötig, um zu wissen, was ansteht.
-- **Versioniert.** Warum eine Entscheidung fiel, steht neben dem Code, den sie erklärt.
+- **The entry travels in the same commit as the code.** A task closes in the PR that
+  completes it — visible in the diff, not on a separate board.
+- **The hygiene check applies.** `scripts/check.sh` reads the backlog like any other file;
+  an internal address is caught immediately. In an issue nobody catches it — ever.
+- **Offline and without a token.** No API access needed to know what is pending.
+- **Versioned.** Why a decision was made sits next to the code it explains.
 
 ## Frontmatter
 
 ```yaml
 ---
-id: T-12                 # Pflicht. M-/T-/ADR-/B- + Zahl, eindeutig, = Dateiname-Präfix
-type: Task               # Pflicht: Milestone | Task | Decision | Bug
-title: Kurzer Satz       # Pflicht
-status: offen            # Pflicht: offen | in-arbeit | erledigt | verworfen
-milestone: M-1           # Pflicht bei Task und Bug
+id: T-12                 # Required. M-/T-/ADR-/B- + number, unique, = file name prefix
+type: Task               # Required: Milestone | Task | Decision | Bug
+title: Short sentence     # Required
+status: offen            # Required: offen | in-arbeit | erledigt | verworfen (literal German values)
+milestone: M-1           # Required for Task and Bug
 blocked_by: [T-11]       # optional
-superseded_by: ADR-7     # Pflicht bei verworfenen Decisions
+superseded_by: ADR-7     # Required for rejected (verworfen) Decisions
 tags: [auth, cookies]
 created: 2026-07-23
 ---
 ```
 
-Enthält ein Wert einen Doppelpunkt, gehört er in Anführungszeichen.
+If a value contains a colon, it must be quoted.
 
-## Die vier Typen
+## The four types
 
-| Typ | wofür | Rumpf enthält |
+| Type | Purpose | Body contains |
 |---|---|---|
-| **Milestone** | eine Reihe von Aufgaben mit gemeinsamem Ziel | Was ist wahr, wenn er fertig ist |
-| **Task** | eine Arbeitseinheit | Was zu tun ist, woran man Fertigsein erkennt |
-| **Decision** | Architekturentscheidung (ADR) | Kontext · Optionen · Wahl · Konsequenzen |
-| **Bug** | reproduzierbarer Defekt | Repro-Schritte, erwartetes vs. tatsächliches Verhalten |
+| **Milestone** | a series of tasks with a common goal | What is true when it is done |
+| **Task** | one unit of work | What to do, how to tell it is done |
+| **Decision** | architecture decision (ADR) | Context · Options · Choice · Consequences |
+| **Bug** | reproducible defect | Repro steps, expected vs. actual behavior |
 
-## Entscheidungen werden nicht gelöscht
+## Decisions are never deleted
 
-Ändert sich eine Entscheidung, bekommt die alte `status: verworfen` **und** `superseded_by`.
-Sie bleibt lesbar. Wer später fragt „warum eigentlich nicht X?", findet die Antwort statt sie
-neu zu erarbeiten — und sieht, dass sie überholt ist. Ein Wächter erzwingt den Verweis: eine
-verworfene Entscheidung ohne Nachfolger ist eine Sackgasse.
+When a decision changes, the old one gets `status: verworfen` **and** `superseded_by`.
+It stays readable. Whoever later asks "why not X, actually?" finds the answer instead of
+working it out again — and sees that it is outdated. A guard enforces the reference: a
+rejected decision without a successor is a dead end.
 
-## Bedienung
+## Usage
 
 ```bash
-python3 scripts/_backlog.py list            # offene Punkte nach Meilenstein
-python3 scripts/_backlog.py list --alle     # auch erledigte
+python3 scripts/_backlog.py list            # open items by milestone
+python3 scripts/_backlog.py list --alle     # including completed ones
 python3 scripts/_backlog.py list --type Decision
-python3 scripts/_backlog.py check           # Strukturprüfung (läuft auch in der Suite)
-python3 scripts/_backlog.py index           # README.md neu erzeugen
+python3 scripts/_backlog.py check           # structure check (also runs in the suite)
+python3 scripts/_backlog.py index           # regenerate README.md
 ```
 
-`README.md` ist **generiert** — nie von Hand pflegen.
+`README.md` is **generated** — never maintain it by hand.
