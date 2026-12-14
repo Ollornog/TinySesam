@@ -18,7 +18,7 @@
 # the one in go.mod are bumped by two Dependabot entries; `caddy version` in the image is always the go.mod one.
 
 # Compiled on the build machine for the target platform (pure Go, no cgo) — no emulation for arm64.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 # Space-separated module paths (optionally `@version`), e.g. a DNS provider. Empty = the published image.
