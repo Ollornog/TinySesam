@@ -1,71 +1,71 @@
 #!/usr/bin/env python3
-"""Release-Automatik eigener Abbilder — Patch-Release nach einem Dependabot-Merge und Pin-PR im Ziel-Repo.
+"""Release automation for own images — patch release after a Dependabot merge and pin PR in the target repo.
 
-Diese Datei wird von `repokit sync` hierher kopiert — nicht von Hand ändern.
+This file is copied here by `repokit sync` — do not edit by hand.
 
-WARUM (PO 2026-11-15, „ja, für alle“): Ein Dependabot-Merge, der das Abbild einer App ändert (Basisabbild, Sperrliste,
-go.mod), landete auf `main`, aber niemand schnitt ein Release, und der Pin im Ziel-Repo (Compose der Flotte) wartete auf
-Hand. Sicherheitsfixes erreichten den Betrieb so nie von selbst. Die Kette:
+WHY (PO 2026-11-15, "yes, for all"): A Dependabot merge that changes an app's image (base image, lock list,
+go.mod) landed on `main`, but nobody cut a release, and the pin in the target repo (the fleet's compose) waited for
+manual work. Security fixes thus never reached operation on their own. The chain:
 
-    Dependabot-Merge (Auto-Merge sieht: Pfade des Abbilds berührt)
-      → release.yml per workflow_dispatch, `automatik=vorbereiten`: dieses Skript hebt die Patch-Version und den
-        CHANGELOG und öffnet mit dem App-Token den PR `release/v<version>`
-      → Pflicht-Checks grün → Auto-Merge (Autor die App, nur die Dateien aus `RELEASE_DATEIEN`)
-      → release.yml per workflow_dispatch, `automatik=taggen`: dieses Skript prüft den Stand und setzt den Tag
-      → Tag-Lauf von release.yml baut das Abbild, danach `fc-pin`: Pin-PR `pin/<repo>` im Ziel-Repo (EINER je Quell-Repo,
-        fortgeschrieben; mit PIN_ANHAENGE `pin/<repo>-<tag>`, ältere werden geschlossen — seit 0.58.0). Right of way
+    Dependabot merge (auto-merge sees: paths of the image touched)
+      → release.yml per workflow_dispatch, `automatik=vorbereiten`: this script bumps the patch version and the
+        CHANGELOG and opens the PR `release/v<version>` with the app token
+      → required checks green → auto-merge (author is the app, only the files from `RELEASE_DATEIEN`)
+      → release.yml per workflow_dispatch, `automatik=taggen`: this script checks the state and sets the tag
+      → the tag run of release.yml builds the image, then `fc-pin`: pin PR `pin/<repo>` in the target repo (ONE per source repo,
+        carried forward; with PIN_ANHAENGE `pin/<repo>-<tag>`, older ones are closed — since 0.58.0). Right of way
         (since 0.95.0): a pin PR whose CI may still run is not superseded; the new state is stacked on it as
         `pin/<repo>-<tag>` and merges after it (see `vortritt_waehlen`).
-      → dort Startprobe und Auto-Merge (nur Pin-Zeilen), danach der Converge der Flotte.
+      → there startup probe and auto-merge (pin lines only), then the fleet's converge.
 
-Warum ein Release-PR statt eines direkten Commits: Öffentliche Repos verlangen Pflicht-Checks auf `main`; ein direkter
-Push der Versionsänderung wäre abgewiesen. Der PR nimmt dieselben Checks ab wie jeder andere.
+Why a release PR instead of a direct commit: Public repos require required checks on `main`; a direct
+push of the version change would be rejected. The PR passes the same checks as any other.
 
-Konfiguration je Repo: `.github/release-automatik.json`
+Configuration per repo: `.github/release-automatik.json` (the keys are literal German tokens)
 
     {
-      "schema": "semver" | "datum",            # v1.2.3 → v1.2.4 | vJJJJ.MM.TT (Europe/Berlin), am selben Tag .1, .2 …
-      "versionsdateien": [{"datei": "pyproject.toml", "muster": "^version = \\"(?P<v>[^\\"]+)\\"$"}],   # nur semver;
-                                               # "alle": true = jeder Treffer (mind. einer, alle gleich) wird gehoben
+      "schema": "semver" | "datum",            # v1.2.3 → v1.2.4 | vYYYY.MM.DD (Europe/Berlin), same day .1, .2 …
+      "versionsdateien": [{"datei": "pyproject.toml", "muster": "^version = \\"(?P<v>[^\\"]+)\\"$"}],   # semver only;
+                                               # "alle": true = every match (at least one, all equal) is bumped
       "changelog": {"datei": "CHANGELOG.md", "form": "keepachangelog" | "datum", "sprache": "de" | "en",
-                    "kopf": "## [{version}] - {datum}",   # kopf optional, Vorgaben siehe KOPF
-                    "erlaubt": ["Fixed", "Security", "Dependencies"]} | null,   # erlaubt optional, siehe unten
-      "versionsbefehl": ["scripts/_release.py", "{version}"],   # optional: eigenes Werkzeug des Repos setzt die Version
-      "pruefbefehl": ["scripts/_release.py", "--check"],        # optional: vor dem Tag, rc != 0 → kein Tag
-      "abbilder": ["<registry>/<owner>/<name>"],  # was der Tag-Lauf veröffentlicht; fc-pin hebt genau diese Pins
-      "dockerfiles": {"<registry>/<owner>/<name>": "app/Dockerfile"}   # optional (0.64.0): Dockerfile je Abbild
+                    "kopf": "## [{version}] - {datum}",   # kopf optional, defaults see KOPF
+                    "erlaubt": ["Fixed", "Security", "Dependencies"]} | null,   # erlaubt optional, see below
+      "versionsbefehl": ["scripts/_release.py", "{version}"],   # optional: the repo's own tool sets the version
+      "pruefbefehl": ["scripts/_release.py", "--check"],        # optional: before the tag, rc != 0 → no tag
+      "abbilder": ["<registry>/<owner>/<name>"],  # what the tag run publishes; fc-pin bumps exactly these pins
+      "dockerfiles": {"<registry>/<owner>/<name>": "app/Dockerfile"}   # optional (0.64.0): Dockerfile per image
     }
 
-Schutz vor falschen Patch-Releases (seit 0.55.0): `vorbereiten` schneidet nur einen Patch. Steht unter [Unreleased] aber
-Neues (`### Added`, `### Changed` …) oder Listeneinträge ohne Kategorie, verweigert es (seit 0.65.0 als grüner Halt, rc 0 mit Meldung samt Job-Summary; bis 0.64 rc 1): Das ist ein
-Minor und gehört einem Menschen. Erlaubt sind die Kategorien aus `changelog.erlaubt` (Namen ohne Beachtung der
-Groß-/Kleinschreibung; ein Zusatz nach ` — ` an der Überschrift zählt nicht); Vorgabe je Sprache: en Fixed, Security,
-Dependencies · de Behoben, Sicherheit, Abhängigkeiten. `["*"]` schaltet die Prüfung ab. Gilt für `keepachangelog`.
-Eine Zusammenfassung ohne Kategorie (Fließtext vor der ersten `###`-Überschrift, seit 0.93.0) ist erlaubt und wandert
-in den Release-Abschnitt.
+Protection against wrong patch releases (since 0.55.0): `vorbereiten` cuts only a patch. If [Unreleased] holds
+something new (`### Added`, `### Changed` …) or list entries without a category, it refuses (since 0.65.0 as a green halt, rc 0 with a message plus job summary; until 0.64 rc 1): that is a
+minor and belongs to a human. The categories from `changelog.erlaubt` are allowed (names compared case-insensitively;
+a suffix after ` — ` on the heading does not count); default per language: en Fixed, Security,
+Dependencies · de Behoben, Sicherheit, Abhängigkeiten. `["*"]` switches the check off. Applies to `keepachangelog`.
+A summary without a category (running text before the first `###` heading, since 0.93.0) is allowed and moves
+into the release section.
 
-Minor und Major (seit 0.80.0): `vorbereiten --stufe minor|major --version X.Y.Z` schneidet sie über denselben Weg (PR der App
-→ Auto-Merge → `taggen`), nur semver und nur mit ausdrücklicher Freigabe: `--version` muss genau die berechnete Version
-sein (X.Y+1.0 bzw. X+1.0.0 auf den letzten Tag), und der Auslöser (GITHUB_ACTOR) ist kein Bot. Die Prüfung der Kategorien
-unter [Unreleased] entfällt (ein Mensch hat entschieden); der Inhalt wandert unter die neue Version. Die Eingaben `stufe` und
-`version` reicht `release.yml` des Repos durch; die Automatik selbst ruft nie mit Stufe, Patch bleibt vollautomatisch.
+Minor and major (since 0.80.0): `vorbereiten --stufe minor|major --version X.Y.Z` cuts them the same way (PR from the app
+→ auto-merge → `taggen`), semver only and only with explicit approval: `--version` must be exactly the computed version
+(X.Y+1.0 or X+1.0.0 from the last tag), and the trigger (GITHUB_ACTOR) is not a bot. The category check
+under [Unreleased] is dropped (a human decided); the content moves under the new version. The inputs `stufe` and
+`version` are passed through by the repo's `release.yml`; the automation itself never calls with a level, patch stays fully automatic.
 
-Aufrufe (GH_TOKEN = App-Token; GITHUB_REPOSITORY wie in Actions):
+Calls (GH_TOKEN = app token; GITHUB_REPOSITORY as in Actions):
 
-    _release_automatik.py vorbereiten                       # Version + CHANGELOG, PR release/v<version>
-    _release_automatik.py vorbereiten --stufe minor|major --version X.Y.Z   # Minor/Major, nur mit ausdrücklicher Freigabe
-    _release_automatik.py taggen --version X                # Stand von main prüfen, Tag v<X> setzen
-    _release_automatik.py fc-pin --tag vX --ziel OWNER/REPO # Digests auflösen, Pin-PR im Ziel-Repo
-    _release_automatik.py naechste                          # nur ausgeben, was `vorbereiten` schneiden würde
+    _release_automatik.py vorbereiten                       # version + CHANGELOG, PR release/v<version>
+    _release_automatik.py vorbereiten --stufe minor|major --version X.Y.Z   # minor/major, only with explicit approval
+    _release_automatik.py taggen --version X                # check the state of main, set tag v<X>
+    _release_automatik.py fc-pin --tag vX --ziel OWNER/REPO # resolve digests, pin PR in the target repo
+    _release_automatik.py naechste                          # only print what `vorbereiten` would cut
     _release_automatik.py neubau                            # weekly rebuild check (kit 0.64.0), see below
 
-Release-Anhänge im Pin-PR (seit 0.48.0, PO 2026-11-15): Liefert ein Release neben dem Abbild Dateien, die das Ziel-Repo
-neben der Compose hält (paperlaiss: Skripte und Knöpfe samt SHA256SUMS), nimmt `fc-pin` sie mit, wenn die Repo-Variable
-`PIN_ANHAENGE` (Umgebung des Tag-Laufs) sie nennt — Leerzeichen-getrennt `<ordner>:<datei>` oder `<ordner>:*` (alle
-Dateien der SHA256SUMS und sie selbst). Der Ordner muss im Ziel schon bestehen. `fc-pin` lädt SHA256SUMS und Anhänge vom
-Release des Tags, prüft jeden Hash und schreibt nur, was sich unterscheidet (Dateimodus bleibt). Der Auto-Merge des
-Ziels (`PIN_ANHAENGE` im Block je Repo) prüft dasselbe gegen das Release. Ohne die Variable bleibt alles wie vorher.
-Gelesen wird das Release mit `QUELLE_TOKEN` (Workflow-Token des App-Repos), sonst mit GH_TOKEN.
+Release attachments in the pin PR (since 0.48.0, PO 2026-11-15): If a release delivers, besides the image, files the target repo
+keeps next to the compose (paperlaiss: scripts and buttons with SHA256SUMS), `fc-pin` takes them along if the repo variable
+`PIN_ANHAENGE` (environment of the tag run) names them — space-separated `<folder>:<file>` or `<folder>:*` (all
+files of the SHA256SUMS and itself). The folder must already exist in the target. `fc-pin` loads SHA256SUMS and attachments from the
+release of the tag, checks every hash and writes only what differs (file mode stays). The target's auto-merge
+(`PIN_ANHAENGE` in the per-repo block) checks the same against the release. Without the variable everything stays as before.
+The release is read with `QUELLE_TOKEN` (workflow token of the app repo), otherwise with GH_TOKEN.
 
 Weekly rebuild (kit 0.64.0, PO 2026-11-23): the dependabot auto-merge workflow (template) runs `neubau` once a week on a
 clone of the default branch, read-only. Reasons for a patch release, per image in `abbilder`, against the image of the
@@ -75,9 +75,9 @@ are no prefix of the released image's layers — the base tag moved, or a base b
 With a reason it writes `reason=…` to GITHUB_OUTPUT and the workflow dispatches `vorbereiten`; without one nothing
 happens. The Dockerfile: `dockerfiles` in the config (image → path), else `Dockerfile` in the root, else the only one.
 
-stdlib-only. Nach außen nur `git`, `gh` und `docker buildx imagetools inspect` (fc-pin); `neubau` liest Abbilder nur über
-grype (Funde und Schichten aus seinem JSON) und holt grype per `gh release download` — kein Docker-Daemon, kein
-Registry-Name in dieser Datei.
+stdlib-only. Externally only `git`, `gh` and `docker buildx imagetools inspect` (fc-pin); `neubau` reads images only via
+grype (findings and layers from its JSON) and fetches grype via `gh release download` — no Docker daemon, no
+registry name in this file.
 """
 from __future__ import annotations
 
@@ -94,17 +94,17 @@ import sys
 import tempfile
 
 KONFIG = ".github/release-automatik.json"
-# Login des App-Bots, der die PRs öffnet. Der Auto-Merge prüft genau ihn (Vorlage, APP_LOGIN).
+# Login of the app bot that opens the PRs. The auto-merge checks exactly it (template, APP_LOGIN).
 APP_LOGIN = "ollornog-auto-merge[bot]"
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 DATUM = re.compile(r"^(20\d\d)\.([01]\d)\.([0-3]\d)(?:\.(\d+))?$")
 UNVEROEFFENTLICHT = re.compile(r"^## \[(Unreleased|Unveröffentlicht)\][ \t]*$", re.M)
-# Pin-Zeile einer Compose: `image: <abbild>:<tag>@sha256:<64 hex>` — nur so gepinnte Abbilder hebt fc-pin.
+# Pin line of a compose: `image: <abbild>:<tag>@sha256:<64 hex>` — only images pinned this way are bumped by fc-pin.
 PIN = r"^(?P<vor>\s*image:\s*)(?P<abbild>{abbild}):(?P<tag>[A-Za-z0-9._-]+)@(?P<digest>sha256:[0-9a-f]{{64}})(?P<nach>\s*(?:#.*)?)$"
 
 
 class Fehler(Exception):
-    """Ein Zustand, in dem die Automatik nichts tun darf (Meldung für Menschen, Lauf rot)."""
+    """A state in which the automation must not act (message for humans, run red)."""
 
 
 class Halt(Fehler):
@@ -116,38 +116,38 @@ class Halt(Fehler):
     """
 
 
-# ── reine Funktionen (getestet in repokit tests/test_release_automatik.py) ────────────────────────────────────────────────────
+# ── pure functions (tested in repokit tests/test_release_automatik.py) ────────────────────────────────────────────────────
 
 def lade_konfig(root: str) -> dict:
     try:
         with open(os.path.join(root, KONFIG), encoding="utf-8") as fh:
             k = json.load(fh)
     except OSError as e:
-        raise Fehler(f"{KONFIG} fehlt — ohne sie gibt es keine Release-Automatik") from e
+        raise Fehler(f"{KONFIG} is missing — without it there is no release automation") from e
     if k.get("schema") not in ("semver", "datum"):
-        raise Fehler(f"{KONFIG}: schema muss semver oder datum sein")
+        raise Fehler(f"{KONFIG}: schema must be semver or datum")
     if k["schema"] == "semver" and not k.get("versionsdateien"):
-        raise Fehler(f"{KONFIG}: semver braucht versionsdateien")
+        raise Fehler(f"{KONFIG}: semver needs versionsdateien")
     for a in k.get("abbilder") or []:
         if not re.fullmatch(r"[a-z0-9.-]+/[a-z0-9._-]+/[a-z0-9._/-]+", a):
-            raise Fehler(f"{KONFIG}: Abbild {a!r} nicht in der Form registry/owner/name")
+            raise Fehler(f"{KONFIG}: image {a!r} not in the form registry/owner/name")
     df = k.get("dockerfiles")
     if df is not None and (not isinstance(df, dict) or any(
             a not in (k.get("abbilder") or []) or not isinstance(p, str) or not p or p.startswith("/") or ".." in p.split("/")
             for a, p in df.items())):
-        raise Fehler(f"{KONFIG}: dockerfiles muss Abbild (aus abbilder) → relativer Pfad sein")
+        raise Fehler(f"{KONFIG}: dockerfiles must be image (from abbilder) → relative path")
     return k
 
 
 def version_in(text: str, muster: str, alle: bool = False) -> str:
-    """Die Version, die `muster` (Gruppe `v`) trifft — genau einmal, oder mit `alle` mindestens einmal und überall gleich
-    (Beispiel-Pins in README und Compose, die die Suite des Repos an die aktuelle Version bindet)."""
+    """The version `muster` (group `v`) matches — exactly once, or with `alle` at least once and equal everywhere
+    (example pins in README and compose that the repo's suite ties to the current version)."""
     treffer = list(re.finditer(muster, text, re.M))
     if not treffer or (len(treffer) != 1 and not alle):
-        raise Fehler(f"Muster {muster!r} trifft {len(treffer)}-mal statt " + ("mindestens einmal" if alle else "genau einmal"))
+        raise Fehler(f"Pattern {muster!r} matches {len(treffer)} time(s) instead of " + ("at least once" if alle else "exactly once"))
     werte = {t.group("v") for t in treffer}
     if len(werte) != 1:
-        raise Fehler(f"Muster {muster!r} trifft verschiedene Versionen {sorted(werte)}")
+        raise Fehler(f"Pattern {muster!r} matches different versions {sorted(werte)}")
     return werte.pop()
 
 
@@ -162,7 +162,7 @@ def setze_version(text: str, muster: str, neu: str, alle: bool = False) -> str:
 def _sv(v: str) -> tuple[int, int, int]:
     m = SEMVER.match(v)
     if not m:
-        raise Fehler(f"{v!r} ist keine Version X.Y.Z")
+        raise Fehler(f"{v!r} is not a version X.Y.Z")
     return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
@@ -170,21 +170,21 @@ STUFEN = ("patch", "minor", "major")
 
 
 def naechste_version(schema: str, quelltext: str | None, tags: list[str], heute: datetime.date, stufe: str = "patch") -> str:
-    """Die Version des nächsten Release (ohne `v`); Vorgabe Patch.
+    """The version of the next release (without `v`); default patch.
 
-    `stufe` minor/major (seit 0.80.0, nur semver): X.Y+1.0 bzw. X+1.0.0 auf den letzten Tag. Das Schema datum kennt keine
-    Stufen.
+    `stufe` minor/major (since 0.80.0, semver only): X.Y+1.0 or X+1.0.0 from the last tag. The schema datum has no
+    levels.
 
-    semver: Patch +1 auf den letzten Tag. Steht im Quelltext schon eine NEUERE Version als der letzte Tag, ist ein Release
-    in Vorbereitung — dann setzt die Automatik aus (sie würde es sonst überholen). Ohne jeden Tag ebenso: das erste
-    Release schneidet ein Mensch.
-    datum: vJJJJ.MM.TT, gibt es den Tag schon, .1, .2 …
+    semver: patch +1 from the last tag. If the source already holds a NEWER version than the last tag, a release
+    is in preparation — then the automation stands down (it would overtake it otherwise). Likewise without any tag: the first
+    release is cut by a human.
+    datum: vYYYY.MM.DD, if the tag exists already, .1, .2 …
     """
     if stufe not in STUFEN:
         raise Fehler(f"stufe {stufe!r}: {', '.join(STUFEN)}")
     if schema == "datum":
         if stufe != "patch":
-            raise Fehler(f"stufe {stufe}: das Schema datum kennt nur Patch")
+            raise Fehler(f"stufe {stufe}: the schema datum knows only patch")
         basis = heute.strftime("%Y.%m.%d")
         if f"v{basis}" not in tags:
             return basis
@@ -194,11 +194,11 @@ def naechste_version(schema: str, quelltext: str | None, tags: list[str], heute:
         return f"{basis}.{n}"
     versionen = sorted((_sv(t[1:]) for t in tags if t.startswith("v") and SEMVER.match(t[1:])), reverse=True)
     if not versionen:
-        raise Fehler("kein Release-Tag v<X.Y.Z> — das erste Release schneidet ein Mensch")
+        raise Fehler("no release tag v<X.Y.Z> — the first release is cut by a human")
     letzte = versionen[0]
     if quelltext is not None and _sv(quelltext) > letzte:
-        raise Fehler(f"Version im Quelltext {quelltext} ist neuer als der letzte Tag v{'.'.join(map(str, letzte))} — "
-                     "ein Release ist in Vorbereitung, die Automatik setzt aus")
+        raise Fehler(f"Version in the source {quelltext} is newer than the last tag v{'.'.join(map(str, letzte))} — "
+                     "a release is in preparation, the automation stands down")
     if stufe == "major":
         return f"{letzte[0] + 1}.0.0"
     if stufe == "minor":
@@ -207,8 +207,8 @@ def naechste_version(schema: str, quelltext: str | None, tags: list[str], heute:
 
 
 _TEXTE = {
-    # titel: Überschrift der Form datum; kategorie: Abschnitt in keepachangelog — eine Kategorie, die Keep-a-Changelog-
-    # Prüfungen der Repos kennen (DashMyBoard verlangt sie), nicht frei erfunden.
+    # titel: heading of the form datum; kategorie: section in keepachangelog — a category that the repos' Keep-a-Changelog
+    # checks know (DashMyBoard requires it), not freely invented. The "de" texts are output for German-language changelogs.
     "de": {"titel": "Abhängigkeiten", "kategorie": "Geändert", "kopf": "Patch-Release der Release-Automatik nach Dependabot-Merges:",
            "leer": "Patch-Release der Release-Automatik (Abbild neu gebaut)."},
     "en": {"titel": "Dependencies", "kategorie": "Changed", "kopf": "Patch release cut by the release automation after Dependabot merges:",
@@ -216,7 +216,7 @@ _TEXTE = {
 }
 
 
-# Kopfzeile des neuen Abschnitts je Form (überschreibbar mit changelog.kopf; Platzhalter {version} {datum} {titel}).
+# Header line of the new section per form (overridable with changelog.kopf; placeholders {version} {datum} {titel}).
 KOPF = {"keepachangelog": "## [{version}] — {datum}", "datum": "## {datum} — {titel} (v{version})"}
 
 
@@ -224,10 +224,10 @@ ERLAUBT = {"de": ["Behoben", "Sicherheit", "Abhängigkeiten"], "en": ["Fixed", "
 
 
 def unreleased_unerlaubt(text: str, erlaubt: list[str]) -> list[str]:
-    """Kategorien unter [Unreleased], die kein Patch-Release tragen dürfen (leer = alles in Ordnung). Eine Zusammenfassung
-    (Fließtext vor der ersten Kategorie-Überschrift) ist erlaubt und wandert in den Release-Abschnitt. Listeneinträge
-    ohne Kategorie-Überschrift zählen als `(ohne Kategorie)`: ein Eintrag gehört unter eine Kategorie, sonst lässt sich
-    nicht sagen, ob er ein Patch ist. `*` in `erlaubt` schaltet die Prüfung ab."""
+    """Categories under [Unreleased] that must not go into a patch release (empty = all fine). A summary
+    (running text before the first category heading) is allowed and moves into the release section. List entries
+    without a category heading count as `(ohne Kategorie)`: an entry belongs under a category, otherwise it cannot
+    be said whether it is a patch. `*` in `erlaubt` switches the check off."""
     if "*" in erlaubt:
         return []
     m = UNVEROEFFENTLICHT.search(text)
@@ -254,33 +254,33 @@ def unreleased_unerlaubt(text: str, erlaubt: list[str]) -> list[str]:
 
 def changelog_eintragen(text: str, form: str, sprache: str, version: str, datum: str, eintraege: list[str],
                         kopf: str | None = None, stufe: str = "patch") -> str:
-    """Den Abschnitt des neuen Release in den CHANGELOG setzen.
+    """Put the new release's section into the CHANGELOG.
 
-    keepachangelog: Was unter [Unreleased]/[Unveröffentlicht] steht, gehört zu diesem Release (es liegt auf main) — es
-    wandert unter die neue Version, darüber bleibt ein leeres [Unreleased]. Ohne diesen Kopf kommt der Abschnitt vor die
-    erste Version. datum: ein Abschnitt `## JJJJ-MM-TT — …` vor dem ersten `## `.
+    keepachangelog: What stands under [Unreleased]/[Unveröffentlicht] belongs to this release (it is on main) — it
+    moves under the new version, an empty [Unreleased] stays above. Without that heading the section goes before the
+    first version. datum: a section `## YYYY-MM-DD — …` before the first `## `.
     """
     t = _TEXTE.get(sprache)
     if t is None:
-        raise Fehler(f"sprache {sprache!r}: de oder en")
+        raise Fehler(f"sprache {sprache!r}: de or en")
     liste = "".join(f"- {e}\n" for e in eintraege)
     rumpf = f"{t['kopf']}\n\n{liste}" if eintraege else f"{t['leer']}\n"
     if form not in KOPF:
-        raise Fehler(f"changelog.form {form!r}: keepachangelog oder datum")
+        raise Fehler(f"changelog.form {form!r}: keepachangelog or datum")
     # Minor/major (0.80.0): the section is what a human wrote under [Unreleased]; without Dependabot entries the "image
     # rebuilt" category would be a false statement, so it stays out.
     kat = "" if stufe != "patch" and not eintraege and form == "keepachangelog" else f"### {t['kategorie']}\n\n{rumpf}"
     zeile = (kopf or KOPF[form]).format(version=version, datum=datum, titel=t["titel"])
     if not zeile.startswith("## ") or "\n" in zeile:
-        raise Fehler(f"changelog.kopf {kopf!r}: eine Zeile, beginnt mit `## `")
+        raise Fehler(f"changelog.kopf {kopf!r}: one line, starts with `## `")
     if form == "keepachangelog":
-        # Hat das Werkzeug des Repos den Abschnitt schon geschlossen ([Unreleased] → [version]), kommt der Eintrag dort hinein.
+        # If the repo's tool has already closed the section ([Unreleased] → [version]), the entry goes in there.
         da = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n", text, re.M)
         if da:
             neu = text[:da.end()] + (f"\n{kat}" if kat else "") + text[da.end():]
             if not UNVEROEFFENTLICHT.search(neu):
-                # Das Werkzeug hat [Unreleased] umbenannt statt ein leeres zu lassen: ohne den Kopf landen spätere
-                # Einträge im veröffentlichten Abschnitt (TinySesam v0.26.3/v0.27.1). Ein leeres kommt darüber.
+                # The tool renamed [Unreleased] instead of leaving an empty one: without the heading later
+                # entries land in the published section (TinySesam v0.26.3/v0.27.1). An empty one goes above.
                 label = "Unveröffentlicht" if sprache == "de" else "Unreleased"
                 neu = neu[:da.start()] + f"## [{label}]\n\n" + neu[da.start():]
             return neu
@@ -295,20 +295,20 @@ def changelog_eintragen(text: str, form: str, sprache: str, version: str, datum:
             return text[:m.end()] + "\n\n" + abschnitt + danach
         n = re.search(r"^## ", text, re.M)
         if not n:
-            raise Fehler("CHANGELOG ohne Abschnitt `## ` — wohin der Eintrag gehört, ist unklar")
+            raise Fehler("CHANGELOG without a `## ` section — where the entry belongs is unclear")
         return text[:n.start()] + neu_kopf + (kat + "\n" if kat else "") + text[n.start():]
     n = re.search(r"^## ", text, re.M)
     if not n:
-        raise Fehler("CHANGELOG ohne Abschnitt `## ` — wohin der Eintrag gehört, ist unklar")
+        raise Fehler("CHANGELOG without a `## ` section — where the entry belongs is unclear")
     return text[:n.start()] + f"{zeile}\n\n{rumpf}\n" + text[n.start():]
 
 
 def pin_ersetzen(text: str, abbild: str, tag: str, digest: str) -> tuple[str, int]:
-    """Jede gepinnte Zeile von `abbild` auf `tag@digest` heben. Gibt (Text, Zahl der geänderten Zeilen)."""
+    """Bump every pinned line of `abbild` to `tag@digest`. Returns (text, number of changed lines)."""
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-        raise Fehler(f"Digest {digest!r} nicht in der Form sha256:<64 hex>")
+        raise Fehler(f"Digest {digest!r} not in the form sha256:<64 hex>")
     if not re.fullmatch(r"[A-Za-z0-9._-]+", tag):
-        raise Fehler(f"Tag {tag!r} unzulässig")
+        raise Fehler(f"Tag {tag!r} not allowed")
     muster = re.compile(PIN.format(abbild=re.escape(abbild)))
     zeilen, n = text.split("\n"), 0
     for i, z in enumerate(zeilen):
@@ -322,44 +322,44 @@ def pin_ersetzen(text: str, abbild: str, tag: str, digest: str) -> tuple[str, in
 def zweigname(art: str, *teile: str) -> str:
     name = "-".join(teile)
     if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
-        raise Fehler(f"Zweigname {art}/{name} unzulässig")
+        raise Fehler(f"Branch name {art}/{name} not allowed")
     return f"{art}/{name}"
 
 
 NAME = re.compile(r"[A-Za-z0-9._-]+")
-# Jeder Teil beginnt mit Buchstabe, Ziffer, _ oder - — „.“, „..“ und „.git“ gehen so nicht.
+# Every part begins with a letter, digit, _ or - — ".", ".." and ".git" do not pass this way.
 ORDNER = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*")
 SUMMEN = "SHA256SUMS"
 
 
 def anhang_regeln(text: str) -> list[tuple[str, str]]:
-    """`PIN_ANHAENGE` lesen: Leerzeichen-getrennt `<ordner>:<datei>` oder `<ordner>:*`. Leer heißt keine Anhänge."""
+    """Read `PIN_ANHAENGE`: space-separated `<folder>:<file>` or `<folder>:*`. Empty means no attachments."""
     regeln = []
     for teil in (text or "").split():
         ordner, _, datei = teil.rpartition(":")
         if not ORDNER.fullmatch(ordner) or not (datei == "*" or NAME.fullmatch(datei)):
-            raise Fehler(f"PIN_ANHAENGE: {teil!r} nicht in der Form <ordner>:<datei> oder <ordner>:*")
+            raise Fehler(f"PIN_ANHAENGE: {teil!r} not in the form <ordner>:<datei> or <ordner>:*")
         regeln.append((ordner, datei))
     return regeln
 
 
 def summen_lesen(text: str) -> dict[str, str]:
-    """SHA256SUMS (`<64 hex>  <name>`, Binärmarke `*` erlaubt) → {name: hash}. Nur flache Namen, keiner doppelt."""
+    """SHA256SUMS (`<64 hex>  <name>`, binary marker `*` allowed) → {name: hash}. Flat names only, none twice."""
     aus: dict[str, str] = {}
     for z in text.splitlines():
         if not z.strip():
             continue
         m = re.fullmatch(r"([0-9a-f]{64}) [ *]([A-Za-z0-9._-]+)", z)
         if not m or m.group(2) in aus or m.group(2) == SUMMEN:
-            raise Fehler(f"{SUMMEN}: Zeile {z!r} unzulässig")
+            raise Fehler(f"{SUMMEN}: line {z!r} not allowed")
         aus[m.group(2)] = m.group(1)
     if not aus:
-        raise Fehler(f"{SUMMEN} ist leer")
+        raise Fehler(f"{SUMMEN} is empty")
     return aus
 
 
 def anhang_soll(regeln: list[tuple[str, str]], summen: dict[str, str], summen_hash: str) -> dict[str, tuple[str, str]]:
-    """Ziel-Pfad → (Name im Release, Soll-Hash). `*` heißt alle Dateien der SHA256SUMS und sie selbst."""
+    """Target path → (name in the release, expected hash). `*` means all files of the SHA256SUMS and itself."""
     soll: dict[str, tuple[str, str]] = {}
     for ordner, datei in regeln:
         if datei == "*":
@@ -367,7 +367,7 @@ def anhang_soll(regeln: list[tuple[str, str]], summen: dict[str, str], summen_ha
         elif datei == SUMMEN or datei in summen:
             namen = [datei]
         else:
-            raise Fehler(f"PIN_ANHAENGE: {datei} steht nicht in der {SUMMEN} des Release")
+            raise Fehler(f"PIN_ANHAENGE: {datei} is not in the {SUMMEN} of the release")
         for n in namen:
             soll[f"{ordner}/{n}"] = (n, summen_hash if n == SUMMEN else summen[n])
     return soll
@@ -388,7 +388,7 @@ SCHWERE = ["Negligible", "Low", "Medium", "High", "Critical"]
 def _datum_schluessel(v: str) -> tuple[int, int, int, int]:
     m = DATUM.match(v)
     if not m:
-        raise Fehler(f"{v!r} ist keine Datumsversion")
+        raise Fehler(f"{v!r} is not a date version")
     return int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4) or 0)
 
 
@@ -457,9 +457,9 @@ def behebbare_treffer(grype_json: str, schwelle: str = "High") -> list[str]:
     try:
         bericht = json.loads(grype_json)
     except ValueError as e:
-        raise Fehler(f"grype: keine JSON-Ausgabe ({e})") from e
+        raise Fehler(f"grype: no JSON output ({e})") from e
     if not isinstance(bericht, dict) or not isinstance(bericht.get("matches"), list):
-        raise Fehler("grype: Bericht ohne `matches` — Format unbekannt, kein Urteil")
+        raise Fehler("grype: report without `matches` — unknown format, no verdict")
     return sorted({f["zeile"] for f in _behebbare(bericht, schwelle)})
 
 
@@ -469,9 +469,9 @@ def behebbare_funde(grype_json: str, schwelle: str = "High") -> list[dict]:
     try:
         bericht = json.loads(grype_json)
     except ValueError as e:
-        raise Fehler(f"grype: keine JSON-Ausgabe ({e})") from e
+        raise Fehler(f"grype: no JSON output ({e})") from e
     if not isinstance(bericht, dict) or not isinstance(bericht.get("matches"), list):
-        raise Fehler("grype: Bericht ohne `matches` — Format unbekannt, kein Urteil")
+        raise Fehler("grype: report without `matches` — unknown format, no verdict")
     return _behebbare(bericht, schwelle)
 
 
@@ -506,7 +506,7 @@ def dockerfile_fuer(abbild: str, konfig: dict, dateien: list[str]) -> str | None
     return alle[0] if len(alle) == 1 else None
 
 
-# ── nach außen: git, gh, docker ─────────────────────────────────────────────────────────────────────────────────────
+# ── to the outside: git, gh, docker ─────────────────────────────────────────────────────────────────────────────────────
 
 def _lauf(argv: list[str], eingabe: str | None = None, cwd: str | None = None, env: dict[str, str] | None = None) -> str:
     r = subprocess.run(argv, input=eingabe, capture_output=True, text=True, check=False, cwd=cwd, env=env)
@@ -523,7 +523,7 @@ def _quelle_env() -> dict[str, str]:
 
 
 def gh_quelle(pfad: str) -> object:
-    """Lesen im eigenen Repo (Release) mit QUELLE_TOKEN — das App-Token des Tag-Laufs gilt nur fürs Ziel."""
+    """Read in the own repo (release) with QUELLE_TOKEN — the tag run's app token applies only to the target."""
     r = subprocess.run(["gh", "api", "-X", "GET", pfad], capture_output=True, text=True, check=False, env=_quelle_env())
     if r.returncode != 0:
         raise Fehler(f"gh api GET {pfad} … rc={r.returncode}: {r.stderr.strip()[:500]}")
@@ -531,7 +531,7 @@ def gh_quelle(pfad: str) -> object:
 
 
 def gh_roh(pfad: str) -> bytes:
-    """Ein Release-Anhang als Bytes (Accept: application/octet-stream)."""
+    """A release attachment as bytes (Accept: application/octet-stream)."""
     r = subprocess.run(["gh", "api", "-X", "GET", pfad, "-H", "Accept: application/octet-stream"], capture_output=True,
                        check=False, env=_quelle_env())
     if r.returncode != 0:
@@ -548,7 +548,7 @@ def gh(pfad: str, methode: str = "GET", daten: dict | None = None) -> object:
 
 
 def _baum_mit(repo: str, kopf: str, dateien: dict[str, str | bytes], modi: dict[str, str] | None) -> str:
-    """Neuer Baum: der Baum von `kopf` plus `dateien` (Text als utf-8-Blob, Bytes als base64). Gibt die Baum-SHA."""
+    """New tree: the tree of `kopf` plus `dateien` (text as utf-8 blob, bytes as base64). Returns the tree SHA."""
     baum = gh(f"repos/{repo}/git/commits/{kopf}")["tree"]["sha"]
     eintraege = []
     for pfad, inhalt in sorted(dateien.items()):
@@ -563,12 +563,12 @@ def _baum_mit(repo: str, kopf: str, dateien: dict[str, str | bytes], modi: dict[
 
 def pr_oeffnen(repo: str, basis: str, zweig: str, dateien: dict[str, str | bytes], titel: str, text: str,
                modi: dict[str, str] | None = None) -> str:
-    """Ein Commit mit `dateien` (Pfad → Inhalt) auf `basis`, als Zweig `zweig`, und ein PR. Gibt die PR-URL.
+    """One commit with `dateien` (path → content) on `basis`, as branch `zweig`, and a PR. Returns the PR URL.
 
-    Text geht als utf-8-Blob, Bytes (Release-Anhänge) als base64; `modi` hält den Dateimodus (Vorgabe 100644).
+    Text goes as a utf-8 blob, bytes (release attachments) as base64; `modi` keeps the file mode (default 100644).
 
-    Über die Git-Data-API: Autor und Committer ist das Token (die App), der Commit ist von GitHub signiert. Der Auto-Merge
-    prüft genau das (alle Commits vom App-Bot). Gibt es den Zweig schon mit offenem PR, bleibt es dabei (Wiederholung).
+    Via the Git data API: author and committer is the token (the app), the commit is signed by GitHub. The auto-merge
+    checks exactly that (all commits from the app bot). If the branch already exists with an open PR, it stays (repeat run).
     """
     offen = gh(f"repos/{repo}/pulls?state=open&head={repo.split('/')[0]}:{zweig}")
     if offen:
@@ -579,7 +579,7 @@ def pr_oeffnen(repo: str, basis: str, zweig: str, dateien: dict[str, str | bytes
     try:
         gh(f"repos/{repo}/git/refs", "POST", {"ref": f"refs/heads/{zweig}", "sha": commit})
     except Fehler:
-        # Zweig von einem abgebrochenen Lauf ohne PR: auf den neuen Commit setzen (er gehört der Automatik).
+        # Branch of an aborted run without a PR: point it at the new commit (it belongs to the automation).
         gh(f"repos/{repo}/git/refs/heads/{zweig}", "PATCH", {"sha": commit, "force": True})
     pr = gh(f"repos/{repo}/pulls", "POST", {"title": titel, "head": zweig, "base": basis, "body": text})
     return pr["html_url"]
@@ -624,8 +624,8 @@ def pin_pr_der_quelle(pr: dict, repo: str, name: str, aktuell: str = "") -> bool
 
 
 def alter_pin_zweig(ref: str, name: str, aktuell: str) -> bool:
-    """Ist `ref` ein anderer Pin-Zweig desselben Quell-Repos — der feste `pin/<name>` oder einer nach dem Muster bis
-    0.57.0, `pin/<name>-<tag>` mit Tag `v…` oder `main-…`? `pin/app-agg` ist kein Zweig von `app` (kein Tag-Anfang)."""
+    """Is `ref` another pin branch of the same source repo — the fixed `pin/<name>` or one of the pattern up to
+    0.57.0, `pin/<name>-<tag>` with tag `v…` or `main-…`? `pin/app-agg` is no branch of `app` (no tag start)."""
     if ref == aktuell:
         return False
     return ref == f"pin/{name}" or bool(re.fullmatch(rf"pin/{re.escape(name)}-(?:v|main-)[A-Za-z0-9._-]+", ref))
@@ -637,6 +637,17 @@ def _vortritt(ziel: str, basis: str, name: str) -> dict | None:
     kandidaten = []
     for pr in _offene_prs(ziel):
         if not pin_pr_der_quelle(pr, ziel, name) or pr.get("draft"):
+            continue
+        # A PR whose head branch is gone can never merge: stacking on it would only add a second PR that waits for it
+        # (such a PR sat four days). No right of way; the cleanup of `pin_pr_fortschreiben` closes it.
+        # `git/ref/heads/<x>` is exact: a branch that is not there is a 404, also when others start with its name.
+        try:
+            gh(f"repos/{ziel}/git/ref/heads/{pr['head']['ref']}")
+            da = True
+        except Fehler:
+            da = False
+        if not da:
+            print(f"Pin PR #{pr['number']} ({pr['head']['ref']}) has no branch any more — no right of way")
             continue
         v = gh(f"repos/{ziel}/compare/{basis}...{pr['head']['sha']}") or {}
         commits = v.get("commits") or []
@@ -664,19 +675,19 @@ def _offene_prs(repo: str) -> list[dict]:
 
 def pin_pr_fortschreiben(repo: str, basis: str, zweig: str, name: str, dateien: dict[str, str | bytes], titel: str,
                          text: str, modi: dict[str, str] | None = None, unter: dict | None = None) -> str:
-    """Der eine Pin-PR eines Quell-Repos (seit 0.58.0): `zweig` wird bei jedem Lauf neu auf den Kopf von `basis` gebaut
-    (ein Commit, immer auf main-Stand — das braucht ein Fast-Forward-Merge im Ziel), ein offener PR dafür bekommt Titel
-    und Text des neuen Stands, sonst wird einer geöffnet. Danach schließt es die anderen offenen Pin-PRs desselben
-    Quell-Repos (siehe `alter_pin_zweig`) mit Verweis und löscht ihre Zweige. Gibt die PR-URL.
+    """The one pin PR of a source repo (since 0.58.0): `zweig` is rebuilt on the head of `basis` on every run
+    (one commit, always at main's state — this needs a fast-forward merge in the target), an open PR for it gets the title
+    and text of the new state, otherwise one is opened. Then it closes the other open pin PRs of the same
+    source repo (see `alter_pin_zweig`) with a pointer and deletes their branches. Returns the PR URL.
 
     `unter` (since 0.95.0): the pin PR with right of way. The commit then sits on its head instead of the base (a stacked
     PR) and that PR stays open.
 
-    Force-with-lease über die API, die keinen Vergleich beim Schreiben kennt: Der Zweig wird nur überschrieben, wenn
-    (1) alle seine Commits seit `basis` von der App stammen — ein Mensch, der etwas daraufgelegt hat, verliert es nicht
-    still —, (2) ein offener PR auf genau den gelesenen Kopf zeigt und (3) der Zweig unmittelbar vor dem Schreiben
-    noch dort steht. Sonst Fehler (Lauf rot, nichts überschrieben). Das Restfenster zwischen (3) und dem Schreiben ist
-    eine API-Runde.
+    Force-with-lease via the API, which has no compare on write: the branch is overwritten only if
+    (1) all its commits since `basis` come from the app — a human who put something on top does not lose it
+    silently —, (2) an open PR points at exactly the head that was read and (3) the branch still stands there
+    immediately before writing. Otherwise an error (run red, nothing overwritten). The remaining window between (3) and the write is
+    one API round.
     """
     eigner = repo.split("/")[0]
     offen = (gh(f"repos/{repo}/pulls?state=open&head={eigner}:{zweig}") or [None])[0]
@@ -684,30 +695,37 @@ def pin_pr_fortschreiben(repo: str, basis: str, zweig: str, name: str, dateien: 
     try:
         gelesen = gh(f"repos/{repo}/git/ref/heads/{zweig}")["object"]["sha"]
     except Fehler:
-        gelesen = None   # Zweig gibt es nicht (404): neu anlegen; legt ihn jemand dazwischen an, scheitert POST laut.
+        gelesen = None   # branch does not exist (404): create it; if someone creates it in between, POST fails loudly.
     neu_baum = _baum_mit(repo, kopf, dateien, modi)
     if gelesen is None:
         if offen:
-            raise Fehler(f"{zweig}: offener PR #{offen.get('number')}, aber der Zweig fehlt — nichts überschrieben")
+            # Orphaned PR (since 0.98.0): nothing is overwritten (the branch is gone), so there is nothing to protect. A PR without
+            # a branch can never merge (it sat for days and every run of the source went red). Close it with a pointer, open anew.
+            gh(f"repos/{repo}/issues/{offen['number']}/comments", "POST", {"body":
+               f"The branch `{zweig}` of this PR is gone, so it cannot merge. The release automation closes it and opens a "
+               f"new pin PR for the current state."})
+            gh(f"repos/{repo}/pulls/{offen['number']}", "PATCH", {"state": "closed"})
+            print(f"Orphaned pin PR #{offen['number']} ({zweig}, branch missing) closed — opening a new one")
+            offen = None
         commit = gh(f"repos/{repo}/git/commits", "POST", {"message": titel, "tree": neu_baum, "parents": [kopf]})["sha"]
         gh(f"repos/{repo}/git/refs", "POST", {"ref": f"refs/heads/{zweig}", "sha": commit})
     else:
         if offen and offen["head"]["sha"] != gelesen:
-            raise Fehler(f"{zweig}: PR #{offen.get('number')} zeigt auf {offen['head']['sha'][:12]}, der Zweig auf "
-                         f"{gelesen[:12]} — fremd bewegt, nichts überschrieben")
-        fremde = sorted({(c.get("author") or {}).get("login") or "(unbekannt)"
+            raise Fehler(f"{zweig}: PR #{offen.get('number')} points at {offen['head']['sha'][:12]}, the branch at "
+                         f"{gelesen[:12]} — moved by someone else, nothing overwritten")
+        fremde = sorted({(c.get("author") or {}).get("login") or "(unknown)"
                          for c in gh(f"repos/{repo}/compare/{basis}...{gelesen}").get("commits") or []} - {APP_LOGIN})
         if fremde:
-            raise Fehler(f"{zweig}: Commits von {', '.join(fremde)} auf dem Zweig — fremd bewegt, nichts überschrieben. "
-                         "Den PR prüfen und schließen (oder den Zweig löschen); der nächste Lauf baut ihn neu.")
+            raise Fehler(f"{zweig}: commits by {', '.join(fremde)} on the branch — moved by someone else, nothing overwritten. "
+                         "Check and close the PR (or delete the branch); the next run rebuilds it.")
         alt = gh(f"repos/{repo}/git/commits/{gelesen}")
         if alt["tree"]["sha"] == neu_baum and [p["sha"] for p in alt.get("parents") or []] == [kopf]:
-            print(f"{zweig} steht schon auf diesem Stand — Zweig unverändert")
+            print(f"{zweig} is already at this state — branch unchanged")
         else:
             commit = gh(f"repos/{repo}/git/commits", "POST", {"message": titel, "tree": neu_baum, "parents": [kopf]})["sha"]
             jetzt = gh(f"repos/{repo}/git/ref/heads/{zweig}")["object"]["sha"]
             if jetzt != gelesen:
-                raise Fehler(f"{zweig}: während des Laufs von {gelesen[:12]} auf {jetzt[:12]} bewegt — nichts überschrieben")
+                raise Fehler(f"{zweig}: moved from {gelesen[:12]} to {jetzt[:12]} during the run — nothing overwritten")
             gh(f"repos/{repo}/git/refs/heads/{zweig}", "PATCH", {"sha": commit, "force": True})
     if offen:
         gh(f"repos/{repo}/pulls/{offen['number']}", "PATCH", {"title": titel, "body": text})
@@ -727,8 +745,8 @@ def pin_pr_fortschreiben(repo: str, basis: str, zweig: str, name: str, dateien: 
         try:
             gh(f"repos/{repo}/git/refs/heads/{ref}", "DELETE")
         except Fehler as e:
-            print(f"::warning::PR #{pr['number']} geschlossen, Zweig {ref} nicht gelöscht: {e}")
-        print(f"Alter Pin-PR #{pr['number']} ({ref}) geschlossen")
+            print(f"::warning::PR #{pr['number']} closed, branch {ref} not deleted: {e}")
+        print(f"Old pin PR #{pr['number']} ({ref}) closed")
     return url
 
 
@@ -753,10 +771,10 @@ def _letzter_tag(root: str) -> str | None:
 
 
 def vorbereiten(root: str, repo: str, basis: str, trocken: bool = False, stufe: str = "patch", freigabe: str = "") -> str:
-    """Release-PR `release/v<version>`. Patch: vollautomatisch (Dependabot-Merge, Neubau). Minor/major (0.80.0): nur mit
-    ausdrücklicher Freigabe — `freigabe` ist die Zielversion, die ein Mensch nennt und die genau der berechneten
-    entsprechen muss (Tippfehler und falsche Stufe scheitern), und der Aufrufer ist kein Bot (die Automatik selbst ruft
-    nie mit Stufe). Der PR kommt wie beim Patch von der App, damit `taggen` ihn nimmt."""
+    """Release PR `release/v<version>`. Patch: fully automatic (Dependabot merge, rebuild). Minor/major (0.80.0): only with
+    explicit approval — `freigabe` is the target version a human names, which must match the computed one
+    exactly (typos and a wrong level fail), and the caller is no bot (the automation itself never calls
+    with a level). The PR comes from the app as with a patch, so `taggen` accepts it."""
     k = lade_konfig(root)
     dateien: dict[str, str] = {}
     quelltext = None
@@ -769,22 +787,22 @@ def vorbereiten(root: str, repo: str, basis: str, trocken: bool = False, stufe: 
         return version
     if stufe != "patch":
         if os.environ.get("GITHUB_ACTOR", "").endswith("[bot]"):
-            raise Fehler(f"stufe {stufe}: nur ein Mensch löst ein Minor- oder Major-Release aus, nicht {os.environ['GITHUB_ACTOR']}")
+            raise Fehler(f"stufe {stufe}: only a human triggers a minor or major release, not {os.environ['GITHUB_ACTOR']}")
         if freigabe.removeprefix("v") != version:
-            raise Fehler(f"stufe {stufe}: Freigabe fehlt oder passt nicht — das Release wäre v{version}, "
-                         f"die Eingabe `version` muss genau {version} heißen (war {freigabe!r})")
+            raise Fehler(f"stufe {stufe}: approval missing or does not match — the release would be v{version}, "
+                         f"the input `version` must be exactly {version} (was {freigabe!r})")
     cl0 = k.get("changelog")
     if cl0 and cl0.get("form") == "keepachangelog" and stufe == "patch":
         with open(os.path.join(root, cl0["datei"]), encoding="utf-8") as fh:
             erlaubt = cl0.get("erlaubt") or ERLAUBT.get(cl0.get("sprache", "en"), ERLAUBT["en"])
             schlecht = unreleased_unerlaubt(fh.read(), erlaubt)
         if schlecht:
-            raise Halt(f"{cl0['datei']}: unter [Unreleased] steht {', '.join(schlecht)} — das ist kein Patch-Release "
-                         f"(erlaubt: {', '.join(erlaubt)}; changelog.erlaubt). Kein Release-PR; das Release schneidet ein Mensch.")
+            raise Halt(f"{cl0['datei']}: under [Unreleased] there is {', '.join(schlecht)} — that is no patch release "
+                         f"(allowed: {', '.join(erlaubt)}; changelog.erlaubt). No release PR; a human cuts the release.")
     if k.get("versionsbefehl"):
-        # Das Repo hat ein eigenes Werkzeug, das die Version überall setzt (TinySesam: scripts/_release.py) — es wird
-        # benutzt, statt seine Stellen hier nachzubauen. Was es ändert, kommt in den PR (die Diff-Prüfung des Auto-Merge
-        # hält das auf RELEASE_DATEIEN).
+        # The repo has its own tool that sets the version everywhere (TinySesam: scripts/_release.py) — it is
+        # used instead of rebuilding its places here. What it changes goes into the PR (the auto-merge's diff check
+        # keeps that to RELEASE_DATEIEN).
         argv = [a.replace("{version}", version) for a in k["versionsbefehl"]]
         if argv and argv[0].endswith(".py"):
             argv = [sys.executable] + argv
@@ -795,7 +813,7 @@ def vorbereiten(root: str, repo: str, basis: str, trocken: bool = False, stufe: 
                 dateien[pfad] = fh.read()
     if k["schema"] == "semver":
         for vd in k["versionsdateien"]:
-            # Mehrere Muster für dieselbe Datei bauen aufeinander auf (README: Git-Tag und Abbild-Tag).
+            # Several patterns for the same file build on each other (README: git tag and image tag).
             if vd["datei"] not in dateien:
                 with open(os.path.join(root, vd["datei"]), encoding="utf-8") as fh:
                     dateien[vd["datei"]] = fh.read()
@@ -810,7 +828,7 @@ def vorbereiten(root: str, repo: str, basis: str, trocken: bool = False, stufe: 
                                                    _heute().isoformat(), _dependabot_seit(root, _letzter_tag(root)),
                                                    cl.get("kopf"), stufe)
     if not dateien:
-        raise Fehler("nichts zu ändern (weder Versionsdatei noch CHANGELOG) — ein Release-PR wäre leer")
+        raise Fehler("nothing to change (neither version file nor CHANGELOG) — a release PR would be empty")
     url = pr_oeffnen(repo, basis, zweigname("release", f"v{version}"), dateien, f"Release v{version}",
                      (f"Patch release v{version}, cut by the release automation after a Dependabot merge that changes the "
                       "image." if stufe == "patch" else
@@ -818,55 +836,55 @@ def vorbereiten(root: str, repo: str, basis: str, trocken: bool = False, stufe: 
                       f"(input `stufe={stufe}`, `version={version}`).")
                      + " Only version files and the changelog change; the auto-merge checks that. After the merge "
                      "the tag follows, and the tag run publishes the image.")
-    print(f"Release-PR v{version}: {url}")
+    print(f"Release PR v{version}: {url}")
     return version
 
 
 def taggen(root: str, repo: str, version: str) -> None:
-    """Tag v<version> auf den Kopf von main — nur, wenn er der Merge genau dieses Release-PR der App ist."""
+    """Tag v<version> on the head of main — only if it is the merge of exactly this release PR of the app."""
     k = lade_konfig(root)
     kopf = _lauf(["git", "-C", root, "rev-parse", "HEAD"]).strip()
     if not version:
-        # Von Hand ausgelöst (workflow_dispatch ohne Version): die Version steht im Zweig des Release-PR, dessen Merge der
-        # Kopf ist. Kein solcher PR → laut scheitern, nie raten.
+        # Triggered by hand (workflow_dispatch without a version): the version is in the branch of the release PR whose merge the
+        # head is. No such PR → fail loudly, never guess.
         prs = gh(f"repos/{repo}/commits/{kopf}/pulls")
         zweige = sorted({p["head"]["ref"][len("release/v"):] for p in prs or []
                          if p.get("merged_at") and p["head"]["ref"].startswith("release/v") and p["user"]["login"] == APP_LOGIN})
         if not zweige:
-            print(f"Keine Version angegeben, und der Kopf {kopf[:12]} ist kein Merge eines Release-PR der App — nichts zu tun")
+            print(f"No version given, and the head {kopf[:12]} is not the merge of a release PR of the app — nothing to do")
             return
         if len(zweige) != 1:
-            raise Fehler(f"Keine Version angegeben, und der Kopf {kopf[:12]} ist der Merge mehrerer Release-PR: {', '.join(zweige)}")
+            raise Fehler(f"No version given, and the head {kopf[:12]} is the merge of several release PRs: {', '.join(zweige)}")
         version = zweige[0]
     if not (SEMVER.match(version) if k["schema"] == "semver" else DATUM.match(version)):
-        raise Fehler(f"Version {version!r} passt nicht zum Schema {k['schema']}")
+        raise Fehler(f"Version {version!r} does not fit the schema {k['schema']}")
     tag = f"v{version}"
     if tag in _tags(root):
-        print(f"Tag {tag} gibt es schon — nichts zu tun")
+        print(f"Tag {tag} already exists — nothing to do")
         return
     prs = gh(f"repos/{repo}/commits/{kopf}/pulls")
     passend = [p for p in prs or [] if p.get("merged_at") and p["head"]["ref"] == f"release/{tag}"
                and p["user"]["login"] == APP_LOGIN]
     if not passend:
-        raise Fehler(f"Kopf {kopf[:12]} ist nicht der Merge des Release-PR release/{tag} der App — kein Tag")
+        raise Fehler(f"Head {kopf[:12]} is not the merge of the app's release PR release/{tag} — no tag")
     for vd in k.get("versionsdateien") or []:
         with open(os.path.join(root, vd["datei"]), encoding="utf-8") as fh:
             if version_in(fh.read(), vd["muster"], vd.get("alle", False)) != version:
-                raise Fehler(f"{vd['datei']} trägt nicht {version} — kein Tag")
+                raise Fehler(f"{vd['datei']} does not carry {version} — no tag")
     if k.get("pruefbefehl"):
         argv = list(k["pruefbefehl"])
         if argv and argv[0].endswith(".py"):
             argv = [sys.executable] + argv
         _lauf(argv, cwd=root)   # rc != 0 → Fehler, kein Tag
     gh(f"repos/{repo}/git/refs", "POST", {"ref": f"refs/tags/{tag}", "sha": kopf})
-    print(f"Tag {tag} auf {kopf[:12]} gesetzt")
+    print(f"Tag {tag} set on {kopf[:12]}")
 
 
 def digest_von(abbild: str, tag: str) -> str:
     aus = _lauf(["docker", "buildx", "imagetools", "inspect", f"{abbild}:{tag}", "--format", "{{json .Manifest}}"])
     d = json.loads(aus).get("digest", "")
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", d):
-        raise Fehler(f"{abbild}:{tag}: kein Digest aus der Registry ({d!r})")
+        raise Fehler(f"{abbild}:{tag}: no digest from the registry ({d!r})")
     return d
 
 
@@ -882,11 +900,11 @@ def grype_holen(bild: str, ziel: str) -> str:
     import tarfile
     m = GRYPE_PIN.fullmatch(bild)
     if not m:
-        raise Fehler(f"GRYPE_IMAGE {bild!r}: anchore/grype:v<version>@sha256:<digest> erwartet")
+        raise Fehler(f"GRYPE_IMAGE {bild!r}: anchore/grype:v<version>@sha256:<digest> expected")
     version = m.group(1)
     arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine().lower())
     if arch is None:
-        raise Fehler(f"grype: keine Fassung für {platform.machine()}")
+        raise Fehler(f"grype: no build for {platform.machine()}")
     archiv, summen = f"grype_{version}_linux_{arch}.tar.gz", f"grype_{version}_checksums.txt"
     _lauf(["gh", "release", "download", f"v{version}", "--repo", "anchore/grype", "--dir", ziel,
            "--pattern", archiv, "--pattern", summen])
@@ -895,12 +913,12 @@ def grype_holen(bild: str, ziel: str) -> str:
     with open(os.path.join(ziel, archiv), "rb") as fh:
         ist = hashlib.sha256(fh.read()).hexdigest()
     if len(soll) != 1 or soll[0] != ist:
-        raise Fehler(f"grype {version}: {archiv} passt nicht zu {summen}")
+        raise Fehler(f"grype {version}: {archiv} does not match {summen}")
     pfad = os.path.join(ziel, "grype")
     with tarfile.open(os.path.join(ziel, archiv), "r:gz") as tar:
         eintrag = tar.getmember("grype")
         if not eintrag.isfile():
-            raise Fehler(f"grype {version}: kein Programm im Archiv")
+            raise Fehler(f"grype {version}: no program in the archive")
         # Owner only (0o700, CodeQL py/overly-permissive-file): the runner user runs it, nobody else needs to read or
         # run the program. Created with that mode (no window with umask rights) and set again (umask cannot widen it).
         fd = os.open(pfad, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o700)
@@ -918,7 +936,7 @@ def schichten_aus(grype_json: str) -> list[str]:
             return list(json.loads(base64.b64decode(ziel["config"]))["rootfs"]["diff_ids"])
         return [s["digest"] for s in ziel["layers"]]
     except (ValueError, KeyError, TypeError) as e:
-        raise Fehler(f"grype: Bericht ohne Schichten des Abbilds ({e})") from e
+        raise Fehler(f"grype: report without layers of the image ({e})") from e
 
 
 def _grype(ref: str, root: str, grype: str, eigene: set[str]) -> str:
@@ -998,7 +1016,7 @@ def _neubau_pruefen(root: str, k: dict, tag: str, abbilder: list[str], dateien: 
         bericht = _grype(ref, root, grype, eigene)
         release = schichten_aus(bericht)
         if not release:
-            raise Fehler(f"{ref}: keine Schichten — das veröffentlichte Abbild ist nicht lesbar")
+            raise Fehler(f"{ref}: no layers — the published image is not readable")
         df = dockerfile_fuer(abbild, k, dateien)
         if df is None:
             zeilen.append(f"- `{ref}` base: not checked — no single Dockerfile; name it in `dockerfiles` of the config")
@@ -1120,17 +1138,42 @@ def laufzeit_schlank(dockerfile: str) -> tuple[bool, str]:
     return False, f"final base `{final}` is not slim (distroless/static/alpine/slim) and no `# runtime-base: <reason>`"
 
 
-def grype_pin_aus_kit(root: str) -> str:
-    """The pinned grype image of the kit (tests/_kit/grype.Dockerfile, raised by Dependabot in repokit), "" if absent."""
-    for rel in ("tests/_kit/grype.Dockerfile", "kit/tests/_kit/grype.Dockerfile"):
-        pfad = os.path.join(root, rel)
-        if os.path.exists(pfad):
-            with open(pfad, encoding="utf-8") as fh:
-                for zeile in fh:
-                    m = re.match(r"^FROM\s+(\S+)\s*$", zeile.strip())
-                    if m:
-                        return m.group(1)
+# `uses: <owner>/repokit-workflows/.github/workflows/<file>@<40 hex>` — the callers of the central workflows, whose
+# commit also carries the grype pin (`grype.Dockerfile`, raised by Dependabot in that repository).
+ZENTRAL_AUFRUF = re.compile(r"^\s*(?:-\s+)?uses:\s*([A-Za-z0-9_.-]+/repokit-workflows)/\.github/workflows/[\w.-]+\.ya?ml"
+                            r"@([0-9a-f]{40})\b", re.M)
+
+
+def grype_pin_aus_zentral(text: str) -> str:
+    """The `FROM anchore/grype:v…@sha256:…` line of the central `grype.Dockerfile`, "" if there is none."""
+    for zeile in text.splitlines():
+        m = re.match(r"^FROM\s+(\S+)\s*$", zeile.strip())
+        if m and GRYPE_PIN.fullmatch(m.group(1)):
+            return m.group(1)
     return ""
+
+
+def grype_pin_aus_kit(root: str) -> str:
+    """The pinned grype image for the image audit: `grype.Dockerfile` of the central workflow repository at the commit
+    the repo's own callers pin (`uses: <owner>/repokit-workflows/…@<sha>` in `.github/workflows/`), read per `gh`.
+    Since kit 0.96.0 the pin no longer rides in `tests/_kit/grype.Dockerfile` (the sync removes it). Callers that pin
+    different commits: the newest grype wins. "" without such a caller; an unreadable pin is an error, never "".
+    """
+    verz = os.path.join(root, ".github", "workflows")
+    stellen: set[tuple[str, str]] = set()
+    if os.path.isdir(verz):
+        for name in sorted(os.listdir(verz)):
+            if name.endswith((".yml", ".yaml")):
+                with open(os.path.join(verz, name), encoding="utf-8") as fh:
+                    stellen.update(ZENTRAL_AUFRUF.findall(fh.read()))
+    pins: list[str] = []
+    for repo, sha in sorted(stellen):
+        text = _lauf(["gh", "api", f"repos/{repo}/contents/grype.Dockerfile?ref={sha}", "-H", "Accept: application/vnd.github.raw"])
+        pin = grype_pin_aus_zentral(text)
+        if not pin:
+            raise Fehler(f"{repo}@{sha[:12]}: grype.Dockerfile has no `FROM anchore/grype:v<version>@sha256:<digest>` line")
+        pins.append(pin)
+    return max(pins, key=lambda p: tuple(int(x) for x in GRYPE_PIN.fullmatch(p).group(1).split("."))) if pins else ""
 
 
 def abbild_pruefen(root: str, quellen: list[str], schwelle: str, ausnahmen: str, dockerfiles: list[str],
@@ -1158,8 +1201,13 @@ def abbild_pruefen(root: str, quellen: list[str], schwelle: str, ausnahmen: str,
     werkbank = tempfile.mkdtemp(prefix="abbild-")
     genutzt: set[int] = set()
     try:
-        grype = os.environ.get("GRYPE_BIN") or grype_holen(os.environ.get("GRYPE_IMAGE") or grype_pin_aus_kit(root),
-                                                           werkbank)
+        grype = os.environ.get("GRYPE_BIN")
+        if not grype:
+            bild = os.environ.get("GRYPE_IMAGE") or grype_pin_aus_kit(root)
+            if not bild:
+                raise Fehler("no grype pin: set GRYPE_BIN or GRYPE_IMAGE, or call the central workflows by commit "
+                             "(`uses: <owner>/repokit-workflows/…@<sha>` in .github/workflows/) — its grype.Dockerfile is the pin")
+            grype = grype_holen(bild, werkbank)
         for quelle in quellen:
             ref = quelle if GRYPE_QUELLE.match(quelle) else f"docker:{quelle}"
             argv = [grype, ref, "-o", "json"]
@@ -1190,40 +1238,40 @@ def abbild_pruefen(root: str, quellen: list[str], schwelle: str, ausnahmen: str,
 
 
 def anhaenge(repo: str, tag: str, ziel: str, basis: str, regeln: list[tuple[str, str]]) -> tuple[dict[str, bytes], dict[str, str]]:
-    """Release-Anhänge für den Pin-PR: (Pfad → Bytes nur für abweichende Dateien, Pfad → Modus der bestehenden Datei).
+    """Release attachments for the pin PR: (path → bytes only for differing files, path → mode of the existing file).
 
-    Jeder Anhang muss den Hash aus der SHA256SUMS des Release tragen, sonst Fehler (kein PR). Jeder Ordner muss im Ziel
-    bestehen — ein Tippfehler in PIN_ANHAENGE soll laut scheitern, nicht still einen neuen Ordner anlegen.
+    Every attachment must carry the hash from the release's SHA256SUMS, otherwise an error (no PR). Every folder must exist
+    in the target — a typo in PIN_ANHAENGE should fail loudly, not silently create a new folder.
     """
     if not tag.startswith("v"):
-        raise Fehler(f"PIN_ANHAENGE: Anhänge gibt es nur zu einem Release-Tag v…, nicht zu {tag}")
+        raise Fehler(f"PIN_ANHAENGE: attachments exist only for a release tag v…, not for {tag}")
     release = gh_quelle(f"repos/{repo}/releases/tags/{tag}")
     if release.get("draft") or release.get("tag_name") != tag:
-        raise Fehler(f"Release {tag} von {repo} fehlt oder ist ein Entwurf")
+        raise Fehler(f"Release {tag} of {repo} is missing or a draft")
     ids = {a["name"]: a["id"] for a in release.get("assets") or []}
     if SUMMEN not in ids:
-        raise Fehler(f"Release {tag} von {repo} hat keine {SUMMEN}")
+        raise Fehler(f"Release {tag} of {repo} has no {SUMMEN}")
     summen_roh = gh_roh(f"repos/{repo}/releases/assets/{ids[SUMMEN]}")
     summen = summen_lesen(summen_roh.decode("utf-8"))
     soll = anhang_soll(regeln, summen, hashlib.sha256(summen_roh).hexdigest())
     baum = gh(f"repos/{ziel}/git/trees/{basis}?recursive=1")
     if baum.get("truncated"):
-        raise Fehler(f"Baum von {ziel} abgeschnitten — Anhänge nicht sicher abgleichbar")
+        raise Fehler(f"Tree of {ziel} truncated — attachments cannot be compared reliably")
     im_ziel = {e["path"]: e for e in baum.get("tree") or [] if e.get("type") == "blob"}
     ordner_da = {e["path"] for e in baum.get("tree") or [] if e.get("type") == "tree"}
     for ordner, _ in regeln:
         if ordner not in ordner_da:
-            raise Fehler(f"PIN_ANHAENGE: Ordner {ordner} fehlt in {ziel}")
+            raise Fehler(f"PIN_ANHAENGE: folder {ordner} is missing in {ziel}")
     inhalte: dict[str, bytes] = {}
     for name in sorted({n for n, _ in soll.values()}):
         if name == SUMMEN:
             inhalte[name] = summen_roh
             continue
         if name not in ids:
-            raise Fehler(f"Release {tag}: {name} steht in der {SUMMEN}, ist aber kein Anhang")
+            raise Fehler(f"Release {tag}: {name} is in the {SUMMEN}, but is no attachment")
         inhalte[name] = gh_roh(f"repos/{repo}/releases/assets/{ids[name]}")
         if hashlib.sha256(inhalte[name]).hexdigest() != summen[name]:
-            raise Fehler(f"Release {tag}: {name} passt nicht zur {SUMMEN} — kein Pin-PR")
+            raise Fehler(f"Release {tag}: {name} does not match the {SUMMEN} — no pin PR")
     neu: dict[str, bytes] = {}
     modi: dict[str, str] = {}
     for pfad, (name, _) in sorted(soll.items()):
@@ -1238,13 +1286,13 @@ def anhaenge(repo: str, tag: str, ziel: str, basis: str, regeln: list[tuple[str,
 
 def fc_pin(root: str, repo: str, tag: str, ziel: str, digests: dict[str, str] | None = None,
            anhang_text: str | None = None) -> str | None:
-    """Pin-PR im Ziel-Repo: jede Compose-Datei eines Stack-Ordners des Ziel-Repos (<ordner>/<name>/compose.yaml), die ein Abbild dieses Release pinnt — und, mit
-    PIN_ANHAENGE, die Release-Anhänge, die sich im Ziel unterscheiden."""
+    """Pin PR in the target repo: every compose file of a stack folder of the target repo (<ordner>/<name>/compose.yaml) that pins an image of this release — and, with
+    PIN_ANHAENGE, the release attachments that differ in the target."""
     k = lade_konfig(root)
     regeln = anhang_regeln(os.environ.get("PIN_ANHAENGE", "") if anhang_text is None else anhang_text)
     abbilder = k.get("abbilder") or []
     if not abbilder:
-        raise Fehler(f"{KONFIG}: keine abbilder — fc-pin weiß nicht, was es heben soll")
+        raise Fehler(f"{KONFIG}: no abbilder — fc-pin does not know what to bump")
     digests = digests or {a: digest_von(a, tag) for a in abbilder}
     basis = gh(f"repos/{ziel}")["default_branch"]
     name = repo.split("/")[-1].lower()
@@ -1270,9 +1318,9 @@ def fc_pin(root: str, repo: str, tag: str, ziel: str, digests: dict[str, str] | 
             geaendert[pfad] = neu
     if not geaendert:
         if unter:
-            print(f"Pin-PR #{unter['number']} ({unter.get('title', '')}) pinnt schon {tag} — kein weiterer Pin-PR")
+            print(f"Pin-PR #{unter['number']} ({unter.get('title', '')}) already pins {tag} — no further pin PR")
             return unter.get("html_url")
-        print(f"Kein Stack in {ziel} pinnt {', '.join(abbilder)} anders als {tag} — kein Pin-PR")
+        print(f"No stack in {ziel} pins {', '.join(abbilder)} differently from {tag} — no pin PR")
         return None
     modi: dict[str, str] = {}
     anhang_dateien: dict[str, bytes] = {}
@@ -1283,8 +1331,8 @@ def fc_pin(root: str, repo: str, tag: str, ziel: str, digests: dict[str, str] | 
     if regeln:
         hinweis = (f"Release assets: {', '.join(sorted(anhang_dateien)) or 'unchanged'} — each checked against the "
                    f"{SUMMEN} of release {tag}; the auto-merge checks pin lines and assets against that release.")
-    # Ein fester Zweig je Quell-Repo (seit 0.58.0). Mit Anhängen bleibt der Tag im Namen: der Auto-Merge des Ziels liest
-    # Quelle und Release der Anhänge aus `pin/<repo>-<tag>` (Vorlage, anhang_quelle) — auch dann bleibt es EIN offener PR.
+    # One fixed branch per source repo (since 0.58.0). With attachments the tag stays in the name: the target's auto-merge reads
+    # source and release of the attachments from `pin/<repo>-<tag>` (template, anhang_quelle) — even then there is ONE open PR.
     # Stacked (since 0.95.0): always with the tag — `pin/<repo>` may be the branch below, and the target's auto-merge
     # reads the source from `pin/<repo>-<tag>` (pin_quelle) either way.
     zweig = zweigname("pin", name, tag) if regeln or unter else zweigname("pin", name)
@@ -1311,10 +1359,10 @@ def main(argv: list[str]) -> int:
     p.add_argument("--ausnahmen", "--exceptions", dest="ausnahmen", default=".github/abbild-ausnahmen.txt")
     p.add_argument("--dockerfile", action="append", default=[])
     p.add_argument("--version", default="")
-    # vorbereiten/naechste: patch (Vorgabe, vollautomatisch) | minor | major (0.80.0, nur mit --version = Zielversion).
+    # vorbereiten/naechste: patch (default, fully automatic) | minor | major (0.80.0, only with --version = target version).
     p.add_argument("--stufe", "--level", dest="stufe", choices=STUFEN, default="patch")
     p.add_argument("--tag", default="")
-    # --target: dieselbe Option englisch — Repos mit Englisch-Wächter über ihre Workflows (TinySesam) rufen sie so.
+    # --target: the same option in English — repos with an English guard over their workflows (TinySesam) call it this way.
     p.add_argument("--ziel", "--target", dest="ziel", default="")
     p.add_argument("--root", default=os.getcwd())
     p.add_argument("--basis", default="main")
@@ -1331,7 +1379,7 @@ def main(argv: list[str]) -> int:
             print(vorbereiten(a.root, repo, a.basis, trocken=True, stufe=a.stufe))
             return 0
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
-            raise Fehler("GITHUB_REPOSITORY fehlt oder ist unzulässig")
+            raise Fehler("GITHUB_REPOSITORY is missing or not allowed")
         if a.schritt == "vorbereiten":
             vorbereiten(a.root, repo, a.basis, stufe=a.stufe, freigabe=a.version)
         elif a.schritt == "taggen":
@@ -1340,10 +1388,10 @@ def main(argv: list[str]) -> int:
             neubau(a.root, repo)
         else:
             if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", a.ziel):
-                raise Fehler("--ziel OWNER/REPO fehlt oder ist unzulässig")
-            # Ein Release-Tag (v…) oder der Tag eines Abbilds je Stand auf main (UnderDoc: main-<sha>, seit 0.47.2).
+                raise Fehler("--ziel OWNER/REPO is missing or not allowed")
+            # A release tag (v…) or the tag of an image per state on main (UnderDoc: main-<sha>, since 0.47.2).
             if not re.fullmatch(r"(v|main-)[A-Za-z0-9._-]+", a.tag):
-                raise Fehler("--tag v… oder main-… fehlt oder ist unzulässig")
+                raise Fehler("--tag v… or main-… is missing or not allowed")
             fc_pin(a.root, repo, a.tag, a.ziel)
     except Halt as e:
         print(f"::notice::{e}")

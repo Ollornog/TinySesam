@@ -12,7 +12,9 @@
 #                                        format/lint of the changed files and the tests of the changed code:
 #                                        shell (bash -n, shellcheck), Python (py_compile, ruff where configured,
 #                                        affected tests/test_*.py), Go (gofmt, go vet with the repo's GO_PRUEF_TAGS,
-#                                        go test of the tag-less packages, of the changed packages), Rust (cargo fmt
+#                                        go test of the tag-less packages, of the changed packages; a go.mod change only
+#                                        compiles the tests of the other packages, loudly; GO_PRUEF_OHNE_TEST names packages
+#                                        whose tests need services, compiled only, loudly), Rust (cargo fmt
 #                                        --check, clippy, cargo test of the changed workspaces), JS/TS (biome check)
 #   .githooks/pre-push.zusatz         -> the repo's own extra (kit 0.29.0), e.g. its own fast tests
 #
@@ -64,19 +66,19 @@ done
 unset _werkzeug
 
 # ---------------------------------------------------------------------------
-# Nativer Lauf + Rückstands-Check (nur noch im vollen Lauf, PREPUSH_VOLL=1).
+# Native run + residue check (only in the full run now, PREPUSH_VOLL=1).
 #
-# Verglichen wird gegen den Zustand VOR dem Lauf, damit ein bereits schmutziger Arbeitsbaum nicht fälschlich als
-# Rückstand gilt. Die Prüfung selbst steht in `scripts/_residue_check.sh` — derselben Datei, die auch die GitHub-CI
-# fährt.
+# The comparison is against the state BEFORE the run, so that an already dirty working tree is not wrongly counted as
+# residue. The check itself lives in `scripts/_residue_check.sh` — the same file that GitHub CI
+# runs.
 # ---------------------------------------------------------------------------
 run_native_with_residue_check() {
     local vorher rc=0
 
     if [[ ! -x scripts/_residue_check.sh ]]; then
-        echo "pre-push: ABGEBROCHEN — scripts/_residue_check.sh fehlt." >&2
-        echo "Ohne den Rückstands-Check ist der native Lauf kein Netz." >&2
-        echo "Mit dem Kit nachziehen: repokit sync" >&2
+        echo "pre-push: ABGEBROCHEN — scripts/_residue_check.sh is missing." >&2
+        echo "Without the residue check the native run is no safety net." >&2
+        echo "Catch up with the kit: repokit sync" >&2
         return 1
     fi
 
@@ -93,47 +95,47 @@ run_native_with_residue_check() {
 }
 
 # ---------------------------------------------------------------------------
-# Warum antwortet Docker nicht? Die Frage beantworten, statt zu raten.
+# Why does Docker not answer? Answer the question instead of guessing.
 #
-#   id -nG "$me"  fragt die Gruppen-Datenbank   -> "darf der Benutzer?"
-#   id -nG        fragt diesen Prozess          -> "weiß diese Shell davon?"
+#   id -nG "$me"  asks the group database   -> "may the user?"
+#   id -nG        asks this process         -> "does this shell know about it?"
 #
-# Kein `cmd | grep -q`: unter `set -o pipefail` kann SIGPIPE die Pipeline auf 141 setzen, obwohl grep 0 lieferte.
+# No `cmd | grep -q`: under `set -o pipefail` SIGPIPE can set the pipeline to 141 although grep returned 0.
 # ---------------------------------------------------------------------------
 docker_diagnose() {
     local me; me="$(id -un)"
     if [[ " $(id -nG "$me") " == *" docker "* ]]; then
         if [[ " $(id -nG) " == *" docker "* ]]; then
-            echo "Die Gruppe 'docker' ist aktiv — also antwortet der Daemon selbst nicht:"
+            echo "The group 'docker' is active — so the daemon itself does not answer:"
             echo "    systemctl status docker"
         else
-            echo "'$me' ist in der Gruppe 'docker', aber DIESE Shell kennt sie noch nicht"
-            echo "(sie ist älter als das 'usermod'). Es fehlt kein Recht — nicht neu vergeben."
-            echo "Denselben Push mit aktiver Gruppe fahren:"
+            echo "'$me' is in the group 'docker', but THIS shell does not know it yet"
+            echo "(it is older than the 'usermod'). No permission is missing — do not grant it again."
+            echo "Run the same push with the group active:"
             echo "    sg docker -c 'git push …'"
-            echo "oder einmal ab- und wieder anmelden."
+            echo "or log out and in once."
         fi
     else
-        echo "'$me' ist nicht in der Gruppe 'docker':"
-        echo "    sudo usermod -aG docker \"$me\"   (danach neu anmelden)"
+        echo "'$me' is not in the group 'docker':"
+        echo "    sudo usermod -aG docker \"$me\"   (then log in again)"
     fi
     echo
-    echo "Prüfen mit 'getent group docker' bzw. 'id -nG' — nie mit 'docker info'."
+    echo "Check with 'getent group docker' or 'id -nG' — never with 'docker info'."
 }
 
-# Läuft der Hook bereits im Container, nie erneut eskalieren.
+# If the hook already runs inside the container, never escalate again.
 if [[ "${CI_LOCAL_INSIDE:-}" == "1" ]]; then
     exec scripts/check.sh
 fi
 
-# Git reicht auf stdin je Ref eine Zeile: <local ref> <local sha> <remote ref> <remote sha>
+# Git passes one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
 refs_gesehen=0
 refs_geloescht=0
 refs_tag_geprueft=0
 pruefen=()          # pushed objects that carry content and need a check (deduplicated below)
-# Standardzweig der Gegenstelle (main, in älteren Repos master). Ohne Tracking-Ref
-# (Push an eine URL, nie gefetcht) bleibt es leer — dann gibt es keine Tag-Ausnahme.
-# Git übergibt den Namen der Gegenstelle als $1.
+# Default branch of the remote (main, in older repos master). Without a tracking ref
+# (push to a URL, never fetched) it stays empty — then there is no tag exception.
+# Git passes the name of the remote as $1.
 standard_ref=""
 if [[ -n "${1:-}" ]]; then
     standard_ref="$(git symbolic-ref -q "refs/remotes/$1/HEAD" 2>/dev/null || true)"
@@ -142,30 +144,30 @@ if [[ -n "${1:-}" ]]; then
     fi
 fi
 # ---------------------------------------------------------------------------
-# Hat die CI diesen Commit wirklich grün gesehen? (Kit 0.50.0, Register „Tag-Push-Annahme“)
+# Did CI really see this commit green? (kit 0.50.0, register "tag push acceptance")
 #
-# „Vorfahr von origin/main“ heißt nur, der Commit liegt dort. Dass die CI dort lief, ist eine
-# Annahme: auf einem neuen Repo ohne Runner lief nie eine (gefunden bei einem neuen Repo, 2026-11-05).
-# Darum fragt der Hook GitHub: Jeder Pflicht-Check des Zweigs muss am Commit als Check-Run
-# vorliegen und fertig und grün sein (success/neutral/skipped). Alles andere fährt die Suite:
-# kein `gh`, kein Netz, Remote nicht GitHub, ein Pflicht-Check fehlt, läuft noch oder ist rot, ein Fehler irgendwo.
-# Pflicht-Checks stehen im Branch-Schutz oder in Rulesets. Sind sie nicht lesbar oder keine gesetzt (privat ohne
-# Bezahlplan: 403), gilt wie in pr-gruen „alle Läufe am Commit“: mindestens einer, alle fertig und grün, einer `success`.
-# Es gibt kein „im Zweifel durch“. Der Grund geht auf stderr, damit man sieht, warum die Suite läuft.
-#   ci_gruen <commit> <github-url> <zweig>   -> 0 nur bei „alle Pflicht-Checks grün“
-# Nicht gelesen wird mit `--jq` (gh-eigen), nicht mit einer Pipe auf jq: ein Fehler von `gh`
-# soll als Fehler ankommen, nicht als leere Liste.
+# "Ancestor of origin/main" only means the commit is there. That CI ran there is an
+# assumption: on a new repo without a runner none ever ran (found on a new repo, 2026-11-05).
+# So the hook asks GitHub: every required check of the branch must be present on the commit as a check run
+# and be finished and green (success/neutral/skipped). Anything else runs the suite:
+# no `gh`, no network, remote not GitHub, a required check missing, still running or red, an error anywhere.
+# Required checks are in branch protection or in rulesets. If they are unreadable or none is set (private without a
+# paid plan: 403), as in pr-gruen "all runs on the commit" applies: at least one, all finished and green, one `success`.
+# There is no "pass when in doubt". The reason goes to stderr, so you can see why the suite runs.
+#   ci_gruen <commit> <github-url> <branch>   -> 0 only for "all required checks green"
+# Read with `--jq` (gh's own), not with a pipe to jq: an error from `gh`
+# should arrive as an error, not as an empty list.
 # ---------------------------------------------------------------------------
 ci_gruen() {
     local sha="$1" url="$2" zweig="$3" slug pflicht laeufe ctx
-    command -v gh >/dev/null 2>&1 || { echo "pre-push: kein gh — Suite statt CI-Abfrage." >&2; return 1; }
+    command -v gh >/dev/null 2>&1 || { echo "pre-push: no gh — suite instead of CI query." >&2; return 1; }
     if [[ "$url" =~ github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]]; then
         slug="${BASH_REMATCH[1]%.git}"
     else
-        echo "pre-push: Gegenstelle ist kein GitHub-Repo — Suite statt CI-Abfrage." >&2; return 1
+        echo "pre-push: remote is not a GitHub repo — suite instead of CI query." >&2; return 1
     fi
-    # Pflicht-Checks: Branch-Schutz, sonst Rulesets (wie pr-gruen). Privat ohne Bezahlplan liefert beides 403;
-    # dann ist der Maßstab wie dort „alle Läufe am Commit“ (siehe unten), nicht „nichts“.
+    # Required checks: branch protection, else rulesets (like pr-gruen). Private without a paid plan returns 403 for both;
+    # then the yardstick is, as there, "all runs on the commit" (see below), not "nothing".
     pflicht="$(timeout 20 gh api "repos/$slug/branches/$zweig/protection/required_status_checks" \
         --jq '.contexts[]' 2>/dev/null)" || pflicht=""
     if [[ -z "$pflicht" ]]; then
@@ -175,20 +177,20 @@ ci_gruen() {
     fi
     laeufe="$(timeout 30 gh api --paginate "repos/$slug/commits/$sha/check-runs?per_page=100" \
         --jq '.check_runs[] | [.name, .status, (.conclusion // "-")] | @tsv' 2>/dev/null)" \
-        || { echo "pre-push: Check-Runs von ${sha:0:9} nicht abfragbar — Suite." >&2; return 1; }
+        || { echo "pre-push: check runs of ${sha:0:9} cannot be queried — suite." >&2; return 1; }
     if [[ -z "$pflicht" ]]; then
-        # Kein Pflicht-Check les- oder gesetzt: Maßstab sind ALLE Läufe am Commit — mindestens einer, jeder fertig
-        # und grün, mindestens einer echt `success` (nur übersprungene Läufe sind keine Abnahme).
+        # No required check readable or set: the yardstick is ALL runs on the commit — at least one, each finished
+        # and green, at least one truly `success` (skipped runs alone are no acceptance).
         local erfolg=0
         while IFS=$'\t' read -r name status ergebnis; do
             [[ -n "$name" ]] || continue
             if [[ "$status" != "completed" || ! "$ergebnis" =~ ^(success|neutral|skipped)$ ]]; then
-                echo "pre-push: Check '$name' am Commit ${sha:0:9}: $status/$ergebnis — Suite." >&2; return 1
+                echo "pre-push: check '$name' on commit ${sha:0:9}: $status/$ergebnis — suite." >&2; return 1
             fi
             [[ "$ergebnis" == "success" ]] && erfolg=$((erfolg + 1))
         done <<< "$laeufe"
         if [[ "$erfolg" -eq 0 ]]; then
-            echo "pre-push: keine grünen Check-Runs am Commit ${sha:0:9} (CI lief dort nie?) — Suite." >&2; return 1
+            echo "pre-push: no green check runs on commit ${sha:0:9} (CI never ran there?) — suite." >&2; return 1
         fi
         return 0
     fi
@@ -199,11 +201,11 @@ ci_gruen() {
             [[ "$name" == "$ctx" ]] || continue
             gesehen=$((gesehen + 1))
             if [[ "$status" != "completed" || ! "$ergebnis" =~ ^(success|neutral|skipped)$ ]]; then
-                echo "pre-push: Pflicht-Check '$ctx' am Commit ${sha:0:9}: $status/$ergebnis — Suite." >&2; return 1
+                echo "pre-push: required check '$ctx' on commit ${sha:0:9}: $status/$ergebnis — suite." >&2; return 1
             fi
         done <<< "$laeufe"
         if [[ "$gesehen" -eq 0 ]]; then
-            echo "pre-push: Pflicht-Check '$ctx' fehlt am Commit ${sha:0:9} — Suite." >&2; return 1
+            echo "pre-push: required check '$ctx' is missing on commit ${sha:0:9} — suite." >&2; return 1
         fi
     done <<< "$pflicht"
     return 0
@@ -211,17 +213,17 @@ ci_gruen() {
 
 while read -r _local_ref local_sha remote_ref _remote_sha; do
     refs_gesehen=$((refs_gesehen + 1))
-    # Beim LOESCHEN eines Zweigs (`git push origin --delete <zweig>`) ist die lokale SHA
-    # vierzig Nullen. Git sagt es also deutlich — man muss nur hinsehen.
+    # When DELETING a branch (`git push origin --delete <branch>`) the local SHA is
+    # forty zeros. So git says it clearly — you only have to look.
     if [[ "$local_sha" =~ ^0+$ ]]; then
         refs_geloescht=$((refs_geloescht + 1))
         continue
     fi
-    # Tag auf einen Commit, der schon auf dem Standardzweig der Gegenstelle liegt: Dort kam er
-    # nur über einen PR hin, und `pr-mergen` merged nur bei grüner CI am exakten Kopf.
-    # `merge-base` schält annotierte Tags selbst; zeigt ein Tag auf etwas anderes als einen
-    # Commit, scheitert es — dann wird geprüft.
-    # Seit 0.50.0 zusätzlich: die Pflicht-Checks des Commits sind bei GitHub grün (ci_gruen).
+    # Tag on a commit that is already on the remote's default branch: It got there
+    # only via a PR, and `pr-mergen` merges only on green CI at the exact head.
+    # `merge-base` peels annotated tags itself; if a tag points at something other than a
+    # commit, it fails — then it is checked.
+    # Since 0.50.0 additionally: the commit's required checks are green at GitHub (ci_gruen).
     if [[ "$remote_ref" == refs/tags/* && -n "$standard_ref" ]] \
         && git merge-base --is-ancestor "$local_sha" "$standard_ref" 2>/dev/null \
         && ci_gruen "$(git rev-parse "$local_sha^{commit}")" "${2:-}" "${standard_ref##*/}"; then
@@ -231,17 +233,17 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
     pruefen+=("$local_sha")
 done || true
 
-# Ein reiner Loesch-Push schiebt KEINEN Inhalt. NUR wenn stdin ueberhaupt Zeilen hatte UND jede davon eine Loeschung
-# war; ohne stdin (manueller Aufruf) wird geprüft — fail-closed.
+# A pure delete push pushes NO content. ONLY if stdin had any lines at all AND each of them was a deletion;
+# without stdin (manual call) it is checked — fail-closed.
 if [[ "$refs_gesehen" -gt 0 && "$refs_gesehen" -eq "$refs_geloescht" ]]; then
-    echo "pre-push: reiner Loesch-Push ($refs_geloescht Ref(s)) — kein Inhalt, keine Suite."
+    echo "pre-push: pure delete push ($refs_geloescht ref(s)) — no content, no suite."
     exit 0
 fi
 
-# Reiner Tag-Push auf bereits geprüfte Commits: NUR wenn stdin Zeilen hatte und JEDE davon entweder eine Löschung
-# oder ein solcher Tag war. Ein gemischter Push prüft die übrigen Refs (unten).
+# Pure tag push on already checked commits: ONLY if stdin had lines and EACH of them was either a deletion
+# or such a tag. A mixed push checks the remaining refs (below).
 if [[ "$refs_tag_geprueft" -gt 0 && "$refs_gesehen" -eq $((refs_tag_geprueft + refs_geloescht)) ]]; then
-    echo "pre-push: reiner Tag-Push ($refs_tag_geprueft Tag(s)) auf Commits aus ${standard_ref#refs/remotes/} — dort laut GitHub grün (alle Pflicht-Checks), keine Suite."
+    echo "pre-push: pure tag push ($refs_tag_geprueft tag(s)) on commits from ${standard_ref#refs/remotes/} — green there according to GitHub (all required checks), no suite."
     exit 0
 fi
 
@@ -306,8 +308,8 @@ bereitstellen() {
     WO="temporary worktree of ${c:0:9} (not HEAD, or the working tree has changes that are not pushed)"
 }
 
-# Spiegelt den Autodetect von ci-local: erst direkt, dann passwortloses sudo (nie ein Passwort-Prompt im Hook).
-# Als FUNKTIONSTEST ist `docker info` richtig: gefragt ist nur „Container startbar?". Für die MELDUNG docker_diagnose().
+# Mirrors ci-local's autodetect: first directly, then passwordless sudo (never a password prompt in the hook).
+# As a FUNCTION TEST `docker info` is right: all that is asked is "can a container start?". For the MESSAGE docker_diagnose().
 docker_ok() {
     command -v docker >/dev/null 2>&1 || return 1
     docker info >/dev/null 2>&1 && return 0
@@ -322,8 +324,8 @@ voll() {
     if command -v ci-local >/dev/null 2>&1; then
         if docker_ok; then
             echo "pre-push: PREPUSH_VOLL=1 — full suite in the container (ci-local)."
-            # Ausweichen (Kit 0.56.0): ist hier kein ci-local-Platz frei, darf ci-local auf einen freien CI-Knoten
-            # ausweichen. Abschalten für einen Push: CI_LOCAL_AUSWEICHEN=aus PREPUSH_VOLL=1 git push …
+            # Fallback (kit 0.56.0): if no ci-local slot is free here, ci-local may move to a free CI node.
+            # Switch off for one push: CI_LOCAL_AUSWEICHEN=aus PREPUSH_VOLL=1 git push …
             CI_LOCAL_AUSWEICHEN="${CI_LOCAL_AUSWEICHEN:-knoten}" ci-local
             return
         fi
@@ -505,10 +507,28 @@ skript_test() {
 
 # Build tags of the repo (kit 0.63.0): env GO_PRUEF_TAGS, else the assignment `GO_PRUEF_TAGS="a b"` in scripts/check.sh
 # (the same variable scripts/_go_check.sh reads; blank-separated, one vet pass per tag).
-go_tags() {
-    if [[ -n "${GO_PRUEF_TAGS:-}" ]]; then printf '%s' "$GO_PRUEF_TAGS"; return 0; fi
+go_variable() {
+    local name="$1"
+    if [[ -n "${!name:-}" ]]; then printf '%s' "${!name}"; return 0; fi
     [[ -f scripts/check.sh ]] || return 0
-    sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?GO_PRUEF_TAGS=[\"']?([^\"'#]*).*/\2/p" scripts/check.sh | head -n 1
+    sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?${name}=[\"']?([^\"'#]*).*/\2/p" scripts/check.sh | head -n 1
+}
+go_tags() { go_variable GO_PRUEF_TAGS; }
+
+# Packages whose tests need services the hook does not start (search engines, databases, a browser): the repo names them
+# in GO_PRUEF_OHNE_TEST (blank-separated, module-relative paths such as "internal/search"; env or assignment in
+# scripts/check.sh like the tags). The hook then only COMPILES their tests (`go test -run '^$'`, so a broken test
+# still turns it red) and says loudly that they were not run — never a silent skip, the PR CI runs them (kit 0.98.0).
+go_ohne_test() {
+    local p="$1" e
+    local -a eintraege=()
+    read -r -a eintraege <<<"$(go_variable GO_PRUEF_OHNE_TEST)"
+    for e in "${eintraege[@]}"; do
+        e="${e#./}"; e="${e%/}"
+        [[ -n "$e" ]] || continue
+        if [[ "$p" == "$e" || "$p" == */"$e" || "$p" == */"$e"/* ]]; then return 0; fi
+    done
+    return 1
 }
 
 # go_listen <tag|""> <pattern…> — import paths of the packages that HAVE Go files (tests included) under that tag.
@@ -533,9 +553,25 @@ go_pruefen() {
     [[ -z "$out" ]] || mapfile -t ohne <<<"$out"
     read -r -a tagliste <<<"$(go_tags)"
     if [[ ${#ohne[@]} -gt 0 ]]; then
-        echo "  go vet + go test: ${ohne[*]}"
+        local -a testen=() nur_bau=()
+        for p in "${ohne[@]}"; do
+            if [[ "${GO_TESTLAUF:-voll}" == bau ]] || go_ohne_test "$p"; then nur_bau+=("$p"); else testen+=("$p"); fi
+        done
+        echo "  go vet: ${ohne[*]}"
         go vet "${ohne[@]}" || rot "go vet"
-        go test "${ohne[@]}" || rot "go test"
+        if [[ ${#testen[@]} -gt 0 ]]; then
+            echo "  go test: ${testen[*]}"
+            go test "${testen[@]}" || rot "go test"
+        fi
+        if [[ ${#nur_bau[@]} -gt 0 ]]; then
+            echo "  go test -run '^\$' (compile only): ${nur_bau[*]}"
+            go test -run '^$' "${nur_bau[@]}" || rot "go test (compile)"
+            if [[ "${GO_TESTLAUF:-voll}" == bau ]]; then
+                hinweis "go.mod/go.sum changed: the tests of ${#nur_bau[@]} package(s) only compiled, NOT run — $NACHHER"
+            else
+                hinweis "tests of ${nur_bau[*]} NOT run here (GO_PRUEF_OHNE_TEST: they need services) — only compiled, $NACHHER"
+            fi
+        fi
         vet_gedeckt=("${ohne[@]}")
     fi
     for t in "${tagliste[@]}"; do
@@ -711,20 +747,22 @@ for f in sys.argv[1:]:
                 [[ -z "$unformatiert" ]] || rot "not gofmt-formatted:"$'\n'"$unformatiert"
                 echo "  gofmt clean (${#go[@]} file(s))"
             fi
+            # go.mod/go.sum changed (kit 0.98.0): the whole module is vetted and its tests compiled (a bumped dependency that
+            # breaks a package shows here), but only the tests of the packages whose .go files changed run — the whole
+            # suite needs services the hook does not start and would blow the time target. Said loudly, left to the PR CI.
+            declare -A pk=()
+            for f in "${alle[@]}"; do
+                [[ "$f" == *.go ]] || continue
+                d="$(dirname "$f")"
+                # Only packages of the root module: no other go.mod on the way up (audit/ is its own module).
+                [[ "$(naechster_mit "$f" go.mod)" == "." ]] || continue
+                if [[ ! -d "$d" ]] || ! compgen -G "$d/*.go" >/dev/null; then continue; fi
+                [[ -n "${pk[$d]+x}" ]] && continue
+                pk[$d]=1
+                if [[ "$d" == . ]]; then gopakete+=(.); else gopakete+=("./$d"); fi
+            done
             if [[ $gomod -eq 1 ]]; then
-                gopakete=(./...)
-            else
-                declare -A pk=()
-                for f in "${alle[@]}"; do
-                    [[ "$f" == *.go ]] || continue
-                    d="$(dirname "$f")"
-                    # Only packages of the root module: no other go.mod on the way up (audit/ is its own module).
-                    [[ "$(naechster_mit "$f" go.mod)" == "." ]] || continue
-                    if [[ ! -d "$d" ]] || ! compgen -G "$d/*.go" >/dev/null; then continue; fi
-                    [[ -n "${pk[$d]+x}" ]] && continue
-                    pk[$d]=1
-                    if [[ "$d" == . ]]; then gopakete+=(.); else gopakete+=("./$d"); fi
-                done
+                GO_TESTLAUF=bau go_pruefen ./...
             fi
             if [[ ${#gopakete[@]} -gt 0 ]]; then
                 go_pruefen "${gopakete[@]}"
@@ -782,15 +820,15 @@ for f in sys.argv[1:]:
 # ---------------------------------------------------------------------------
 # Check every pushed commit.
 # ---------------------------------------------------------------------------
-# ---- Repo-eigener Zusatz (Kit 0.29.0): `.githooks/pre-push.zusatz` des gepushten Stands, VOR den Prüfungen.
-# Liegt er da, ist aber nicht ausführbar, bricht der Push ab: ein still übersprungener Zusatz wäre ein grüner
-# Push ohne genau die Prüfung, für die es ihn gibt.
+# ---- Repo-specific addition (kit 0.29.0): `.githooks/pre-push.zusatz` of the pushed state, BEFORE the checks.
+# If it is there but not executable, the push aborts: a silently skipped addition would be a green
+# push without exactly the check it exists for.
 zusatz() {
     local ZUSATZ=".githooks/pre-push.zusatz"
     if [[ -e "$ZUSATZ" ]]; then
-        [[ -x "$ZUSATZ" ]] || rot "$ZUSATZ liegt da, ist aber nicht ausführbar (chmod +x)."
-        echo "pre-push: repo-eigener Zusatz (.githooks/pre-push.zusatz)"
-        "./$ZUSATZ" </dev/null || rot "der Zusatz ist rot."
+        [[ -x "$ZUSATZ" ]] || rot "$ZUSATZ is there, but not executable (chmod +x)."
+        echo "pre-push: repo-specific addition (.githooks/pre-push.zusatz)"
+        "./$ZUSATZ" </dev/null || rot "the addition is red."
     fi
 }
 
