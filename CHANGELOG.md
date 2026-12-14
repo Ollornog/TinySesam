@@ -7,6 +7,7 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 ### Changed
 
 - Dependabot: PyPI is now the only Python index of the `uv` entry (`registries:` with `replaces-base: true`), the cause fix for a failing hash refresh (`unknown url type: '/pypi/<name>/json'`, blank index URL of the `git_source` credential; upstream dependabot-core#12260). Test in `tests/test_repo.py`. To be removed once the upstream fix is released.
+- CI `repeat`: the job sets `CI_KERNE=4` (the four vCPUs of a public repository's standard Linux runner), so `tests/run_all.py` runs four suites at a time instead of the default two. Both passes cover the same suites in the same tree; the job took 22–28 minutes before.
 
 ### Fixed
 
