@@ -293,6 +293,17 @@ def _geheimnis_kontexte(policy: dict) -> list:
             for k in policy.get("geheimnis_kontexte", [])]
 
 
+def ist_prosa(zeile: str, m, policy: dict) -> bool:
+    """Is the value a single capitalised word of prose (`geheimnis_prosa`)?
+
+    Strict (kit 0.100.1): one capital + 15-40 lowercase letters, at most ONE closing punctuation mark, and NOT
+    quoted - a quoted word is a value. Everything else (digit, mixed case, `..`, hyphen compound) stays a finding.
+    """
+    rx = policy.get("geheimnis_prosa")
+    a = m.start("wert")
+    return bool(rx and re.match(rx, m.group("wert")) and zeile[a - 1:a] not in ("'", '"'))
+
+
 def ist_platzhalter(wert: str, platzhalter: list) -> bool:
     """Is the assigned value a placeholder and therefore not a secret?
 
@@ -434,12 +445,12 @@ def geheimnis_zeilen(inhalt: str, policy: dict) -> list[tuple[int, str]]:
             # ALL assignments of the line, not just the first (kit 0.23.0): in
             # `TOKEN = process.env.X_TOKEN || '<wert>'` the first is a reference, and until
             # 2026-09-27 the check ended there.
-            if any(not ist_platzhalter(m.group("wert"), platzhalter)
+            if any(not ist_platzhalter(m.group("wert"), platzhalter) and not ist_prosa(zeile, m, policy)
                    and not _wert_ist_ausdruck(zeile, m) for m in zuweisung.finditer(zeile)):
                 treffer.append((n, "Zuweisung"))
                 continue
             for art, pat in kontexte:
-                if any(not ist_platzhalter(k.group("wert"), platzhalter)
+                if any(not ist_platzhalter(k.group("wert"), platzhalter) and not ist_prosa(zeile, k, policy)
                        and not _wert_ist_ausdruck(zeile, k) for k in pat.finditer(zeile)):
                     treffer.append((n, art))
                     break
@@ -574,6 +585,14 @@ def grep_ausnahmen(policy: dict) -> list[str]:
             kern = m[1:] if m.startswith("^") else m
             kern = kern[:-1] if kern.endswith("$") else kern
             aus.append(_ere(kopf, ignoriere_gross_klein=True) + _ere(kern) + _ere(schwanz))
+        prosa = policy.get("geheimnis_prosa")
+        if prosa:
+            # Prose is never quoted: the head loses its optional opening quote, so `secret: "Word"` stays a finding.
+            kopf_ohne = re.sub(r"\[['\"]{2}\]\?$", "", kopf)
+            kern = prosa[1:] if prosa.startswith("^") else prosa
+            kern = kern[:-1] if kern.endswith("$") else kern
+            if not re.search(r"\[['\"]{2}\]$", kopf_ohne):  # a head that DEMANDS a quote never carries prose
+                aus.append(_ere(kopf_ohne, ignoriere_gross_klein=True) + _ere(kern) + _ere(schwanz))
     return aus
 
 
