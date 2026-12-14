@@ -1,44 +1,47 @@
-"""Geteilte Prüfungen für HTTP-Antworten: Security-Header und Cookie-Flags.
+"""Shared checks for HTTP responses: security headers and cookie flags.
 
-Diese Datei wird von `repokit sync` hierher kopiert — nicht von Hand ändern.
+This file is copied here by `repokit sync` — do not edit by hand.
 
-**Kein Netz, keine Abhängigkeiten, kein Prozessstart.** Nur stdlib — wie `hygiene.py`.
-Das ist die Naht: dieses Modul kennt nur die REGELN und bekommt die fertige Antwort
-gereicht. Die Antwort zu beschaffen (App starten, Request absetzen) ist Sache des
-Repos, das die App ohnehin schon startet. Damit bleibt das Kit rein und trotzdem
-prüfbar — dasselbe Muster wie `pruefe_private_infrastruktur(root, dateien)`, wo das
-Repo die `git ls-files`-Liste liefert.
+**No network, no dependencies, no process start.** stdlib only — like `hygiene.py`.
+That is the seam: this module knows only the RULES and is handed the finished response.
+Obtaining the response (starting the app, sending a request) is the business of the
+repo, which starts the app anyway. That keeps the kit pure and still
+testable — the same pattern as `pruefe_private_infrastruktur(root, dateien)`, where the
+repo supplies the `git ls-files` list.
 
-**Jede Prüfung gibt eine Liste von Verstößen zurück, sie wirft nicht** — wie überall
-im Kit, damit `assert not pruefe_...()` und `r.check(name, not pruefe_...())` beide gehen.
+**Every check returns a list of violations, it does not raise** — as everywhere
+in the kit, so that `assert not pruefe_...()` and `r.check(name, not pruefe_...())` both work.
 
-Abgrenzung, wichtig beim Verdrahten: Was die APP verantwortet (Cookie-Flags, CSP, wenn
-sie sie selbst baut) gehört in die Repo-Suite. Was der REVERSE-PROXY setzt (HSTS, TLS)
-kann eine App-Suite gar nicht sehen — das prüft ein Smoke-Test gegen die deployte
-Instanz. `pruefe_hsts` liegt hier trotzdem bereit: derselbe Assert, andere Ebene.
+Delimitation, important when wiring: What the APP is responsible for (cookie flags, CSP if
+it builds it itself) belongs in the repo suite. What the REVERSE PROXY sets (HSTS, TLS)
+an app suite cannot see at all — a smoke test against the deployed
+instance checks that. `pruefe_hsts` is ready here anyway: the same assert, another level.
+
+NOTE: The finding texts (German, e.g. `<header>: fehlt`) are literal: endpoint-check stores them in its baseline
+and compares them exactly, so they are not translated here.
 """
 from __future__ import annotations
 
 import re
 
 
-# Stufe 3 (M-1): Fallzahl je Prüfung. Einzeln per Pfad geladen gibt es kein Paket und damit
-# keine Zählung — dann bleibt alles wie vorher.
+# Stage 3 (M-1): case count per check. Loaded individually by path there is no package and thus
+# no counting — then everything stays as before.
 try:
     from .hygiene import mit_fallzahl, zaehle_fall
-except ImportError:  # pragma: no cover — nur beim Laden ohne Paket
+except ImportError:  # pragma: no cover — only when loading without a package
     def mit_fallzahl(name, fn):
         return fn
 
     def zaehle_fall(n=1):
         return None
 
-# Referrer-Werte, die keine vollständige URL an fremde Hosts geben.
+# Referrer values that do not give a full URL to foreign hosts.
 SICHERE_REFERRER = ("no-referrer", "same-origin", "strict-origin",
                     "strict-origin-when-cross-origin", "no-referrer-when-downgrade")
 
-# Was eine App selbst setzen kann und soll. HSTS steht bewusst NICHT drin (Proxy-Sache).
-# Tupel = einer der Werte genügt; True = muss vorhanden sein, Inhalt egal.
+# What an app can and should set itself. HSTS is deliberately NOT in it (proxy business).
+# Tuple = one of the values suffices; True = must be present, content does not matter.
 STANDARD_POLICY: dict = {
     "x-content-type-options": "nosniff",
     "x-frame-options": ("deny", "sameorigin"),
@@ -46,41 +49,41 @@ STANDARD_POLICY: dict = {
     "content-security-policy": True,
 }
 
-# Ein Header, dessen Wert eine Versionsnummer enthält, verrät die Angriffsfläche.
+# A header whose value contains a version number reveals the attack surface.
 _VERSION = re.compile(r"\d+\.\d+")
 
 
 # ---------------------------------------------------------------------------
-# Einlesen
+# Reading in
 
 def rohe_set_cookie(response) -> list[str]:
-    """Alle `Set-Cookie`-Zeilen einer Antwort, egal welcher Client sie gebaut hat.
+    """All `Set-Cookie` lines of a response, whichever client built it.
 
-    httpx nennt es `get_list`, starlette `getlist`. Beide kommen vor: das eine ist die
-    Antwort eines TestClients, das andere eine direkt gebaute `Response`. Dupliziert
-    absichtlich kein httpx — hier wird nur nach Attributen gefragt, nichts importiert.
+    httpx calls it `get_list`, starlette `getlist`. Both occur: one is the
+    response of a TestClient, the other a directly built `Response`. Deliberately does not
+    duplicate httpx — only attributes are asked for here, nothing is imported.
     """
     h = response.headers
     if hasattr(h, "get_list"):
         return list(h.get_list("set-cookie"))
     if hasattr(h, "getlist"):
         return list(h.getlist("set-cookie"))
-    # Letzter Ausweg: ein einzelner Header als String. Mehrere Cookies wären hier
-    # bereits verschmolzen und nicht mehr sicher trennbar -> lieber nichts behaupten.
+    # Last resort: a single header as a string. Several cookies would already be
+    # merged here and no longer safely separable -> better to claim nothing.
     einer = h.get("set-cookie")
     return [einer] if einer else []
 
 
 def parse_set_cookie(zeilen: list[str]) -> dict:
-    """`Set-Cookie`-Zeilen → {name: {"_wert": …, "httponly": True, "samesite": "lax", …}}.
+    """`Set-Cookie` lines → {name: {"_wert": …, "httponly": True, "samesite": "lax", …}}.
 
-    Attributnamen kleingeschrieben. Flags ohne Wert (HttpOnly, Secure) werden zu `True`,
-    damit `attrs.get("httponly") is True` und `"httponly" not in attrs` beide klar lesbar
-    sind. Der Cookie-Wert steht unter `_wert` (kein echtes Attribut, darum der Unterstrich).
+    Attribute names lower-cased. Flags without a value (HttpOnly, Secure) become `True`,
+    so that `attrs.get("httponly") is True` and `"httponly" not in attrs` are both clearly readable.
+    The cookie value is under `_wert` (not a real attribute, hence the underscore).
 
-    Bewusst der ROHE Header und nicht der Cookie-Jar des Clients: ein Jar wirft Attribute
-    weg und legt Secure-Cookies über http:// gar nicht erst ab. Man prüfte dann, was der
-    Client behalten hat — nicht, was die App gesendet hat.
+    Deliberately the RAW header and not the client's cookie jar: a jar discards attributes
+    and does not even store Secure cookies over http://. One would then check what the
+    client kept — not what the app sent.
     """
     out: dict = {}
     for zeile in zeilen:
@@ -99,7 +102,7 @@ def parse_set_cookie(zeilen: list[str]) -> dict:
 
 
 def _normalisiere(headers) -> dict:
-    """Header-Mapping → {kleingeschriebener name: wert}. Verträgt dict und Header-Objekte."""
+    """Header mapping → {lower-cased name: value}. Handles dict and header objects."""
     roh = dict(headers.items()) if hasattr(headers, "items") else dict(headers)
     return {str(k).lower(): v for k, v in roh.items()}
 
@@ -108,22 +111,22 @@ def _normalisiere(headers) -> dict:
 # Cookies
 
 def pruefe_cookie_flags(gesetzt: dict, erwartung: dict) -> list[str]:
-    """Flags jedes GESETZTEN Cookies gegen seine Erwartung prüfen.
+    """Check the flags of every SET cookie against its expectation.
 
-    `gesetzt`     — Ausgabe von `parse_set_cookie()`.
+    `gesetzt`     — output of `parse_set_cookie()`.
     `erwartung`   — {cookie_name: {"httponly": True, "secure": True, "samesite": "lax"}}
-        True  → Flag MUSS vorhanden sein
-        False → Flag darf NICHT vorhanden sein
-        str   → Attribut muss diesen Wert haben (Vergleich ohne Groß/Klein)
+        True  → flag MUST be present
+        False → flag must NOT be present
+        str   → attribute must have this value (compared case-insensitively)
 
-    Warum je Cookie eine eigene Erwartung statt einer Regel für alle: Ein Double-Submit-
-    CSRF-Cookie MUSS für JavaScript lesbar sein, darf also gerade nicht HttpOnly haben.
-    Ein pauschales „alle Cookies HttpOnly" würde genau das richtige Cookie anmeckern —
-    und wer den Test dann aufweicht, verliert ihn für die Cookies, die zählen.
+    Why an own expectation per cookie instead of one rule for all: A double-submit
+    CSRF cookie MUST be readable by JavaScript, so it must precisely not be HttpOnly.
+    A blanket "all cookies HttpOnly" would nag at exactly the right cookie —
+    and whoever then softens the test loses it for the cookies that matter.
 
-    Ein gesetztes Cookie OHNE Eintrag in `erwartung` ist ein Verstoß: Wer ein neues
-    Cookie einführt, soll seine Flags erklären müssen. Ob ein Cookie überhaupt gesetzt
-    sein muss, prüft der Aufrufer — das hängt an der Antwort, nicht an der Politik.
+    A set cookie WITHOUT an entry in `erwartung` is a violation: Whoever introduces a new
+    cookie should have to explain its flags. Whether a cookie has to be set at all
+    is checked by the caller — that depends on the response, not on the policy.
     """
     verstoesse: list[str] = []
     zaehle_fall(len(gesetzt))
@@ -146,10 +149,10 @@ def pruefe_cookie_flags(gesetzt: dict, erwartung: dict) -> list[str]:
 # Header
 
 def pruefe_security_header(headers, policy: dict | None = None) -> list[str]:
-    """Antwort-Header gegen eine Policy prüfen. Ohne `policy` gilt `STANDARD_POLICY`.
+    """Check response headers against a policy. Without `policy`, `STANDARD_POLICY` applies.
 
-    Policy-Werte: `True` = muss da sein · `str` = genau dieser Wert (ohne Groß/Klein) ·
-    Tupel/Liste = einer davon genügt.
+    Policy values: `True` = must be there · `str` = exactly this value (case-insensitive) ·
+    tuple/list = one of them suffices.
     """
     regeln = STANDARD_POLICY if policy is None else policy
     h = _normalisiere(headers)
@@ -172,10 +175,10 @@ def pruefe_security_header(headers, policy: dict | None = None) -> list[str]:
 
 
 def pruefe_csp(csp: str) -> list[str]:
-    """Content-Security-Policy auf die Löcher prüfen, die sie wirkungslos machen.
+    """Check a Content-Security-Policy for the holes that make it ineffective.
 
-    Kein vollständiger Bypass-Check (dafür gäbe es Googles csp-evaluator, npm-only und
-    darum hier fehl am Platz) — aber die vier Fehler, die eine CSP zur Attrappe machen.
+    No complete bypass check (Google's csp-evaluator would be that, npm-only and
+    thus out of place here) — but the four mistakes that turn a CSP into a dummy.
     """
     verstoesse: list[str] = []
     if not csp or not csp.strip():
@@ -203,11 +206,11 @@ def pruefe_csp(csp: str) -> list[str]:
 
 
 def pruefe_hsts(wert: str | None, min_alter: int = 15768000) -> list[str]:
-    """Strict-Transport-Security prüfen. Gehört auf die Proxy-/Deploy-Ebene, nicht in eine App-Suite.
+    """Check Strict-Transport-Security. Belongs on the proxy/deploy level, not in an app suite.
 
-    `min_alter` = 6 Monate in Sekunden — die Schwelle, ab der ein HSTS-Header üblicherweise
-    als vollwertig gilt; ein zu kurzes max-age lässt genau das Fenster offen, das HSTS
-    schließen soll.
+    `min_alter` = 6 months in seconds — the threshold from which an HSTS header is usually
+    considered complete; a too-short max-age leaves exactly the window open that HSTS
+    is meant to close.
     """
     if not wert:
         return ["HSTS: fehlt"]
@@ -222,10 +225,10 @@ def pruefe_hsts(wert: str | None, min_alter: int = 15768000) -> list[str]:
 
 
 def pruefe_kein_versions_leak(headers) -> list[str]:
-    """Header, die eine Versionsnummer preisgeben (`Server`, `X-Powered-By`).
+    """Headers that give away a version number (`Server`, `X-Powered-By`).
 
-    Eine Version im Header spart einem Angreifer den Fingerprint: Er muss nicht mehr
-    raten, welche CVE-Liste er durchprobiert.
+    A version in the header saves an attacker the fingerprinting: He no longer has to
+    guess which CVE list to try.
     """
     h = _normalisiere(headers)
     verstoesse = []
@@ -237,7 +240,7 @@ def pruefe_kein_versions_leak(headers) -> list[str]:
     return verstoesse
 
 
-# Jede Prüfung dieses Moduls zählt ihre Fälle (M-1, Stufe 3) — Auswertung: hygiene.pruefe_etwas_gesehen.
+# Every check of this module counts its cases (M-1, stage 3) — evaluation: hygiene.pruefe_etwas_gesehen.
 pruefe_cookie_flags = mit_fallzahl("headers.pruefe_cookie_flags", pruefe_cookie_flags)
 pruefe_security_header = mit_fallzahl("headers.pruefe_security_header", pruefe_security_header)
 pruefe_csp = mit_fallzahl("headers.pruefe_csp", pruefe_csp)

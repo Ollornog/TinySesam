@@ -1,11 +1,13 @@
-"""Kleine Bilanz für Test-Suiten — sammelt Ergebnisse, statt beim ersten Fehler abzubrechen.
+"""Small tally for test suites — collects results instead of aborting at the first failure.
 
-Diese Datei wird von `repokit sync` hierher kopiert — nicht von Hand ändern.
+This file is copied here by `repokit sync` — do not edit by hand.
 
-Ein Repo kann diese Klasse benutzen (`r.check(name, bedingung)`) oder bei nacktem
-`assert` bleiben. Die Prüffunktionen in `hygiene.py` geben Listen zurück und passen
-in beides. Wer alle Verstöße auf einmal sehen will, nimmt `Report`; wer beim ersten
-Fehler stehen bleiben will, nimmt `assert`.
+A repo can use this class (`r.check(name, condition)`) or stay with bare
+`assert`. The check functions in `hygiene.py` return lists and fit
+both. Whoever wants to see all violations at once takes `Report`; whoever wants to stop at the first
+failure takes `assert`.
+
+The output tokens `FEHL`, `<n> ok, <n> Fehler, <n> übersprungen` are literal: `tests/run_all.py` of the repos reads them.
 """
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ from typing import Callable
 
 
 class Report:
-    """Kleine Bilanz — jede Suite meldet Exit 0/1."""
+    """Small tally — every suite reports exit 0/1."""
 
     def __init__(self, title: str) -> None:
         self.title = title
