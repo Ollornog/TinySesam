@@ -555,9 +555,14 @@ jobs:
   # repeatable on the next run. Local equivalent: `ci-local --full`.
   # Deliberately NOT in the pre-push hook — that doubled the wait on every push.
   # 45 minutes: two full runs took 22-28 min on ubuntu-latest (2026-12-09) and one run hit the old 30.
+  # Four suites at a time (CI_KERNE, read by tests/run_all.py): the standard Linux runner of a public repository has
+  # four vCPUs, and without the variable the runner started two — each suite pass took about 10.5 of the 26.8 minutes
+  # (2026-12-14). The same suites, twice in the same tree: only the start order changes, the coverage does not.
   repeat:
     timeout-minutes: 45
     runs-on: ubuntu-latest
+    env:
+      CI_KERNE: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

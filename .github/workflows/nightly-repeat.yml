@@ -33,7 +33,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: Ollornog/repokit-workflows/.github/workflows/repeat-gate.yml@151b562b688569272e9b1dcb06aa311c1eba03c6  # v1.0.0
+    uses: Ollornog/repokit-workflows/.github/workflows/repeat-gate.yml@a6113100f22c115ce93b6636be949a487e08e3bf  # v1.4.0
     with:
       runner: ubuntu-latest
   run-1:
@@ -53,7 +53,7 @@ jobs:
     needs: [gate, run-1, run-2]
     if: ${{ !cancelled() }}
     permissions: {}
-    uses: Ollornog/repokit-workflows/.github/workflows/repeat-compare.yml@151b562b688569272e9b1dcb06aa311c1eba03c6  # v1.0.0
+    uses: Ollornog/repokit-workflows/.github/workflows/repeat-compare.yml@a6113100f22c115ce93b6636be949a487e08e3bf  # v1.4.0
     with:
       runner: ubuntu-latest
       gate: ${{ needs.gate.result }}
