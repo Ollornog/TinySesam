@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { GateError } from '../src/errors.ts';
 import { identityFromHeaders, parseGroups } from '../src/identity.ts';
 import { parseJwks } from '../src/keys.ts';
