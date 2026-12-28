@@ -6,11 +6,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ### Changed
 
+- Dependabot (`gomod`, `/deploy/forward-auth/caddy-gate`) now also bumps indirect modules (`allow: dependency-type: all`), grouped into one PR a week. Security updates only see the GitHub advisory database and missed a finding listed only in the Go vulnerability database (B-36).
 - Dependabot: PyPI is now the only Python index of the `uv` entry (`registries:` with `replaces-base: true`), the cause fix for a failing hash refresh (`unknown url type: '/pypi/<name>/json'`, blank index URL of the `git_source` credential; upstream dependabot-core#12260). Test in `tests/test_repo.py`. To be removed once the upstream fix is released.
 - CI `repeat`: the job sets `CI_KERNE=4` (the four vCPUs of a public repository's standard Linux runner), so `tests/run_all.py` runs four suites at a time instead of the default two. Both passes cover the same suites in the same tree; the job took 22–28 minutes before.
 
 ### Fixed
 
+- `tinysesam-caddy-gate` image: Go modules `x/net` 0.62.0 → 0.64.0 (GO-2026-7051, High, excessive CPU in IDNA processing), `x/crypto` 0.59.0 → 0.60.0 and `chi` 5.4.0 → 5.5.0 (GO-2026-6824). `image-probe` had been red on every pull request since 2026-12-17 (B-36).
 - Nightly fuzz job (`test_fuzz_admin.py`): the panel target compared every `setting` row before and after a request, so the store's own `clock_state` (rewritten by any write at most once a minute) turned a request that crossed that minute into "admin changed the hardening". The row is no longer part of the compared state, and every example now starts with the clock write due, so the short run covers the case. Test-only change.
 - `scripts/check.sh`: a repo `.venv` made before the `[test]` extra existed lacked Hypothesis, so the fuzz suites skipped silently in the fast pre-push. `check.sh` now installs the extra into `.venv` (or fails loudly for another interpreter), and the repo pre-push extra turns a changed fuzz suite without Hypothesis red.
 - CI: the auto-merge's `release_files` lacked `clients/go/README.md`, which `scripts/_release.py` bumps since #336, so a release PR of the automation waited without a merge (v0.38.1). The list now matches the release script, and `tests/test_repo.py` keeps the two equal.
