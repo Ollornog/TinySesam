@@ -55,7 +55,7 @@ jobs:
       # out of the artifact: CI green, artifact uploaded, deploy successful, only the
       # content would differ from before. The switch keeps the artifact exactly as
       # it was before the Node 24 jump — the bump raises the runtime, not the behaviour.
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
         with:
           path: _site
           include-hidden-files: true
