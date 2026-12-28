@@ -19,7 +19,10 @@ Free per repo is the block between "per repo: start" and "per repo: end" (inputs
     docs_pr              optional "off": no docs fast lane
     docs_language        optional "de": the docs fast lane accepts German docs
     app_pr               optional release | pin, with release_files, image_paths, pin_prefix, pin_attachments,
-                         pin_lines, pin_fragments
+                         pin_lines, pin_fragments, pin_copies
+    pin_copies           copies a pin PR may carry, each equal to its source at the new inventory pin:
+                         `<copy>=<owner/repo>:<path>@<key>`, a companion file `<file>=@<key>`; the key one of
+                         `pin_lines` (repokit-workflows since v1.4.0)
 
 Everything else `rendere()` derives from the repo: the trigger (`workflows:` = the `name:` of the required workflows),
 the runner (self-hosted if another workflow runs there, else ubuntu-latest), the post-merge workflows (every workflow a
@@ -54,9 +57,10 @@ WORKFLOW = ".github/workflows/dependabot-auto-merge.yml"
 # `.yml.in`, not `.yml`: with placeholders the template is no valid YAML.
 VORLAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vorlage_dependabot_auto_merge.yml.in")
 # The repository of the reusable workflows and the pin a new caller starts with. Dependabot raises the pin in every
-# repo; `rendere` keeps the pin a caller already has, so this value only matters for a first build.
+# repo; `rendere` keeps the pin a caller already has, so this value only matters for a first build. Raise it with every
+# release of repokit-workflows that adds an input (EINTRAG_AB); `tests/test_automerge.py` holds it at least there.
 ZENTRAL_REPO = "Ollornog/repokit-workflows"
-ZENTRAL_PIN = "151b562b688569272e9b1dcb06aa311c1eba03c6  # v1.0.0"
+ZENTRAL_PIN = "a6113100f22c115ce93b6636be949a487e08e3bf  # v1.4.0"
 # `uses: Ollornog/repokit-workflows/.github/workflows/<file>@<40 hex>  # vX.Y.Z` — the exact form Dependabot writes.
 ZENTRAL_ZEILE = re.compile(r"^\s*uses:\s*" + re.escape(ZENTRAL_REPO) + r"/\.github/workflows/([\w.-]+\.yml)"
                            r"@([0-9a-f]{40}  # v\d+\.\d+\.\d+)\s*$", re.M)
@@ -71,8 +75,11 @@ EINTRAEGE = {
     "post_merge_verified": "NACH_MERGE_ABGENOMMEN", "action_pin_jobs": "ACTION_PIN_JOBS", "docs_pr": "DOKU_PR", "docs_language": "DOKU_SPRACHE",
     "app_pr": "APP_PR", "release_files": "RELEASE_DATEIEN", "image_paths": "ABBILD_PFADE",
     "pin_prefix": "PIN_PRAEFIX", "pin_attachments": "PIN_ANHAENGE", "pin_lines": "PIN_ZEILEN",
-    "pin_fragments": "PIN_FRAGMENTE",
+    "pin_fragments": "PIN_FRAGMENTE", "pin_copies": "PIN_KOPIEN",
 }
+# Entries the reusable workflow knows only from a release on: a caller pinned below it fails every run ("input not
+# defined"), and `rendere` keeps the pin a caller has — so the kit reports it instead of writing it.
+EINTRAG_AB = {"action_pin_jobs": (1, 1, 0), "pin_copies": (1, 4, 0)}
 # Old entries nobody reads any more: dropped by the migration. PIN_0X_MINOR_FREI: since 0.94.0 a 0.x minor alone holds
 # no pin PR.
 VERALTET = ("PIN_0X_MINOR_FREI",)
@@ -358,7 +365,27 @@ def rendere(root: str, je_repo: str, alt: str | None = None) -> tuple[str, list[
             .replace("@@ZENTRAL@@", zentral_ruf(root, "auto-merge.yml", alt)))
     if "@@ZENTRAL_PIN@@" in text:
         probleme.append("the kit has no default pin of the reusable workflow yet (ZENTRAL_PIN)")
+    probleme += eintraege_zum_pin(je_repo, zentral_ruf(root, "auto-merge.yml", alt))
     return text, probleme
+
+
+def pin_version(ruf: str) -> tuple[int, ...] | None:
+    """The version of a `uses:` target `<repo>/.github/workflows/<file>@<sha>  # vX.Y.Z`; None for a local call."""
+    m = re.search(r"@[0-9a-f]{40}  # v(\d+)\.(\d+)\.(\d+)$", ruf)
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def eintraege_zum_pin(je_repo: str, ruf: str) -> list[str]:
+    """Every entry of the block must be known to the pinned release of the reusable workflow (EINTRAG_AB)."""
+    version = pin_version(ruf)
+    if version is None:
+        return []
+    probleme = []
+    for name, ab in EINTRAG_AB.items():
+        if _wert(je_repo, name) is not None and version < ab:
+            probleme.append(f"{name} needs {ZENTRAL_REPO} v{'.'.join(map(str, ab))} or newer, the caller is pinned to "
+                            f"v{'.'.join(map(str, version))} — every run would fail; merge the Dependabot bump first")
+    return probleme
 
 
 def jobs(text: str) -> set[str]:
@@ -526,6 +553,58 @@ def release_automatik(root: str, je_repo: str, wfs: dict[str, str]) -> list[str]
                              r":(\*|[A-Za-z0-9._-]+)", e)
             if not m:
                 probleme.append(f"pin_attachments: {e!r} is not of the form <owner/repo>=<folder>:<file|*>")
+    probleme += pin_kopien(je_repo, art)
+    return probleme
+
+
+# --- pin_copies: a pin PR may carry copies of files of the pinned source (repokit-workflows v1.4.0, todo @9000d6)
+# WHY: The LinuxTools pin bot lifts the inventory pin of the melder and, in the same PR, the FC's test copy of
+# melder.py (the FC CI cannot read the private source). The reusable workflow accepts such a copy only if its blob
+# equals <owner/repo>:<path> at the new pin; its `valid_inputs` refuses a malformed value for EVERY run of the caller.
+# The kit checks the same rules at sync time, so a wrong value is red in the repo's own CI and not in the auto-merge.
+KOPIE = re.compile(r"([A-Za-z0-9_][A-Za-z0-9._/-]*)=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:[A-Za-z0-9_][A-Za-z0-9._/-]*"
+                   r"@([A-Za-z_][A-Za-z0-9_]*)")
+BEGLEITER = re.compile(r"([A-Za-z0-9_][A-Za-z0-9._/-]*)=@([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def pin_kopien(je_repo: str, art: str | None) -> list[str]:
+    """`pin_copies` as `valid_inputs` of auto-merge.yml takes it: every entry `<copy>=<owner/repo>:<path>@<key>` or
+    `<file>=@<key>` (companion), no `..`, only with `app_pr: "pin"`, the key one of `pin_lines`, no file of `pin_lines`,
+    every file once, a companion only beside a copy of its key."""
+    wert = _wert(je_repo, "pin_copies")
+    if wert is None:
+        return []
+    probleme: list[str] = []
+    if not wert.split():
+        probleme.append("pin_copies is empty")
+    if wert.split() and art != "pin":
+        probleme.append('pin_copies without app_pr: "pin" — nobody would accept the pin PR')
+    zeilen = (_wert(je_repo, "pin_lines") or "").split()
+    schluessel = {e.split("=", 1)[1] for e in zeilen if "=" in e}
+    zeilen_dateien = {e.split("=", 1)[0] for e in zeilen}
+    kopien: set[str] = set()
+    begleiter: list[tuple[str, str]] = []
+    dateien: set[str] = set()
+    for e in wert.split():
+        m = KOPIE.fullmatch(e) or BEGLEITER.fullmatch(e)
+        if not m or ".." in e:
+            probleme.append(f"pin_copies: {e!r} is not of the form <copy>=<owner/repo>:<path>@<key> or <file>=@<key>")
+            continue
+        datei, key = m.group(1), m.group(2)
+        if m.re is KOPIE:
+            kopien.add(key)
+        else:
+            begleiter.append((datei, key))
+        if key not in schluessel:
+            probleme.append(f"pin_copies: {key} is no key of pin_lines — the auto-merge refuses every run")
+        if datei in zeilen_dateien:
+            probleme.append(f"pin_copies: {datei} is a file of pin_lines")
+        if datei in dateien:
+            probleme.append(f"pin_copies: {datei} twice")
+        dateien.add(datei)
+    for datei, key in begleiter:
+        if key not in kopien:
+            probleme.append(f"pin_copies: the companion {datei} of {key} has no copy of {key}")
     return probleme
 
 
@@ -865,10 +944,72 @@ def _eigene_befunde(root: str) -> tuple[list[str], list[str]]:
     return befunde, warnungen
 
 
+# uv entries name PyPI as their only index (todo @c562f6, trap dependabot-core#12260). Dependabot builds the index list
+# for the hash lookup of `uv pip compile --generate-hashes` from EVERY job credential; the always-present git_source
+# credential becomes a blank URL, and hashin dies with `unknown url type: '/pypi/<name>/json'` — only when a new release
+# ships fewer files than the old one, so single packages fail at random (measured in four repos, December 2026). The
+# fix per repo: a top-level `registries: pypi` (python-index, https://pypi.org/simple,
+# `replaces-base: true`) and `registries: [pypi]` in every uv entry. A warning, never a failure: dependabot.yml belongs
+# to the repo, and a sync PR must not turn red on it.
+# REMOVE once the upstream fix (dependabot-core PR #16945) is released: this block, `_uv_registry_warnungen` and its call
+# in `pin_warnungen` — the one place to undo; the repos then drop their `registries` lines.
+UV_REGISTRY = "pypi"
+
+
+def _registries_oben(text: str) -> dict[str, list[str]]:
+    """Top-level `registries:` of dependabot.yml: name -> its lines (comments dropped)."""
+    aus: dict[str, list[str]] = {}
+    drin = False
+    name = None
+    for z in _zeilen(text):
+        z = z.split("#", 1)[0].rstrip()
+        if not z.strip():
+            continue
+        if not z.startswith((" ", "\t")):
+            drin = bool(re.match(r"^registries\s*:\s*$", z))
+            name = None
+            continue
+        if not drin:
+            continue
+        if m := re.match(r"^  ([\w-]+)\s*:\s*$", z):
+            name = m.group(1)
+            aus[name] = []
+        elif name:
+            aus[name].append(z.strip())
+    return aus
+
+
+def _uv_registry_warnungen(root: str) -> list[str]:
+    """Warnings of the uv index rule above: every uv entry names `registries: [pypi]`, and `pypi` is defined at the top
+    as the one Python index."""
+    text = _lies(os.path.join(root, ".github", "dependabot.yml"))
+    if text is None:
+        return []
+    warnungen: list[str] = []
+    uv = _dependabot_actions_bloecke(text, ("uv",))
+    for nr, block in uv:
+        namen: list[str] = []
+        for z in block:
+            z = z.split("#", 1)[0]
+            if m := re.match(r"^\s*registries:\s*\[(.*)\]\s*$", z):
+                namen = [n.strip().strip("\"'") for n in m.group(1).split(",") if n.strip()]
+        if UV_REGISTRY not in namen:
+            warnungen.append(f".github/dependabot.yml:{nr}: uv entry without `registries: [{UV_REGISTRY}]` — Dependabot "
+                             f"then mixes a blank git index into the hash lookup and fails at random "
+                             f"(dependabot-core#12260); add the line and the top-level registry `{UV_REGISTRY}`")
+    if uv:
+        reg = _registries_oben(text).get(UV_REGISTRY)
+        soll = ("type: python-index", "url: https://pypi.org/simple", "replaces-base: true")
+        if reg is None or any(s not in [r.replace('"', "").replace("'", "") for r in reg] for s in soll):
+            warnungen.append(f".github/dependabot.yml: top-level `registries: {UV_REGISTRY}` is missing or incomplete "
+                             f"— needs {', '.join(f'`{s}`' for s in soll)}, so PyPI is the only index of the uv entries")
+    return warnungen
+
+
 def pin_warnungen(root: str) -> list[str]:
-    """Warnings, never a failure: the own-package rule (0.95.0). Since 0.96.0 the kit raises no action pins in a repo's
-    own workflows any more (the template has none); Dependabot raises them."""
-    return _eigene_befunde(root)[1]
+    """Warnings, never a failure: the own-package rule (0.95.0) and the uv index rule (@c562f6). Since 0.96.0 the kit
+    raises no action pins in a repo's own workflows any more (the template has none); Dependabot raises them."""
+    return _eigene_befunde(root)[1] + _uv_registry_warnungen(root)
 
 
 def migriere(alt_block: str) -> str:

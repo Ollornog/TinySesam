@@ -6,6 +6,7 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ### Changed
 
+- Dependency updates of 2026-12-28 in one pull request instead of 21 (#695–#720): the merge rule requires an up-to-date branch, so each Dependabot pull request would have rerun the full suite after every other merge. Includes all indirect modules of the caddy-gate image (first run of the new `gomod` setting), except quic-go/qpack, which now move only with Caddy: quic-go 0.67 breaks the build of Caddy 2.11.9 (`h3qlog.DefaultConnectionTracer`). client-js: fast-check 5 has no default export; the property test imports the namespace.
 - Dependabot (`gomod`, `/deploy/forward-auth/caddy-gate`) now also bumps indirect modules (`allow: dependency-type: all`), grouped into one PR a week. Security updates only see the GitHub advisory database and missed a finding listed only in the Go vulnerability database (B-36).
 - Dependabot: PyPI is now the only Python index of the `uv` entry (`registries:` with `replaces-base: true`), the cause fix for a failing hash refresh (`unknown url type: '/pypi/<name>/json'`, blank index URL of the `git_source` credential; upstream dependabot-core#12260). Test in `tests/test_repo.py`. To be removed once the upstream fix is released.
 - CI `repeat`: the job sets `CI_KERNE=4` (the four vCPUs of a public repository's standard Linux runner), so `tests/run_all.py` runs four suites at a time instead of the default two. Both passes cover the same suites in the same tree; the job took 22–28 minutes before.

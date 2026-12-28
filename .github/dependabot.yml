@@ -192,6 +192,11 @@ updates:
       interval: weekly
     allow:
       - dependency-type: all
+    # quic-go moves with Caddy, not on its own: it breaks its API in minor releases (0.67 removed
+    # h3qlog.DefaultConnectionTracer, which Caddy 2.11.9 calls — the build of #716 failed). A Caddy bump raises it.
+    ignore:
+      - dependency-name: "github.com/quic-go/quic-go"
+      - dependency-name: "github.com/quic-go/qpack"
     groups:
       caddy-gate:
         patterns: ["*"]
