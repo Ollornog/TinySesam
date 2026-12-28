@@ -178,15 +178,23 @@ updates:
 
   # Caddy and caddy-jwt in the image tinysesam-caddy-gate (deploy/forward-auth/caddy-gate): ordinary Go dependencies in
   # go.mod, hashes in go.sum, built without xcaddy (main.go). Until 2026-11-20 the plugin version was an ARG for xcaddy that
-  # no Dependabot entry could see — bumped by hand, i.e. forgotten. Direct dependencies only (Caddy, caddy-jwt); indirect
-  # ones with a known vulnerability come as security updates (repo switch). The CI job `gate-caddy` builds the image from
-  # the PR and runs tests/test_gate_caddy.py + tests/test_quickstart.py, `image-probe` scans it (release.yml).
+  # no Dependabot entry could see — bumped by hand, i.e. forgotten. ALL dependencies, indirect ones included, in one
+  # grouped PR a week (2026-12-28, B-36): up to then only the direct ones (Caddy, caddy-jwt) came, the indirect ones were
+  # left to the security updates. Those only see the GitHub advisory database — GO-2026-7051 (x/net, High) was in the Go
+  # vulnerability database only, so no PR came, `image-probe` went red on every PR from 2026-12-17 and nine PRs piled up.
+  # The CI job `gate-caddy` builds the image from the PR and runs tests/test_gate_caddy.py + tests/test_quickstart.py,
+  # `image-probe` scans it (release.yml).
   - package-ecosystem: gomod
     directory: /deploy/forward-auth/caddy-gate
     cooldown:
       default-days: 3
     schedule:
       interval: weekly
+    allow:
+      - dependency-type: all
+    groups:
+      caddy-gate:
+        patterns: ["*"]
     commit-message:
       prefix: "deploy"
 

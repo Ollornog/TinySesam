@@ -1,7 +1,7 @@
 ---
 type: Bug
 title: 'caddy-gate image: Go module x/net v0.62.0 (GO-2026-7051, High) blocks image-probe on every PR'
-status: offen
+status: erledigt
 id: B-36
 milestone: M-5
 points: 2
