@@ -4,6 +4,8 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.40.0] — 2026-12-29
+
 Nothing breaks: every addition is off by default, and an application in header or token mode sees no change. Who needs
 the release: an application behind the gate that serves API keys, OAuth tokens or app passwords and does not want to
 trust `Remote-*` by network address alone — it switches on the identity token and checks it with the Go client's
