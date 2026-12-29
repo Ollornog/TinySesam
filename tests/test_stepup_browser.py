@@ -190,7 +190,12 @@ async def main() -> None:
         stale(ann)
         await p.go(BASE + "/auth/account", "!!document.querySelector('[data-act=delpk]')")
         await p.js("document.querySelector('[data-act=delpk]').click();true")
-        await p.until("location.pathname==='/auth/reauth'", "the refused deletion did not lead to the reauth page")
+        # Wait for the field, not only the address: the address changes when Chrome commits the new document, while
+        # its parser may not have reached the form yet (CI run 49336364865, querySelector gave null).
+        await p.until(
+            "location.pathname==='/auth/reauth' && !!document.querySelector('input[name=password]')",
+            "the refused deletion did not lead to the reauth page",
+        )
         assert "ts_again" in await p.js("decodeURIComponent(location.search)"), await p.js("location.search")
         await p.js(
             f"document.querySelector('input[name=password]').value='{PW}';"

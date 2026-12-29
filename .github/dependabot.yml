@@ -197,6 +197,10 @@ updates:
     ignore:
       - dependency-name: "github.com/quic-go/quic-go"
       - dependency-name: "github.com/quic-go/qpack"
+      # The x509roots/fallback submodule of x/crypto has only pseudo-versions; Dependabot resolves it against x/crypto
+      # itself ("module …/x/crypto@v0.62.0 found, but does not contain package …/x509roots/fallback") and turns the
+      # weekly run red, though the grouped PR is still opened. It moves with Caddy, which requires it.
+      - dependency-name: "*/x509roots/fallback"
     groups:
       caddy-gate:
         patterns: ["*"]
