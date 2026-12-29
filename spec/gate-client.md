@@ -27,6 +27,12 @@ token mode may take issuer and audience **per host** (`token_hosts`, §3.5) inst
 many tenant hosts. Optional configuration — a client without it conforms to every earlier vector; the vectors are the
 `token_hosts` list of `vectors/tenant.json`.
 
+**Additions within version 2 ([T-269](../backlog/T-269-signed-identity-for-every-request-let-through.md),
+[ADR-21](../backlog/ADR-21-signed-identity-for-every-request-the-identity-token.md)):** a third, optional mode,
+**signed header mode** (§4a): the `Remote-*` headers count only together with an identity token
+(`X-TinySesam-Identity`) whose claims they must equal, for every kind of sign-in. A client without it conforms to every
+earlier vector; `vectors/identity.json` holds the new ones, with the error class `header_mismatch`.
+
 A **gate client** is a small library inside an application that runs behind TinySesam's gate
 ([ADR-9](../backlog/ADR-9-gate-token-at-the-proxy.md)). It answers one question per request: *who is this, and may
 they do this?* It does not sign anyone in, holds no session and issues nothing. Sign-in, sessions, approvals per
@@ -47,8 +53,13 @@ of the specification: a client conforms when it passes every vector of the parts
 | Needs | a proxy that fulfils §2.1, and no other way to the application | the public gate key(s), §4 |
 | Identity from | `Remote-User`, `-Name`, `-Email`, `-Groups`, `-Id`, `-Auth`, `-Kind`, `-Permissions` | the claims `sub`, `ts_user`, `ts_name`, `ts_email`, `ts_groups`, `ts_id`, `ts_auth`, `ts_kind`, `ts_perms` |
 
+A third, optional mode, **signed header mode** (§4a), trusts the `Remote-*` headers only together with the identity
+token TinySesam issued for the request and only when they equal its claims; it serves every kind of sign-in and does
+not rest on the peer's address alone.
+
 A client MUST implement at least one mode and SHOULD implement both. The mode MUST be chosen explicitly by
-configuration; a client MUST NOT fall back from token mode to header mode, nor guess the mode from the request. In token
+configuration; a client MUST NOT fall back from token mode or signed header mode to header mode, nor guess the mode
+from the request. In token
 mode the client MUST ignore every `Remote-*` header for identity and authorization.
 
 Both modes produce the same **identity**:
@@ -82,7 +93,8 @@ the following, and a client's documentation MUST state them:
 1. The proxy **removes** every `Remote-User`, `Remote-Name`, `Remote-Email`, `Remote-Groups`, `Remote-Id`,
    `Remote-Auth`, `Remote-Kind`, `Remote-Permissions` and `Remote-Tenant` the client sent, on **every** path — including public share paths, where it then
    sets none. (A proxy template older than version 2 passes a client's `Remote-Kind` through unchanged; the client
-   cannot tell. Hence the order: proxy first, then the applications.)
+   cannot tell. Hence the order: proxy first, then the applications.) It removes a client's `X-TinySesam-Gate-Token`
+   and `X-TinySesam-Identity` the same way; both come only from TinySesam's answer (§4.2, §4a.1).
 2. The proxy sets each header only from TinySesam's answer (`/auth/forward`) or from the claims of a gate token it has
    verified itself, and sets a header only when the value is not empty.
 3. The application is reachable **only** through that proxy (bound to a loopback or private address, or protected by
@@ -205,6 +217,15 @@ never "unknown": TinySesam sends nothing for a host of no application and for an
   above, and a name twice. Registering grants nothing; TinySesam answers `added`, `updated`, `returned` and
   `orphaned` (lists of names) and checks labels and descriptions itself. `vectors/permissions.json` (`register`)
   fixes the request and the refusals.
+- **The mapping** (optional for a client, addition within version 2, T-271): `GET <base_url>/auth/api/apps/<app>/permissions`
+  with the same key (scope `permissions:read`) returns `{"app", "permissions", "roles", "admin_implies_permissions",
+  "administrators"}` — the application's current permissions, each role that holds at least one with its names (a
+  role absent holds none), and what the admin flag alone gives — the group `admin` in `Remote-Groups`/`ts_groups` is
+  that flag, never a role, so a client resolves `admin` to `administrators`. TinySesam answers only for the key's own
+  application.
+  A client that offers it applies the base URL and application id rules of registering, and refuses an answer whose
+  `app` is not the one asked for. It is for a check at start (does a role the application trusts carry a permission it
+  reserves for administrators?), never a substitute for §3.4's per-request set.
 
 ### 3.5 Tenant
 
@@ -437,7 +458,9 @@ therefore carries no identity token: an application in signed header mode does n
 
 ### 4a.2 Checking
 
-The client is configured with issuer, audience (as in §4.4: never from the request), the identity key set (fixed
+The client is configured with issuer and audience (as in §4.4: never from the request; with tenants, per host as in
+§3.5 — TinySesam signs every tenant with the instance's one identity key, `iss` the tenant's base URL, `aud` the host,
+and the request's host alone selects the pair, before the token is read), the identity key set (fixed
 keys or a JWKS URL fetched as in §5 — a URL ending in `/gate/jwks.json` or `/approvals/jwks.json` is a configuration
 error), the header names (as in header mode, renamable) and optionally a clock leeway and trusted peers. Per request:
 

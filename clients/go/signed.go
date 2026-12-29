@@ -29,11 +29,21 @@ var slotClaims = []string{"ts_user", "ts_name", "ts_email", "ts_groups", "ts_id"
 
 // newSigned checks the settings of signed header mode (called by New).
 func (g *Gate) newSigned(cfg Config) error {
-	if cfg.TokenHosts != nil || len(cfg.GateKeys) > 0 || cfg.JWKSURL != "" || cfg.CookieName != "" ||
-		cfg.TokenHeader != "" {
+	if len(cfg.GateKeys) > 0 || cfg.JWKSURL != "" || cfg.CookieName != "" || cfg.TokenHeader != "" {
 		return configError("signed header mode takes IdentityKeys or IdentityJWKSURL, not the gate token settings")
 	}
-	if cfg.Issuer == "" || cfg.Audience == "" {
+	if cfg.TokenHosts != nil {
+		// One Gate for many tenant hosts (spec section 3.5, as in token mode): TinySesam signs each tenant's identity
+		// token with the instance's one identity key, iss its base URL, aud the host.
+		if cfg.Issuer != "" || cfg.Audience != "" {
+			return configError("TokenHosts replaces Issuer and Audience: set one or the other")
+		}
+		hosts, err := checkTokenHosts(cfg.TokenHosts, g.tenants)
+		if err != nil {
+			return err
+		}
+		g.tokenHosts = hosts
+	} else if cfg.Issuer == "" || cfg.Audience == "" {
 		return configError("signed header mode needs Issuer and Audience")
 	}
 	if cfg.LeewaySeconds < 0 || cfg.LeewaySeconds > MaxLeeway {
@@ -145,6 +155,15 @@ func (g *Gate) identifySigned(r *http.Request) (*Identity, error) {
 		}
 		return nil, refuse(ClassUnauthenticated, "no identity token")
 	}
+	rules := g.rules
+	if g.tokenHosts != nil {
+		// The request's host alone selects issuer and audience, before the token is read (T-199).
+		th, ok := g.tokenHosts[RequestHost(r.Host)]
+		if !ok {
+			return nil, refuse(ClassTenant, "the request's host is not in TokenHosts")
+		}
+		rules.issuer, rules.audience = th.Issuer, th.Audience
+	}
 	p, err := parseJWS(tokens[0], identityTokenType)
 	if err != nil {
 		return nil, err
@@ -162,7 +181,7 @@ func (g *Gate) identifySigned(r *http.Request) (*Identity, error) {
 			return nil, refuseKid(ClassKid, p.kid, "kid not in the key set")
 		}
 	}
-	c, err := finishToken(p, key, g.rules, now)
+	c, err := finishToken(p, key, rules, now)
 	if err != nil {
 		return nil, err
 	}

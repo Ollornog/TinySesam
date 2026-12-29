@@ -410,6 +410,8 @@ class TinySesam(metaclass=_BuildingBlocks):
     _tenant_sign_in: Any = None
     #: The instance's gate keyring (T-176, ADR-20 point 9: one gate key per instance), lent by `Tenants`; None: own.
     _tenant_gate_keyring: Any = None
+    #: The instance's identity keyring (ADR-21, like the gate key: one per instance), lent by `Tenants`; None: own.
+    _tenant_identity_keyring: Any = None
 
     def __init__(self, config: TinySesamConfig):
         self._bolt(config, on_setup=True)
@@ -474,7 +476,7 @@ class TinySesam(metaclass=_BuildingBlocks):
         if config.approvals_enabled:
             self._approval_ring()
         # Identity tokens (ADR-21): a key of their own as well (purpose `identity`), created only with them switched on.
-        self._identity_keyring: Any = None
+        self._identity_keyring: Any = self.__dict__.get("_tenant_identity_keyring")
         if config.identity_token_enabled:
             self._identity_ring()
         # Key for the password fingerprints, per process and only in memory: a leaked memory dump is no

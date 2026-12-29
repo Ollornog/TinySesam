@@ -269,6 +269,14 @@ assert auth.permissions_of(auth.get_user(ed["id"]), app="docs") == ["docs.delete
   application registers its manifest with `PUT /auth/api/apps/{id}/permissions` (`permissions:register`; it grants
   nothing) and reads an account's permissions with `GET /auth/api/users/{id}/permissions?app={id}`
   (`permissions:read`), with an automation key, straight to TinySesam.
+- **Which role carries what** (T-271): `GET /auth/api/apps/{id}/permissions` (`permissions:read`, the application's own
+  key — never another application's mapping) returns the effective mapping as the checks evaluate it:
+  `{"app", "permissions", "roles": {role: [names]}, "admin_implies_permissions", "administrators"}` — a role absent holds
+  none, a role that left the configuration is left out, `administrators` is what the admin flag alone gives (the group
+  `admin` in `Remote-Groups` is that flag, never a role). Read-only,
+  at most 30 reads per minute and application. An application checks at start, for example, that no role it trusts
+  carries a permission it reserves for administrators (Go: `FetchPermissionMap`, `PermissionMap.RolesWith`). In the
+  library: `TinySesam.permission_map(app)`.
 - **A complete application:** example Ex2,
   [`examples/ex2/app.py`](https://github.com/Ollornog/TinySesam/blob/main/examples/ex2/app.py) — `docs.read` and
   `docs.delete`, the roles assigned locally in the panel, the delete button only with the permission (and the route
@@ -3624,7 +3632,7 @@ Building blocks for pages you build yourself — signatures and descriptions in
   `resource_unlocked`, `all_security`, `admin_exists`, `admin_claim_token`, `audit`,
   `FEDERATED_SOURCES`, `NAME_BINDING_REFUSALS`; the [role catalog](#role-catalog): `create_role`, `delete_role`,
   `known_roles`, `role_catalog`, `role_usage`, `RoleError`; [permissions](#permissions-the-application-declares-the-operator-assigns):
-  `grant_permission`, `revoke_permission`, `delete_permission`, `app_permissions`, `PERMISSIONS_VALUE_MAX`.
+  `grant_permission`, `revoke_permission`, `delete_permission`, `app_permissions`, `permission_map`, `PERMISSIONS_VALUE_MAX`.
 - **Fully headless library** ([own registration, reset and setup pages](#own-registration-reset-and-setup-pages-fully-headless-library)):
   `register`, `request_password_reset`, `reset_password`, `magic_link_request`, `qr_start`, `totp_start`,
   `totp_confirm_setup`, `setup_status`; the own pages `totp_path` and `reset_path`.

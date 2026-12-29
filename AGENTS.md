@@ -81,7 +81,7 @@ python tests/run_all.py test_core.py     # one suite while you work
 | `CONFIGURATION.md` | comments in `tinysesam/config.py` | `python scripts/_config_docs.py` |
 | `tests/api_surface.json` | measured public surface | `python tests/test_api_surface.py --update`, then set the tier |
 | `backlog/README.md` | the backlog files | `python scripts/_backlog.py index` |
-| `spec/vectors/*.json` | TinySesam's issuing path + attacks in the generator | `python scripts/_gate_vectors.py` |
+| `spec/vectors/*.json` | TinySesam's issuing path + attacks in the generator | `python scripts/_gate_vectors.py`; `identity.json`: `python scripts/_identity_vectors.py` |
 
 A new public name has **no tier** until someone decides (A stable, B advanced); an internal name carries a leading
 underscore and is not measured. The surface test stays red until then. A tier A/B method, export, property, attribute

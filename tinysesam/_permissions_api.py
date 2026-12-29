@@ -7,6 +7,7 @@
 The application calls TinySesam directly (not through the proxy) with an automation key of its service account:
 
     PUT /auth/api/apps/{id}/permissions               register the whole manifest (permissions:register)
+    GET /auth/api/apps/{id}/permissions               the effective mapping role → permissions (permissions:read)
     GET /auth/api/users/{id}/permissions?app={id}     the account's permissions for the application (permissions:read)
 
 Registering is all the service path may do: it grants nothing (an administrator assigns permissions to roles), and a
@@ -30,6 +31,9 @@ from . import security
 
 #: Reads of `GET /auth/api/users/{id}/permissions` per application and minute.
 READS_PER_MINUTE = 300
+#: Reads of the mapping `GET /auth/api/apps/{id}/permissions` per application and minute (an application reads it at
+#: start and now and then, not per request).
+MAP_READS_PER_MINUTE = 30
 _ID = re.compile(r"^[0-9]{1,18}$")
 
 
@@ -79,7 +83,7 @@ def caller(auth, request: Request, app_id: Optional[str], scope: str) -> str:
 
 
 def register_routes(r, auth) -> None:
-    """The two routes on TinySesam's router — only when an application in `apps` has `permission_scopes`."""
+    """The three routes on TinySesam's router — only when an application in `apps` has `permission_scopes`."""
 
     def error(e: PermissionApiError) -> JSONResponse:
         body = {"error": e.code}
@@ -106,6 +110,18 @@ def register_routes(r, auth) -> None:
         except PermissionApiError as e:
             return error(e)
         return JSONResponse({"app": app, **out}, headers={"Cache-Control": "no-store"})
+
+    @r.get("/auth/api/apps/{app_id}/permissions")
+    def permissions_map(request: Request, app_id: str):
+        # T-271: the application learns which roles carry which of ITS permissions — the path names the application,
+        # and `caller` accepts it only when the key is that application's own (no other application's mapping).
+        try:
+            app = caller(auth, request, app_id, "permissions:read")
+            if not auth.rl.allow(f"permission_api_map:{app}", MAP_READS_PER_MINUTE, 60):
+                raise PermissionApiError("too_many", 429, f"at most {MAP_READS_PER_MINUTE} reads per minute")
+        except PermissionApiError as e:
+            return error(e)
+        return JSONResponse(auth.permission_map(app), headers={"Cache-Control": "no-store"})
 
     @r.get("/auth/api/users/{uid}/permissions")
     def permissions_read(request: Request, uid: str):

@@ -33,7 +33,7 @@ The configuration fields are in [CONFIGURATION.md](CONFIGURATION.md): 191 of 250
 
 **`auth.store` is internals**: the storage layer of the built-in routes, without tier, without promise and without transition period — its methods can change with every release. What an app needs is listed below as a method of `TinySesam` (e.g. `set_disabled` instead of `auth.store.set_disabled`).
 
-**Status:** A 430 · B 384 names.
+**Status:** A 430 · B 385 names.
 
 ## A · Methods of `TinySesam`
 
@@ -649,6 +649,10 @@ Check a token WITHOUT consuming it (for the invite flow: redeem only at registra
 ### `pending_user(request) -> 'Optional[dict]'`
 
 User of a session that is still stuck in the MFA step (mfa_ok=0).
+
+### `permission_map(app: 'str') -> 'dict'`
+
+The effective mapping role → permissions of `app`, as `permissions_of` evaluates it (T-271): `permissions` (every current name), `roles` (each role of this installation that holds at least one — assigned, active, not orphaned — with its sorted names; a role absent holds none), `admin_implies_permissions` and `administrators` (what the admin flag alone gives: every current permission with `admin_implies_permissions`, else none). A role that left the configuration and the catalog is left out, as it grants nothing (B-19). Role levels need no expansion: a level stores plain roles, and each is listed. Read-only; for an application that checks at start whether the roles it trusts carry permissions it reserves for administrators.
 
 ### `qr_start(request: 'Request', *, next: 'str' = '', csrf: 'Optional[str]' = None) -> 'dict'`
 
@@ -1444,4 +1448,4 @@ The shipped fail2ban filters in `deploy/fail2ban/` are held against exactly thes
 
 ---
 
-154 methods, 3 properties, 10 constants, 7 methods of `TinySesamConfig`, 12 exports, of which 6 error types, 18 names on the result types `LoginResult`, `PasswordChangeResult` — generated from the docstrings and `tests/api_surface.json`.
+155 methods, 3 properties, 10 constants, 7 methods of `TinySesamConfig`, 12 exports, of which 6 error types, 18 names on the result types `LoginResult`, `PasswordChangeResult` — generated from the docstrings and `tests/api_surface.json`.

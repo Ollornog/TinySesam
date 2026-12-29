@@ -10,6 +10,7 @@ would receive, like traefik/whoami in deploy/quickstart. Two variants:
   leaky   the proxy keeps the client's `Remote-Permissions` (a template without its strip line, T-101) — the script
           must go red, with and without a session
   leaky-kind  the same for `Remote-Kind` (the check before T-141), the counter-probe that the old checks still bite
+  leaky-identity  the same for `X-TinySesam-Identity` (ADR-21)
 
 Needs `bash` and `curl`; skips without them. tests/test_quickstart.py runs the script against the real quickstart
 stack (CI job gate-caddy); tests/test_gate_caddy.py checks the templates' header lines themselves.
@@ -58,9 +59,14 @@ class Gate(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _echo(self, signed_in: bool):
-        """What the application receives: the client's headers minus every Remote-* (the templates' duty), plus
-        TinySesam's own — and, in a leaky variant, the client's header the template forgot to strip."""
-        lines = [f"{k}: {v}" for k, v in self.headers.items() if not k.lower().startswith("remote-")]
+        """What the application receives: the client's headers minus every Remote-* and X-TinySesam-Identity (the
+        templates' duty), plus TinySesam's own — and, in a leaky variant, the client's header the template forgot to
+        strip."""
+        lines = [
+            f"{k}: {v}"
+            for k, v in self.headers.items()
+            if not k.lower().startswith("remote-") and k.lower() != "x-tinysesam-identity"
+        ]
         if signed_in:
             lines += ["Remote-User: probe", "Remote-Kind: user", "Remote-Auth: session"]
         leak = self.server.leak
@@ -148,6 +154,19 @@ assert any("share path" in z for z in failed) and any("with session" in z for z 
 ok(
     "T-176: three checks on a forged Remote-Tenant; a proxy that passes the client's Remote-Tenant on turns the script "
     "red — on the share path and with a session"
+)
+
+# ADR-21: the same for a forged X-TinySesam-Identity (only TinySesam's answer sets it).
+identity_checks = [z for z in good.stdout.splitlines() if "X-TinySesam-Identity" in z]
+assert len(identity_checks) == 2 and all(z.startswith("  ok") for z in identity_checks), good.stdout
+leaky_identity = run("X-TinySesam-Identity")
+failed = [z for z in leaky_identity.stdout.splitlines() if z.startswith("  FAIL")]
+assert leaky_identity.returncode == 1 and len(failed) == 2 and all("X-TinySesam-Identity" in z for z in failed), (
+    leaky_identity.stdout
+)
+ok(
+    "ADR-21: two checks on a forged X-TinySesam-Identity; a proxy that passes the client's on turns the script red — "
+    "on the share path and with a session"
 )
 
 # T-194: with the code exchange (gate_link_enabled) /.tinysesam/after-logout answers TinySesam's own 303 to

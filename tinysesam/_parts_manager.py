@@ -290,6 +290,7 @@ PART_METHODS = {
         "delete_permission",
         "grant_permission",
         "has_permission",
+        "permission_map",
         "permissions_of",
         "register_permissions",
         "require_permission",

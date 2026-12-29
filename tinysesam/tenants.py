@@ -178,6 +178,7 @@ class Tenants:
         # The instance's gate keyring (T-176, ADR-20 point 9): `main`'s, lent to every other tenant — one key, one
         # JWKS for every proxy and gate client; the tenants stay apart by `iss`, `aud` and the signed `ts_tenant`.
         self._gate: Any = None
+        self._identity: Any = None  # the identity keyring of the instance (ADR-21), `main`'s — lent like the gate's
         # The instance key wraps the tenant keys (T-171): the vault keyring of `main`, loaded as `main` loads it.
         self._instance = _vault.Vault(_keys.load_vault(config.db_path, config.secrets_key_file))
         # The hoster database comes into being when tenants are switched on; `main` is the installation's own file.
@@ -381,9 +382,13 @@ class Tenants:
             if self._gate is None:  # `main` opens first at every start (`__init__`)
                 raise ConfigError("the gate key of the instance is not loaded — the tenant main opens first")
             auth._tenant_gate_keyring = self._gate
+            # ADR-21: one identity key per instance as well, so an application checks every tenant host with one key
+            # set; the tenants stay apart by `iss`, `aud` and `ts_tenant`, as with the gate token.
+            auth._tenant_identity_keyring = self._identity
         TinySesam.__init__(auth, cfg)
         if tenant_id == MAIN:
             self._gate = auth._gate_keyring
+            self._identity = auth._identity_keyring
         if self._rl is None:
             self._rl = auth.rl
         auth.rl = _TenantLimiter(self._rl, tenant_id, self._instance_budget)

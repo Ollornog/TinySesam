@@ -65,7 +65,7 @@ TINYSESAM_QUICKSTART_IMAGES="tinysesam-gateway:probe tinysesam-caddy-gate:probe"
 ```
 
 Its docstring says what it measures; `deploy/forward-auth/acceptance.sh` checks a running gate from outside (forged
-`Remote-*`, the gate cookie, `X-TinySesam-Gate-Token`).
+`Remote-*`, the gate cookie, `X-TinySesam-Gate-Token`, `X-TinySesam-Identity`).
 
 ## The project's own tests
 

@@ -23,7 +23,7 @@ icon and links, with a way back. No line of Python in the application. The serve
    `TS_AUTH_HOST=auth.example.com`, `TS_APP_HOST=app.example.com`, `EX3_OIDC_CLIENT_SECRET=…` (`TS_TLS=internal` is
    the default here: Caddy's own CA, for a test; `acme` for real names).
 2. `docker compose up --build -d`, then claim the first administrator with the one-time token the server wrote:
-   `docker compose exec tinysesam cat /data/ex3.db.claim` and open `https://<auth host>/auth/claim-admin`.
+   `docker compose exec tinysesam python -c "print(open('/data/ex3.db.claim').read())"` and open `https://<auth host>/auth/claim-admin`.
 3. In the panel (*Accounts → Permissions*): give `docs.read` to the role `team-docs` (it appears once a person of that
    group has signed in) and to the local role `docs-local`; create local accounts with `docs-local` as you like.
 4. Open `https://<app host>/`: TinySesam asks you to sign in (*Sign in to Documents* with the application's icon), the

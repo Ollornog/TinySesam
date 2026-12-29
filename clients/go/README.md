@@ -141,7 +141,8 @@ gate, err := tinysesam.New(tinysesam.Config{
   and a default `LeewaySeconds` of 10 (`nbf` is the moment of the check). `IdentityHeader` renames the header
   (default `X-TinySesam-Identity`). An `IdentityJWKSURL` ending in `/gate/jwks.json` or `/approvals/jwks.json` stops the
   start, as do `GateKeys`, `JWKSURL` or `TokenHeader` in this mode.
-- `Tenants` work as in the other modes (`ClassTenant`).
+- `Tenants` work as in the other modes (`ClassTenant`); one Gate for many tenant hosts takes `TokenHosts` instead of
+  `Issuer` and `Audience`, as in token mode — TinySesam signs every tenant with the instance's one identity key.
 - No `jti` store: a token copied from a request can be replayed with matching headers to an application reachable
   around the proxy until it expires (default 60 s + 10 s leeway). The fast path of `Caddyfile.gate` (gate cookie
   checked by Caddy) carries no identity token; an application in this mode uses a template that asks `/auth/forward`
@@ -160,6 +161,13 @@ gate, err := tinysesam.New(tinysesam.Config{
   `permissions:register`; it grants nothing); `RegisterRequest` checks a manifest without sending it (`ErrManifest`),
   a refusal by TinySesam is a `*RegistrationError`. `ParseAccount` normalizes `Permissions` (`App`, `Names`). Example
   Ex1 (`examples/ex1`) registers at start and guards its routes by permission.
+- **Which role carries what** (spec §3.4, T-271): `FetchPermissionMap(ctx, client, "https://auth.example.com", "docs",
+  apiKey)` reads the effective mapping (`GET /auth/api/apps/docs/permissions`, scope `permissions:read`, the
+  application's own key) as a `*PermissionMap` — `Permissions`, `Roles` (role → names; `Of(role)`),
+  `AdminImpliesPermissions`, `Administrators`; `Of(AdminGroup)` (`"admin"`, the admin flag in `Remote-Groups`) is
+  `Administrators`. `m.RolesWith(trusted, "docs.admin")` names the trusted roles that carry
+  one of the given permissions — a check at start, for example to refuse to run while a role on the allowlist holds an
+  administrator's permission. A refusal or an answer for another application is a `*PermissionMapError`.
 - **Tenants** (spec §3.5): `Config{..., Tenants: map[string]string{"acme.example.com": "acme"}}` checks that
   `Remote-Tenant` / `ts_tenant` is the tenant of `r.Host` and fills `Identity.Tenant`; a missing one, another tenant's
   or a host outside the map is `ClassTenant` (`ErrTenant`). Without the map both are ignored. `Verify` knows no host —

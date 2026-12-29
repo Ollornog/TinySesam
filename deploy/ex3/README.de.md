@@ -23,7 +23,7 @@ Datei ein, `tinysesam.toml` (`TINYSESAM_CONFIG`, T-97).
    schreiben: `TS_AUTH_HOST=auth.example.com`, `TS_APP_HOST=app.example.com`, `EX3_OIDC_CLIENT_SECRET=…`
    (`TS_TLS=internal` ist hier die Vorgabe: Caddys eigene CA, für einen Test; `acme` für echte Namen).
 2. `docker compose up --build -d`, dann den ersten Administrator mit dem Einmal-Token übernehmen, das der Server
-   geschrieben hat: `docker compose exec tinysesam cat /data/ex3.db.claim` und `https://<auth host>/auth/claim-admin`
+   geschrieben hat: `docker compose exec tinysesam python -c "print(open('/data/ex3.db.claim').read())"` und `https://<auth host>/auth/claim-admin`
    öffnen.
 3. Im Panel (*Accounts → Permissions*): `docs.read` der Rolle `team-docs` geben (sie erscheint, sobald sich eine
    Person dieser Gruppe angemeldet hat) und der lokalen Rolle `docs-local`; lokale Konten mit `docs-local` nach

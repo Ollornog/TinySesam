@@ -12,7 +12,9 @@ What it proves:
 - a tenant issues gate tokens only for its own host names (aliases included), never for a host of `main`'s lists;
 - the token checks with the Python gate client and its tenant mapping: acme's token on acme's host passes, on beta's
   host it fails (audience, then tenant), a forged `Remote-Tenant` in header mode fails;
-- `tinysesam keys rotate --purpose gate --tenant` is refused: the key belongs to the instance.
+- `tinysesam keys rotate --purpose gate --tenant` is refused: the key belongs to the instance;
+- the identity token (ADR-21) the same way: signed with `main`'s identity key on every tenant host (one JWKS for all),
+  `iss` the tenant's base URL, `aud` its host, `ts_tenant` its ID; `keys rotate --purpose identity --tenant` is refused.
 """
 
 from __future__ import annotations
@@ -57,6 +59,7 @@ def config(folder, **kw):
         lang="en",
         forward_auth_enabled=True,
         gate_token_enabled=True,
+        identity_token_enabled=True,
         trusted_proxies=["127.0.0.1/32"],
         trusted_redirect_hosts=["app.example.com"],
     )
@@ -133,6 +136,25 @@ assert r_alias_tok and gate.check(
 )
 ok("an alias host of the tenant gets the tenant and a gate token for itself")
 
+# ---------------------------------------------------------------- the identity token (ADR-21) per tenant
+with tenants.open("main") as main:
+    identity_jwks = main.identity_jwks()
+assert len(identity_jwks["keys"]) == 1, identity_jwks
+identity_key = gate._read_b64u(identity_jwks["keys"][0]["x"])
+for tid, host in (("acme", "acme.example.com"), ("acme", "docs.acme.example.com"), ("beta", "beta.example.com")):
+    r = forward(asgi, host, sign_in(asgi, host), **{"Remote-Tenant": "main"})
+    jws = r.headers.get("X-TinySesam-Identity", "")
+    iss = "https://" + host.removeprefix("docs.")
+    c = gate.check(identity_key, jws, aud=host, iss=iss, now=int(time.time()), typ=gate.IDENTITY_TOKEN_TYPE)
+    assert c and c["ts_tenant"] == tid and c["ts_user"] == "ann", (host, c)
+    assert gate.check(instance_key, jws, aud=host, iss=iss, now=int(time.time()), typ=gate.IDENTITY_TOKEN_TYPE) is None
+    with tenants.open(tid) as t:
+        assert t.identity_jwks() == identity_jwks, (tid, "a tenant with an identity key of its own")
+ok(
+    "identity token per tenant: signed with the instance's identity key (one JWKS on every tenant), iss the tenant's "
+    "base URL, aud its host, ts_tenant its ID — never the gate key"
+)
+
 # A request that names another host in X-Forwarded-Host than its Host: the tenant of X-Forwarded-Host decides.
 r = TestClient(asgi, base_url="http://beta.example.com", client=PROXY).get(
     "/auth/forward", cookies=acme, headers={"X-Forwarded-Host": "acme.example.com", "X-Forwarded-Uri": "/"}
@@ -190,7 +212,9 @@ for path in ("/auth/login", "/auth/gate/jwks.json/x", "/auth/approvals/jwks.json
     assert proxy(asgi).get(path).status_code == 404, path
 assert proxy(asgi).post("/auth/gate/jwks.json").status_code == 404
 assert "gone" not in {e.tenant_id for e in tenants._cache.values()}, "the archived tenant was opened for its key set"
-off = Tenants(config(tempfile.mkdtemp(), forward_auth_enabled=False, gate_token_enabled=False))
+off = Tenants(
+    config(tempfile.mkdtemp(), forward_auth_enabled=False, gate_token_enabled=False, identity_token_enabled=False)
+)
 assert proxy(off.app(factory)).get("/auth/gate/jwks.json").status_code == 404, "forward auth off: no key set"
 off.close()
 ok(
@@ -327,6 +351,26 @@ p = subprocess.run(
     timeout=60,
 )
 assert p.returncode == 1 and "belongs to the instance" in p.stderr, (p.returncode, p.stdout, p.stderr)
-ok("tinysesam keys rotate --purpose gate --tenant is refused: the gate key belongs to the instance")
+p = subprocess.run(
+    [
+        sys.executable,
+        "-m",
+        "tinysesam",
+        "keys",
+        "rotate",
+        "--purpose",
+        "identity",
+        "--tenant",
+        "acme",
+        "--config",
+        toml,
+    ],
+    capture_output=True,
+    text=True,
+    env=env,
+    timeout=60,
+)
+assert p.returncode == 1 and "identity key belongs to the instance" in p.stderr, (p.returncode, p.stdout, p.stderr)
+ok("tinysesam keys rotate --purpose gate|identity --tenant is refused: the key belongs to the instance")
 
 print("test_tenant_gate: all green")
