@@ -4,6 +4,12 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.39.1] — 2026-12-29
+
+### Changed
+
+Patch release cut by the release automation (image rebuilt).
+
 ### Fixed
 - **The gateway can switch on the sliding lifetime** (B-38, found when rolling out T-268): 0.39.0 added
   `session_ttl_sliding` and `session_max_days`, but the gateway without a configuration file reads only its
