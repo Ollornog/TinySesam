@@ -4,6 +4,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+
+- **Sliding session lifetime** (`session_ttl_sliding`, default off, T-268): `session_ttl_hours` and `session_ttl_transient_hours` count from the last visit instead of from the sign-in. Every request with the session renews it (TinySesam's pages and API and every check of an application behind the gate, at most one write a minute), so with a 30-day lifetime 30 days without a visit sign out. Half sessions and superseded tokens in their grace period never slide. `session_max_days` is the optional hard cap from the sign-in; without one the persistent cookie (and an app host's connection cookie) lives 400 days, the most a browser keeps. Tests in `tests/test_session_sliding.py`.
+
 ### Changed
 
 - Dependency updates of 2026-12-28 in one pull request instead of 21 (#695–#720): the merge rule requires an up-to-date branch, so each Dependabot pull request would have rerun the full suite after every other merge. Includes all indirect modules of the caddy-gate image (first run of the new `gomod` setting), except quic-go/qpack, which now move only with Caddy: quic-go 0.67 breaks the build of Caddy 2.11.9 (`h3qlog.DefaultConnectionTracer`). client-js: fast-check 5 has no default export; the property test imports the namespace.
