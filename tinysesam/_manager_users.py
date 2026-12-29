@@ -1294,6 +1294,19 @@ def _oidc_recheck(self, s) -> bool:
         # Since when has the provider not said yes? Without a value (row from the time before
         # the column) the last exchange counts.
         since = int(success if success is not None else z["checked_at"])
+        checked = int(z["checked_at"])
+        # An exchange claimed a moment ago and not yet answered: `claim_oidc_session` set `checked_at` to its start,
+        # while an answer without result moves it a period back and a yes sets `success_at`.
+        running = since < checked and now - checked < _OIDC_WAIT_SEC
+        if limit and now - since > limit and (checked <= since or running):
+            # B-37: no exchange ran since the last yes — the person made no request, the re-check never failed. A
+            # pause is no unanswered re-check: ask the provider now and wait for its answer (this request is let in
+            # only on a yes, so a no reaches it too). Only no answer falls through to the upper limit.
+            verdict = self._oidc_recheck_now(s, z, deadline, since)
+            if verdict is not None:
+                if verdict:
+                    continue
+                return False
         if limit and now - since > limit:
             # Upper limit without a successful re-check: the session ends. That is NOT a no
             # from the provider — the API keys therefore do not go dormant (finding 8 stays with the real no).
@@ -1317,6 +1330,47 @@ def _oidc_recheck(self, s) -> bool:
             # Queue full: give the claim back, the next request tries again.
             self.store.oidc_session_checked(s["token_hash"], z["client"], z["checked_at"])
     return True
+
+
+#: How long a request waits for an exchange another one runs (B-37): token endpoint and user info, 10 s each, plus margin.
+_OIDC_WAIT_SEC = 30
+
+
+def _oidc_recheck_now(self, s, z, deadline, since) -> Optional[bool]:
+    """B-37: the re-check after a pause, in this request. True = the provider said yes, False = the session has ended
+    (a no), None = no answer.
+
+    Exactly one request exchanges (`claim_oidc_session`, as in the background); a parallel one — a page and its
+    resources through the gate — waits for that request's answer instead of ending the session meanwhile."""
+    import time
+
+    handle, client = s["token_hash"], z["client"]
+    # Claim only if nobody did since the last yes: a running exchange must not be started a second time (rotation).
+    if int(z["checked_at"]) <= since and self.store.claim_oidc_session(
+        handle, client, z["checked_at"], _manager._now()
+    ):
+        self._oidc_swap(s, z, deadline)
+        return self._oidc_verdict(handle, client, since)
+    rows = [r for r in self.store.get_oidc_sessions(handle) if r["client"] == client]
+    other = rows[0]["checked_at"] if rows else None
+    end = time.monotonic() + _OIDC_WAIT_SEC
+    while time.monotonic() < end:
+        rows = [r for r in self.store.get_oidc_sessions(handle) if r["client"] == client]
+        if not rows or rows[0]["checked_at"] != other or (rows[0]["success_at"] or 0) > since:
+            return self._oidc_verdict(handle, client, since)
+        time.sleep(0.05)
+    return None
+
+
+def _oidc_verdict(self, handle, client, since) -> Optional[bool]:
+    """After an exchange: True = a yes since `since` (or the row was discarded, the session stays), False = the session
+    is gone, None = no answer."""
+    if not self.store.session_exists(handle):
+        return False
+    rows = [r for r in self.store.get_oidc_sessions(handle) if r["client"] == client]
+    if not rows:
+        return True  # the client is no longer set up: row discarded, not counted as a no (`_oidc_swap`)
+    return True if (rows[0]["success_at"] or 0) > since else None
 
 
 def _oidc_swap(self, s, z, deadline) -> None:

@@ -773,7 +773,13 @@ side and does not change:
   for `oidc_session_max_unverified_hours` (default 25) — permanent client error,
   provider gone —, it ends (`oidc_unconfirmed` in the audit log). That is not a no from the
   provider: the API keys do not rest because of it. Price: if the provider is away for longer than the limit,
-  all OIDC sessions are signed out afterwards. `0` = no limit.
+  all OIDC sessions are signed out afterwards. `0` = no limit. **A pause is no failed re-check** (B-37): the
+  re-check runs only on a request, so whoever made none for longer than the limit was never asked. Their next request
+  asks the provider first and waits for the answer (the one exception to "the request does not wait"; a parallel
+  request waits for the same exchange): a yes lets it in and the session goes on, a no or no answer ends it. Up to
+  0.38.x that request was signed out before the provider was asked, so an OIDC session never outlived a day without
+  a visit, whatever `session_ttl_hours` said. How long the provider accepts its refresh token stays the outer bound
+  (PocketID: 30 days per client, renewed with every exchange).
 - **Provider session shorter than `oidc_revalidate_minutes`** (T-31). Symptom: with several clients, people see the
   provider's login form once per release period although their TinySesam session is alive (the re-check of an
   application takes a trip through the provider, and its session is gone). TinySesam cannot detect this up front:

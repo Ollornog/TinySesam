@@ -2648,4 +2648,76 @@ r.check("… oidc_session_max_unverified_hours=0 switches the limit off", c_ob0.
 #  at the exchange removed → "a yes resets the state" red; `_idp_no` instead of just deleting → keys check
 #  red.)
 
+# ── B-37: a pause is no unanswered re-check ──────────────────────────────────────────────────
+# The re-check runs only on a request. Whoever made none for more than 25 hours was signed out on the next one
+# before the provider was asked. Now that request asks first and waits; only a no or no answer ends the session.
+import threading as _threading  # noqa: E402
+
+
+def _paused(name, answer):
+    a, _, c = _oidc_with_refresh(name)
+    a.oidc.refresh = answer
+    away = int(_when.time()) - 3 * 86400  # three days without any request: no exchange since the last yes
+    a.store._exec("UPDATE oidc_session SET checked_at = ?, success_at = ?", (away, away))
+    return a, c, away
+
+
+a_p1, c_p1, _away_p1 = _paused("pause-yes", lambda rt, sub: ("ok", {"sub": sub}, {"refresh_token": "rt-new"}))
+_st_p1 = c_p1.get("/auth/me").status_code
+r.check(
+    "B-37: after three days without a request the provider says yes → this very request is in, the session stays",
+    _st_p1 == 200
+    and a_p1.store._one("SELECT COUNT(*) AS n FROM session")["n"] == 1
+    and (a_p1.store._one("SELECT success_at FROM oidc_session")["success_at"] or 0) > _away_p1
+    and a_p1.store._one("SELECT 1 FROM audit WHERE event='oidc_unconfirmed'") is None,
+    f"HTTP {_st_p1}",
+)
+r.check(
+    "… the rotated refresh token is kept",
+    a_p1.store.oidc_refresh_plain(a_p1.store._one("SELECT * FROM oidc_session")) == "rt-new",
+)
+a_p2, c_p2, _ = _paused("pause-no", lambda rt, sub: ("rejected", {}, {"error": "invalid_grant"}))
+_st_p2 = c_p2.get("/auth/me").status_code
+r.check(
+    "B-37: after a pause the provider says no → not even this one request gets in, the session is gone",
+    _st_p2 == 401 and a_p2.store._one("SELECT COUNT(*) AS n FROM session")["n"] == 0,
+    f"HTTP {_st_p2}",
+)
+a_p3, c_p3, _ = _paused("pause-silent", lambda rt, sub: ("error", {}, {"error": "ConnectError"}))
+_st_p3 = c_p3.get("/auth/me").status_code
+r.check(
+    "B-37: after a pause the provider gives no answer → the upper limit applies as before (audit oidc_unconfirmed)",
+    _st_p3 == 401
+    and a_p3.store._one("SELECT COUNT(*) AS n FROM session")["n"] == 0
+    and a_p3.store._one("SELECT 1 FROM audit WHERE event='oidc_unconfirmed'") is not None,
+    f"HTTP {_st_p3}",
+)
+_calls_p4 = []
+
+
+def _slow_yes(rt, sub):
+    _calls_p4.append(rt)
+    _when.sleep(0.4)
+    return "ok", {"sub": sub}, {}
+
+
+a_p4, _, _ = _paused("pause-parallel", _slow_yes)
+_s_p4 = a_p4.store._one("SELECT * FROM session")
+_verdicts_p4 = []
+_threads_p4 = [_threading.Thread(target=lambda: _verdicts_p4.append(a_p4._oidc_recheck(_s_p4))) for _ in range(3)]
+for _t in _threads_p4:
+    _t.start()
+for _t in _threads_p4:
+    _t.join()
+r.check(
+    "B-37: three parallel requests after a pause (a page and its resources): one exchange, the others wait for its yes",
+    _verdicts_p4 == [True, True, True]
+    and len(_calls_p4) == 1
+    and a_p4.store._one("SELECT COUNT(*) AS n FROM session")["n"] == 1,
+    f"{_verdicts_p4} exchanges={len(_calls_p4)}",
+)
+# (Mutation probes: the pause branch in `_oidc_recheck` removed → "provider says yes" red; the waiting of a parallel
+#  request removed (`return None`) → "three parallel requests" red; the exchange handed to the background
+#  (`enqueue`, return True) → "provider says no" red.)
+
 sys.exit(r.done())

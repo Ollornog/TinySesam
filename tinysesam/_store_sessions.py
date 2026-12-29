@@ -175,6 +175,11 @@ def get_session_by_handle(self, handle) -> Optional[sqlite3.Row]:
     return r
 
 
+def session_exists(self, handle) -> bool:
+    """Is there a session row under this handle — without the checks and writes of `get_session_by_handle`."""
+    return self._one("SELECT 1 FROM session WHERE token_hash=?", (self._handle(handle),)) is not None
+
+
 def set_session_stay(self, handle):
     """Record: "stay signed in" was explicitly chosen (F-05)."""
     self._exec("UPDATE session SET stay_chosen=1 WHERE token_hash=?", (self._handle(handle),))
