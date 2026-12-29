@@ -4,6 +4,32 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.39.0] — 2026-12-29
+
+### Changed
+
+Patch release cut by the release automation after Dependabot merges:
+
+- ci: bump taiki-e/install-action from 2.91.8 to 2.91.9 (#728)
+- ci: bump fastapi in /deploy/gateway in the all group (#727)
+- deploy: bump github.com/cenkalti/backoff/v7
+- ci: bump composer from 2.11.3 to 2.11.4 in /clients/php/ci (#725)
+- deploy: bump the caddy-gate group (#723)
+- ci: bump php in /clients/php/ci (#724)
+- ci: bump taiki-e/install-action from 2.90.19 to 2.91.8
+- ci: bump the repokit-workflows group across 1 directory with 3 updates (#680)
+- ci: bump golang in /deploy/forward-auth/caddy-gate (#692)
+- ci: bump composer from '5b2137f' to '7300b1d' in /clients/php/ci
+- ci: bump golang in /clients/go/examples/ex1
+- chore(deps): bump the all group across 2 directories with 6 updates (#684)
+- ci: bump traefik from v3.8.0 to v3.8.1 in /tests/proxies
+- ci: bump node in /clients/js/examples/ex3
+- ci: bump node in /clients/js/examples/ex4 (#686)
+- deploy: bump rclone/rclone from 1.76.0 to 1.76.1 in /deploy/quickstart (#679)
+- chore(deps): bump the codeql group across 1 directory with 3 updates
+- chore(deps): bump taiki-e/install-action from 2.90.18 to 2.90.19
+- client-js: bump the all group across 1 directory with 2 updates
+
 **No breaking API change, no schema change.** A 0.38.x database opens as it is. **Who needs it:** anyone who signs
 in through an OIDC provider and wants a session to outlive a day without a visit — up to now the re-check signed such
 a session out on the first request after 25 hours, whatever `session_ttl_hours` said (B-37) — and anyone who wants
