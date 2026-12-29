@@ -171,6 +171,7 @@ SAMPLES = {
     "TINYSESAM_OAUTH_SERVICE_CLIENTS": "1",
     "TINYSESAM_TOPBAR_LINKS": '[["Wiki", "/wiki"]]',
     "TINYSESAM_TOPBAR_MENU_LINKS": '[["Help", "/help"]]',
+    "TINYSESAM_SESSION_TTL_HOURS": "720",
     "TINYSESAM_SESSION_TTL_SLIDING": "1",
     "TINYSESAM_SESSION_MAX_DAYS": "30",
 }
@@ -181,6 +182,7 @@ with Env(**SAMPLES):
 for name, field_name, _ in gateway.ENVIRONMENT_FIELDS:
     assert overlay[field_name] == getattr(preset, field_name), (name, overlay[field_name], getattr(preset, field_name))
 assert preset.session_ttl_sliding is True and preset.session_max_days == 30, "the gateway slides from its variables"
+assert preset.session_ttl_hours == 720, "the gateway's lifetime comes from its variable"
 assert len({f for _, f, _ in gateway.ENVIRONMENT_FIELDS}) == len(gateway.ENVIRONMENT_FIELDS), "one field per variable"
 assert set(overlay) <= set(field_names())
 with Env(
