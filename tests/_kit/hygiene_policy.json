@@ -96,7 +96,8 @@
     "semver\\.org",
     "www\\.w3\\.org",
     "contributor-covenant\\.org",
-    "docs\\.renovatebot\\.com"
+    "docs\\.renovatebot\\.com",
+    "pypi\\.org"
   ],
   "_geheimnis_kommentar": [
     "Tightened 2026-09-22 (backlog block 8.1). Three separate lists instead of one:",
