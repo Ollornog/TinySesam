@@ -1188,6 +1188,21 @@ assert _forbidden and {"sh", "bash", "busybox", "apt", "dpkg", "apk", "pip"} <= 
     re.findall(r'"([^"]+)"', _forbidden.group(1))
 ), "image_setup.py: FORBIDDEN no longer names shells, package managers and pip"
 assert "sh -c true" in read("scripts/_image_probe.sh"), "image-probe no longer checks the RUNNING image for a shell"
+# The docs say what works in THIS image (found in deploy/ex1, ex3 and ex4 on 2026-12-29): a command run inside the
+# TinySesam container uses `python`, never a shell tool the distroless image does not have (`cat`, `ls`, `sh`, …).
+# OPERATIONS.md shows the wrong form on purpose, in its table "instead of … use …".
+_shell_tools = re.compile(
+    r"(?:docker|docker compose|podman) exec (?:-\S+ )*(?:tinysesam|<c>|<container>) +(cat|ls|sh|bash|grep|head|tail|less)\b"
+)
+_wrong = [
+    f"{f}:{n}"
+    for f in FILES
+    if f.endswith(".md") and f != "docs/OPERATIONS.md"
+    for n, z in enumerate(read(f).splitlines(), 1)
+    if _shell_tools.search(z)
+]
+assert not _wrong, f"a doc runs a shell tool inside the distroless image (use python -c …): {_wrong}"
+assert _shell_tools.search("`docker compose exec tinysesam cat /data/ex1.db.claim`"), "self-probe: cat not found"
 print(
     "  check.sh + pre-push present; CI runs browser, hygiene and website tests; release signs checksums; "
     "runtime stage distroless, exec-form only, no pip"

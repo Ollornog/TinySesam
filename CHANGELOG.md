@@ -40,6 +40,12 @@ trust `Remote-*` by network address alone — it switches on the identity token 
 - **Proxy templates pass the identity token on** and strip one sent by the client on every path, share paths
   included (Caddy, Caddy with the gate, nginx, nginx by path, Traefik, the quickstart and home-network Caddyfiles).
 
+### Fixed
+- **The example READMEs read the claim token without `cat`** (`deploy/ex1`, `ex3`, `ex4`, English and German): the
+  gateway image is distroless and has no `cat`; they now use `docker compose exec tinysesam python -c
+  "print(open('/data/<db>.claim').read())"`, as `docs/OPERATIONS.md` does. `tests/test_repo.py` refuses a shell tool
+  run inside the TinySesam container in any doc (with a self-probe).
+
 ## [0.39.1] — 2026-12-29
 
 ### Changed

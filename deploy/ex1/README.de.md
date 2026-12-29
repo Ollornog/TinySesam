@@ -20,7 +20,7 @@ die **Konto-API** an — ohne eine Zeile Python in der Anwendung. Den Server ric
    `TS_APP_HOST=app.example.com` (`TS_TLS=internal` ist hier die Vorgabe: Caddys eigene CA, für einen Test; `acme` für
    echte Namen).
 2. `docker compose up --build -d`, dann den ersten Administrator mit dem Einmal-Token übernehmen, das der Server
-   geschrieben hat: `docker compose exec tinysesam cat /data/ex1.db.claim` und `https://<auth host>/auth/claim-admin`
+   geschrieben hat: `docker compose exec tinysesam python -c "print(open('/data/ex1.db.claim').read())"` und `https://<auth host>/auth/claim-admin`
    öffnen.
 3. Im Panel: das Dienstkonto `svc-ex1` anlegen (ein Dienstkonto), ihm einen API-Schlüssel der Art **automation**
    ausstellen und dem eigenen Konto die Rolle `ex1-staff` geben. Den Schlüssel als `TS_API_KEY=tsk_…` in `.env`

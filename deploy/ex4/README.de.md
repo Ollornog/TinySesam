@@ -23,7 +23,7 @@ die Anwendung. Den Server richtet eine Datei ein, `tinysesam.toml` (`TINYSESAM_C
    `TS_APP_HOST=app.example.com` (`TS_TLS=internal` ist hier die Vorgabe: Caddys eigene CA, für einen Test; `acme` für
    echte Namen).
 2. `docker compose up --build -d`, dann den ersten Administrator mit dem Einmal-Token übernehmen, das der Server
-   geschrieben hat: `docker compose exec tinysesam cat /data/ex4.db.claim` und `https://<auth host>/auth/claim-admin`
+   geschrieben hat: `docker compose exec tinysesam python -c "print(open('/data/ex4.db.claim').read())"` und `https://<auth host>/auth/claim-admin`
    öffnen.
 3. Im Panel: Konten mit der Rolle `docs-reader` anlegen und dieser Rolle `docs.read` geben (*Accounts → Permissions*);
    eine Teamleitung, die diese Konten in der Anwendung verwaltet, bekommt die Rolle `docs-admin`.

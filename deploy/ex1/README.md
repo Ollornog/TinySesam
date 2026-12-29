@@ -19,7 +19,7 @@ people in, its admin panel and account page manage them, and the application cre
    names into `.env` next to the compose file: `TS_AUTH_HOST=auth.example.com`, `TS_APP_HOST=app.example.com`
    (`TS_TLS=internal` is the default here: Caddy's own CA, for a test; `acme` for real names).
 2. `docker compose up --build -d`, then claim the first administrator with the one-time token the server wrote:
-   `docker compose exec tinysesam cat /data/ex1.db.claim` and open `https://<auth host>/auth/claim-admin`.
+   `docker compose exec tinysesam python -c "print(open('/data/ex1.db.claim').read())"` and open `https://<auth host>/auth/claim-admin`.
 3. In the panel: create the service account `svc-ex1` (a service account), issue it an **automation** API key, and
    give your own account the role `ex1-staff`. Put the key into `.env` as `TS_API_KEY=tsk_…` and run
    `docker compose up -d app`.

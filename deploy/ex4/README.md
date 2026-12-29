@@ -23,7 +23,7 @@ one file, `tinysesam.toml` (`TINYSESAM_CONFIG`, T-97).
    `TS_APP_HOST=app.example.com` (`TS_TLS=internal` is the default here: Caddy's own CA, for a test; `acme` for real
    names).
 2. `docker compose up --build -d`, then claim the first administrator with the one-time token the server wrote:
-   `docker compose exec tinysesam cat /data/ex4.db.claim` and open `https://<auth host>/auth/claim-admin`.
+   `docker compose exec tinysesam python -c "print(open('/data/ex4.db.claim').read())"` and open `https://<auth host>/auth/claim-admin`.
 3. In the panel: create accounts with the role `docs-reader` and give that role `docs.read` (*Accounts → Permissions*);
    a team lead who administers them inside the application gets the role `docs-admin`.
 4. Open `https://<app host>/settings`: TinySesam asks you to sign in, then the application shows your settings. Every
