@@ -280,6 +280,22 @@ class TinySesamConfig:
     # precedence; without both the key is random and kept in the database, encrypted with the vault key. Never
     # derived from the vault key. The proxy learns it from /auth/gate/jwks.json (`jwk_url`) or `tinysesam gate-key`.
     gate_key_file: str = ""
+    # Identity token (ADR-21, T-269): every request /auth/forward lets through — browser session, API key, OAuth
+    # access token, app password — gets a short-lived signed copy of its identity in the answer header
+    # X-TinySesam-Identity, which the proxy passes on to the application beside the Remote-* headers. An application
+    # in signed header mode (spec/gate-client.md §4a) believes the headers only when they match the signed values,
+    # whatever network its request came from. Never a cookie and never a credential: own key (purpose identity), own
+    # type `tinysesam-identity+jwt`. Only with forward_auth_enabled and only for the hosts a gate token is issued for
+    # (trusted_redirect_hosts, oidc_clients, the host of base_url).
+    identity_token_enabled: bool = False
+    # Lifetime of an identity token in seconds (10–300): how long a token copied from an application's request could
+    # be presented again to an application that is reachable around the proxy. Every request gets a fresh one.
+    identity_token_ttl_sec: int = 60
+    # Keyring file of the identity signing key: Base64 of a 32-byte Ed25519 seed, further lines are older keys. The
+    # environment variable TINYSESAM_IDENTITY_KEY (+ `_PREVIOUS`) takes precedence; without both the key is random and
+    # kept in the database, encrypted with the vault key (ADR-12). Never the gate key. Applications learn it from
+    # /auth/identity/jwks.json; rotation: `tinysesam keys rotate --purpose identity`.
+    identity_key_file: str = ""
     # How the gate signs in someone who is not signed in (T-21): "page" = TinySesam's login page
     # (with the application's name from forward_apps), "direct" = on page load straight to the
     # identity provider and back to the requested address. "direct" only if OIDC is the only

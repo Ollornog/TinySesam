@@ -60,6 +60,8 @@ https://{$TS_AUTH_HOST}, https://hoster.example.com, https://acme.example.com, h
 	request_header -Remote-Tenant
 	# Nor a gate token in a header (T-84), nor a target the browser made up (F1).
 	request_header -X-TinySesam-Gate-Token
+	# Nor an identity token (ADR-21): only TinySesam's answer of /auth/forward sets X-TinySesam-Identity.
+	request_header -X-TinySesam-Identity
 	request_header -X-Original-URL
 	request_header -X-Original-URI
 
@@ -137,6 +139,10 @@ https://{$TS_AUTH_HOST}, https://hoster.example.com, https://acme.example.com, h
 					request_header @ts_kind Remote-Kind {rp.header.Remote-Kind}
 					request_header @ts_perms Remote-Permissions {rp.header.Remote-Permissions}
 					request_header @ts_tenant Remote-Tenant {rp.header.Remote-Tenant}
+					# The identity token (ADR-21): a signed copy of these headers for an application in signed header mode
+					# (spec/gate-client.md §4a). TinySesam sends it only with identity_token_enabled; harmless for any other.
+					@ts_identity not vars {rp.header.X-Tinysesam-Identity} ""
+					request_header @ts_identity X-TinySesam-Identity {rp.header.X-Tinysesam-Identity}
 					# The new gate token of this host's tenant goes to the browser with the application's response.
 					header +Set-Cookie {rp.header.X-Tinysesam-Gate-Cookie}
 				}

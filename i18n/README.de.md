@@ -486,6 +486,7 @@ Die Regeln des Einrichtungsdurchgangs:
 | `cookie_domain` · `trusted_redirect_hosts` | `""` · `[]` | SSO über Subdomains · erlaubte absolute `?next=`-Ziele |
 | `security_log` | `""` | Datei für den fail2ban-Logger (leer = nur an den Logger) |
 | `forward_auth_enabled` · `forward_headers` | `False` · `{}` | Forward-Auth-Endpunkt · welche Header er setzt (leer = `Remote-*`) |
+| `identity_token_enabled` · `identity_token_ttl_sec` · `identity_key_file` | `False` · `60` · `""` | eine signierte Kopie der `Remote-*`-Header für jede durchgelassene Anfrage (`X-TinySesam-Identity`, ADR-21) · ihre Lebensdauer (10–300 s) · ihr eigener Schlüssel |
 | `magiclink_enabled` · `magiclink_self_request` · `magiclink_ttl_min` | `False` · `True` · `10` | Anmelde-Links lösen ein · jeder darf einen per E-Mail anfordern (braucht einen Mailer; `False` = Links nur vom Admin oder App-Code) · Gültigkeit in Minuten (auch Reset-Links; bis 0.25.x `15`) |
 | `signin_link_max_ttl_min` | `1440` | Obergrenze für einen Anmeldelink oder eine Einladung, die der Admin oder App-Code ausstellt (bis 0.25.x eine Woche, `10080`) |
 | `invite_ttl_min` | `1440` | Gültigkeit einer Einladung ohne eigenes `ttl_min` (bis 0.25.x `magiclink_ttl_min`) |
@@ -3370,6 +3371,32 @@ Der Rückweg ist die bestehende Forward-Auth, eine Anfrage samt Body geht also n
   die Prozesse eines Hosts teilen; nicht bei Packagist veröffentlicht, Nutzung aus dem Repository). Der
   **Python-Client** gehört zum Paket: `tinysesam.gate_client` (WSGI/ASGI, ohne FastAPI), nächster Abschnitt.
 
+### Signierte Identität für jede Anfrage: das Identitäts-Token (ADR-21)
+
+Eine Anwendung im Header-Modus glaubt `Remote-*` wegen der Netzadresse, von der die Anfrage kam; ein falsches
+vertrautes Netz, und jeder, der die Anwendung direkt erreicht, schickt `Remote-Groups: admin`. Das Gate-Token signiert
+die Identität nur für eine Browser-Sitzung. Mit `identity_token_enabled=True` (Gateway: `TINYSESAM_IDENTITY_TOKEN=1`)
+bekommt jede Anfrage, die `/auth/forward` durchlässt — Browser-Sitzung, API-Schlüssel, OAuth-Zugriffstoken,
+App-Passwort —, zusätzlich `X-TinySesam-Identity`: ein JWS (`typ: tinysesam-identity+jwt`, Ed25519), dessen Claims
+genau die `Remote-*`-Header derselben Antwort sind, gebunden an Host und verlangte Rollen (`aud`, wie beim Gate-Token),
+gültig `identity_token_ttl_sec` (Vorgabe 60, 10–300). Die Proxy-Vorlagen entfernen ein `X-TinySesam-Identity` des
+Clients und reichen das von TinySesam neben den `Remote-*`-Headern weiter.
+
+- **Schlüssel:** ein eigener (`identity`, ADR-12): `TINYSESAM_IDENTITY_KEY`, `identity_key_file`, sonst
+  verschlüsselt mit dem Tresor-Schlüssel in der Datenbank; drehen mit `tinysesam keys rotate --purpose identity`. Die
+  öffentlichen Schlüssel liegen unter `/auth/identity/jwks.json` (`TinySesam.identity_jwks()`), nur mit dem Schalter.
+- **Nie ein Ausweis:** nie ein Cookie, nie der Gate-Schlüssel — ein Proxy, der Gate-Cookies prüft, lehnt es ab — und
+  geprägt von einer Prüfung, die den Schlüssel gerade nachgeschlagen hat: Ein widerrufener Schlüssel bekommt keins mehr.
+  Die Regel „kein Gate-Token für einen API-Schlüssel“ bleibt.
+- **Signierter Header-Modus** in der Anwendung (Spezifikation §4a): `SignedHeaderMode` des Go-Clients nimmt die
+  Identität aus den Claims und lehnt eine Anfrage ab, deren `Remote-*` davon abweichen (`header_mismatch`) oder die
+  `Remote-*` ohne Token trägt. Die übrigen Clients folgen (T-270).
+- **Wiederholung:** Ein aus einer Anfrage kopiertes Token bleibt bis zum Ablauf bei einer Anwendung vorzeigbar, die am
+  Proxy vorbei erreichbar ist (Vorgabe 60 s plus 10 s Toleranz des Clients); die Anwendung gehört trotzdem hinter
+  ihren Proxy.
+
+Beispiel: [`clients/go/README.md`](https://github.com/Ollornog/TinySesam/blob/main/clients/go/README.md#signed-header-mode-identity-token-adr-21).
+
 ### Gate-Client für Flask, Django und andere Python-Apps (T-86)
 
 Eine Anwendung hinter dem Gate, die nicht auf FastAPI baut, nutzt `tinysesam.gate_client`: die
@@ -3710,6 +3737,8 @@ Bausteine für Seiten, die du selbst baust — Signaturen und Beschreibungen in
   `gate_issuer` (`issuer_whitelist`).
 - **Bestätigungen von Anwendungs-Aktionen:** `approval_jwks` (die Schlüsselmenge hinter `/auth/approvals/jwks.json`
   für die Anwendungen, die sie prüfen — nie die Gate-Schlüssel).
+- **Identitäts-Tokens** (ADR-21): `identity_jwks` (die Schlüsselmenge hinter `/auth/identity/jwks.json` für Anwendungen
+  im signierten Header-Modus — nie die Gate-Schlüssel).
 - **Mandanten** ([eine Instanz, viele Kunden](#mandanten-eine-instanz-viele-kunden)): `Tenants` mit `Tenants.app`
   (die ASGI-Anwendung aller Mandanten), `Tenants.open` (das `auth` eines Mandanten außerhalb einer Anfrage) und
   `Tenants.close`; die Hoster-Methoden `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`,
@@ -3815,7 +3844,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**216 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**217 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht

@@ -248,7 +248,9 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
                 )
                 return Response(status_code=403, headers={"X-TinySesam-Reason": "role"})
             # Which headers these are is controlled by config.forward_headers (default: Remote-*).
-            head = auth._forward_response_headers(u, _host)
+            # ONE computation for the headers and the identity token (ADR-21): they cannot say different things.
+            values = auth._forward_values(u, _host)
+            head = auth._forward_response_headers(u, _host, values=values)
             # Gate token (ADR-9): the proxy sets it as a cookie on the application's host and
             # then checks it itself — until it expires, no request gets here any more.
             token = auth._gate_token(request, u, orig, _required_roles(request), session=s)
@@ -262,6 +264,13 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
                 # proxy in the request header of that name — on the way back too, where the cookie the request
                 # carries is the expired one or none. Nothing new leaves: the cookie header above holds the same text.
                 head["X-TinySesam-Gate-Token"] = token
+            # Identity token (ADR-21): a signed copy of these headers for EVERY kind of sign-in, never a cookie. The
+            # proxy passes it on to the application, which in signed header mode believes the headers only with it.
+            identity = auth._identity_token(u, orig, _required_roles(request), values)
+            if identity:
+                from . import gate as _gate
+
+                head[_gate.IDENTITY_HEADER] = identity
             return Response(status_code=200, headers=head)
         # An application that takes app passwords (T-66) asks a client without a browser for Basic auth
         # (RFC 7617) — a WebDAV or CalDAV client cannot follow a redirect to a sign-in page. A browser
@@ -314,6 +323,14 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
         like any JWKS — it carries no secret. Five minutes in a cache: a rotation reaches the proxy anyway,
         because an unknown `kid` makes caddy-jwt fetch the set again."""
         return JSONResponse(auth.gate_jwks(), headers={"Cache-Control": "public, max-age=300"})
+
+    @r.get("/auth/identity/jwks.json")
+    def identity_jwks():
+        """The public identity keys (ADR-21) for applications in signed header mode: active + previous within their
+        overlap. Only with identity tokens on — otherwise there is no key, and none is created by a request."""
+        if not cfg.identity_token_enabled:
+            return Response(status_code=404)
+        return JSONResponse(auth.identity_jwks(), headers={"Cache-Control": "public, max-age=300"})
 
     @r.get("/auth/verify")
     def verify_auth(request: Request):

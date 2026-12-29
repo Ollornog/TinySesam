@@ -89,6 +89,8 @@ auth = TinySesam(
         base_url=ISS,
         trusted_redirect_hosts=["app.example.com", "dav.example.com"],
         gate_token_enabled=True,
+        # ADR-21: the templates pass TinySesam's identity token on beside Remote-* and drop the client's.
+        identity_token_enabled=True,
         # A second application that takes app passwords (T-66) — the F1 section below uses one of its passwords at
         # app.example.com.
         forward_apps={"dav.example.com": {"name": "Files", "app_passwords": True}},
@@ -315,6 +317,34 @@ def utf8(value):
     return value.encode("latin-1").decode("utf-8") if value is not None else None
 
 
+IDENTITY_SLOTS = {
+    "ts_user": "remote-user",
+    "ts_name": "remote-name",
+    "ts_email": "remote-email",
+    "ts_groups": "remote-groups",
+    "ts_id": "remote-id",
+    "ts_auth": "remote-auth",
+    "ts_kind": "remote-kind",
+    "ts_perms": "remote-permissions",
+    "ts_tenant": "remote-tenant",
+}
+
+
+def identity_matches(was, header):
+    """ADR-21: the application gets TinySesam's identity token (never the client's), and it signs exactly the
+    Remote-* the application sees — spec/gate-client.md §4a.2 step 4, the way signed header mode compares."""
+    hd = {k.lower(): utf8(v) for k, v in header.items()}
+    token = hd.get("x-tinysesam-identity", "")
+    assert token and token != "forged.by.client", (was, "no identity token from TinySesam (ADR-21)", hd)
+    key = gate._read_b64u(auth.identity_jwks()["keys"][0]["x"])
+    claims = gate.check(key, token, aud="app.example.com", iss=ISS, now=int(time.time()), typ=gate.IDENTITY_TOKEN_TYPE)
+    assert claims, (was, "the identity token does not verify with the identity key", token)
+    differ = {
+        c: (claims.get(c, ""), hd.get(h, "")) for c, h in IDENTITY_SLOTS.items() if claims.get(c, "") != hd.get(h, "")
+    }
+    assert not differ, (was, "a Remote-* header differs from its signed claim", differ)
+
+
 try:
     ok("readiness (own listener only): " + _probe_readiness())
 
@@ -363,6 +393,8 @@ try:
         "Remote-Tenant": "beta",
         # T-84: a gate token in the header comes only from the proxy, and only in token mode (off here).
         "X-TinySesam-Gate-Token": "forged.by.client",
+        # ADR-21: an identity token comes only from TinySesam's answer.
+        "X-TinySesam-Identity": "forged.by.client",
     }
     # F1 towards the application: a target the browser made up never reaches it (measured for every template below).
     target_forged = {"X-Original-URL": "https://evil.example/", "X-Original-URI": "/evil"}
@@ -380,6 +412,7 @@ try:
         assert hd.get("Remote-Kind") == "user", (was, hd.get("Remote-Kind"))  # spec v2, the browser said service
         assert "remote-tenant" not in {k.lower() for k in hd}, (was, "the client's Remote-Tenant (T-176)", hd)
         assert "x-tinysesam-gate-token" not in {k.lower() for k in hd}, (was, "a gate token header in header mode", hd)
+        identity_matches(was, hd)
         st, h, a = request("/h1-target", session, target_forged, port=port)
         assert st == 200 and not {"x-original-url", "x-original-uri"} & {k.lower() for k in a["header"]}, (was, a)
         # HSTS (H1): the application's responses and the redirect to the sign-in carry it.
@@ -389,7 +422,8 @@ try:
     ok(
         "H1: Remote-* sent by the browser (also Remote-Email against an empty value, Remote-Kind: service) → "
         "TinySesam's values reach the application — plain, quickstart and gate way back; HSTS on 200 and on the redirect; "
-        "no X-TinySesam-Gate-Token in header mode, not even the client's (T-84)"
+        "no X-TinySesam-Gate-Token in header mode, not even the client's (T-84); TinySesam's identity token, never "
+        "the client's, signing exactly these headers (ADR-21)"
     )
 
     # ---------- A-3: the client's credentials never reach the application ----------
@@ -422,6 +456,9 @@ try:
                 assert hd.get("remote-user") == "anna", (was, path, hd)  # the key DID sign in at the check
                 assert hd.get("remote-auth") == "apikey", (was, path, hd.get("remote-auth"))
                 assert hd.get("remote-kind") == "user", (was, path, hd.get("remote-kind"))
+                identity_matches(f"{was}, {path}", a["header"])  # ADR-21: an API key gets its identity token too
+            if path.startswith("/s/"):
+                assert "x-tinysesam-identity" not in hd, (was, "an identity token on the share path", hd)
     ok(
         "A-3: Authorization and X-Api-Key never reach the application — session, an API key alone (it still signs in "
         "at the check), share path; plain, quickstart and gate way back"
@@ -441,8 +478,15 @@ try:
         hd = a["header"] if a else {}
         assert st == 200 and [v for k, v in hd.items() if k.lower() == "remote-kind"] == ["user"], (was, st, hd)
         if port != PORT_QUICK:
-            st, h, a = request("/s/kind-share", None, {"Remote-Kind": "service", "Remote-User": "admin"}, port=port)
-            assert st == 200 and not {"remote-kind", "remote-user"} & {k.lower() for k in a["header"]}, (was, a)
+            st, h, a = request(
+                "/s/kind-share",
+                None,
+                {"Remote-Kind": "service", "Remote-User": "admin", "X-TinySesam-Identity": "forged.by.client"},
+                port=port,
+            )
+            assert st == 200 and not {"remote-kind", "remote-user", "x-tinysesam-identity"} & {
+                k.lower() for k in a["header"]
+            }, (was, a)
     ok(
         "Remote-Kind: a service account's API key → service (the client said user); a person's session → user, never "
         "the client's service; nothing on the share path — plain, quickstart and gate way back"

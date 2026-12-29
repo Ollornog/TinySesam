@@ -23,6 +23,10 @@ const (
 	HeaderMode Mode = iota + 1
 	// TokenMode verifies the gate token itself and ignores every Remote-* header.
 	TokenMode
+	// SignedHeaderMode believes the Remote-* headers only with a valid identity token (spec section 4a, ADR-21) and
+	// only when every header equals its signed claim. It serves every kind of sign-in — session, API key, OAuth, app
+	// password — and does not rest on the network address of the peer.
+	SignedHeaderMode
 )
 
 // DefaultGateCookie is the default name of the gate cookie (TinySesam's gate_cookie_name).
@@ -62,7 +66,17 @@ type Config struct {
 	// TinySesam's proxy templates set it to "X-TinySesam-Gate-Token": they strip the gate cookie (spec section 4.2).
 	TokenHeader string
 
-	// Tenants (both modes, optional, spec section 3.5): host name → tenant ID. With it, Identify checks that
+	// IdentityKeys (signed header mode): fixed public identity keys, standard Base64 of the 32 raw bytes.
+	IdentityKeys []string
+	// IdentityJWKSURL (signed header mode): the identity key set, normally https://<auth host>/auth/identity/jwks.json,
+	// fetched through HTTPClient. Exactly one of IdentityKeys and IdentityJWKSURL is required. The gate and approval
+	// key sets are refused.
+	IdentityJWKSURL string
+	// IdentityHeader (signed header mode, optional): the request header with the identity token;
+	// DefaultIdentityHeader when empty.
+	IdentityHeader string
+
+	// Tenants (every mode, optional, spec section 3.5): host name → tenant ID. With it, Identify checks that
 	// Remote-Tenant or ts_tenant is the tenant of r.Host and reports it as Identity.Tenant (else ClassTenant); without
 	// it neither is read. The proxy must pass the original Host (nginx: proxy_set_header Host $host).
 	Tenants map[string]string
@@ -87,9 +101,11 @@ type Gate struct {
 	jwks        *jwksCache
 	cookie      string
 	tokenHeader string
-	tenants     map[string]string
-	tokenHosts  map[string]TokenHost
-	now         func() int64
+	// identityHeader: signed header mode only.
+	identityHeader string
+	tenants        map[string]string
+	tokenHosts     map[string]TokenHost
+	now            func() int64
 
 	log *slog.Logger
 }
@@ -105,26 +121,24 @@ func New(cfg Config) (*Gate, error) {
 	tokenSettings := cfg.Issuer != "" || cfg.Audience != "" || len(cfg.GateKeys) > 0 || cfg.JWKSURL != "" ||
 		cfg.HTTPClient != nil || cfg.LeewaySeconds != 0 || cfg.CookieName != "" || cfg.TokenHeader != "" ||
 		cfg.TokenHosts != nil
+	identitySettings := len(cfg.IdentityKeys) > 0 || cfg.IdentityJWKSURL != "" || cfg.IdentityHeader != ""
+	if identitySettings && cfg.Mode != SignedHeaderMode {
+		return nil, configError("identity token settings given outside signed header mode")
+	}
 	switch cfg.Mode {
 	case HeaderMode:
 		if tokenSettings {
 			return nil, configError("token settings given in header mode")
 		}
-		g.names = cfg.HeaderNames.withDefaults()
-		seen := map[string]bool{}
-		for _, n := range append(g.names.list(), g.names.Tenant) {
-			if !validFieldName(n) {
-				return nil, configError("invalid header name")
-			}
-			if seen[strings.ToLower(n)] {
-				return nil, configError("two header names are equal")
-			}
-			seen[strings.ToLower(n)] = true
+		names, err := checkHeaderSettings(cfg)
+		if err != nil {
+			return nil, err
 		}
-		for _, p := range cfg.TrustedProxies {
-			if !p.IsValid() {
-				return nil, configError("invalid trusted proxy prefix")
-			}
+		g.names = names
+		g.proxies = append([]netip.Prefix(nil), cfg.TrustedProxies...)
+	case SignedHeaderMode:
+		if err := g.newSigned(cfg); err != nil {
+			return nil, err
 		}
 		g.proxies = append([]netip.Prefix(nil), cfg.TrustedProxies...)
 	case TokenMode:
@@ -163,8 +177,10 @@ func New(cfg Config) (*Gate, error) {
 			if err := checkJWKSURL(cfg.JWKSURL); err != nil {
 				return nil, err
 			}
-			if u, _ := url.Parse(cfg.JWKSURL); strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/approvals/jwks.json") {
-				return nil, configError("JWKSURL is the APPROVAL key set; gate tokens have their own " +
+			u, _ := url.Parse(cfg.JWKSURL)
+			if p := strings.TrimRight(u.Path, "/"); strings.HasSuffix(p, "/approvals/jwks.json") ||
+				strings.HasSuffix(p, "/identity/jwks.json") {
+				return nil, configError("JWKSURL is the APPROVAL or IDENTITY key set; gate tokens have their own " +
 					"(https://<auth host>/auth/gate/jwks.json)")
 			}
 			g.jwks = newJWKSCache(httpFetcher(cfg.HTTPClient, cfg.JWKSURL))
@@ -185,7 +201,7 @@ func New(cfg Config) (*Gate, error) {
 			g.tokenHeader = cfg.TokenHeader
 		}
 	default:
-		return nil, configError("Mode must be HeaderMode or TokenMode")
+		return nil, configError("Mode must be HeaderMode, TokenMode or SignedHeaderMode")
 	}
 	return g, nil
 }
@@ -260,6 +276,8 @@ func (g *Gate) Identify(r *http.Request) (id *Identity, err error) {
 		}
 		id, _, err := g.VerifyHost(r.Context(), jws, r.Host)
 		return id, err
+	case SignedHeaderMode:
+		return g.identifySigned(r)
 	}
 	return nil, refuse(ClassInternal, "gate not built by New")
 }

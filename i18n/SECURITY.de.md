@@ -52,7 +52,10 @@ Test ab). Kurz:
   Mandant gegen einen anderen und der Hoster.
 - **Vertrauensgrenzen:** Browser, Proxy, Anwendung, TinySesam, Identitätsanbieter, Datenbankdatei, Schlüsseldateien,
   Hoster. Als Bibliothek teilt TinySesam eine Grenze mit der Anwendung; als Server hält die Anwendung kein Geheimnis von
-  TinySesam. Im Header-Modus vertraut die Anwendung dem Proxy ganz, im Token-Modus nur der Signatur des Gate-Tokens.
+  TinySesam. Im Header-Modus vertraut die Anwendung dem Proxy ganz, im Token-Modus nur der Signatur des Gate-Tokens, im
+  signierten Header-Modus (ADR-21) der Signatur des Identitäts-Tokens, gegen die `Remote-*` verglichen werden — ein aus
+  einer Anfrage kopiertes Token lässt sich bis zum Ablauf wiederholen (kein `jti`-Speicher, Vorgabe 60 s plus 10 s
+  Toleranz).
 - **Versprochen und getestet:** Sitzungen, CSRF, CSP und Weiterleitungen; Drosselung; frische Bestätigung für neuen
   Zugang; Schlüssel-Geltungsbereiche, Delegierte und das Eigentümer-Modell; Freigaben; die Konten-API und
   Berechtigungen; Geheimnisse im Ruhezustand und der Pepper; Token der Anbieter und Verknüpfen; Mandanten-Trennung;
@@ -651,7 +654,7 @@ ihr reicht (das Gate-Token oder die `Remote-*`-Header, `account.json`, `topbar.j
 Schlüssel) und hält kein TinySesam-Geheimnis; die Kompromittierung der Anwendung gibt die Konten also nicht heraus.
 Missbrauchen kann die Anwendung weiterhin, was sie bekommt: Geben Sie ihr die engsten Geltungsbereiche und
 Berechtigungen und halten Sie die Proxy-Pflichten aus Spezifikation Abschnitt 2.1 ein (jedes `Remote-*`, das
-Gate-Cookie und ein `X-TinySesam-Gate-Token` eines Clients entfernen). Wählen Sie den Server für eine Anwendung, der Sie nicht voll vertrauen oder deren
+Gate-Cookie, ein `X-TinySesam-Gate-Token` und ein `X-TinySesam-Identity` eines Clients entfernen). Wählen Sie den Server für eine Anwendung, der Sie nicht voll vertrauen oder deren
 Code Sie nicht selbst geschrieben haben.
 
 ## Verwundbare Abhängigkeiten

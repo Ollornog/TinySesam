@@ -400,6 +400,73 @@ per vector.
 
 Every class means the same to the application: **not authenticated**. The classes exist for logs and tests.
 
+## 4a. Signed header mode (optional)
+
+**Addition within version 2 ([ADR-21](../backlog/ADR-21-signed-identity-for-every-request-the-identity-token.md),
+[T-269](../backlog/T-269-signed-identity-for-every-request-let-through.md)).** A third mode, optional for a client:
+the `Remote-*` headers count only together with an **identity token** TinySesam issued for this very check, and only
+when every header equals its signed claim. Unlike header mode it does not rest on the network address of the peer
+(§2.1 duty 3); unlike token mode it serves every kind of sign-in — session, API key, OAuth access token, app password.
+Its vectors are `vectors/identity.json` (format 1). Clients so far: Go (`SignedHeaderMode`); the others follow
+([T-270](../backlog/T-270-signed-header-mode-in-the-python-rust-js-ts-and.md)) and list the file as
+not implemented in their runners.
+
+### 4a.1 The identity token
+
+TinySesam with `identity_token_enabled` answers every 200 of `/auth/forward` with the header
+**`X-TinySesam-Identity`** carrying a JWS like the gate token (§4.1), with these differences:
+
+| | gate token (§4.1) | identity token |
+|---|---|---|
+| `typ` | `tinysesam-gate+jwt` | `tinysesam-identity+jwt` |
+| key | the gate key, `/auth/gate/jwks.json` | the identity key (its own purpose), `/auth/identity/jwks.json` |
+| issued for | a browser session | every request let through |
+| `exp − nbf` | 30–3600 s | 10–300 s (`identity_token_ttl_sec`, default 60) |
+| `ts_auth` | always `session` | the real way in: `session`, `apikey`, `oauth`, `app-password` |
+| travels as | a cookie, and `X-TinySesam-Gate-Token` | the request header `X-TinySesam-Identity` only, never a cookie |
+
+`iss`, `aud` (the host and the required roles, `host|roles=…`), `sub`, `iat` = `nbf`, `jti` are as in §4.1. The
+identity claims are **exactly the slots the `Remote-*` headers of the same answer carry** (`forward_headers`;
+`ts_kind` always; `ts_tenant` from a TinySesam with tenants), with the control characters dropped and the spaces at
+both ends removed — the value an application reads in the header. A token larger than 4096 bytes is not issued.
+
+**The proxy** removes an `X-TinySesam-Identity` sent by the client on every path, share paths included, and sets it
+only from TinySesam's answer, beside the `Remote-*` headers (§2.1 duties 1 and 2 apply to it as to them). The
+templates in `deploy/forward-auth/` do both. The fast path of `Caddyfile.gate` does not ask `/auth/forward` and
+therefore carries no identity token: an application in signed header mode does not use that fast path.
+
+### 4a.2 Checking
+
+The client is configured with issuer, audience (as in §4.4: never from the request), the identity key set (fixed
+keys or a JWKS URL fetched as in §5 — a URL ending in `/gate/jwks.json` or `/approvals/jwks.json` is a configuration
+error), the header names (as in header mode, renamable) and optionally a clock leeway and trusted peers. Per request:
+
+1. With trusted peers configured, a request from another peer → `untrusted_peer` (a client class, as in header mode).
+2. `X-TinySesam-Identity` more than once → `malformed`. Missing or empty: if any configured `Remote-*` header is
+   present → **`header_mismatch`** (headers without a signature are refused, never read as in header mode — a missing
+   token must not switch the application back to the trust it is leaving); otherwise → `unauthenticated`.
+3. The token is checked as in §4.4 with `typ` `tinysesam-identity+jwt` in step 4 and `exp − nbf > 300` → `lifetime`
+   in step 10. **Clock leeway:** the default is **10 seconds**, at most 60: `nbf` is the moment of the check, and a
+   client clock one second behind TinySesam's would otherwise refuse every request.
+4. **The tripwire.** For each configured header and its claim (`Remote-User` ↔ `ts_user`, `Remote-Name` ↔ `ts_name`,
+   `Remote-Email` ↔ `ts_email`, `Remote-Groups` ↔ `ts_groups`, `Remote-Id` ↔ `ts_id`, `Remote-Auth` ↔ `ts_auth`,
+   `Remote-Kind` ↔ `ts_kind`, `Remote-Permissions` ↔ `ts_perms`, `Remote-Tenant` ↔ `ts_tenant`): a header that occurs
+   more than once (field names compared ASCII case-insensitively), or whose value is not byte for byte the claim's →
+   `header_mismatch`. An absent header equals an absent or empty claim, an empty header the same (the templates leave
+   empty headers out). The comparison is exact: no trimming beyond what the HTTP parser does, no case folding.
+5. The identity comes from the **claims**, as in §4.1 (`user` = `ts_user`, …); a token without `ts_user` → `claims`.
+   With a tenant mapping, §3.5 applies to `ts_tenant` (`tenant`).
+
+| Class | Meaning |
+|---|---|
+| `header_mismatch` | a `Remote-*` header differs from its claim, occurs twice, or arrives without an identity token |
+| the classes of §4.5 | the identity token itself |
+
+**Replay.** A client in this mode does not keep a `jti` store. A token copied from a request (an application's log, a
+compromised intermediary) can be presented again, with matching headers, to an application reachable around the proxy
+until `exp + leeway` — by default 70 s. Keep trusted peers configured where the network allows it; the identity token
+removes the single point of failure of header mode, not the duty to keep the application behind its proxy.
+
 ## 5. Fetching the key set (JWKS)
 
 caddy-jwt 1.4.0 waited without a deadline for a key set whose first fetch failed, holding a lock — every later request

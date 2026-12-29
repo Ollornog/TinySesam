@@ -77,6 +77,7 @@ from fastapi import FastAPI  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from tinysesam import TinySesam, TinySesamConfig  # noqa: E402
+from tinysesam import gate as _gate  # noqa: E402
 
 LABEL = "tinysesam.test=proxies"
 IMAGES = dict(
@@ -123,6 +124,8 @@ auth = TinySesam(
         trusted_redirect_hosts=["app.example.com", "example.com"],
         trusted_proxies=["127.0.0.1/32"],
         gate_token_enabled=True,
+        # ADR-21: every template passes TinySesam's identity token on and drops the client's (signed header mode).
+        identity_token_enabled=True,
         # DPoP (T-68): a service's resources behind the templates (set to plain HTTP below).
         oauth_enabled=True,
         oauth_service_clients=True,
@@ -432,6 +435,8 @@ FORGED = {
     "Remote_Kind": "service",
     # T-84: a gate token in the header comes only from the proxy, and only for an application in token mode.
     "X-TinySesam-Gate-Token": "forged.by.client",
+    # ADR-21: an identity token comes only from TinySesam's answer of /auth/forward.
+    "X-TinySesam-Identity": "forged.by.client",
 }
 
 
@@ -450,8 +455,39 @@ def app_header_checks(was, hd, *, auth_kind):
     assert hd.get("x-forwarded-host", "") != "evil.example", (was, "X-Forwarded-Host from the client", hd)
     assert "authorization" not in hd and "x-api-key" not in hd, (was, "a credential reaches the application", hd)
     assert "x-tinysesam-gate-token" not in hd, (was, "a gate token header in header mode (T-84)", hd)
+    identity_checks(was, hd)
     aliases = [k for k in hd if re.sub(r"[_.]", "-", k) != k and re.sub(r"[_.]", "-", k).startswith("remote-")]
     assert not aliases, (was, "an alias of a Remote-* header reaches the application", aliases)
+
+
+#: The identity token's claims and the header each one copies (spec/gate-client.md §4a.2 step 4).
+IDENTITY_SLOTS = {
+    "ts_user": "remote-user",
+    "ts_name": "remote-name",
+    "ts_email": "remote-email",
+    "ts_groups": "remote-groups",
+    "ts_id": "remote-id",
+    "ts_auth": "remote-auth",
+    "ts_kind": "remote-kind",
+    "ts_perms": "remote-permissions",
+    "ts_tenant": "remote-tenant",
+}
+
+
+def identity_checks(was, hd, host="app.example.com"):
+    """ADR-21: TinySesam's identity token arrives — never the client's — and signs exactly the Remote-* the
+    application sees (a header the template drops or forgets would differ from its claim)."""
+    token = hd.get("x-tinysesam-identity", "")
+    assert token and token != FORGED["X-TinySesam-Identity"], (was, "no identity token from TinySesam (ADR-21)", hd)
+    key = _gate._read_b64u(auth.identity_jwks()["keys"][0]["x"])
+    claims = _gate.check(
+        key, token, aud=host, iss="https://auth.example.com", now=int(time.time()), typ=_gate.IDENTITY_TOKEN_TYPE
+    )
+    assert claims, (was, "the identity token does not verify with the identity key", token)
+    differ = {
+        c: (claims.get(c, ""), hd.get(h, "")) for c, h in IDENTITY_SLOTS.items() if claims.get(c, "") != hd.get(h, "")
+    }
+    assert not differ, (was, "a Remote-* header differs from its signed claim", differ)
 
 
 def reduced_checks(was, hd):
@@ -460,12 +496,14 @@ def reduced_checks(was, hd):
     assert not leaked, (was, "a forged header passes where TinySesam sends none", leaked)
     assert hd.get("remote-user") == "anna", (was, hd)
     assert hd.get("remote-kind") == "user", (was, "the mandatory Remote-Kind, TinySesam's value", hd)
+    identity_checks(was, hd)
 
 
 def service_checks(was, hd):
     """A service account's API key, the client claiming `user`: TinySesam's `service` arrives, once."""
     assert hd.get("remote-user") == "backup-bot" and hd.get("remote-kind") == "service", (was, hd)
     assert hd.get("remote-auth") == "apikey", (was, hd)
+    identity_checks(was, hd)
 
 
 SERVICE_FORGED = {**FORGED, "Remote-Kind": "user", "Remote_Kind": "user", "X-Api-Key": SERVICE_KEY}
@@ -565,6 +603,10 @@ try:
         assert not doubled, (was, "a header reaches PHP twice", doubled)
         return {k: v[0] for k, v in params.items()}
 
+    def php_headers(p):
+        """The FastCGI parameters as the header names a PHP gate client reads (HTTP_REMOTE_USER → remote-user)."""
+        return {k[5:].lower().replace("_", "-"): v for k, v in p.items() if k.startswith("HTTP_") and v}
+
     st, h, a = request(NGP, "/intern/page.php", "example.com")
     assert st == 302 and "/auth/login?next=" in (h.get("Location") or ""), (st, dict(h))
     st, h, a = request(NGP, "/intern/page.php", "example.com", FORGED, SESSION)
@@ -576,10 +618,12 @@ try:
     assert p.get("HTTP_X_ORIGINAL_URL", "") == "" and p.get("HTTP_X_FORWARDED_HOST", "") != "evil.example", p
     assert "tinysesam" not in p.get("HTTP_COOKIE", ""), p
     assert p.get("HTTP_X_TINYSESAM_GATE_TOKEN", "") == "", ("T-84: a gate token in header mode", p)
+    identity_checks("nginx-path, session", php_headers(p), host="example.com")
     assert p.get("HTTP_REMOTE_TENANT", "") == "", ("T-176: the client's Remote-Tenant reaches PHP", p)
     st, h, a = request(NGP, "/intern/page.php", "example.com", {**FORGED, "Authorization": f"Bearer {API_KEY}"})
     p = php_params("nginx-path, API key", a)
     assert p.get("HTTP_REMOTE_AUTH") == "apikey" and p.get("HTTP_AUTHORIZATION", "") == "", p
+    identity_checks("nginx-path, API key", php_headers(p), host="example.com")
     p = php_params("nginx-path, service key", request(NGP, "/intern/page.php", "example.com", SERVICE_FORGED)[2])
     assert p.get("HTTP_REMOTE_KIND") == "service" and p.get("HTTP_REMOTE_USER") == "backup-bot", p
     dpop_checks(NGP, "nginx-path", "example.com", "/intern/dpop/page.php", "http://example.com/intern/dpop", php=True)
@@ -598,7 +642,11 @@ try:
     # The open remainder: no gate, and every identity header the client sends is emptied.
     st, h, a = request(NGP, "/open.php", "example.com", FORGED)
     p = php_params("nginx-path, open part", a)
-    leaked = {k: v for k, v in p.items() if (k.startswith("HTTP_REMOTE_") or k == "HTTP_X_TINYSESAM_GATE_TOKEN") and v}
+    leaked = {
+        k: v
+        for k, v in p.items()
+        if (k.startswith("HTTP_REMOTE_") or k in ("HTTP_X_TINYSESAM_GATE_TOKEN", "HTTP_X_TINYSESAM_IDENTITY")) and v
+    }
     assert not leaked, ("the open part passes the client's identity or gate token to PHP", leaked)
     st, h, a = request(NGP, "/.tinysesam/topbar.json", "example.com", cookies=SESSION)
     assert st == 200 and a and a.get("signed_in") is True and not a.get("php"), (st, a)

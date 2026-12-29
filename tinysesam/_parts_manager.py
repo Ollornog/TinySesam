@@ -190,6 +190,8 @@ PART_METHODS = {
         "_gate_link_url",
         "_gate_session",
         "_gate_set_cookie",
+        "_identity_ring",
+        "_identity_token",
         "_login_schema",
         "_oidc_application",
         "_oidc_approval_valid",
@@ -198,6 +200,7 @@ PART_METHODS = {
         "gate_issuer",
         "gate_jwks",
         "gate_public_key",
+        "identity_jwks",
     ),
     "hardening": (
         "_check_secure_flag",

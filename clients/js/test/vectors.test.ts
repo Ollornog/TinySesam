@@ -42,8 +42,12 @@ const RUNNERS = [
   'topbar.json',
 ];
 
+// Signed header mode (spec section 4a, ADR-21) is not implemented in this client yet (T-270): listed so that the next
+// new vector file still fails the test below.
+const NOT_IMPLEMENTED = ['identity.json'];
+
 test('every vector file has a runner', () => {
-  assert.deepEqual(vectorFiles(), [...RUNNERS].sort(), 'add a runner for the new vector file');
+  assert.deepEqual(vectorFiles(), [...RUNNERS, ...NOT_IMPLEMENTED].sort(), 'add a runner for the new vector file');
 });
 
 test('account vectors', (t) => {

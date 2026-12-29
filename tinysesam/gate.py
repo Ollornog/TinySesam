@@ -26,6 +26,10 @@ The building blocks, deliberately small and without a dependency of their own (`
   role specification must not be valid on a path that requires `?roles=admin` —
   the proxy sees no roles, only the audience. That is why the role specification is in
   the audience itself (`audience()`), and the proxy names exactly this string there.
+* **The identity token** (ADR-21) is the same JWS with its own type `tinysesam-identity+jwt`, signed with a key of
+  its own (purpose `identity`): a signed copy of the identity for EVERY request `/auth/forward` lets through, API keys,
+  OAuth tokens and app passwords included. It travels only as the request header `X-TinySesam-Identity` to the
+  application and is never a cookie — the proxy's gate check knows only the gate key and refuses it.
 """
 
 from __future__ import annotations
@@ -38,6 +42,14 @@ from typing import Optional
 
 #: The explicit type of a gate token (RFC 8725 §3.11; RFC 7515 §4.1.9 allows leaving out `application/`).
 TOKEN_TYPE = "tinysesam-gate+jwt"
+#: The type of an identity token (ADR-21).
+IDENTITY_TOKEN_TYPE = "tinysesam-identity+jwt"
+#: The answer header of `/auth/forward` and the request header at the application that carry the identity token.
+IDENTITY_HEADER = "X-TinySesam-Identity"
+#: The limits of an identity token's lifetime (`identity_token_ttl_sec`): minted per request, so short costs nothing.
+IDENTITY_TTL_MIN, IDENTITY_TTL_MAX = 10, 300
+#: The largest token a client takes (spec §4.4 step 1): a larger one is not issued.
+MAX_TOKEN_BYTES = 4096
 
 #: The limits of the lifetime. Below, the proxy asks almost as often as without a token; above,
 #: "revocation takes effect after expiry" becomes a revocation that comes too late (ADR-9, consequences).
@@ -90,10 +102,10 @@ def audience(host: str, roles_groups=()) -> str:
     return h + ("|roles=" + ";".join(groups) if groups else "")
 
 
-def issue(private, *, iss: str, aud: str, sub: str, claims: dict, ttl: int, now: int) -> str:
+def issue(private, *, iss: str, aud: str, sub: str, claims: dict, ttl: int, now: int, typ: str = TOKEN_TYPE) -> str:
     """A signed token (JWS Compact, `EdDSA`). `claims` are TinySesam's own fields
-    without prefix; they end up as `ts_<name>`."""
-    head = {"alg": "EdDSA", "typ": TOKEN_TYPE, "kid": key_name_id(public_raw(private))}
+    without prefix; they end up as `ts_<name>`. `typ`: a gate token, or an identity token (`IDENTITY_TOKEN_TYPE`)."""
+    head = {"alg": "EdDSA", "typ": typ, "kid": key_name_id(public_raw(private))}
     content = {
         "iss": iss,
         "aud": aud,
@@ -113,7 +125,7 @@ def issue(private, *, iss: str, aud: str, sub: str, claims: dict, ttl: int, now:
     return parts + "." + _b64u(private.sign(parts.encode("ascii")))
 
 
-def check(public: bytes, token: str, *, aud: str, iss: str, now: int) -> Optional[dict]:
+def check(public: bytes, token: str, *, aud: str, iss: str, now: int, typ: str = TOKEN_TYPE) -> Optional[dict]:
     """Check a token the way the proxy does — for tests and diagnostics. None on any error.
 
     Fail-closed: algorithm fixed to `EdDSA` (the header is not consulted, only compared), type `TOKEN_TYPE` (T-53),
@@ -124,7 +136,7 @@ def check(public: bytes, token: str, *, aud: str, iss: str, now: int) -> Optiona
     try:
         k, i, s = str(token or "").split(".")
         head = json.loads(_read_b64u(k))
-        if not isinstance(head, dict) or head.get("alg") != "EdDSA" or str(head.get("typ") or "").lower() != TOKEN_TYPE:
+        if not isinstance(head, dict) or head.get("alg") != "EdDSA" or str(head.get("typ") or "").lower() != typ:
             return None
         Ed25519PublicKey.from_public_bytes(public).verify(_read_b64u(s), f"{k}.{i}".encode("ascii"))
         content = json.loads(_read_b64u(i).decode("utf-8"))

@@ -16,7 +16,11 @@ pub fn load(name: &str) -> Value {
     let doc: Value = serde_json::from_str(&text).unwrap();
     // Spec version 2 (Remote-Kind, ts_kind, menu_links), approval version 1 (spec/approval-token.md): vectors of another
     // version must not pass unseen.
-    let format = if name == "approval.json" { 1 } else { 2 };
+    let format = if name == "approval.json" || name == "identity.json" {
+        1
+    } else {
+        2
+    };
     assert_eq!(doc["format"], format, "{name}: unknown vector format");
     doc
 }

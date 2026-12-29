@@ -52,6 +52,10 @@ Configuration via environment variables:
                                                and NO TINYSESAM_COOKIE_DOMAIN. Default 0
     TINYSESAM_GATE_TTL_SEC                     lifetime of the gate token (default 300, 30–3600) —
                                                that long a revocation takes no effect at the proxy
+    TINYSESAM_IDENTITY_TOKEN                   1 = every request let through gets a signed identity token in
+                                               X-TinySesam-Identity (ADR-21), for applications in signed header
+                                               mode; key set /auth/identity/jwks.json. Default 0
+    TINYSESAM_IDENTITY_TTL_SEC                 lifetime of the identity token (default 60, 10–300)
     TINYSESAM_OAUTH_RESOURCES                  comma list of protected resources (absolute https URLs, e.g.
                                                https://app.example.com/mcp): switches on the OAuth 2.1
                                                authorization server for MCP clients (T-36, README "OAuth for
@@ -297,6 +301,8 @@ ENVIRONMENT_FIELDS = (
     ("TINYSESAM_FORWARD_LOGOUT", "forward_logout", _text),
     ("TINYSESAM_FORWARD_LOGGED_OUT_SEC", "forward_logged_out_sec", _number),
     ("TINYSESAM_GATE_TTL_SEC", "gate_token_ttl_sec", _number),
+    ("TINYSESAM_IDENTITY_TOKEN", "identity_token_enabled", _switch),
+    ("TINYSESAM_IDENTITY_TTL_SEC", "identity_token_ttl_sec", _number),
     ("TINYSESAM_OAUTH_SERVICE_CLIENTS", "oauth_service_clients", _switch),
     ("TINYSESAM_TOPBAR_LINKS", "topbar_links", _topbar_links),
     ("TINYSESAM_TOPBAR_MENU_LINKS", "topbar_menu_links", _topbar_links),
@@ -379,6 +385,8 @@ def config_from_env() -> TinySesamConfig:
         forward_logout=os.environ.get("TINYSESAM_FORWARD_LOGOUT", "").strip() or "all",
         forward_logged_out_sec=int(os.environ.get("TINYSESAM_FORWARD_LOGGED_OUT_SEC", "10") or 0),
         gate_token_ttl_sec=int(os.environ.get("TINYSESAM_GATE_TTL_SEC", "300") or 300),
+        identity_token_enabled=_switch("TINYSESAM_IDENTITY_TOKEN"),
+        identity_token_ttl_sec=int(os.environ.get("TINYSESAM_IDENTITY_TTL_SEC", "60") or 60),
         oauth_enabled=bool(_split("TINYSESAM_OAUTH_RESOURCES")),
         oauth_resources=_split("TINYSESAM_OAUTH_RESOURCES"),
         oauth_service_clients=_switch("TINYSESAM_OAUTH_SERVICE_CLIENTS"),

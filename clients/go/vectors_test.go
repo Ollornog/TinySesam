@@ -19,12 +19,12 @@ import (
 const vectorDir = "../../spec/vectors"
 
 // Every file in spec/vectors/ must be run by one of these; a new file without a runner fails the suite.
-var vectorFiles = []string{"account.json", "approval.json", "headers.json", "jwks.json", "keys.json",
+var vectorFiles = []string{"account.json", "approval.json", "headers.json", "identity.json", "jwks.json", "keys.json",
 	"permissions.json", "tenant.json", "token.json", "topbar.json"}
 
-// The format each file must declare: approval.json belongs to spec/approval-token.md (version 1), the others to
-// spec/gate-client.md (version 2).
-var vectorFormats = map[string]string{"approval.json": "1"}
+// The format each file must declare: approval.json belongs to spec/approval-token.md (version 1), identity.json to
+// signed header mode (spec/gate-client.md section 4a, version 1), the others to spec/gate-client.md (version 2).
+var vectorFormats = map[string]string{"approval.json": "1", "identity.json": "1"}
 
 func loadVectors(t testing.TB, name string) map[string]any {
 	t.Helper()
