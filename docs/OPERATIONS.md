@@ -166,7 +166,8 @@ nothing any more, even if it has not yet expired — and no sign-in method creat
 disabled account (H-18).
 
 **Sliding lifetime** (`session_ttl_sliding`, default off, T-268): the lifetime counts from the last visit instead
-of from the sign-in. Every request with the session renews it to a full lifetime from now — TinySesam's pages and API
+of from the sign-in (gateway without a configuration file: `TINYSESAM_SESSION_TTL_SLIDING=1`, the lifetime
+`TINYSESAM_SESSION_TTL_HOURS`, the cap `TINYSESAM_SESSION_MAX_DAYS`). Every request with the session renews it to a full lifetime from now — TinySesam's pages and API
 as well as every check of an application behind the gate, whether through the gateway's own cookie or an app host's
 connection (T-26); at most one write a minute. With `session_ttl_hours=24*30` whoever visits at least once in 30 days
 stays signed in, and 30 days without a visit end the session (the row is deleted). A half session (a factor of the

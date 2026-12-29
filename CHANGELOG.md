@@ -4,6 +4,13 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- **The gateway can switch on the sliding lifetime** (B-38, found when rolling out T-268): 0.39.0 added
+  `session_ttl_sliding` and `session_max_days`, but the gateway without a configuration file reads only its
+  environment variables, and none set them — nor the lifetime, fixed at the preset's 7 days. New:
+  `TINYSESAM_SESSION_TTL_SLIDING` (1 = on, default 0), `TINYSESAM_SESSION_MAX_DAYS` (default 0, no cap) and
+  `TINYSESAM_SESSION_TTL_HOURS` (default 168; 720 = 30 days), also as an overlay over a configuration file.
+
 ## [0.39.0] — 2026-12-29
 
 ### Changed

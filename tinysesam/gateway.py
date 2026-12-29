@@ -64,6 +64,12 @@ Configuration via environment variables:
                                                gateway's pages: [["Wiki", "/wiki"]] — a path on the gateway's
                                                origin or an https address on a protected host
     TINYSESAM_TOPBAR_MENU_LINKS                the same for the account menu (before "Account"), same rules
+    TINYSESAM_SESSION_TTL_HOURS                lifetime of a session with "stay signed in" in hours (default 168,
+                                               7 days; 720 = 30 days)
+    TINYSESAM_SESSION_TTL_SLIDING              1 = the session lifetime counts from the last visit, not from the
+                                               sign-in (T-268): every request renews it. Default 0
+    TINYSESAM_SESSION_MAX_DAYS                 hard cap of a sliding session in days from the sign-in, 0 = none
+                                               (default; needs TINYSESAM_SESSION_TTL_SLIDING=1)
     TINYSESAM_FORWARD_LOGIN                    direct (default: page request → provider → back) or
                                                page (first the login page with the name of the application)
     TINYSESAM_FORWARD_LOGOUT                   all (default: session and provider), app (only this
@@ -294,6 +300,9 @@ ENVIRONMENT_FIELDS = (
     ("TINYSESAM_OAUTH_SERVICE_CLIENTS", "oauth_service_clients", _switch),
     ("TINYSESAM_TOPBAR_LINKS", "topbar_links", _topbar_links),
     ("TINYSESAM_TOPBAR_MENU_LINKS", "topbar_menu_links", _topbar_links),
+    ("TINYSESAM_SESSION_TTL_HOURS", "session_ttl_hours", _number),
+    ("TINYSESAM_SESSION_TTL_SLIDING", "session_ttl_sliding", _switch),
+    ("TINYSESAM_SESSION_MAX_DAYS", "session_max_days", _number),
 )
 
 
@@ -375,6 +384,9 @@ def config_from_env() -> TinySesamConfig:
         oauth_service_clients=_switch("TINYSESAM_OAUTH_SERVICE_CLIENTS"),
         topbar_links=_topbar_links(),
         topbar_menu_links=_topbar_links("TINYSESAM_TOPBAR_MENU_LINKS"),
+        session_ttl_hours=int(os.environ.get("TINYSESAM_SESSION_TTL_HOURS", "168") or 168),
+        session_ttl_sliding=_switch("TINYSESAM_SESSION_TTL_SLIDING"),
+        session_max_days=int(os.environ.get("TINYSESAM_SESSION_MAX_DAYS", "0") or 0),
     )
 
 
