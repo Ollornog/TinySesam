@@ -241,6 +241,7 @@ PART_METHODS = {
         "rewrite_api_key_digest",
         "rotate_session",
         "session_hash",
+        "session_exists",
         "sessions_live_before",
         "set_session_end_others",
         "set_session_factors",

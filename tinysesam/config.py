@@ -985,7 +985,8 @@ class TinySesamConfig:
     #: itself, nobody re-checks any more — whoever is blocked at the provider in the meantime would stay
     #: signed in until the session expires. After this many hours without a yes the session ends; the
     #: next sign-in then shows whether the way to the provider works again. Price: If the provider is
-    #: gone for longer, all OIDC sessions are signed out afterwards. 0 = no limit.
+    #: gone for longer, all OIDC sessions are signed out afterwards. A pause is no failed re-check (B-37):
+    #: whoever made no request for longer is asked about on the next one, which waits for the answer. 0 = no limit.
     oidc_session_max_unverified_hours: int = 25
     #: API keys of an OIDC account follow the provider (finding 8). If it says no on the re-check (4a),
     #: the account's keys go dormant immediately — fixed, cannot be switched off. In addition they apply only

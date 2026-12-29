@@ -4,6 +4,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+**No breaking API change, no schema change.** A 0.38.x database opens as it is. **Who needs it:** anyone who signs
+in through an OIDC provider and wants a session to outlive a day without a visit — up to now the re-check signed such
+a session out on the first request after 25 hours, whatever `session_ttl_hours` said (B-37) — and anyone who wants
+"stay signed in" to count from the last visit instead of the sign-in (`session_ttl_sliding`, `session_max_days`,
+T-268, off by default). Upgrading changes one behaviour: after a pause of more than
+`oidc_session_max_unverified_hours`, the first request waits once for the provider's answer instead of being signed
+out. Also: the test suite passes with SQLite 3.55.0.
+
 ### Added
 
 - **Sliding session lifetime** (`session_ttl_sliding`, default off, T-268): `session_ttl_hours` and `session_ttl_transient_hours` count from the last visit instead of from the sign-in. Every request with the session renews it (TinySesam's pages and API and every check of an application behind the gate, at most one write a minute), so with a 30-day lifetime 30 days without a visit sign out. Half sessions and superseded tokens in their grace period never slide. `session_max_days` is the optional hard cap from the sign-in; without one the persistent cookie (and an app host's connection cookie) lives 400 days, the most a browser keeps. Tests in `tests/test_session_sliding.py`.
@@ -18,6 +26,7 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ### Fixed
 
+- **OIDC re-check after a pause** (B-37): the upper limit without a successful re-check (`oidc_session_max_unverified_hours`, 25 h) counted from the provider's last yes, and the re-check runs only on a request, so whoever made no request for more than 25 hours was signed out on the next one before the provider was asked. An OIDC session therefore never outlived a day without a visit, whatever `session_ttl_hours` said. When no exchange ran since the last yes, that request now asks the provider first and waits for the answer (a parallel request waits for the same exchange): a yes lets it in, a no or no answer ends the session as before. Tests in `tests/test_t13_decisions.py`.
 - `test_tenant_lifecycle.py`: the probe for a backup whose damaged page makes SQLite's error message invalid UTF-8 found no such copy with SQLite 3.55.0 (the CPython standalone of uv 0.13.16), which answers every damaged copy with a readable `sqlite3.Error`, and failed. The guard in `check_backup` stays for older builds; the test now proves it on every build with a connection that raises the `UnicodeDecodeError` such a page raises, and with the real file where the SQLite still produces one. Red without the guard on 3.53.1 and 3.55.0. Test-only change.
 - `tinysesam-caddy-gate` image: Go modules `x/net` 0.62.0 → 0.64.0 (GO-2026-7051, High, excessive CPU in IDNA processing), `x/crypto` 0.59.0 → 0.60.0 and `chi` 5.4.0 → 5.5.0 (GO-2026-6824). `image-probe` had been red on every pull request since 2026-12-17 (B-36).
 - `test_stepup_browser.py` (S3): after the refused deletion the test waited only for the address `/auth/reauth`, which changes when Chrome commits the new document, and then set the password field the parser had not reached yet (`querySelector` gave null; red `repeat` on `main`, 2026-12-14). It now waits for the field too. Proven with a throttled download of the reauth page: red without the wait, green with it. Test-only change.
