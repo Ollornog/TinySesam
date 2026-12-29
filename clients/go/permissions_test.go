@@ -85,6 +85,14 @@ func TestFetchPermissionMap(t *testing.T) {
 		got[0] != "owners" {
 		t.Fatalf("RolesWith: %v", got)
 	}
+	// The group admin is the admin flag: with admin_implies_permissions it carries every permission, though no role
+	// of that name is listed — an allowlist with admin must not pass as "no admin permission".
+	if got := m.RolesWith([]string{"admin", "editors"}, "docs.admin"); len(got) != 1 || got[0] != AdminGroup {
+		t.Fatalf("RolesWith with the admin group: %v", got)
+	}
+	if (&PermissionMap{App: "docs", Roles: map[string][]string{}}).Of(AdminGroup) != nil {
+		t.Fatal("the admin group without admin_implies_permissions holds a permission")
+	}
 	for _, s := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests} {
 		status = s
 		var pe *PermissionMapError

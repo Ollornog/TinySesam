@@ -13,9 +13,9 @@
 #   CURL_EXTRA Optional. Additional curl arguments (e.g. --resolve for a test setup).
 #   ECHO      Optional. 1 = the application reflects the request headers it receives in its response body (a
 #             whoami/echo application such as traefik/whoami in deploy/quickstart). Then the script also checks that a
-#             Remote-Kind, Remote-Permissions or Remote-Tenant the client forges never arrives — with a session and on
-#             the share path (T-141, T-176; tests/test_acceptance_script.py runs it against a proxy that forgets to
-#             strip it).
+#             Remote-Kind, Remote-Permissions, Remote-Tenant or X-TinySesam-Identity the client forges never arrives —
+#             with a session and on the share path (T-141, T-176, ADR-21; tests/test_acceptance_script.py runs it
+#             against a proxy that forgets to strip it).
 #
 # Checks the behaviour that is visible from outside. The headers the application receives INSIDE
 # are not visible to this script unless ECHO=1 — tests/test_gate_caddy.py checks those against the template.
@@ -52,6 +52,8 @@ FORGED_KIND="tinysesam-forged-kind-probe"
 FORGED_PERMS="forged.probe-permission"
 # The same for Remote-Tenant (T-176): a tenant ID no hoster registers.
 FORGED_TENANT="forged-probe-tenant"
+# The same for X-TinySesam-Identity (ADR-21): a value TinySesam never signs.
+FORGED_IDENTITY="forged.probe-identity.token"
 
 echo "Acceptance: $APP"
 
@@ -101,6 +103,9 @@ if [ -n "$SHARE" ]; then
         fetch_body "$SHARE" -H "Remote-Tenant: $FORGED_TENANT"
         [ "$code" = 200 ] && ! printf '%s' "$body" | grep -q "$FORGED_TENANT"
         check "a forged Remote-Tenant does not reach the application on the share path ($code)" $?
+        fetch_body "$SHARE" -H "X-TinySesam-Identity: $FORGED_IDENTITY"
+        [ "$code" = 200 ] && ! printf '%s' "$body" | grep -q "$FORGED_IDENTITY"
+        check "a forged X-TinySesam-Identity does not reach the application on the share path ($code)" $?
     fi
 fi
 
@@ -119,6 +124,9 @@ if [ -n "$SESSION" ]; then
         fetch_body / -H "Cookie: $SESSION" -H "Remote-Tenant: $FORGED_TENANT"
         [ "$code" = 200 ] && ! printf '%s' "$body" | grep -q "$FORGED_TENANT"
         check "with session: a forged Remote-Tenant never reaches the application ($code)" $?
+        fetch_body / -H "Cookie: $SESSION" -H "X-TinySesam-Identity: $FORGED_IDENTITY"
+        [ "$code" = 200 ] && ! printf '%s' "$body" | grep -q "$FORGED_IDENTITY"
+        check "with session: a forged X-TinySesam-Identity never reaches the application ($code)" $?
     fi
     gate="$(printf '%s' "$head" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-tinysesam_gate=[^;]*\).*/\1/p' | head -1)"
     if [ -n "$gate" ]; then

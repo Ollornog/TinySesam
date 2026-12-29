@@ -534,7 +534,8 @@ log (`key_rotated`, `key_retired`).
   themselves: a confirmation with an unknown `kid` makes them fetch once more. An application configured with a fixed
   key needs the new one. After the overlap: `tinysesam keys retire --purpose approval` (refuses earlier; `--force`: a
   confirmation picked up but not yet checked fails, the person confirms again).
-- **Identity:** `tinysesam keys rotate --purpose identity` → restart. Applications in signed header mode fetch
+- **Identity:** `tinysesam keys rotate --purpose identity` → restart (with tenants on `main`: one identity key per
+  instance, like the gate key). Applications in signed header mode fetch
   `/auth/identity/jwks.json` (active key + previous keys for `keys.IDENTITY_OVERLAP_SEC`, 10 minutes) and follow by
   themselves; one configured with a fixed key needs the new one. After the overlap: `tinysesam keys retire --purpose
   identity` (refuses earlier; `--force`: requests in flight with a token of the old key are refused once).

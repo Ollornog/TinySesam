@@ -448,3 +448,55 @@ func TestIdentityVectors(t *testing.T) {
 	}
 	t.Logf("%d identity vectors", len(vectors))
 }
+
+// One Gate for many tenant hosts (TokenHosts, spec section 3.5): TinySesam signs every tenant with the instance's one
+// identity key, iss the tenant's base URL, aud the host — the host alone selects issuer and audience.
+func TestSignedTokenHosts(t *testing.T) {
+	tenants := map[string]string{"acme.example.com": "acme", "beta.example.com": "beta"}
+	hosts := map[string]TokenHost{
+		"acme.example.com": {Issuer: "https://acme.example.com", Audience: "acme.example.com"},
+		"beta.example.com": {Issuer: "https://beta.example.com", Audience: "beta.example.com"},
+	}
+	cfg := Config{Mode: SignedHeaderMode, IdentityKeys: []string{testGateKey(t, "B")}, Tenants: tenants,
+		TokenHosts: hosts}
+	g, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.now = func() int64 { return testNow }
+	claimsFor := func(tenant string) map[string]any {
+		c := apiKeyClaims()
+		c["iss"], c["aud"], c["ts_tenant"] = "https://"+tenant+".example.com", tenant+".example.com", tenant
+		return c
+	}
+	at := func(host string, c map[string]any) (*Identity, error) {
+		r := signedRequest(mintTyp(t, "B", identityTokenType, c), headersOf(c))
+		r.Host = host
+		return g.Identify(r)
+	}
+	for _, tenant := range []string{"acme", "beta"} {
+		id, err := at(tenant+".example.com", claimsFor(tenant))
+		if err != nil || id.Tenant != tenant {
+			t.Fatalf("%s on its own host: %+v %v", tenant, id, err)
+		}
+	}
+	_, err = at("beta.example.com", claimsFor("acme"))
+	wantClass(t, "acme's token on beta's host", err, ClassIssuer)
+	c := claimsFor("acme")
+	c["iss"] = "https://beta.example.com"
+	_, err = at("beta.example.com", c)
+	wantClass(t, "beta's issuer for acme's audience", err, ClassAudience)
+	_, err = at("other.example.com", claimsFor("acme"))
+	wantClass(t, "a host outside TokenHosts", err, ClassTenant)
+
+	bad := cfg
+	bad.Issuer = "https://acme.example.com"
+	if _, err := New(bad); err == nil {
+		t.Fatal("TokenHosts together with Issuer accepted")
+	}
+	bad = cfg
+	bad.Tenants = nil
+	if _, err := New(bad); err == nil {
+		t.Fatal("TokenHosts without Tenants accepted")
+	}
+}

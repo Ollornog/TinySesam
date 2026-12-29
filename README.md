@@ -272,7 +272,8 @@ assert auth.permissions_of(auth.get_user(ed["id"]), app="docs") == ["docs.delete
 - **Which role carries what** (T-271): `GET /auth/api/apps/{id}/permissions` (`permissions:read`, the application's own
   key — never another application's mapping) returns the effective mapping as the checks evaluate it:
   `{"app", "permissions", "roles": {role: [names]}, "admin_implies_permissions", "administrators"}` — a role absent holds
-  none, a role that left the configuration is left out, `administrators` is what the admin flag alone gives. Read-only,
+  none, a role that left the configuration is left out, `administrators` is what the admin flag alone gives (the group
+  `admin` in `Remote-Groups` is that flag, never a role). Read-only,
   at most 30 reads per minute and application. An application checks at start, for example, that no role it trusts
   carries a permission it reserves for administrators (Go: `FetchPermissionMap`, `PermissionMap.RolesWith`). In the
   library: `TinySesam.permission_map(app)`.

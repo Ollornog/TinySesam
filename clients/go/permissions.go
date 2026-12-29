@@ -158,10 +158,18 @@ type PermissionMap struct {
 	Administrators          []string            `json:"administrators"`
 }
 
+// AdminGroup is the group TinySesam sends in Remote-Groups/ts_groups for an administrator: the admin flag, never a
+// stored role (TinySesam reserves the name), so the mapping lists it under Administrators, not under Roles.
+const AdminGroup = "admin"
+
 // Of returns the permissions an account holding only role gets (nil for none). Exact comparison: no case folding.
+// AdminGroup gives Administrators — what the admin flag alone carries.
 func (m *PermissionMap) Of(role string) []string {
 	if m == nil {
 		return nil
+	}
+	if role == AdminGroup {
+		return m.Administrators
 	}
 	return m.Roles[role]
 }

@@ -895,10 +895,11 @@ def _keys(argv) -> int:
         return 0
 
     purpose = a.purpose
-    if purpose == K.GATE and a.tenant:
-        # T-176 (ADR-20 point 9): one gate key per instance — the tenant main's, lent to every tenant.
+    if purpose in (K.GATE, K.IDENTITY) and a.tenant:
+        # T-176 (ADR-20 point 9): one gate key per instance — the tenant main's, lent to every tenant; the identity key
+        # (ADR-21) the same way.
         print(
-            "The gate key belongs to the instance, not to a tenant: rotate and retire it on the database of the "
+            f"The {purpose} key belongs to the instance, not to a tenant: rotate and retire it on the database of the "
             "tenant main (--db <db_path>); every tenant signs with it.",
             file=sys.stderr,
         )

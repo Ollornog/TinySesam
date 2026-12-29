@@ -27,8 +27,10 @@ trust `Remote-*` by network address alone — it switches on the identity token 
   comes from the claims of the identity token (`IdentityJWKSURL` through `HTTPClient`, or `IdentityKeys`; the gate and
   approval key sets are refused), every configured `Remote-*` header must equal its claim byte for byte, a header twice
   or `Remote-*` without a token is refused — new error class `header_mismatch` — and the default clock leeway is 10 s.
-  Tenants are checked as in the other modes. Vectors `spec/vectors/identity.json` (format 1) from TinySesam's own
-  `/auth/forward` (`scripts/_identity_vectors.py`); the Python, Rust, JS/TS and PHP clients list them as not
+  Tenants are checked as in the other modes, and `TokenHosts` serves many tenant hosts from one Gate: with tenants
+  TinySesam signs every tenant with the instance's one identity key (lent by `main` like the gate key;
+  `keys rotate --purpose identity --tenant` is refused). Vectors `spec/vectors/identity.json` (format 1) from
+  TinySesam's own `/auth/forward` (`scripts/_identity_vectors.py`); the Python, Rust, JS/TS and PHP clients list them as not
   implemented yet (T-270). In token mode `JWKSURL` refuses the identity key set.
 - **An application reads which role carries which of its permissions** (T-271): `GET /auth/api/apps/{id}/permissions`
   with the automation key of the application's own service account (scope `permissions:read`, the same as for an
@@ -36,9 +38,12 @@ trust `Remote-*` by network address alone — it switches on the identity token 
   holding at least one with its names (a role that left the configuration is left out), `admin_implies_permissions`
   and what administrators get. Read-only, never another application's mapping, at most 30 reads per minute and
   application. Library: `TinySesam.permission_map(app)` (tier B); Go: `FetchPermissionMap`, `PermissionMap.Of`,
-  `PermissionMap.RolesWith`, `PermissionMapError`. Spec §3.4 names it as an optional client addition.
+  `PermissionMap.RolesWith` (the group `admin` resolves to what administrators get), `PermissionMapError`,
+  `AdminGroup`. Spec §3.4 names it as an optional client addition.
 - **Proxy templates pass the identity token on** and strip one sent by the client on every path, share paths
-  included (Caddy, Caddy with the gate, nginx, nginx by path, Traefik, the quickstart and home-network Caddyfiles).
+  included (Caddy, Caddy with the gate, nginx, nginx by path, Traefik, the quickstart and home-network Caddyfiles);
+  `deploy/forward-auth/acceptance.sh` checks a running gate for a forged `X-TinySesam-Identity` (with a session and on
+  the share path).
 
 ### Fixed
 - **The example READMEs read the claim token without `cat`** (`deploy/ex1`, `ex3`, `ex4`, English and German): the

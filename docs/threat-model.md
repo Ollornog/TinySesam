@@ -80,7 +80,10 @@ that identity (no factor, no binding by address, no role that fails the role-nam
 Sits between browser and application. In **header mode** the application trusts the proxy's `Remote-*` headers
 entirely: a compromised proxy is the application's identity ([spec §1](../spec/gate-client.md#1-two-operating-modes)).
 In **token mode** the gate client checks the signature itself, so a proxy cannot invent an identity; it can still
-replay a token it saw within the token's lifetime. Stands against it: P36–P38.
+replay a token it saw within the token's lifetime. Stands against it: P36–P38. In **signed header mode** (ADR-21) a
+proxy, or anyone reaching the application around it, cannot invent or change an identity either — every `Remote-*`
+must equal the identity token's claims — but can replay a seen token with its headers until it expires (no `jti`
+store; default 60 s plus 10 s leeway). Stands against it: P49.
 
 ### A tenant against another tenant, and the hoster
 
@@ -141,6 +144,7 @@ the instance runs every tenant.
 | P46 | A factor secret never comes from the identity provider: a TOTP secret or a PIN in an OIDC claim, a SAML attribute or an LDAP attribute is ignored, the account keeps its own factor state ([ADR-7](../backlog/ADR-7-factors-not-from-the-idp.md)). | [test_factors_not_from_idp.py](../tests/test_factors_not_from_idp.py) |
 | P47 | A passkey gesture counts for its purpose only: the reauth page's challenge is bound to the session and one request (B-33), an approval's and an administration action's to theirs, the sign-in's is random — one never passes as another, and each counts once. | [test_reauth_passkey.py](../tests/test_reauth_passkey.py), [test_admin_actions.py](../tests/test_admin_actions.py), [test_stepup_browser.py](../tests/test_stepup_browser.py) |
 | P48 | Nothing TinySesam answers stays in a browser cache: every response carries `Cache-Control: no-store` (ASVS 14.3.1); sign-out sends no `Clear-Site-Data`, which stalled Chrome for seconds (B-34). | [test_csp.py](../tests/test_csp.py), [test_response_hardening.py](../tests/test_response_hardening.py) |
+| P49 | Every request `/auth/forward` lets through (session, API key, OAuth token, app password) can carry an identity token with a key of its own, signing exactly the `Remote-*` of the same answer, bound to host and roles; a gate client in signed header mode refuses a header that differs from its claim, a header twice, `Remote-*` without a token, the gate key and the gate type; the templates never pass a client's token on (ADR-21). | [test_identity_token.py](../tests/test_identity_token.py), [test_gate_caddy.py](../tests/test_gate_caddy.py), [test_proxies.py](../tests/test_proxies.py), [test_tenant_gate.py](../tests/test_tenant_gate.py), [signed_test.go](../clients/go/signed_test.go) |
 
 ## Since M-4
 
@@ -173,7 +177,7 @@ What the milestone [M-4](../backlog/M-4-trust-hardening-and-launch.md) and the t
 | `trusted_proxies` and `trusted_redirect_hosts` only for hosts you own | otherwise `X-Forwarded-For` is forgeable and a redirect target is open | [SECURITY.md](../SECURITY.md#operating-notes-important) |
 | `cookie_domain` only when every host under it is as trusted as TinySesam | a cookie for the whole domain cannot carry `__Host-`; any host can toss one | [SECURITY.md](../SECURITY.md#operating-notes-important) |
 | The vault key outside the data directory, backed up apart from the database | the default `<db>.key` beside the file protects only against a leaked file alone | [SECURITY.md](../SECURITY.md#operating-notes-important), [OPERATIONS.md](OPERATIONS.md) |
-| The proxy's duties in header mode, and no other way to the application | the client cannot see where a header came from | [spec §2.1](../spec/gate-client.md#21-duties-of-the-proxy) |
+| The proxy's duties in header mode (and in signed header mode: strip `X-TinySesam-Identity`), and no other way to the application | the client cannot see where a header came from; a copied identity token can be replayed until it expires | [spec §2.1](../spec/gate-client.md#21-duties-of-the-proxy) |
 | Not logging `Authorization`, `X-TinySesam-Gate-Token` or request headers in the application | an app password and an access token are bearer secrets | [SECURITY.md](../SECURITY.md#operating-notes-important) |
 | The application's own checks before it acts on a confirmation (order of [spec/approval-token.md](../spec/approval-token.md), `jti` until `exp`) and object-level rights | TinySesam carries out nothing for stage B and knows no objects | [SECURITY.md](../SECURITY.md#approvals-for-application-actions-stage-b-a-signed-one-time-confirmation), [ADR-17](../backlog/ADR-17-permission-layer-and-admin-levels.md) |
 | The duties of a wrapper that hands `account_overview` to another language (`Remote-Kind: user`, `Remote-Auth: session`, that `Remote-Id`, `no-store`) | TinySesam cannot enforce them on that path | [SECURITY.md](../SECURITY.md#app-frame-and-the-own-account-as-data) |

@@ -303,6 +303,7 @@ assert r.status_code == 200 and r.headers["cache-control"] == "no-store", (r.sta
 m = r.json()
 assert m["app"] == "docs" and m["permissions"] == ["docs.delete", "docs.read", "docs.share"], m
 assert m["roles"] == want_roles and "wiki-editor" not in m["roles"], ("another application's role", m)
+assert "admin" not in m["roles"], "the admin flag is no role: administrators answers for the group admin"
 assert all(set(names) <= set(m["permissions"]) for names in m["roles"].values()), m
 assert m["admin_implies_permissions"] is False and m["administrators"] == [], m
 # It agrees with what an account of each role alone gets (permissions_of), the role levels included: a level stores

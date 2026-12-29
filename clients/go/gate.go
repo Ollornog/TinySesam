@@ -80,7 +80,7 @@ type Config struct {
 	// Remote-Tenant or ts_tenant is the tenant of r.Host and reports it as Identity.Tenant (else ClassTenant); without
 	// it neither is read. The proxy must pass the original Host (nginx: proxy_set_header Host $host).
 	Tenants map[string]string
-	// TokenHosts (token mode, optional, spec section 3.5, T-199): issuer and audience per host, so one Gate serves
+	// TokenHosts (token and signed header mode, optional, spec section 3.5, T-199): issuer and audience per host, so one Gate serves
 	// many tenant hosts — instead of Issuer and Audience. It needs Tenants with exactly the same hosts. The request's
 	// host alone selects the entry, before the token is read; a host outside it is refused with ClassTenant.
 	TokenHosts map[string]TokenHost

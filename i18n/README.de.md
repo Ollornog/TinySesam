@@ -272,7 +272,7 @@ assert auth.permissions_of(auth.get_user(ed["id"]), app="docs") == ["docs.delete
   Anwendung — nie die Zuordnung einer anderen Anwendung) liefert die wirksame Zuordnung, wie die Prüfungen sie
   auswerten: `{"app", "permissions", "roles": {Rolle: [Namen]}, "admin_implies_permissions", "administrators"}` — eine
   fehlende Rolle hält keine, eine aus der Konfiguration entfernte Rolle fehlt, `administrators` ist, was das Admin-Flag
-  allein gibt. Nur lesend, höchstens 30 Abrufe je Minute und Anwendung. Eine Anwendung prüft beim Start zum Beispiel,
+  allein gibt (die Gruppe `admin` in `Remote-Groups` ist dieses Flag, nie eine Rolle). Nur lesend, höchstens 30 Abrufe je Minute und Anwendung. Eine Anwendung prüft beim Start zum Beispiel,
   dass keine Rolle, der sie vertraut, eine Berechtigung trägt, die sie Administratoren vorbehält (Go:
   `FetchPermissionMap`, `PermissionMap.RolesWith`). In der Bibliothek: `TinySesam.permission_map(app)`.
 - **Eine vollständige Anwendung:** Beispiel Ex2,
