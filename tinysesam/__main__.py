@@ -741,6 +741,7 @@ def _key_args(ap) -> None:
     ap.add_argument("--gate-key-file", default="", help="like config.gate_key_file")
     ap.add_argument("--oauth-pepper-file", default="", help="like config.oauth_pepper_file")
     ap.add_argument("--approval-key-file", default="", help="like config.approval_key_file")
+    ap.add_argument("--identity-key-file", default="", help="like config.identity_key_file")
 
 
 def _open_keys(a):
@@ -775,6 +776,7 @@ def _open_keys(a):
         (K.GATE, a.gate_key_file),
         (K.PEPPER, a.oauth_pepper_file),
         (K.APPROVAL, a.approval_key_file),
+        (K.IDENTITY, a.identity_key_file),
     ):
         ring = K.from_override(purpose, path)
         if ring is None:
@@ -811,15 +813,17 @@ def _keys(argv) -> int:
         p = sub.add_parser(name, help=text, description=text)
         _key_args(p)
         if name in ("rotate", "retire"):
-            p.add_argument("--purpose", required=True, choices=("vault", "gate", "oauth-pepper", "approval"))
+            p.add_argument(
+                "--purpose", required=True, choices=("vault", "gate", "oauth-pepper", "approval", "identity")
+            )
         if name == "retire":
             p.add_argument("--kid", action="append", default=[], help="only this previous key (repeatable)")
             p.add_argument(
                 "--force",
                 action="store_true",
-                help="gate/oauth-pepper/approval only: retire before the overlap has passed (tokens signed "
-                "or digested with it stop working — gate: one fallback request, OAuth: reconnect, "
-                "approval: a confirmation not yet checked fails)",
+                help="gate/oauth-pepper/approval/identity only: retire before the overlap has passed (tokens "
+                "signed or digested with it stop working — gate: one fallback request, OAuth: reconnect, "
+                "approval: a confirmation not yet checked fails, identity: one refused request)",
             )
     a = ap.parse_args(argv)
     import time
@@ -837,10 +841,13 @@ def _keys(argv) -> int:
         for purpose in K.PURPOSES:
             ring = rings[purpose]
             if ring is None:
-                # The approval key comes into being at the first approval confirmation, the others at start (B-23).
+                # The approval key comes into being at the first approval confirmation, the identity key at the first
+                # start with identity tokens on, the others at start (B-23).
                 when = (
                     "at the first approval confirmation"
                     if purpose == K.APPROVAL
+                    else "at the first start with identity_token_enabled"
+                    if purpose == K.IDENTITY
                     else "TinySesam creates it on its next start"
                 )
                 print(f"{purpose:<13} — none yet ({when})")
@@ -903,6 +910,8 @@ def _keys(argv) -> int:
             + (
                 "it comes into being at the first approval confirmation."
                 if purpose == K.APPROVAL
+                else "it comes into being at the first start with identity_token_enabled."
+                if purpose == K.IDENTITY
                 else "start TinySesam (this version) once, it creates it."
             ),
             file=sys.stderr,
@@ -1003,6 +1012,13 @@ def _keys(argv) -> int:
                 "the new one."
             )
             print(f"After {K.APPROVAL_OVERLAP_SEC // 60} minutes: tinysesam keys retire --purpose approval")
+        elif purpose == K.IDENTITY:
+            print(
+                "Applications in signed header mode fetch /auth/identity/jwks.json and learn the new key there "
+                "(an unknown kid makes them fetch again). An application configured with a fixed key needs "
+                "the new one."
+            )
+            print(f"After {K.IDENTITY_OVERLAP_SEC // 60} minutes: tinysesam keys retire --purpose identity")
         else:
             print(
                 "Connected programs stay connected, app passwords, API keys and open links stay valid and nobody is "
@@ -1049,6 +1065,12 @@ def _keys(argv) -> int:
                 f"{k.kid}: approval confirmations signed with it may still be valid until "
                 f"{_when(k.since + K.APPROVAL_OVERLAP_SEC)} (--force: an application that has not checked "
                 f"one yet refuses it)"
+            )
+        elif purpose == K.IDENTITY and now - k.since <= K.IDENTITY_OVERLAP_SEC:
+            refusals.append(
+                f"{k.kid}: identity tokens signed with it may still be valid until "
+                f"{_when(k.since + K.IDENTITY_OVERLAP_SEC)} (--force: an application refuses them, the next "
+                f"request gets a fresh one)"
             )
         elif purpose == K.PEPPER and (n := store.oauth_live_tokens_before(k.since, now)):
             refusals.append(

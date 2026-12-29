@@ -128,6 +128,9 @@ FIELDS: dict[str, Any] = {
     "gate_token_ttl_sec": SHOW,
     "gate_key_file": REDACT,
     "approval_key_file": REDACT,
+    "identity_token_enabled": SHOW,
+    "identity_token_ttl_sec": SHOW,
+    "identity_key_file": REDACT,
     "forward_login": _one_of("page", "direct"),
     "forward_logout": _one_of("all", "app", "ask"),
     "forward_logged_out_sec": SHOW,
@@ -983,6 +986,21 @@ def _checks(cfg: Any, mode: str, db_path: str, red: Redactor, log_lines: list[st
             stored = _scalar(db, "SELECT COUNT(*) FROM key_material WHERE purpose=?", (K.APPROVAL,))
             source = "database" if stored else "none yet (created at the first approval confirmation)"
         lines.append(f"- Approvals: {'on' if getattr(cfg, 'approvals_enabled', False) else 'off'}, key: {source}")
+        # The identity key (ADR-21) comes into being at the first start with identity tokens on, like the approval key
+        # only then: an instance without them has none, and that is no fault (B-23).
+        identity_file = getattr(cfg, "identity_key_file", "")
+        identity_on = bool(getattr(cfg, "identity_token_enabled", False))
+        if os.environ.get(K.ENV[K.IDENTITY]):
+            source = "environment"
+        elif identity_file:
+            source = "identity_key_file (" + ("present" if os.path.exists(identity_file) else "file missing") + ")"
+        else:
+            stored = _scalar(db, "SELECT COUNT(*) FROM key_material WHERE purpose=?", (K.IDENTITY,))
+            source = "database" if stored else "none yet (created at the first start with identity_token_enabled)"
+        lines.append(
+            f"- Identity token: {'on' if identity_on else 'off'}, JWKS at /auth/identity/jwks.json: "
+            f"{'served' if identity_on else 'not served'}, key: {source}"
+        )
         lines.append(
             f"- Forward auth: {'on' if getattr(cfg, 'forward_auth_enabled', False) else 'off'}, OAuth: "
             f"{'on' if getattr(cfg, 'oauth_enabled', False) else 'off'}"

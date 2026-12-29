@@ -74,6 +74,7 @@ http:
           - "Remote-Permissions"
           - "Remote-Tenant"
           - "X-TinySesam-Gate-Token"     # token mode (T-84), see tinysesam-strip-credentials
+          - "X-TinySesam-Identity"       # signed header mode (ADR-21): the client's is deleted, TinySesam's copied
 
     # The same check, but with a role requirement: a second middleware that carries the query
     # parameter (one of the listed roles is enough). TinySesam answers 403 instead of 200 if
@@ -96,6 +97,7 @@ http:
           - "Remote-Permissions"
           - "Remote-Tenant"
           - "X-TinySesam-Gate-Token"     # token mode (T-84), see tinysesam-strip-credentials
+          - "X-TinySesam-Identity"       # signed header mode (ADR-21): the client's is deleted, TinySesam's copied
 
     # HSTS (ASVS 3.4.1) on both routers: one year, also for subdomains OF THE HOST — never for its siblings or
     # the parent domain. No preload: the browsers' preload list is hard to leave again. Traefik sets no HSTS

@@ -451,6 +451,7 @@ single base key encrypted the secrets AND was, by HKDF, the gate signing key and
 | `vault` | TOTP secrets, OIDC refresh and ID tokens, an OAuth successor pair in its grace window, the two keys below when kept in the database | AES-256-GCM, 96-bit random nonce, AAD = key ID + table/column/row | 32 random bytes | `TINYSESAM_SECRETS_KEY` (+ `TINYSESAM_SECRETS_KEY_PREVIOUS`), `secrets_key_file`, `<db_path>.key` (created at the first start, 0600) | as long as the row |
 | `gate` | signature of the gate tokens (ADR-9) | Ed25519 (`EdDSA`), header `typ: tinysesam-gate+jwt`, `kid` | 32-byte random seed — **never derived** from the vault key | `TINYSESAM_GATE_KEY` (+ `_PREVIOUS`), `gate_key_file`, otherwise the table `key_material`, encrypted with the vault key | `gate_token_ttl_sec`, at most 3600 s |
 | `oauth-pepper` | HMAC-SHA-256 of the stored OAuth codes and tokens (ADR-11), of the app passwords (T-66), of the session handles, app-host links and area unlocks (T-71), and of the API keys, one-time tokens (sign-in, invitation, confirmation and reset links, service and consent pairing codes, QR sign-in codes), the QR device secret (T-72), the recovery codes and the code and browser binding of the app-host code exchange (T-26) | HMAC-SHA-256 | ≥ 32 random bytes | `TINYSESAM_OAUTH_PEPPER` (+ `_PREVIOUS`), `oauth_pepper_file`, otherwise `key_material` | refresh tokens: `oauth_refresh_idle_days`; app passwords and API keys: until their next use (then the active pepper), at most their expiry; sessions: `session_ttl_hours`; one-time tokens: their lifetime; recovery codes: until used or replaced |
+| `identity` | signature of the identity token, a signed copy of the `Remote-*` headers for every request `/auth/forward` lets through (ADR-21) | Ed25519 (`EdDSA`), header `typ: tinysesam-identity+jwt`, `kid` | 32-byte random seed — never the gate key | `TINYSESAM_IDENTITY_KEY` (+ `_PREVIOUS`), `identity_key_file`, otherwise `key_material` (created at the first start with `identity_token_enabled`) | `identity_token_ttl_sec`, 10–300 s |
 | `approval` | signature of the approval confirmations of application actions (T-89, stage B) | Ed25519 (`EdDSA`), header `typ: tinysesam-approval+jwt`, `kid` | 32-byte random seed — never the gate key | `TINYSESAM_APPROVAL_KEY` (+ `_PREVIOUS`), `approval_key_file`, otherwise `key_material` (created at the first start with `approvals_enabled`) | `approval_token_ttl_sec`, at most 300 s |
 | `vault` of a tenant (T-171) | the same secrets in the database of one tenant besides `main` (tenants, ADR-20) | AES-256-GCM as above; wrapped in the hoster database by the instance key in the vault format, AAD = instance key ID + tenant ID + position | 32 random bytes per tenant, made when the tenant is created | only wrapped, table `tenant_key` of the hoster database; the instance key is the vault keyring of `main` | as long as the tenant (deleted with it) |
 | (per process) | the in-memory fingerprints of repeated wrong passwords | PBKDF2-HMAC-SHA-256 | 32 random bytes per start | never stored | `password_repeat_window_sec` |
@@ -496,7 +497,7 @@ someone without the vault key, or is damaged — restore it from a backup; the r
 ### Rotation — nothing is lost, nobody is signed out
 
 Run the commands as the service's user with the same environment and options as the service (`--secrets-key-file`,
-`--gate-key-file`, `--oauth-pepper-file`, `--approval-key-file`). They write the keyring file atomically and keep its owner and mode; a key
+`--gate-key-file`, `--oauth-pepper-file`, `--approval-key-file`, `--identity-key-file`). They write the keyring file atomically and keep its owner and mode; a key
 from an environment variable is changed there (the command says how). Every rotation and retirement is in the audit
 log (`key_rotated`, `key_retired`).
 
@@ -533,6 +534,10 @@ log (`key_rotated`, `key_retired`).
   themselves: a confirmation with an unknown `kid` makes them fetch once more. An application configured with a fixed
   key needs the new one. After the overlap: `tinysesam keys retire --purpose approval` (refuses earlier; `--force`: a
   confirmation picked up but not yet checked fails, the person confirms again).
+- **Identity:** `tinysesam keys rotate --purpose identity` → restart. Applications in signed header mode fetch
+  `/auth/identity/jwks.json` (active key + previous keys for `keys.IDENTITY_OVERLAP_SEC`, 10 minutes) and follow by
+  themselves; one configured with a fixed key needs the new one. After the overlap: `tinysesam keys retire --purpose
+  identity` (refuses earlier; `--force`: requests in flight with a token of the old key are refused once).
 
 ## Gate token in front of third-party applications (ADR-9)
 

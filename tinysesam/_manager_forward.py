@@ -14,7 +14,7 @@ from typing import Optional
 from . import manager as _manager
 
 
-def _forward_response_headers(self, user, host: str = "") -> dict:
+def _forward_response_headers(self, user, host: str = "", values: Optional[dict] = None) -> dict:
     """The headers the proxy passes on to the app on a successful check.
 
     `config.forward_headers` is the **complete** list, not an addition: whoever sets only
@@ -30,7 +30,8 @@ def _forward_response_headers(self, user, host: str = "") -> dict:
         # (counter-check). `create_user` no longer permits new names like that at all.
         security.seclog.warning("forward-auth rejected: account name with control characters (user_id=%s)", user["id"])
         raise HTTPException(403, self.t("api.name_invalid"))
-    values = self._forward_values(user, host)
+    if values is None:
+        values = self._forward_values(user, host)
     out = {}
     for slot, names in self._forward_header_map().items():
         for name in [names] if isinstance(names, str) else names:
@@ -180,6 +181,75 @@ def approval_jwks(self) -> dict:
     from . import keys as _keys
 
     return _keys.jwks(self._approval_ring(), _manager._wall_now())
+
+
+def _identity_ring(self):
+    """The keyring of purpose `identity` (ADR-21: `TINYSESAM_IDENTITY_KEY`, `identity_key_file`, else the database)."""
+    from . import keys as _keys
+
+    if self._identity_keyring is None:
+        self._identity_keyring = _keys.load_stored(
+            _keys.IDENTITY, self.store, str(getattr(self.cfg, "identity_key_file", "") or "")
+        )
+    return self._identity_keyring
+
+
+def identity_jwks(self) -> dict:
+    """The public keys of the identity tokens (ADR-21) as a JSON Web Key Set (RFC 7517/8037): the active key and the
+    previous ones within `keys.IDENTITY_OVERLAP_SEC`. Served at `/auth/identity/jwks.json` for the applications in
+    signed header mode (spec/gate-client.md §4a). A set of its own — never the gate keys, which the proxy trusts as a
+    credential. Public, no secret."""
+    from . import keys as _keys
+
+    return _keys.jwks(self._identity_ring(), _manager._wall_now())
+
+
+def _identity_token(self, user, orig_url: str, roles_groups, values: dict) -> Optional[str]:
+    """A fresh identity token (ADR-21) for a request `/auth/forward` lets through — or None.
+
+    For EVERY kind of sign-in (session, API key, OAuth access token, app password): it is no credential. It is
+    never a cookie, the proxy's gate check refuses it (a key of its own), and it says only that this request has
+    just been checked. That is why `_gate_token`'s rule "never for an API key" is not touched by it.
+
+    `values` are the ones the `Remote-*` headers of the same answer were built from (`_forward_values`), so the
+    claims and the headers cannot drift apart; the claims are exactly the slots the headers carry, `ts_auth` the real
+    way in. Only for a host of `_gate_hosts()`, like the gate token: a direct call with a foreign `X-Forwarded-Host`
+    gets none. A token larger than a client takes (spec §4.4) is not issued and logged."""
+    if not self.cfg.identity_token_enabled:
+        return None
+    from urllib.parse import urlsplit
+    from . import gate as _gate
+    from . import keys as _keys
+
+    host = (urlsplit(orig_url or "").hostname or "").lower().rstrip(".")
+    if not host or host not in self._gate_hosts():
+        return None
+    # Exactly what the application reads in the header: without the control characters `_header_value` drops, and
+    # without the spaces at both ends an HTTP parser trims from a field value (RFC 9110 §5.5) — otherwise " Bob" in the
+    # claim would never match "Bob" in the header, and the account would be locked out of every signed application.
+    claims = {
+        slot: "".join(z for z in str(values[slot]) if z >= " " and z != "\x7f").strip(" ")
+        for slot in self._forward_header_map()
+    }
+    token = _gate.issue(
+        _keys.gate_private(self._identity_ring().active.material),
+        iss=self.gate_issuer(),
+        aud=_gate.audience(host, roles_groups),
+        sub=str(user["id"]),
+        claims=claims,
+        ttl=int(self.cfg.identity_token_ttl_sec),
+        now=_manager._wall_now(),
+        typ=_gate.IDENTITY_TOKEN_TYPE,
+    )
+    if len(token) > _gate.MAX_TOKEN_BYTES:
+        security.seclog.warning(
+            "identity token not issued: %d bytes exceed %d — fewer groups or permissions (user_id=%s)",
+            len(token),
+            _gate.MAX_TOKEN_BYTES,
+            user["id"],
+        )
+        return None
+    return token
 
 
 def gate_issuer(self) -> str:

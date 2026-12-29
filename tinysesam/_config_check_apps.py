@@ -365,6 +365,33 @@ def _gate(config, error: list, warnings: list) -> None:
         )
 
 
+def _identity_token(config, error: list, warnings: list) -> None:
+    """Identity token (ADR-21): it arises in the answer of /auth/forward, for the hosts a gate token is issued for."""
+    if not _an(config, "identity_token_enabled"):
+        return
+    if not _an(config, "forward_auth_enabled"):
+        error.append(
+            _t(
+                config,
+                "identity_token_enabled=True without forward_auth_enabled=True: the identity token arises in the "
+                "answer of /auth/forward — without the route there is none, and every application in signed header "
+                "mode refuses every request.",
+            )
+        )
+    hosts = [h for h in (getattr(config, "trusted_redirect_hosts", None) or []) if h] + [
+        h for h in (getattr(config, "oidc_clients", None) or {}) if h
+    ]
+    if not hosts and not str(getattr(config, "base_url", "") or "").strip():
+        warnings.append(
+            _t(
+                config,
+                "identity_token_enabled=True, but no protected host: neither trusted_redirect_hosts nor oidc_clients "
+                "nor base_url. An identity token arises only for these hosts — so for none, and an application in "
+                "signed header mode refuses every request.",
+            )
+        )
+
+
 def _approvals(config, error: list) -> None:
     """Approvals (stage A): a token asks, the person confirms in a browser session with a step-up."""
     if not _an(config, "approvals_enabled"):

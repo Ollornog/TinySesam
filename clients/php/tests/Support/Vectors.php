@@ -45,7 +45,7 @@ final class Vectors
         }
         // Spec version 2 (Remote-Kind, ts_kind, menu_links), approval version 1 (spec/approval-token.md): vectors of
         // another version must not pass unseen.
-        if (($doc->format ?? null) !== ($name === 'approval.json' ? 1 : 2)) {
+        if (($doc->format ?? null) !== (in_array($name, ['approval.json', 'identity.json'], true) ? 1 : 2)) {
             throw new \RuntimeException("{$name}: unknown vector format");
         }
 

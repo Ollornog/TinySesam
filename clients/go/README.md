@@ -116,6 +116,39 @@ gate, err := tinysesam.New(tinysesam.Config{
 
 `Gate.Verify(ctx, jws)` checks a token without a request and returns the identity and the claims.
 
+## Signed header mode (identity token, ADR-21)
+
+Header mode trusts `Remote-*` because of the peer's address. **Signed header mode** trusts them only together with the
+identity token TinySesam issued for this very request (`identity_token_enabled`, gateway `TINYSESAM_IDENTITY_TOKEN=1`),
+for every way in — browser session, API key, OAuth access token, app password (spec §4a).
+
+```go
+gate, err := tinysesam.New(tinysesam.Config{
+	Mode:            tinysesam.SignedHeaderMode,
+	Issuer:          "https://auth.example.com",                         // TinySesam's base_url, exactly
+	Audience:        "app.example.com",                                  // the host, never from the request
+	IdentityJWKSURL: "https://auth.example.com/auth/identity/jwks.json", // fetched through HTTPClient
+	// or: IdentityKeys: []string{...},  // the identity key, never the gate key
+	TrustedProxies: []string{"10.0.0.2/32"}, // optional, still recommended
+})
+```
+
+- The identity comes from the token's claims. Every configured header (`HeaderNames`, as in header mode) must equal
+  its claim byte for byte; an absent header equals an absent or empty claim. A different value, a header twice, or
+  `Remote-*` **without** an identity token is `ClassHeaderMismatch` (`ErrHeaderMismatch`, `header_mismatch`): a
+  missing token never falls back to trusting the headers. Neither token nor header is `unauthenticated`.
+- The token is checked like a gate token (spec §4.4) with `typ` `tinysesam-identity+jwt`, a lifetime of at most 300 s
+  and a default `LeewaySeconds` of 10 (`nbf` is the moment of the check). `IdentityHeader` renames the header
+  (default `X-TinySesam-Identity`). An `IdentityJWKSURL` ending in `/gate/jwks.json` or `/approvals/jwks.json` stops the
+  start, as do `GateKeys`, `JWKSURL` or `TokenHeader` in this mode.
+- `Tenants` work as in the other modes (`ClassTenant`).
+- No `jti` store: a token copied from a request can be replayed with matching headers to an application reachable
+  around the proxy until it expires (default 60 s + 10 s leeway). The fast path of `Caddyfile.gate` (gate cookie
+  checked by Caddy) carries no identity token; an application in this mode uses a template that asks `/auth/forward`
+  on every request.
+- The proxy must strip a client's `X-TinySesam-Identity` and copy TinySesam's from the answer; the templates in
+  `deploy/forward-auth/` do both.
+
 ## The identity
 
 `Identity` holds `User`, `Name`, `Email`, `Groups`, `ID`, `Auth`, `Kind`, `AccountKind` and `Permissions`.
@@ -162,7 +195,7 @@ request through. `RequireAuth`, `RequireRole`, `RequireSession` and `RequireAcco
 identity and 403 when the role, the session or the account kind is missing, with `Cache-Control: no-store` and without the token, the claims or the reason. A
 guard without the middleware in front always answers 401.
 
-`Gate.Identify` returns an `*Error` with a `Class` (`unauthenticated`, `header`, `malformed`, `kid`, `signature`,
+`Gate.Identify` returns an `*Error` with a `Class` (`unauthenticated`, `header`, `header_mismatch`, `malformed`, `kid`, `signature`,
 `key_unavailable`, `claims`, `issuer`, `audience`, `lifetime`, `not_yet_valid`, `expired`, plus `untrusted_peer` and
 `internal`); `errors.Is(err, tinysesam.ErrExpired)` works. Every class means *not authenticated*. With `Logger` set,
 each refusal is logged with its class and, if well-formed, the `kid` — never the token, a claim or a header value.

@@ -115,6 +115,9 @@ type tokenRules struct {
 	issuer   string
 	audience string
 	leeway   int64
+	// maxLifetime is the largest exp - nbf; 0 means MaxLifetime (a gate token), signed header mode sets
+	// MaxIdentityLifetime.
+	maxLifetime int64
 }
 
 // finishToken runs steps 7-10: the signature, then (only then) the payload, its claims and their values.
@@ -219,7 +222,11 @@ func checkClaims(m map[string]any, rules tokenRules, now int64) (*Claims, *Error
 	if !hit {
 		return nil, refuse(ClassAudience, "")
 	}
-	if exp <= nbf || exp-nbf > MaxLifetime {
+	limit := rules.maxLifetime
+	if limit == 0 {
+		limit = MaxLifetime
+	}
+	if exp <= nbf || exp-nbf > limit {
 		return nil, refuse(ClassLifetime, "")
 	}
 	if nbf > now+rules.leeway {

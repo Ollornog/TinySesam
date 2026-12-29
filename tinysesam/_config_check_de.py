@@ -1780,4 +1780,33 @@ _DE: dict[str, str] = {
         "tenants: base_url mit einem Hostnamen ist Pflicht — sein Host ist der primäre Hostname des Mandanten main, "
         "und die base_url jedes Mandanten übernimmt Schema, Port und Pfad"
     ),
+    (
+        "identity_token_enabled=True without forward_auth_enabled=True: the identity token arises in the "
+        "answer of /auth/forward — without the route there is none, and every application in signed header "
+        "mode refuses every request."
+    ): (
+        "identity_token_enabled=True ohne forward_auth_enabled=True: Das Identitäts-Token entsteht in der "
+        "Antwort von /auth/forward — ohne die Route gibt es keins, und jede Anwendung im signierten Header-Modus "
+        "lehnt jede Anfrage ab."
+    ),
+    (
+        "identity_token_enabled=True, but no protected host: neither trusted_redirect_hosts nor oidc_clients "
+        "nor base_url. An identity token arises only for these hosts — so for none, and an application in "
+        "signed header mode refuses every request."
+    ): (
+        "identity_token_enabled=True, aber kein geschützter Host: weder trusted_redirect_hosts noch oidc_clients "
+        "noch base_url. Ein Identitäts-Token entsteht nur für diese Hosts — also für keinen, und eine Anwendung im "
+        "signierten Header-Modus lehnt jede Anfrage ab."
+    ),
+    (
+        "identity_token_enabled=True, the vault key is {path!r} next to the database, and the identity key is "
+        "kept in the database encrypted with it: whoever can read the data directory can mint identity tokens "
+        "for every account. Put TINYSESAM_SECRETS_KEY or secrets_key_file elsewhere, or give the identity key "
+        "a place of its own (TINYSESAM_IDENTITY_KEY, identity_key_file)."
+    ): (
+        "identity_token_enabled=True, der Tresor-Schlüssel ist {path!r} neben der Datenbank, und der "
+        "Identitäts-Schlüssel liegt damit verschlüsselt in der Datenbank: Wer das Datenverzeichnis lesen kann, kann "
+        "für jedes Konto Identitäts-Tokens prägen. TINYSESAM_SECRETS_KEY oder secrets_key_file woanders ablegen, "
+        "oder dem Identitäts-Schlüssel einen eigenen Ort geben (TINYSESAM_IDENTITY_KEY, identity_key_file)."
+    ),
 }

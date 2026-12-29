@@ -50,7 +50,9 @@ test behind every promise (the hygiene test refuses a promise without one). In s
   another tenant and the hoster.
 - **Trust boundaries:** browser, proxy, application, TinySesam, identity provider, database file, key files, hoster.
   As a library TinySesam shares one boundary with the application; as a server the application holds no TinySesam
-  secret. In header mode the application trusts the proxy entirely; in token mode only the gate token's signature.
+  secret. In header mode the application trusts the proxy entirely; in token mode only the gate token's signature; in signed
+  header mode (ADR-21) the identity token's signature, with `Remote-*` compared against it — a token copied from a
+  request can be replayed until it expires (no `jti` store, default 60 s plus 10 s leeway).
 - **Promised and tested:** sessions, CSRF, CSP and redirects; throttling; fresh confirmation for new access; key
   scopes, delegates and the owner model; approvals; the account API and permissions; secrets at rest and the pepper;
   provider tokens and linking; tenant isolation; "trust this browser" bound to a browser key; a confirmation per
@@ -709,7 +711,7 @@ As a **server** (the gateway container) TinySesam and the application are two bo
 what the proxy hands it (the gate token or the `Remote-*` headers, `account.json`, `topbar.json`, the account API with
 its own key) and holds no TinySesam secret, so a compromise of the application does not hand over the accounts. The
 application can still misuse what it is given, so give it the narrowest scopes and permissions, and keep the proxy
-duties of spec section 2.1 (strip every `Remote-*`, the gate cookie and an `X-TinySesam-Gate-Token` a client sends). Choose the server for an
+duties of spec section 2.1 (strip every `Remote-*`, the gate cookie, an `X-TinySesam-Gate-Token` and an `X-TinySesam-Identity` a client sends). Choose the server for an
 application you do not fully trust, or whose code you did not write.
 
 ## Vulnerable dependencies

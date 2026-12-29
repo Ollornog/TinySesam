@@ -1129,6 +1129,7 @@ def check_config(config, *, tenant_key_wrapped: bool = False) -> tuple[list[str]
     _groups_scope(config, warnings)
     _combinations(config, error, warnings)
     _gate(config, error, warnings)
+    _identity_token(config, error, warnings)
     _oauth(config, error, warnings)
     _oauth_services_without_oauth(config, error)
     _oauth_pairing_consent_without_oauth(config, error)
@@ -1257,6 +1258,9 @@ NUMBER_LIMITS = {
     # Lifetime of the gate token (ADR-9) = revocation delay at the proxy. Below 30 s the proxy asks almost
     # as often as without a token; above an hour a revocation comes too late to be one.
     "gate_token_ttl_sec": (30, 3600),
+    # Identity token (ADR-21): minted per request, so a short life costs nothing; beyond five minutes a token copied
+    # from an application's request stays presentable longer than any check needs.
+    "identity_token_ttl_sec": (10, 300),
     # OAuth (T-36): an access token is checked per request anyway; a day is the most that makes sense.
     "oauth_access_token_ttl_sec": (60, 86400),
     "oauth_refresh_idle_days": (1, 3650),
@@ -1710,6 +1714,21 @@ def _keys(config, warnings: list, tenant_key_wrapped: bool = False) -> None:
                 path=db + ".key",
             )
         )
+    identity_own = bool(
+        os.environ.get(_keys_mod.ENV[_keys_mod.IDENTITY], "").strip()
+        or str(getattr(config, "identity_key_file", "") or "").strip()
+    )
+    if _an(config, "identity_token_enabled") and vault_beside and not identity_own:
+        warnings.append(
+            _t(
+                config,
+                "identity_token_enabled=True, the vault key is {path!r} next to the database, and the identity key is "
+                "kept in the database encrypted with it: whoever can read the data directory can mint identity tokens "
+                "for every account. Put TINYSESAM_SECRETS_KEY or secrets_key_file elsewhere, or give the identity key "
+                "a place of its own (TINYSESAM_IDENTITY_KEY, identity_key_file).",
+                path=db + ".key",
+            )
+        )
 
 
 def _combinations(config, error: list, warnings: list) -> None:
@@ -1887,6 +1906,7 @@ from ._config_check_apps import (  # noqa: E402
     _first_sign_in,
     _forward_apps,
     _gate,
+    _identity_token,
     approval_return_url_ok,
     approval_type_findings,
     link_next_ok,

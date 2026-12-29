@@ -22,6 +22,9 @@ const (
 	ClassExpired         ErrorClass = "expired"         // at or after exp + leeway
 	ClassJWKSInvalid     ErrorClass = "jwks_invalid"    // a key set document of the wrong shape
 	ClassTenant          ErrorClass = "tenant"          // with Config.Tenants: host not in it, or another tenant (3.5)
+	// ClassHeaderMismatch (signed header mode, section 4a): a Remote-* header differs from its signed claim, occurs
+	// more than once, or arrives without an identity token.
+	ClassHeaderMismatch ErrorClass = "header_mismatch"
 )
 
 // Classes of this client beyond the specification.
@@ -67,6 +70,7 @@ var (
 	ErrExpired         = &Error{Class: ClassExpired}
 	ErrJWKSInvalid     = &Error{Class: ClassJWKSInvalid}
 	ErrTenant          = &Error{Class: ClassTenant}
+	ErrHeaderMismatch  = &Error{Class: ClassHeaderMismatch}
 	ErrUntrustedPeer   = &Error{Class: ClassUntrustedPeer}
 	ErrInternal        = &Error{Class: ClassInternal}
 )

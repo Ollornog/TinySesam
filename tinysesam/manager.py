@@ -473,6 +473,10 @@ class TinySesam(metaclass=_BuildingBlocks):
         self._approval_keyring: Any = None
         if config.approvals_enabled:
             self._approval_ring()
+        # Identity tokens (ADR-21): a key of their own as well (purpose `identity`), created only with them switched on.
+        self._identity_keyring: Any = None
+        if config.identity_token_enabled:
+            self._identity_ring()
         # Key for the password fingerprints, per process and only in memory: a leaked memory dump is no
         # dictionary target against the typos of the real passwords without it — and it never touches the vault.
         self._pw_repetition_key_name = secrets.token_bytes(32)

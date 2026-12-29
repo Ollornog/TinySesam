@@ -32,10 +32,13 @@ final class VectorsTest extends TestCase
     /** Every file in spec/vectors/ must be run by one of these tests; a new file without a runner fails the suite. */
     private const array RUNNERS = ['account.json', 'approval.json', 'headers.json', 'jwks.json', 'keys.json',
         'permissions.json', 'tenant.json', 'token.json', 'topbar.json'];
+    /** Signed header mode (spec section 4a, ADR-21) is not implemented in this client yet (T-270): listed so that the
+     * next new vector file still fails the test below. */
+    private const array NOT_IMPLEMENTED = ['identity.json'];
 
     public function testEveryVectorFileHasARunnerAndItsFormat(): void
     {
-        $expected = self::RUNNERS;
+        $expected = [...self::RUNNERS, ...self::NOT_IMPLEMENTED];
         sort($expected);
         self::assertSame($expected, Vectors::files(), 'add a runner for the new vector file');
         foreach (self::RUNNERS as $file) {

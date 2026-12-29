@@ -4,6 +4,35 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+Nothing breaks: every addition is off by default, and an application in header or token mode sees no change. Who needs
+the release: an application behind the gate that serves API keys, OAuth tokens or app passwords and does not want to
+trust `Remote-*` by network address alone — it switches on the identity token and checks it with the Go client's
+`SignedHeaderMode`.
+
+### Added
+- **A signed identity for every request let through: the identity token** (T-269, ADR-21; found by an application's
+  review: header mode trusted `Remote-*` by the peer's network address, and one wrong trusted network gave an
+  administrator without a sign-in). With `identity_token_enabled` (gateway: `TINYSESAM_IDENTITY_TOKEN=1`) every 200 of
+  `/auth/forward` — browser session, API key, OAuth access token, app password — carries `X-TinySesam-Identity`: a JWS
+  (`EdDSA`, `typ: tinysesam-identity+jwt`) whose claims are exactly the slots of the `Remote-*` headers of the same
+  answer, `ts_auth` the real way in, `aud` the host with the required roles, valid `identity_token_ttl_sec` (default
+  60, 10–300; gateway `TINYSESAM_IDENTITY_TTL_SEC`). It is signed with a key of its own (purpose `identity`:
+  `TINYSESAM_IDENTITY_KEY`, `identity_key_file`, else `key_material`; `tinysesam keys list|rotate|retire --purpose
+  identity`), served at `/auth/identity/jwks.json` (`TinySesam.identity_jwks()`, only with the switch on). Never a
+  cookie, never verified by the gate key: the rule "no gate token for an API key" is unchanged. Issued only for the
+  hosts a gate token is issued for; a token above 4096 bytes is not sent and logged. `diagnose` names the key's source,
+  `config_check` refuses it without forward auth and warns without a protected host or with the identity key in the
+  database next to `<db>.key`.
+- **Signed header mode in the Go client** (`tinysesam.SignedHeaderMode`, spec `gate-client.md` §4a): the identity
+  comes from the claims of the identity token (`IdentityJWKSURL` through `HTTPClient`, or `IdentityKeys`; the gate and
+  approval key sets are refused), every configured `Remote-*` header must equal its claim byte for byte, a header twice
+  or `Remote-*` without a token is refused — new error class `header_mismatch` — and the default clock leeway is 10 s.
+  Tenants are checked as in the other modes. Vectors `spec/vectors/identity.json` (format 1) from TinySesam's own
+  `/auth/forward` (`scripts/_identity_vectors.py`); the Python, Rust, JS/TS and PHP clients list them as not
+  implemented yet (T-270). In token mode `JWKSURL` refuses the identity key set.
+- **Proxy templates pass the identity token on** and strip one sent by the client on every path, share paths
+  included (Caddy, Caddy with the gate, nginx, nginx by path, Traefik, the quickstart and home-network Caddyfiles).
+
 ## [0.39.1] — 2026-12-29
 
 ### Changed

@@ -1,0 +1,1337 @@
+{
+  "format": 1,
+  "kind": "identity",
+  "spec": "spec/gate-client.md",
+  "generated_by": "scripts/_identity_vectors.py — do not edit by hand",
+  "defaults": {
+    "issuer": "https://auth.example.com",
+    "audience": "app.example.com",
+    "now": 1767225600,
+    "identity_header": "X-TinySesam-Identity",
+    "max_lifetime": 300,
+    "default_leeway": 10
+  },
+  "_test_material": "TEST KEYS ONLY. The private seeds are derived from a public label and printed here so that client authors can mint further test tokens. Never use them anywhere else.",
+  "keys": {
+    "I": {
+      "role": "identity key of the probe installation",
+      "seed_label": "tinysesam identity test vector key I",
+      "d": "mng-UNoxX9zFtf9OoJn5cPdYpdoHVSxvvkxgs5u2aTY",
+      "public_jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+        "kid": "5ad8a8fc23313ce4",
+        "alg": "EdDSA",
+        "use": "sig"
+      }
+    },
+    "A": {
+      "role": "the GATE key of spec/vectors/keys.json — never in an identity key set",
+      "seed_label": "tinysesam gate-client test vector key A",
+      "d": "2xkqD-MfK5NQTd7ZeCskNxD0aFo_Gq10R13-LUdCjGI",
+      "public_jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "ecc3yanysDDBsjOxE03UuR3bhBJmVjsRPkXuVsCwVCY",
+        "kid": "a033507ca61ad979",
+        "alg": "EdDSA",
+        "use": "sig"
+      }
+    },
+    "X": {
+      "role": "the attacker's key, in no key set",
+      "seed_label": "tinysesam identity test vector key X",
+      "d": "QWSCKZalqUamGHY4EMTWcMb1Zyr-mBOLP0OYzuYMmQI",
+      "public_jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "TfBOayzCdlLNIFgPV8lZtDbB1SpmppPyWNtBIU-YRSk",
+        "kid": "194f916ccb3d6787",
+        "alg": "EdDSA",
+        "use": "sig"
+      }
+    }
+  },
+  "vectors": [
+    {
+      "id": "valid-session",
+      "reason": "A browser session, exactly as /auth/forward answers it.",
+      "attack": null,
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLXNlc3Npb24iLCJ0c191c2VyIjoiYW5uYSIsInRzX25hbWUiOiJBbm5hIEJlcmciLCJ0c19lbWFpbCI6ImFubmFAZXhhbXBsZS5jb20iLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3Blcm1zIjoiIn0.n86e-lecjomDAFjxHwzduQyRHQQy523PaahOFMFrJtUqOsUHtLKikG6z_TkDNxzXHLhLgvz95qED1VC3-6taDw",
+        "headers": {
+          "Remote-User": [
+            "anna"
+          ],
+          "Remote-Name": [
+            "Anna Berg"
+          ],
+          "Remote-Email": [
+            "anna@example.com"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "1"
+          ],
+          "Remote-Auth": [
+            "session"
+          ],
+          "Remote-Kind": [
+            "user"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "identity": {
+          "user": "anna",
+          "name": "Anna Berg",
+          "email": "anna@example.com",
+          "groups": [
+            "editors"
+          ],
+          "id": "1",
+          "auth": "session",
+          "kind": "session",
+          "account_kind": "user",
+          "permissions": []
+        }
+      }
+    },
+    {
+      "id": "valid-apikey",
+      "reason": "An API key of a service account — no gate token exists for it, the identity token does. The empty Remote-Email is left out by the proxy and equals the empty claim.",
+      "attack": null,
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "identity": {
+          "user": "ci-bot",
+          "name": "CI bot",
+          "email": "",
+          "groups": [
+            "editors"
+          ],
+          "id": "2",
+          "auth": "apikey",
+          "kind": "token",
+          "account_kind": "service",
+          "permissions": []
+        }
+      }
+    },
+    {
+      "id": "valid-app-password",
+      "reason": "An app password by Basic auth at its host.",
+      "attack": null,
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJkYXYuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwcC1wYXNzd29yZCIsInRzX3VzZXIiOiJhbm5hIiwidHNfbmFtZSI6IkFubmEgQmVyZyIsInRzX2VtYWlsIjoiYW5uYUBleGFtcGxlLmNvbSIsInRzX2dyb3VwcyI6ImVkaXRvcnMiLCJ0c19pZCI6IjEiLCJ0c19hdXRoIjoiYXBwLXBhc3N3b3JkIiwidHNfa2luZCI6InVzZXIiLCJ0c19wZXJtcyI6IiJ9.shynhMsIgYCsPEoZwyWR1nHHGRxflCN8UCylVYxLsaHld6M5pUsUlIn2lzfkM4bp1pymtOgP8KSwsvbr74GBDg",
+        "headers": {
+          "Remote-User": [
+            "anna"
+          ],
+          "Remote-Name": [
+            "Anna Berg"
+          ],
+          "Remote-Email": [
+            "anna@example.com"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "1"
+          ],
+          "Remote-Auth": [
+            "app-password"
+          ],
+          "Remote-Kind": [
+            "user"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "dav.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "identity": {
+          "user": "anna",
+          "name": "Anna Berg",
+          "email": "anna@example.com",
+          "groups": [
+            "editors"
+          ],
+          "id": "1",
+          "auth": "app-password",
+          "kind": "token",
+          "account_kind": "user",
+          "permissions": []
+        }
+      }
+    },
+    {
+      "id": "valid-oauth",
+      "reason": "An OAuth access token at its resource.",
+      "attack": null,
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLW9hdXRoIiwidHNfdXNlciI6ImFubmEiLCJ0c19uYW1lIjoiQW5uYSBCZXJnIiwidHNfZW1haWwiOiJhbm5hQGV4YW1wbGUuY29tIiwidHNfZ3JvdXBzIjoiZWRpdG9ycyIsInRzX2lkIjoiMSIsInRzX2F1dGgiOiJvYXV0aCIsInRzX2tpbmQiOiJ1c2VyIiwidHNfcGVybXMiOiIifQ.fRsWEe6pVaF8TiIC90Jhk84kSouZEopqoPXYNZP_EO2jFIzwu3dt8rIN_tMVttOHVqPWI1Y3LYeQ7fnMW2AjAQ",
+        "headers": {
+          "Remote-User": [
+            "anna"
+          ],
+          "Remote-Name": [
+            "Anna Berg"
+          ],
+          "Remote-Email": [
+            "anna@example.com"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "1"
+          ],
+          "Remote-Auth": [
+            "oauth"
+          ],
+          "Remote-Kind": [
+            "user"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "identity": {
+          "user": "anna",
+          "name": "Anna Berg",
+          "email": "anna@example.com",
+          "groups": [
+            "editors"
+          ],
+          "id": "1",
+          "auth": "oauth",
+          "kind": "token",
+          "account_kind": "user",
+          "permissions": []
+        }
+      }
+    },
+    {
+      "id": "valid-empty-header",
+      "reason": "An empty header for an empty claim is the same as none.",
+      "attack": null,
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ],
+          "Remote-Email": [
+            ""
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "identity": {
+          "user": "ci-bot",
+          "name": "CI bot",
+          "email": "",
+          "groups": [
+            "editors"
+          ],
+          "id": "2",
+          "auth": "apikey",
+          "kind": "token",
+          "account_kind": "service",
+          "permissions": []
+        }
+      }
+    },
+    {
+      "id": "valid-leeway",
+      "reason": "A client clock five seconds behind TinySesam's: within the default leeway of 10 s.",
+      "attack": null,
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225595,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "identity": {
+          "user": "ci-bot",
+          "name": "CI bot",
+          "email": "",
+          "groups": [
+            "editors"
+          ],
+          "id": "2",
+          "auth": "apikey",
+          "kind": "token",
+          "account_kind": "service",
+          "permissions": []
+        }
+      }
+    },
+    {
+      "id": "header-group-added",
+      "reason": "Remote-Groups claims admin, the token says editors.",
+      "attack": "header-mismatch",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors,admin"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header_mismatch"
+      }
+    },
+    {
+      "id": "header-other-user",
+      "reason": "Remote-User names another account than the token.",
+      "attack": "header-mismatch",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLXNlc3Npb24iLCJ0c191c2VyIjoiYW5uYSIsInRzX25hbWUiOiJBbm5hIEJlcmciLCJ0c19lbWFpbCI6ImFubmFAZXhhbXBsZS5jb20iLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3Blcm1zIjoiIn0.n86e-lecjomDAFjxHwzduQyRHQQy523PaahOFMFrJtUqOsUHtLKikG6z_TkDNxzXHLhLgvz95qED1VC3-6taDw",
+        "headers": {
+          "Remote-User": [
+            "boss"
+          ],
+          "Remote-Name": [
+            "Anna Berg"
+          ],
+          "Remote-Email": [
+            "anna@example.com"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "1"
+          ],
+          "Remote-Auth": [
+            "session"
+          ],
+          "Remote-Kind": [
+            "user"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header_mismatch"
+      }
+    },
+    {
+      "id": "header-without-claim",
+      "reason": "A Remote-Tenant the token does not carry.",
+      "attack": "header-mismatch",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ],
+          "Remote-Tenant": [
+            "acme"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header_mismatch"
+      }
+    },
+    {
+      "id": "claim-without-header",
+      "reason": "The token carries an e-mail address, the request no Remote-Email.",
+      "attack": "header-mismatch",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIxIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLXNlc3Npb24iLCJ0c191c2VyIjoiYW5uYSIsInRzX25hbWUiOiJBbm5hIEJlcmciLCJ0c19lbWFpbCI6ImFubmFAZXhhbXBsZS5jb20iLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIxIiwidHNfYXV0aCI6InNlc3Npb24iLCJ0c19raW5kIjoidXNlciIsInRzX3Blcm1zIjoiIn0.n86e-lecjomDAFjxHwzduQyRHQQy523PaahOFMFrJtUqOsUHtLKikG6z_TkDNxzXHLhLgvz95qED1VC3-6taDw",
+        "headers": {
+          "Remote-User": [
+            "anna"
+          ],
+          "Remote-Name": [
+            "Anna Berg"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "1"
+          ],
+          "Remote-Auth": [
+            "session"
+          ],
+          "Remote-Kind": [
+            "user"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header_mismatch"
+      }
+    },
+    {
+      "id": "header-twice",
+      "reason": "Remote-Groups twice, once with the token's value.",
+      "attack": "header-duplicate",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors",
+            "admin"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header_mismatch"
+      }
+    },
+    {
+      "id": "header-twice-empty-claim",
+      "reason": "Remote-Email twice where the token has no e-mail address: an empty first copy proves nothing about the second.",
+      "attack": "header-duplicate",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ],
+          "Remote-Email": [
+            "",
+            "boss@example.com"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header_mismatch"
+      }
+    },
+    {
+      "id": "headers-without-token",
+      "reason": "Remote-* without an identity token: refused, never read as in header mode.",
+      "attack": "header-without-token",
+      "input": {
+        "identity_header": null,
+        "headers": {
+          "Remote-User": [
+            "anna"
+          ],
+          "Remote-Name": [
+            "Anna Berg"
+          ],
+          "Remote-Email": [
+            "anna@example.com"
+          ],
+          "Remote-Groups": [
+            "admin"
+          ],
+          "Remote-Id": [
+            "1"
+          ],
+          "Remote-Auth": [
+            "session"
+          ],
+          "Remote-Kind": [
+            "user"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header_mismatch"
+      }
+    },
+    {
+      "id": "nothing",
+      "reason": "Neither a token nor a header: anonymous.",
+      "attack": null,
+      "input": {
+        "identity_header": null,
+        "headers": {},
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "unauthenticated"
+      }
+    },
+    {
+      "id": "gate-type",
+      "reason": "The same claims as a gate token, signed with the identity key: another type.",
+      "attack": "typ-wrong",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1nYXRlK2p3dCIsImtpZCI6IjVhZDhhOGZjMjMzMTNjZTQifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.Kdl8CJ3qXr2OIBMfrqOLYA39JdsErrCowjPHK6j2i6DLm8wpvsU69xOK5jYO3I-Jh8hH9FhIZVrB799HO-wfAA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header"
+      }
+    },
+    {
+      "id": "gate-key",
+      "reason": "An identity token signed with the GATE key A — never in the identity key set.",
+      "attack": "foreign-key",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiJhMDMzNTA3Y2E2MWFkOTc5In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.gKO2Eii26pYx5hPQbcFw2I1fBjmPDu-eVQKwW6B8B3glMQK-AOch8-wKbUfmszag_ZCVeVaSCA_N1BljIM5vDQ",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "kid"
+      }
+    },
+    {
+      "id": "kid-swap",
+      "reason": "The kid of the identity key over the attacker's signature.",
+      "attack": "kid-manipulated",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.vaoMERQfagQfU_oS4MNCOtx8mfc7KrH9XEBmxOC74Bs26XNssCdejsg7JHVEcIyAgBmQR5n-3Jw0Pjnn6a9zAg",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "signature"
+      }
+    },
+    {
+      "id": "alg-none",
+      "reason": "alg none with an empty signature.",
+      "attack": "alg-none",
+      "input": {
+        "identity_header": "eyJhbGciOiJub25lIiwidHlwIjoidGlueXNlc2FtLWlkZW50aXR5K2p3dCIsImtpZCI6IjVhZDhhOGZjMjMzMTNjZTQifQ.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header"
+      }
+    },
+    {
+      "id": "alg-confusion-hs256",
+      "reason": "HS256 with the public identity key as the secret.",
+      "attack": "alg-confusion-hs256",
+      "input": {
+        "identity_header": "eyJhbGciOiJIUzI1NiIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.QBgN0QGG20jTh2RBHGRwbI-C_JZ8a5fA0mKQ35vHQGU",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "header"
+      }
+    },
+    {
+      "id": "claim-changed",
+      "reason": "ts_groups changed to admin under the original signature, the header to match.",
+      "attack": "bad-signature",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJhZG1pbiIsInRzX2lkIjoiMiIsInRzX2F1dGgiOiJhcGlrZXkiLCJ0c19raW5kIjoic2VydmljZSIsInRzX3Blcm1zIjoiIn0.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "admin"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "signature"
+      }
+    },
+    {
+      "id": "expired",
+      "reason": "At exp plus the leeway the token is over.",
+      "attack": "expired",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225670,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "expired"
+      }
+    },
+    {
+      "id": "not-yet-valid",
+      "reason": "A client clock eleven seconds ahead of the token's nbf beyond the leeway — seen from the client the token comes from the future.",
+      "attack": "not-yet-valid",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225589,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "not_yet_valid"
+      }
+    },
+    {
+      "id": "lifetime",
+      "reason": "exp - nbf above 300 s: no identity token lives that long.",
+      "attack": "lifetime",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTkwMSwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.51_INGqasFNQYbqeD1AzCFSKQHKIqFCyjOukOyULSnVPbnX2xazTu4hZFD7eNWi7WW1B7_ZDdtNaJSKjKuJ0BA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "lifetime"
+      }
+    },
+    {
+      "id": "other-host",
+      "reason": "A token for app.example.com at another application.",
+      "attack": "audience",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.xHVfTEywXjpRmofPfg2RDI5mSJ4u2MKWfUH64ZqCnIIk9I03MNkaiPtR1_-6G2C_jJiJG7GEksV8HXefwGs7AA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "other.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "audience"
+      }
+    },
+    {
+      "id": "issuer",
+      "reason": "Another issuer, signed with the identity key.",
+      "attack": "issuer",
+      "input": {
+        "identity_header": "eyJhbGciOiJFZERTQSIsInR5cCI6InRpbnlzZXNhbS1pZGVudGl0eStqd3QiLCJraWQiOiI1YWQ4YThmYzIzMzEzY2U0In0.eyJpc3MiOiJodHRwczovL2V2aWwuZXhhbXBsZS5jb20iLCJhdWQiOiJhcHAuZXhhbXBsZS5jb20iLCJzdWIiOiIyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwianRpIjoidmVjLWFwaWtleSIsInRzX3VzZXIiOiJjaS1ib3QiLCJ0c19uYW1lIjoiQ0kgYm90IiwidHNfZW1haWwiOiIiLCJ0c19ncm91cHMiOiJlZGl0b3JzIiwidHNfaWQiOiIyIiwidHNfYXV0aCI6ImFwaWtleSIsInRzX2tpbmQiOiJzZXJ2aWNlIiwidHNfcGVybXMiOiIifQ.IUyFs32-_xTwfuamkKyzV0d9R7Wh0caAO2-xhqe8H7ooznWHBbiTSNu0IQ6g3bxHVLYWUrB0Jx2QyC8aLzTgDA",
+        "headers": {
+          "Remote-User": [
+            "ci-bot"
+          ],
+          "Remote-Name": [
+            "CI bot"
+          ],
+          "Remote-Groups": [
+            "editors"
+          ],
+          "Remote-Id": [
+            "2"
+          ],
+          "Remote-Auth": [
+            "apikey"
+          ],
+          "Remote-Kind": [
+            "service"
+          ]
+        },
+        "now": 1767225600,
+        "leeway": 10,
+        "issuer": "https://auth.example.com",
+        "audience": "app.example.com",
+        "jwks": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "x": "DVWLK8QhNuoMgD7rM3Tgw5ZHLAzc-OnYDwDNDiTO5T0",
+              "kid": "5ad8a8fc23313ce4",
+              "alg": "EdDSA",
+              "use": "sig"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "error": "issuer"
+      }
+    }
+  ]
+}

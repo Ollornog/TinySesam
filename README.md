@@ -480,6 +480,7 @@ The rules of the setup pass:
 | `cookie_domain` · `trusted_redirect_hosts` | `""` · `[]` | SSO across subdomains · allowed absolute `?next=` targets |
 | `security_log` | `""` | file for the fail2ban logger (empty = logger only) |
 | `forward_auth_enabled` · `forward_headers` | `False` · `{}` | forward-auth endpoint · which headers it sets (empty = `Remote-*`) |
+| `identity_token_enabled` · `identity_token_ttl_sec` · `identity_key_file` | `False` · `60` · `""` | a signed copy of the `Remote-*` headers for every request let through (`X-TinySesam-Identity`, ADR-21) · its lifetime (10–300 s) · its own key |
 | `magiclink_enabled` · `magiclink_self_request` · `magiclink_ttl_min` | `False` · `True` · `10` | sign-in links redeem · anyone may request one by email (needs a mailer; `False` = links only from the admin or app code) · validity in minutes (also reset links; up to 0.25.x `15`) |
 | `signin_link_max_ttl_min` | `1440` | upper bound for a sign-in link or an invitation the admin or app code issues (up to 0.25.x a week, `10080`) |
 | `invite_ttl_min` | `1440` | validity of an invitation without an own `ttl_min` (up to 0.25.x `magiclink_ttl_min`) |
@@ -3284,6 +3285,31 @@ existing forward auth, so a request and its body are not lost.
   the processes of one host; not published on Packagist, use it from the repository). The **Python client** is part of
   the package: `tinysesam.gate_client` (WSGI/ASGI, no FastAPI), next section.
 
+### Signed identity for every request: the identity token (ADR-21)
+
+An application in header mode trusts `Remote-*` because of the network address the request came from; one wrong
+trusted network and anyone who reaches the application directly sends `Remote-Groups: admin`. The gate token signs the
+identity only for a browser session. With `identity_token_enabled=True` (gateway: `TINYSESAM_IDENTITY_TOKEN=1`) every
+request `/auth/forward` lets through — browser session, API key, OAuth access token, app password — also gets
+`X-TinySesam-Identity`: a JWS (`typ: tinysesam-identity+jwt`, Ed25519) whose claims are exactly the `Remote-*` headers
+of the same answer, bound to the host and the required roles (`aud`, as the gate token), valid
+`identity_token_ttl_sec` (default 60, 10–300). The proxy templates strip a client's `X-TinySesam-Identity` and pass
+TinySesam's on beside the `Remote-*` headers.
+
+- **Key:** a key of its own (`identity`, ADR-12): `TINYSESAM_IDENTITY_KEY`, `identity_key_file`, otherwise kept in
+  the database encrypted with the vault key; rotate with `tinysesam keys rotate --purpose identity`. The public keys
+  are served at `/auth/identity/jwks.json` (`TinySesam.identity_jwks()`), only with the switch on.
+- **Never a credential:** never a cookie, never the gate key — a proxy that checks gate cookies refuses it — and
+  minted by a check that has just looked up the key, so a revoked key gets no new one. The rule "no gate token for an
+  API key" is unchanged.
+- **Signed header mode** in the application (spec §4a): the Go client's `SignedHeaderMode` takes the identity from the
+  claims and refuses a request whose `Remote-*` differ from them (`header_mismatch`), or that carries `Remote-*`
+  without a token. The other clients follow (T-270).
+- **Replay:** a token copied from a request stays presentable to an application reachable around the proxy until it
+  expires (by default 60 s plus the client's 10 s leeway); keep the application behind its proxy all the same.
+
+Example: [`clients/go/README.md`](https://github.com/Ollornog/TinySesam/blob/main/clients/go/README.md#signed-header-mode-identity-token-adr-21).
+
 ### Gate client for Flask, Django and other Python apps (T-86)
 
 An application behind the gate that is not built on FastAPI uses `tinysesam.gate_client`: the
@@ -3610,6 +3636,8 @@ Building blocks for pages you build yourself — signatures and descriptions in
   (`issuer_whitelist`).
 - **Approval confirmations of application actions:** `approval_jwks` (the key set behind `/auth/approvals/jwks.json`
   for the applications that check them — never the gate keys).
+- **Identity tokens** (ADR-21): `identity_jwks` (the key set behind `/auth/identity/jwks.json` for applications in
+  signed header mode — never the gate keys).
 - **Tenants** ([one instance, many customers](#tenants-one-instance-many-customers)): `Tenants` with `Tenants.app`
   (the ASGI application of all tenants), `Tenants.open` (one tenant's `auth` outside a request) and `Tenants.close`;
   the hoster methods `create_tenant`, `list_tenants`, `get_tenant`, `rename_tenant`, `set_tenant_state`,
@@ -3710,7 +3738,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**216 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**217 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

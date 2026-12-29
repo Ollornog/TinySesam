@@ -478,6 +478,11 @@
       "sig": "(identifier, exclude_id=None) -> 'Optional[dict]'",
       "tier": "B"
     },
+    "identity_jwks": {
+      "server": "GET /auth/identity/jwks.json",
+      "sig": "() -> 'dict'",
+      "tier": "B"
+    },
     "install_error_pages": {
       "server": "library: mounting TinySesam into an application's FastAPI app; the server mounts itself",
       "sig": "(app)",
@@ -1532,6 +1537,18 @@
       "field": "str = 'warn'",
       "tier": "A"
     },
+    "identity_key_file": {
+      "field": "str = ''",
+      "tier": "B"
+    },
+    "identity_token_enabled": {
+      "field": "bool = False",
+      "tier": "B"
+    },
+    "identity_token_ttl_sec": {
+      "field": "int = 60",
+      "tier": "B"
+    },
     "idp_group_labels": {
       "field": "dict = {}",
       "tier": "B"
@@ -2582,6 +2599,9 @@
     "header:X-TinySesam-Gate-Token": {
       "tier": "A"
     },
+    "header:X-TinySesam-Identity": {
+      "tier": "A"
+    },
     "header:X-TinySesam-Location": {
       "tier": "A"
     },
@@ -2907,6 +2927,10 @@
         "query:host"
       ],
       "tier": "A"
+    },
+    "GET /auth/identity/jwks.json": {
+      "keys": [],
+      "tier": "B"
     },
     "GET /auth/invite/{token}": {
       "keys": [],

@@ -10,11 +10,14 @@ for any account, and there was no way to change it without losing every TOTP enr
 | `gate`         | signature of the gate tokens (Ed25519)       | 32-byte seed, random        | `TINYSESAM_GATE_KEY`, `gate_key_file`, else the table `key_material` |
 | `oauth-pepper` | HMAC of the stored token digests (T-72)      | at least 32 random bytes    | `TINYSESAM_OAUTH_PEPPER`, `oauth_pepper_file`, else `key_material` |
 | `approval`     | signature of the approval confirmations (Ed25519) | 32-byte seed, random   | `TINYSESAM_APPROVAL_KEY`, `approval_key_file`, else `key_material` |
+| `identity`     | signature of the identity tokens (Ed25519, ADR-21) | 32-byte seed, random  | `TINYSESAM_IDENTITY_KEY`, `identity_key_file`, else `key_material` |
 
 The approval key signs only the one-time confirmations an application picks up after a person confirmed one of its
 actions (`tinysesam.approval_token`). It is never the gate key: the proxy checks gate tokens by the key alone (it
 cannot check `typ`), so a confirmation signed with the gate key could pass as a gate token, and a gate token as a
-confirmation at an application with a weak check (RFC 8725 §3.11/§3.12).
+confirmation at an application with a weak check (RFC 8725 §3.11/§3.12). The identity key (ADR-21) is kept apart
+for the same reason: an identity token is minted for an API key too, and signed with the gate key it would pass the
+proxy's gate check as a cookie — a second credential beside the key.
 
 The gate key and the pepper are their OWN random material, never derived from the vault key: reading the
 vault key alone (a leaked environment, a key backup) no longer mints gate tokens. Without an own source they are
@@ -56,9 +59,10 @@ VAULT = "vault"
 GATE = "gate"
 PEPPER = "oauth-pepper"
 APPROVAL = "approval"
-PURPOSES = (VAULT, GATE, PEPPER, APPROVAL)
+IDENTITY = "identity"
+PURPOSES = (VAULT, GATE, PEPPER, APPROVAL, IDENTITY)
 #: The purposes whose key is an Ed25519 seed (sign, publish the public half as a JWKS).
-SIGNING = (GATE, APPROVAL)
+SIGNING = (GATE, APPROVAL, IDENTITY)
 
 #: Environment variable with the active key per purpose; `<name>_PREVIOUS` holds older ones.
 ENV = {
@@ -66,6 +70,7 @@ ENV = {
     GATE: "TINYSESAM_GATE_KEY",
     PEPPER: "TINYSESAM_OAUTH_PEPPER",
     APPROVAL: "TINYSESAM_APPROVAL_KEY",
+    IDENTITY: "TINYSESAM_IDENTITY_KEY",
 }
 #: The configuration field with the keyring file per purpose.
 FILE_FIELD = {
@@ -73,6 +78,7 @@ FILE_FIELD = {
     GATE: "gate_key_file",
     PEPPER: "oauth_pepper_file",
     APPROVAL: "approval_key_file",
+    IDENTITY: "identity_key_file",
 }
 
 #: How long a previous gate key stays published after it stopped signing: the longest a gate token can live
@@ -83,7 +89,10 @@ GATE_OVERLAP_SEC = 3600
 #: nothing signed with a retired key is valid after this.
 APPROVAL_OVERLAP_SEC = 600
 #: The overlap per signing purpose.
-OVERLAP_SEC = {GATE: GATE_OVERLAP_SEC, APPROVAL: APPROVAL_OVERLAP_SEC}
+#: The same for the identity key (ADR-21): an identity token lives at most 300 s (`gate.IDENTITY_TTL_MAX`), a checking
+#: client allows at most 60 s of leeway (spec §4.4); with a margin, nothing signed with a retired key is valid after this.
+IDENTITY_OVERLAP_SEC = 600
+OVERLAP_SEC = {GATE: GATE_OVERLAP_SEC, APPROVAL: APPROVAL_OVERLAP_SEC, IDENTITY: IDENTITY_OVERLAP_SEC}
 
 log = logging.getLogger("tinysesam")
 

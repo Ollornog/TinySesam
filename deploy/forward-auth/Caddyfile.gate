@@ -65,6 +65,8 @@ app.example.com {
 	request_header -Remote-Tenant
 	# Nor a gate token in a header (T-84): only this proxy sets X-TinySesam-Gate-Token, for a host in token mode.
 	request_header -X-TinySesam-Gate-Token
+	# Nor an identity token (ADR-21): only TinySesam's answer of /auth/forward sets X-TinySesam-Identity.
+	request_header -X-TinySesam-Identity
 	# Nor a target the browser made up (F1): an X-Original-URL/-URI of its own reached the application, which
 	# builds addresses or decides from it (measured in tests/test_gate_caddy.py).
 	request_header -X-Original-URL
@@ -131,6 +133,7 @@ app.example.com {
 			header_up -Remote-Kind
 			header_up -Remote-Permissions
 			header_up -Remote-Tenant
+			header_up -X-TinySesam-Identity
 			header_up Cookie "(^|;)\s*(__Host-|__Secure-)?tinysesam_[^=;]*=[^;]*" ""
 			header_up Cookie "^[;\s]+" ""
 		}
@@ -245,6 +248,10 @@ app.example.com {
 					request_header @ts_kind Remote-Kind {rp.header.Remote-Kind}
 					request_header @ts_perms Remote-Permissions {rp.header.Remote-Permissions}
 					request_header @ts_tenant Remote-Tenant {rp.header.Remote-Tenant}
+					# The identity token (ADR-21): a signed copy of these headers for an application in signed header mode
+					# (spec/gate-client.md §4a). TinySesam sends it only with identity_token_enabled; harmless for any other.
+					@ts_identity not vars {rp.header.X-Tinysesam-Identity} ""
+					request_header @ts_identity X-TinySesam-Identity {rp.header.X-Tinysesam-Identity}
 					# token mode (T-84): the FRESH token — the request carries the expired one or none. Both lines.
 					# @ts_token not vars {rp.header.X-Tinysesam-Gate-Token} ""
 					# request_header @ts_token X-TinySesam-Gate-Token {rp.header.X-Tinysesam-Gate-Token}
