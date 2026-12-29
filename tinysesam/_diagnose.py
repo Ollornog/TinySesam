@@ -225,6 +225,8 @@ FIELDS: dict[str, Any] = {
     "remember_me_enabled": SHOW,
     "session_idle_minutes": SHOW,
     "session_idle_minutes_remember": SHOW,
+    "session_ttl_sliding": SHOW,
+    "session_max_days": SHOW,
     "session_rotation_grace_sec": SHOW,
     "cookie_secure": SHOW,
     "cookie_samesite": _one_of("lax", "strict", "none"),

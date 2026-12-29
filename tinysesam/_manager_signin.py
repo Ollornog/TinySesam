@@ -30,7 +30,8 @@ from .manager import (
 def _ttl(self, remember: bool = True) -> int:
     """Server session lifetime. remember=False → short transient TTL (session cookie)."""
     hours = self.cfg.session_ttl_hours if remember else self.cfg.session_ttl_transient_hours
-    return hours * 3600
+    cap = int(self.cfg.session_max_days or 0) * 86400 if self.cfg.session_ttl_sliding else 0
+    return min(hours * 3600, cap) if cap else hours * 3600
 
 
 def start_session(self, user_id, method, ip=None, ua=None, remember: bool = True) -> tuple[str, bool]:

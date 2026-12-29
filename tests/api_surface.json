@@ -2068,12 +2068,20 @@
       "field": "int = 0",
       "tier": "A"
     },
+    "session_max_days": {
+      "field": "int = 0",
+      "tier": "A"
+    },
     "session_rotation_grace_sec": {
       "field": "int = 10",
       "tier": "A"
     },
     "session_ttl_hours": {
       "field": "int = 168",
+      "tier": "A"
+    },
+    "session_ttl_sliding": {
+      "field": "bool = False",
       "tier": "A"
     },
     "session_ttl_transient_hours": {
