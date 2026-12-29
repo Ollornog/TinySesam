@@ -171,7 +171,20 @@ def get_session_by_handle(self, handle) -> Optional[sqlite3.Row]:
         self.delete_session_by_handle(h)
         return None
     if now - int(last) >= self.IDLE_STEP_SEC:
-        self._exec("UPDATE session SET last_seen=? WHERE token_hash=?", (now, r["token_hash"]))
+        # Sliding lifetime (T-268): a visit pushes the expiry to a full lifetime from now, never past the cap and
+        # never back. Only a full session: a half one would otherwise outlive its sign-in, and a superseded token
+        # (A-6) its grace period.
+        ttl = self.slide_sec[1 if r["remember"] else 0]
+        if ttl and r["mfa_ok"] and r["successor"] is None:
+            until = now + ttl
+            if self.slide_cap_sec:
+                until = min(until, int(r["created_at"]) + self.slide_cap_sec)
+            self._exec(
+                "UPDATE session SET last_seen=?, expires_at=MAX(expires_at, ?) WHERE token_hash=?",
+                (now, until, r["token_hash"]),
+            )
+        else:
+            self._exec("UPDATE session SET last_seen=? WHERE token_hash=?", (now, r["token_hash"]))
     return r
 
 

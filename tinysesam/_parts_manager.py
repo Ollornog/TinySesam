@@ -57,6 +57,7 @@ PART_METHODS = {
         "verify_api_key",
     ),
     "cookies": (
+        "_cookie_max_age",
         "_cookie_name",
         "_csrf_dispensable",
         "_csrf_in_response",

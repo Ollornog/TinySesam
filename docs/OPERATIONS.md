@@ -157,12 +157,24 @@ What ends a session **by itself**: inactivity (`session_idle_minutes`, default 8
 session where "Stay signed in" was not **explicitly** ticked, also a permanent one from OIDC or a
 sign-in link; `session_idle_minutes_remember`, default off), a no from the identity provider
 during the re-check (4a, OIDC) and its expiry (`session_ttl_hours`, default 7 days with
-"Stay signed in", otherwise `session_ttl_transient_hours`), the account's own password change (all
+"Stay signed in", otherwise `session_ttl_transient_hours`; counted from the sign-in, or with
+`session_ttl_sliding` from the last visit, see below), the account's own password change (all
 other sessions — via `POST /auth/password` as well as via an own page with `change_password`;
 only from a session, an API key does not change a password), a password reset by link (all), an
 admin reset of the password, the disabling of the account. A session whose account is disabled opens
 nothing any more, even if it has not yet expired — and no sign-in method creates a new one for a
 disabled account (H-18).
+
+**Sliding lifetime** (`session_ttl_sliding`, default off, T-268): the lifetime counts from the last visit instead
+of from the sign-in. Every request with the session renews it to a full lifetime from now — TinySesam's pages and API
+as well as every check of an application behind the gate, whether through the gateway's own cookie or an app host's
+connection (T-26); at most one write a minute. With `session_ttl_hours=24*30` whoever visits at least once in 30 days
+stays signed in, and 30 days without a visit end the session (the row is deleted). A half session (a factor of the
+chain still missing) and a superseded token in its grace period never slide. `session_max_days` is the hard cap from
+the sign-in (ASVS 7.3.2), never passed by a visit; without one the persistent cookie lives 400 days (RFC 6265bis, the
+most a browser keeps) and is set anew at every sign-in and step-up, so a session in constant use ends after 400 days
+at the latest. With a cap the cookie ends with it. Without sliding `session_max_days` has no effect (the check
+warns), and a cap not longer than `session_ttl_hours` leaves nothing to slide (it warns too).
 
 A **step-up** (reauth, renewed factor) gives the session a new token (F-06). The old one stays valid
 for `session_rotation_grace_sec` (default 10) seconds, so that a request from a second tab that was
@@ -200,6 +212,7 @@ an inactivity timeout MAY apply; **AAL2** overall SHOULD be no more than 24 hour
 | `session_idle_minutes` (without "Stay signed in") | 8 h | ✅ (MAY) | ❌ deviation (SHOULD ≤ 1 h) |
 | `session_ttl_hours` (with "Stay signed in") | 7 days | ✅ | ❌ deviation (SHOULD ≤ 24 h) |
 | `session_idle_minutes_remember` (with "Stay signed in") | off | ✅ (MAY) | ❌ deviation (SHOULD ≤ 1 h) |
+| `session_ttl_sliding` · `session_max_days` | off · none | ✅ with a cap ≤ 30 days, otherwise ❌ (SHOULD ≤ 30 days overall) | ❌ deviation (SHOULD ≤ 24 h overall) |
 
 A sign-in with only a password or a PIN is AAL1 — the defaults meet it (a provider round counts with the provider's
 strength). With a second factor
@@ -216,6 +229,11 @@ deviate in three places. The reasons, in this order:
    (table above), every own password change ends the others, a reset or a block ends all, an OIDC session follows
    the provider every 15 minutes (`oidc_session_refresh_minutes`). New access and a sign-in after failed attempts
    reach the holder (`notify_new_access`, `notify_login_failures`, T-47/T-63).
+
+**Sliding lifetime** (off by default) trades the overall limit for staying signed in while the person keeps coming
+back. It rests on reason 1 below — a session alone opens no new way in — and is meant for applications where a
+signed-out person is the bigger cost; at AAL1 keep `session_max_days` at 30 or less (with a shorter
+`session_ttl_hours`, say 7 days, the session still slides within those 30).
 
 **AAL2 to the letter:** `session_ttl_hours=24`, `session_idle_minutes=60`, `session_idle_minutes_remember=60` (with
 the chain above). AAL3 additionally wants `session_ttl_hours=12`, `session_ttl_transient_hours=12`, both

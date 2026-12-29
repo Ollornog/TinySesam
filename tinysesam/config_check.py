@@ -1249,6 +1249,8 @@ NUMBER_LIMITS = {
     "oidc_apikey_confirm_days": (0, 3660),
     "session_idle_minutes": (0, 365 * 24 * 60),
     "session_idle_minutes_remember": (0, 365 * 24 * 60),
+    # T-268: 0 = no cap; more than the 400 days a browser keeps a cookie would never apply.
+    "session_max_days": (0, 400),
     # -1 = unlimited (behaviour up to 0.20.x), 0 = only explicitly. Below that no value is meant;
     # ten years is the utmost that is still a deadline.
     "federation_name_binding_days": (-1, 3660),
@@ -1757,6 +1759,25 @@ def _combinations(config, error: list, warnings: list) -> None:
                 "session_ttl_transient_hours={short} is longer than session_ttl_hours={long}: "
                 'without "Stay signed in" one would stay signed in longer than with it.',
                 short=short,
+                long=lang,
+            )
+        )
+    cap = _integer(config, "session_max_days", None)
+    if cap and not _an(config, "session_ttl_sliding"):
+        warnings.append(
+            _t(
+                config,
+                "session_max_days={cap} without session_ttl_sliding=True has no effect — session_ttl_hours is the cap.",
+                cap=cap,
+            )
+        )
+    elif cap and lang is not None and _an(config, "session_ttl_sliding") and cap * 24 <= lang:
+        warnings.append(
+            _t(
+                config,
+                "session_max_days={cap} is not longer than session_ttl_hours={long}: the session cannot slide, "
+                "the cap ends it first.",
+                cap=cap,
                 long=lang,
             )
         )

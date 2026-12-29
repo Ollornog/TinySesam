@@ -338,6 +338,16 @@ _DE: dict[str, str] = {
         "session_ttl_transient_hours={short} ist länger als session_ttl_hours={long}: Ohne "
         '„Angemeldet bleiben" bliebe man länger angemeldet als mit.'
     ),
+    ("session_max_days={cap} without session_ttl_sliding=True has no effect — session_ttl_hours is the cap."): (
+        "session_max_days={cap} ohne session_ttl_sliding=True ist wirkungslos — die Grenze ist session_ttl_hours."
+    ),
+    (
+        "session_max_days={cap} is not longer than session_ttl_hours={long}: the session cannot slide, "
+        "the cap ends it first."
+    ): (
+        "session_max_days={cap} ist nicht länger als session_ttl_hours={long}: Die Sitzung kann nicht gleiten, "
+        "die Obergrenze beendet sie vorher."
+    ),
     ("signup_invite_only=True without allow_signup=True has no effect — registration is off anyway."): (
         "signup_invite_only=True ohne allow_signup=True ist wirkungslos — die Registrierung ist ohnehin aus."
     ),

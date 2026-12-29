@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from fastapi import Request
 from starlette.responses import Response
 from typing import Optional
+from . import manager as _manager
 from .manager import (
     _CSRF_FORM,
     _CSRF_SCOPE,
@@ -349,6 +350,26 @@ def _delete_flow_cookie(self, response, base: str, samesite: Optional[str] = Non
     )
 
 
+#: The longest a browser keeps a cookie (RFC 6265bis §5.5: Max-Age and Expires are capped at 400 days).
+_COOKIE_MAX_SEC = 400 * 86400
+
+
+def _cookie_max_age(self, token=None, session=None) -> int:
+    """Max-Age of the persistent session cookie and of an app host's connection cookie.
+
+    Fixed lifetime: the lifetime. Sliding (T-268): the server decides when the session ends, so the cookie lives to
+    the hard cap from the sign-in (`session_max_days`), without one as long as browsers allow."""
+    if not self.cfg.session_ttl_sliding:
+        return self._ttl(True)
+    cap = int(self.cfg.session_max_days or 0) * 86400
+    if not cap:
+        return _COOKIE_MAX_SEC
+    s = session if session is not None else self.store.get_session(token)
+    now = _manager._now()
+    born = int(s["created_at"]) if s is not None else now
+    return max(60, min(_COOKIE_MAX_SEC, born + cap - now))
+
+
 def set_cookie(self, response, token, remember: Optional[bool] = None):
     """Set the session cookie. remember=True → persistent cookie (max_age = long TTL);
     remember=False → pure session cookie (max_age=None, ends when the browser closes).
@@ -377,7 +398,7 @@ def set_cookie(self, response, token, remember: Optional[bool] = None):
     if self.cfg.cookie_domain:
         kw["domain"] = self.cfg.cookie_domain
     if remember:
-        kw["max_age"] = self._ttl(True)  # type: ignore[assignment]  # kw carries mixed types
+        kw["max_age"] = self._cookie_max_age(token)  # type: ignore[assignment]  # kw carries mixed types
     response.set_cookie(self.session_cookie_name, token, **kw)
     # A sign-in rotates the CSRF token (OWASP: "changes with each login"). Centrally here,
     # not per route: every sign-in sets this cookie, and every full session is noted

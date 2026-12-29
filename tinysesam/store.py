@@ -1157,6 +1157,10 @@ class Store(metaclass=_StoreParts):
     #: Inactivity limits in seconds (without / with "stay signed in"), 0 = off. Set by the
     #: manager from the configuration (F-05); the store alone knows none.
     idle_sec = (0, 0)
+    #: Sliding lifetime in seconds (without / with "stay signed in"), 0 = fixed lifetime, and its hard cap from the
+    #: sign-in, 0 = none (T-268). Set by the manager like `idle_sec`.
+    slide_sec = (0, 0)
+    slide_cap_sec = 0
     #: How often `zuletzt` is written at most: writing on every request would mean that every
     #: forward-auth call locks the file. A minute of fuzziness is nothing for limits of hours.
     IDLE_STEP_SEC = 60

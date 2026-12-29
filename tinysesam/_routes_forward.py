@@ -692,7 +692,10 @@ def add_routes(r, auth, cfg, *, _account_json, _provider_logout_url, _topbar_jso
             if u:
                 auth.audit("gate_link", u["username"], auth.client_ip(request), f"host={host}")
             resp = RedirectResponse(f.get("rd") or "/", 303)
-            remaining_time = max(60, int(s["expires_at"]) - int(__import__("time").time()))
+            if auth.cfg.session_ttl_sliding:  # the session slides with every visit (T-268): the server decides
+                remaining_time = auth._cookie_max_age(session=s)
+            else:
+                remaining_time = max(60, int(s["expires_at"]) - int(__import__("time").time()))
             auth._gate_set_cookie(resp, auth._GATE_LINK_COOKIE, connection, remaining_time)
             auth._gate_set_cookie(resp, auth._GATE_LINKFLOW_COOKIE, "", 0)
             return resp

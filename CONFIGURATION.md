@@ -275,6 +275,8 @@ individual ones can be overridden via `**overrides`.
 | `remember_me_enabled` | `bool` | `True` | offer the "stay signed in" checkbox (off → always persistent) |
 | `session_idle_minutes` | `int` | `8 * 60` | inactivity without "stay signed in" (minutes, 0 = off) |
 | `session_idle_minutes_remember` | `int` | `0` | inactivity WITH "stay signed in" (minutes, 0 = off) |
+| `session_ttl_sliding` | `bool` | `False` | Sliding lifetime (T-268): `session_ttl_hours` (with "stay signed in") and `session_ttl_transient_hours` count from the last visit instead of from the sign-in. Every request with the session renews it — TinySesam's pages and API as well as every check of an application behind the gate (at most one write a minute). With `session_ttl_hours=24*30`, 30 days without a visit sign the person out, and whoever comes back sooner stays in. A half session (a factor still missing) and a superseded token in its grace period never slide. |
+| `session_max_days` | `int` | `0` | Hard cap of a sliding session in days, counted from the sign-in (ASVS 7.3.2), 0 = none: the persistent cookie then lives 400 days (the most browsers keep) and is set anew at every sign-in and step-up. With a cap the cookie ends with it. Without `session_ttl_sliding` without effect — `session_ttl_hours` is the cap there. |
 | `session_rotation_grace_sec` | `int` | `10` | Grace period after rotating the token (A-6, PO decision 2026-09-25): A step-up gives the session a new token (F-06). A request that was already in flight at that moment (second tab, background loading) still carries the old one and failed once. For this many seconds the old token keeps working — without step-up freshness, and it ends with the new session. 0 = off. |
 | `cookie_secure` | `bool` | `True` | send over HTTPS only |
 | `cookie_samesite` | `str` | `"lax"` | lax\|strict\|none |
@@ -411,4 +413,4 @@ individual ones can be overridden via `**overrides`.
 
 ---
 
-245 fields, generated from `tinysesam/config.py`.
+247 fields, generated from `tinysesam/config.py`.

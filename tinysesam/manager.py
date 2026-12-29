@@ -438,6 +438,13 @@ class TinySesam(metaclass=_BuildingBlocks):
             max(0, int(config.session_idle_minutes or 0)) * 60,
             max(0, int(config.session_idle_minutes_remember or 0)) * 60,
         )
+        sliding = bool(config.session_ttl_sliding)
+        self.store.slide_sec = (
+            (int(config.session_ttl_transient_hours) * 3600, int(config.session_ttl_hours) * 3600)
+            if sliding
+            else (0, 0)
+        )
+        self.store.slide_cap_sec = max(0, int(config.session_max_days or 0)) * 86400 if sliding else 0
         # Secrets at rest only encrypted (H-14/H-15, mandatory). The vault keyring comes from the environment, the
         # configuration or next to the database; a wrong one aborts startup (`extract_secrets`, BEFORE anything else
         # reads or writes an encrypted value).
