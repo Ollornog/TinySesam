@@ -7,7 +7,7 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 Nothing breaks: every addition is off by default, and an application in header or token mode sees no change. Who needs
 the release: an application behind the gate that serves API keys, OAuth tokens or app passwords and does not want to
 trust `Remote-*` by network address alone — it switches on the identity token and checks it with the Go client's
-`SignedHeaderMode`.
+`SignedHeaderMode`; and an application that checks at start which roles carry its permissions.
 
 ### Added
 - **A signed identity for every request let through: the identity token** (T-269, ADR-21; found by an application's
@@ -30,6 +30,13 @@ trust `Remote-*` by network address alone — it switches on the identity token 
   Tenants are checked as in the other modes. Vectors `spec/vectors/identity.json` (format 1) from TinySesam's own
   `/auth/forward` (`scripts/_identity_vectors.py`); the Python, Rust, JS/TS and PHP clients list them as not
   implemented yet (T-270). In token mode `JWKSURL` refuses the identity key set.
+- **An application reads which role carries which of its permissions** (T-271): `GET /auth/api/apps/{id}/permissions`
+  with the automation key of the application's own service account (scope `permissions:read`, the same as for an
+  account's permissions) returns the effective mapping as the checks evaluate it — the current permissions, each role
+  holding at least one with its names (a role that left the configuration is left out), `admin_implies_permissions`
+  and what administrators get. Read-only, never another application's mapping, at most 30 reads per minute and
+  application. Library: `TinySesam.permission_map(app)` (tier B); Go: `FetchPermissionMap`, `PermissionMap.Of`,
+  `PermissionMap.RolesWith`, `PermissionMapError`. Spec §3.4 names it as an optional client addition.
 - **Proxy templates pass the identity token on** and strip one sent by the client on every path, share paths
   included (Caddy, Caddy with the gate, nginx, nginx by path, Traefik, the quickstart and home-network Caddyfiles).
 

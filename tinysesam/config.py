@@ -727,7 +727,8 @@ class TinySesamConfig:
     # `ts_perms` of the gate token and the header `Remote-Permissions` — and `account.json` names them; a host of
     # `forward_apps` without its own `name` takes the application's. `permission_scopes` lets the service account's
     # automation key register the manifest (`"permissions:register"`, `PUT /auth/api/apps/{id}/permissions`) and read
-    # an account's permissions for the application (`"permissions:read"`, `GET /auth/api/users/{id}/permissions?app=`).
+    # an account's permissions for the application and the effective mapping role → permissions (`"permissions:read"`,
+    # `GET /auth/api/users/{id}/permissions?app=`, `GET /auth/api/apps/{id}/permissions`, T-271).
     # `layout` (T-103, `"top"` | `"side"`) is the shell layout on the application's `hosts` — the `frame` part of
     # `/.tinysesam/topbar.json`, read by the shell component `<ts-shell>` without a `layout` attribute, and the layout
     # of TinySesam's own pages in the application's frame; without it `shell_layout` holds. It needs `hosts`.

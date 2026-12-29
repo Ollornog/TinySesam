@@ -268,6 +268,13 @@ assert auth.permissions_of(auth.get_user(ed["id"]), app="docs") == ["docs.delete
   meldet ihr Manifest mit `PUT /auth/api/apps/{id}/permissions` an (`permissions:register`; es vergibt nichts) und liest
   die Berechtigungen eines Kontos mit `GET /auth/api/users/{id}/permissions?app={id}` (`permissions:read`), mit einem
   Automations-Key, direkt bei TinySesam.
+- **Welche Rolle was trägt** (T-271): `GET /auth/api/apps/{id}/permissions` (`permissions:read`, der eigene Key der
+  Anwendung — nie die Zuordnung einer anderen Anwendung) liefert die wirksame Zuordnung, wie die Prüfungen sie
+  auswerten: `{"app", "permissions", "roles": {Rolle: [Namen]}, "admin_implies_permissions", "administrators"}` — eine
+  fehlende Rolle hält keine, eine aus der Konfiguration entfernte Rolle fehlt, `administrators` ist, was das Admin-Flag
+  allein gibt. Nur lesend, höchstens 30 Abrufe je Minute und Anwendung. Eine Anwendung prüft beim Start zum Beispiel,
+  dass keine Rolle, der sie vertraut, eine Berechtigung trägt, die sie Administratoren vorbehält (Go:
+  `FetchPermissionMap`, `PermissionMap.RolesWith`). In der Bibliothek: `TinySesam.permission_map(app)`.
 - **Eine vollständige Anwendung:** Beispiel Ex2,
   [`examples/ex2/app.py`](https://github.com/Ollornog/TinySesam/blob/main/examples/ex2/app.py) — `docs.read` und
   `docs.delete`, die Rollen lokal im Panel vergeben, der Löschknopf nur mit der Berechtigung (und die Route fragt noch
@@ -3725,7 +3732,7 @@ Bausteine für Seiten, die du selbst baust — Signaturen und Beschreibungen in
   `admin_claim_token`, `audit`, `FEDERATED_SOURCES`, `NAME_BINDING_REFUSALS`; der [Rollenkatalog](#rollenkatalog):
   `create_role`, `delete_role`, `known_roles`, `role_catalog`, `role_usage`, `RoleError`;
   [Berechtigungen](#berechtigungen-die-anwendung-meldet-an-der-betreiber-vergibt): `grant_permission`,
-  `revoke_permission`, `delete_permission`, `app_permissions`, `PERMISSIONS_VALUE_MAX`.
+  `revoke_permission`, `delete_permission`, `app_permissions`, `permission_map`, `PERMISSIONS_VALUE_MAX`.
 - **Vollständig headless Bibliothek** ([eigene Seiten für Registrierung, Zurücksetzen und Einrichtung](#eigene-seiten-für-registrierung-zurücksetzen-und-einrichtung-ganz-headless)):
   `register`, `request_password_reset`, `reset_password`, `magic_link_request`, `qr_start`, `totp_start`,
   `totp_confirm_setup`, `setup_status`; die eigenen Seiten `totp_path` und `reset_path`.

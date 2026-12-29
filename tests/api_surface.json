@@ -608,6 +608,11 @@
       "sig": "(request) -> 'Optional[dict]'",
       "tier": "B"
     },
+    "permission_map": {
+      "server": "library: the permission layer of the library; the server reads it for an application with permission_scopes at GET /auth/api/apps/{app_id}/permissions (T-271)",
+      "sig": "(app: 'str') -> 'dict'",
+      "tier": "B"
+    },
     "permissions_of": {
       "server": "library: the permission layer of the library (T-100); the server's routes come with T-101",
       "sig": "(user, *, app: 'str') -> 'list'",

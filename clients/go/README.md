@@ -160,6 +160,12 @@ gate, err := tinysesam.New(tinysesam.Config{
   `permissions:register`; it grants nothing); `RegisterRequest` checks a manifest without sending it (`ErrManifest`),
   a refusal by TinySesam is a `*RegistrationError`. `ParseAccount` normalizes `Permissions` (`App`, `Names`). Example
   Ex1 (`examples/ex1`) registers at start and guards its routes by permission.
+- **Which role carries what** (spec §3.4, T-271): `FetchPermissionMap(ctx, client, "https://auth.example.com", "docs",
+  apiKey)` reads the effective mapping (`GET /auth/api/apps/docs/permissions`, scope `permissions:read`, the
+  application's own key) as a `*PermissionMap` — `Permissions`, `Roles` (role → names; `Of(role)`),
+  `AdminImpliesPermissions`, `Administrators`. `m.RolesWith(trusted, "docs.admin")` names the trusted roles that carry
+  one of the given permissions — a check at start, for example to refuse to run while a role on the allowlist holds an
+  administrator's permission. A refusal or an answer for another application is a `*PermissionMapError`.
 - **Tenants** (spec §3.5): `Config{..., Tenants: map[string]string{"acme.example.com": "acme"}}` checks that
   `Remote-Tenant` / `ts_tenant` is the tenant of `r.Host` and fills `Identity.Tenant`; a missing one, another tenant's
   or a host outside the map is `ClassTenant` (`ErrTenant`). Without the map both are ignored. `Verify` knows no host —

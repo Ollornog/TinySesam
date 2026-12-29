@@ -291,6 +291,86 @@ ok(
     "throttled per application"
 )
 
+
+# T-271: the effective mapping role → permissions of the key's OWN application — read-only, never another's.
+def mapping(app_id, key=bot_key):
+    return api.get(f"/auth/api/apps/{app_id}/permissions", headers={"X-Api-Key": key} if key else {})
+
+
+r = mapping("docs")
+want_roles = {r: sorted(n) for r, n in auth.store.role_permissions("docs").items()}
+assert r.status_code == 200 and r.headers["cache-control"] == "no-store", (r.status_code, r.text)
+m = r.json()
+assert m["app"] == "docs" and m["permissions"] == ["docs.delete", "docs.read", "docs.share"], m
+assert m["roles"] == want_roles and "wiki-editor" not in m["roles"], ("another application's role", m)
+assert all(set(names) <= set(m["permissions"]) for names in m["roles"].values()), m
+assert m["admin_implies_permissions"] is False and m["administrators"] == [], m
+# It agrees with what an account of each role alone gets (permissions_of), the role levels included: a level stores
+# plain roles, so each listed role is what its holders carry.
+for role in auth.cfg.available_roles:
+    solo = int(auth.create_user(f"solo-{role}", password=PW, roles=[role]))
+    assert m["roles"].get(role, []) == auth.permissions_of(auth.get_user(solo), app="docs"), role
+assert mapping("wiki", key=wiki_key).json()["roles"] == {"wiki-editor": ["wiki.edit"]}
+# A stale, still active row of a role this installation does not know (B-19: it grants nothing) is not listed.
+auth.store._exec(
+    "INSERT INTO role_permission (role, app, name, active, granted_at) VALUES (?, ?, ?, 1, ?)",
+    ("gone-role", "docs", "docs.delete", int(time.time())),
+)
+try:
+    assert "gone-role" not in mapping("docs").json()["roles"], "a role that grants nothing is listed"
+finally:
+    auth.store._exec("DELETE FROM role_permission WHERE role = ?", ("gone-role",))
+# Read-only: the route changes nothing, and no other method reaches it.
+before = auth.store.role_permissions("docs")
+assert api.post("/auth/api/apps/docs/permissions", headers={"X-Api-Key": bot_key}).status_code == 405
+assert auth.store.role_permissions("docs") == before
+# The negatives: no key, a wrong key, another application's mapping, a person's key, a key without the scope.
+assert mapping("docs", key=None).status_code == 401
+assert mapping("docs", key="tsk_nonsense").status_code == 401
+r = mapping("wiki")
+assert r.status_code == 403 and r.json()["error"] == "not_this_app" and "roles" not in r.json(), r.text
+assert mapping("docs", key=wiki_key).json()["error"] == "not_this_app", "the wiki's key reads the docs mapping"
+assert mapping("nosuch").json()["error"] == "not_this_app"
+assert mapping("docs", key=human_key).json()["error"] == "not_this_app", "a person's own key is no application"
+register_only, register_only_app = build(
+    apps={
+        "docs": {
+            "name": "Documents",
+            "account": "svc-docs",
+            "hosts": [DOCS],
+            "permissions": MANIFEST,
+            "permission_scopes": ["permissions:register"],
+        }
+    }
+)
+ro_key = register_only.create_api_key(register_only.create_service("svc-docs"), name="app")["key"]
+r = TestClient(register_only_app, base_url="http://testserver").get(
+    "/auth/api/apps/docs/permissions", headers={"X-Api-Key": ro_key}
+)
+assert r.status_code == 403 and r.json() == {"error": "scope_missing", "error_description": "permissions:read"}, r.text
+saved = _permissions_api.MAP_READS_PER_MINUTE
+_permissions_api.MAP_READS_PER_MINUTE = 0
+try:
+    r = mapping("docs")
+    assert r.status_code == 429 and r.headers["retry-after"] == "60", r.status_code
+finally:
+    _permissions_api.MAP_READS_PER_MINUTE = saved
+# An administrator: what the flag alone gives, as permissions_of says.
+auth.cfg.admin_implies_permissions = True
+try:
+    m = mapping("docs").json()
+    assert m["admin_implies_permissions"] is True and m["administrators"] == m["permissions"], m
+    boss = int(auth.create_user("boss-t271", password=PW))
+    auth.store.set_admin(boss, True)
+    assert auth.permissions_of(auth.get_user(boss), app="docs") == m["administrators"]
+finally:
+    auth.cfg.admin_implies_permissions = False
+ok(
+    "(d) GET /auth/api/apps/{id}/permissions: the effective mapping role → permissions of the key's own application "
+    "(as permissions_of evaluates it, administrators included), read-only; refused without a key, with another "
+    "application's or a person's key and without permissions:read; throttled per application (T-271)"
+)
+
 bare, bare_app = build(apps={"docs": {"name": "Documents", "hosts": [DOCS], "permissions": MANIFEST}})
 bare_api = TestClient(bare_app, base_url="http://testserver")
 assert bare_api.put("/auth/api/apps/docs/permissions", json=MANIFEST, headers={"X-Api-Key": bot_key}).status_code in (
@@ -303,4 +383,5 @@ assert (
     ).status_code
     == 404
 )
+assert bare_api.get("/auth/api/apps/docs/permissions", headers={"X-Api-Key": bot_key}).status_code in (404, 405)
 ok("(d) the permission API is served only when an application has permission_scopes")

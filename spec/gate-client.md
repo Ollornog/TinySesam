@@ -205,6 +205,13 @@ never "unknown": TinySesam sends nothing for a host of no application and for an
   above, and a name twice. Registering grants nothing; TinySesam answers `added`, `updated`, `returned` and
   `orphaned` (lists of names) and checks labels and descriptions itself. `vectors/permissions.json` (`register`)
   fixes the request and the refusals.
+- **The mapping** (optional for a client, addition within version 2, T-271): `GET <base_url>/auth/api/apps/<app>/permissions`
+  with the same key (scope `permissions:read`) returns `{"app", "permissions", "roles", "admin_implies_permissions",
+  "administrators"}` — the application's current permissions, each role that holds at least one with its names (a
+  role absent holds none), and what the admin flag alone gives. TinySesam answers only for the key's own application.
+  A client that offers it applies the base URL and application id rules of registering, and refuses an answer whose
+  `app` is not the one asked for. It is for a check at start (does a role the application trusts carry a permission it
+  reserves for administrators?), never a substitute for §3.4's per-request set.
 
 ### 3.5 Tenant
 

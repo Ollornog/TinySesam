@@ -90,6 +90,28 @@ def permissions_of(self, user, *, app: str) -> list:
     return self.store.effective_permissions(roles, app)
 
 
+def permission_map(self, app: str) -> dict:
+    """The effective mapping role → permissions of `app`, as `permissions_of` evaluates it (T-271): `permissions` (every
+    current name), `roles` (each role of this installation that holds at least one — assigned, active, not orphaned —
+    with its sorted names; a role absent holds none), `admin_implies_permissions` and `administrators` (what the admin
+    flag alone gives: every current permission with `admin_implies_permissions`, else none). A role that left the
+    configuration and the catalog is left out, as it grants nothing (B-19). Role levels need no expansion: a level
+    stores plain roles, and each is listed. Read-only; for an application that checks at start whether the roles it
+    trusts carry permissions it reserves for administrators."""
+    app = _permission_app(self, app)
+    known = self._known_roles()
+    held = self.store.role_permissions(app)
+    current = self.store.current_permissions(app)
+    implied = bool(self.cfg.admin_implies_permissions)
+    return {
+        "app": app,
+        "permissions": current,
+        "roles": {role: sorted(names) for role, names in sorted(held.items()) if role in known and names},
+        "admin_implies_permissions": implied,
+        "administrators": list(current) if implied else [],
+    }
+
+
 def has_permission(self, user, permission: str, *, app: str) -> bool:
     """Does this account hold `permission` of the application `app`? Only assigned, current permissions of THAT
     application count (see `permissions_of`); an unknown or orphaned permission is no."""
