@@ -775,7 +775,12 @@ for f in sys.argv[1:]:
     # 6. Rust: cargo fmt --check in the workspaces of the changed files (sources only, works for every target).
     if [[ ${#rs[@]} -gt 0 ]]; then
         stufe "Rust (${#rs[@]} file(s))"
-        if command -v cargo >/dev/null 2>&1; then
+        # kit 0.101.3: `command -v` is not enough — rustup puts a `cargo` shim on the PATH (GitHub runners, fresh hosts)
+        # that fails with "no default toolchain" (or lacks rustfmt). Ask for the real thing: `cargo fmt --version` runs
+        # only with a toolchain AND rustfmt. Otherwise the stage is shown as NOT checked, like a missing go — never green.
+        if command -v cargo >/dev/null 2>&1 && ! cargo fmt --version >/dev/null 2>&1; then
+            hinweis "cargo is on the PATH but not usable (no default toolchain or no rustfmt) — cargo fmt NOT checked, $NACHHER"
+        elif command -v cargo >/dev/null 2>&1; then
             declare -A ws=()
             for f in "${rs[@]}"; do
                 d="$(naechster_mit "$f" Cargo.lock)" || d="$(naechster_mit "$f" Cargo.toml)" || continue

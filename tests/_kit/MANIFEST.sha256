@@ -1,7 +1,7 @@
 # Von `repokit sync` erzeugt. Ein Stolperdraht gegen Vergessen,
 # kein Schloss gegen Absicht: wer die Dateien ändert, kann auch
 # dieses Manifest neu schreiben. Er tut es dann wenigstens sichtbar.
-70ee4beb5323ee7c75bc62253cad31bb0a8bed53c249b725705dce81433e28e7  .githooks/pre-push
+7116a720f4cbdc914efba32f6b35570197abaf95646cb4bafe25e5d0de1e56af  .githooks/pre-push
 bb1ab5156303b63218ed80741deaac9b6bf559e755ef787402638d171407cd90  backlog/README-KONVENTION.md
 12e0fd9d8eabb54049e8814016f6e614b6b4ed4dc41f36c419ea2776216a35ba  scripts/_abhaengigkeiten.py
 b3ed6fe048e675c695162df199c24d439b3f1c659b152b6652c13a2ae2363b8a  scripts/_backlog.py
