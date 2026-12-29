@@ -252,8 +252,29 @@ def undecodable(target):
     return False
 
 
-assert undecodable(os.path.join(E, "undecodable.db")), "no copy with an undecodable message found (probe)"
-refused("invalid", tenants.restore_tenant, "acme", os.path.join(E, "undecodable.db"), key_file=out["key_file"])
+# Whether a damaged page still yields such a message depends on the SQLite build: 3.54.1 does, 3.55.0 (the
+# CPython standalone of uv 0.13.16) answers every damaged copy with a readable sqlite3.Error. The guard in
+# `check_backup` stays for the builds that do, so it is proven on every build by a connection that raises exactly what
+# such a page raises, and in addition by the real file where this SQLite still produces one.
+from tinysesam import _tenant_files  # noqa: E402
+
+
+class _Undecodable:
+    def execute(self, *args):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    def close(self):
+        pass
+
+
+_read_only = _tenant_files.read_only
+_tenant_files.read_only = lambda source: _Undecodable()
+try:
+    refused("invalid", tenants.restore_tenant, "acme", out["file"], key_file=out["key_file"])
+finally:
+    _tenant_files.read_only = _read_only
+if undecodable(os.path.join(E, "undecodable.db")):
+    refused("invalid", tenants.restore_tenant, "acme", os.path.join(E, "undecodable.db"), key_file=out["key_file"])
 assert opens_but_damaged(out["file"], os.path.join(E, "broken.db"))
 refused("invalid", tenants.restore_tenant, "acme", os.path.join(E, "broken.db"), key_file=out["key_file"])
 with open(os.path.join(E, "wrong.key"), "w", encoding="ascii") as fh:
