@@ -4,6 +4,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+**No breaking API change, no schema change.** A 0.38.x database opens as it is. **Who needs it:** anyone who signs
+in through an OIDC provider and wants a session to outlive a day without a visit — up to now the re-check signed such
+a session out on the first request after 25 hours, whatever `session_ttl_hours` said (B-37) — and anyone who wants
+"stay signed in" to count from the last visit instead of the sign-in (`session_ttl_sliding`, `session_max_days`,
+T-268, off by default). Upgrading changes one behaviour: after a pause of more than
+`oidc_session_max_unverified_hours`, the first request waits once for the provider's answer instead of being signed
+out. Also: the test suite passes with SQLite 3.55.0.
+
 ### Added
 
 - **Sliding session lifetime** (`session_ttl_sliding`, default off, T-268): `session_ttl_hours` and `session_ttl_transient_hours` count from the last visit instead of from the sign-in. Every request with the session renews it (TinySesam's pages and API and every check of an application behind the gate, at most one write a minute), so with a 30-day lifetime 30 days without a visit sign out. Half sessions and superseded tokens in their grace period never slide. `session_max_days` is the optional hard cap from the sign-in; without one the persistent cookie (and an app host's connection cookie) lives 400 days, the most a browser keeps. Tests in `tests/test_session_sliding.py`.
