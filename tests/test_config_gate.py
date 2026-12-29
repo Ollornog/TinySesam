@@ -238,7 +238,12 @@ ok("every key that config_check uses is in _DE, placeholders in key and value eq
 
 # Mutation, on a copy only: remove a key, rename a key, change a placeholder in the value.
 _real = config_check._DE
-_k = next(k for k in _key_name if "no protected host" in k)
+# The key removed must be the one behind the warning `_hits` produces: more than one finding says "no protected
+# host" (gate token, identity token), and picking any of them from a set made the mutation depend on the hash seed.
+_warn_en = _hits("en")[1]
+_candidates = [k for k in sorted(_key_name) if "no protected host" in k and any(k.split("{")[0] in w for w in _warn_en)]
+assert len(_candidates) == 1, _candidates
+_k = _candidates[0]
 _without = {k: v for k, v in _real.items() if k != _k}
 _renamed = {(k + " ") if k == _k else k: v for k, v in _real.items()}
 _place = {k: (v.replace("{real}", "{mutated}") if "{real}" in k else v) for k, v in _real.items()}
