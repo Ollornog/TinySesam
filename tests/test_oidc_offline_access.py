@@ -333,7 +333,7 @@ p5.sign_out_everywhere()
 later(a5, p5, 16 * 60)
 r.check(
     '"sign out everywhere" at the provider ends the session at the next re-check',
-    recheck(a5, c5) == 401 and p5.refreshes[-1] == (400, "invalid_grant"),
+    recheck(a5, c5) == 401 and p5.refreshes[-1] == (400, "invalid_grant") and "oidc_revoked" in audit_events(a5),
     str(p5.refreshes),
 )
 
@@ -373,6 +373,12 @@ r.check(
     "a provider that does not list offline_access is not asked for it (it might refuse the request)",
     q8["scope"] == "openid profile email groups",
     q8["scope"],
+)
+later(a8, p8, 61 * 60)
+r.check(
+    "… and once its session is over, its invalid_grant ends the session cleanly (a no, in the audit log)",
+    recheck(a8, c8) == 401 and p8.refreshes[-1] == (400, "invalid_grant") and "oidc_revoked" in audit_events(a8),
+    str(p8.refreshes),
 )
 p9 = Provider()
 a9, c9 = gateway(p9, oidc_session_refresh_minutes=0)
