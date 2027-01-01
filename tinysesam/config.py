@@ -997,6 +997,20 @@ class TinySesamConfig:
     #: are re-evaluated in the process. An unreachable provider signs nobody out. Needs a
     #: provider that issues refresh tokens (if necessary scope `offline_access`). 0 = off.
     oidc_session_refresh_minutes: int = 15
+    #: Ask the provider for `offline_access` (B-39), so that the refresh token of the re-check (4a) lives as long as
+    #: the provider lets it, not only as long as the person's sign-in session AT THE PROVIDER. Without the scope
+    #: providers such as Pocket ID and Keycloak bind the refresh token to their own browser session: when that
+    #: ends (Pocket ID: "session duration", one hour in older installations, fixed from the sign-in and not
+    #: renewed by use), the next exchange is answered with `invalid_grant`, and TinySesam has to read that as a
+    #: revocation — the session ended after an hour whatever `session_ttl_hours` said. Added only when the
+    #: re-check is on (`oidc_session_refresh_minutes`) and the provider lists `offline_access` in the
+    #: `scopes_supported` of its discovery document, to the scopes of every client (also `oidc_clients`); a scope
+    #: already listed is not added twice. Revocation still follows the provider: a blocked or deleted account, a
+    #: withdrawn group and "sign out everywhere" at the provider end the grant and, at the next exchange, the
+    #: session. What no longer ends it: the provider's own session running out or being signed out on one device —
+    #: TinySesam's session is the device's. Providers that show a consent screen ask once per client for the new
+    #: scope. `False` = the behaviour up to 0.40.x (gateway: `TINYSESAM_OIDC_OFFLINE_ACCESS=0`).
+    oidc_offline_access: bool = True
     #: Upper limit without a successful re-check (PO decision 2026-09-25): If 4a fails permanently
     #: because of a client error (secret renewed at the provider, client deleted) or the provider
     #: itself, nobody re-checks any more — whoever is blocked at the provider in the meantime would stay

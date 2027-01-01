@@ -792,9 +792,18 @@ side and does not change:
   are not asked about. If the provider refuses, the session ends (`oidc_revoked`), and the
   account's API keys **rest** (below); fresh groups are re-evaluated (a group
   claim that is missing entirely changes nothing). Not reachable → session stays, new attempt after one
-  minute. **Prerequisite:** The provider issues refresh tokens (with some only with scope
-  `offline_access`, then add to `oidc_scopes`). If it issues none, it stays at the earlier state: the
-  session runs until `session_ttl_hours`. **Upper limit without a yes:** If the provider has not confirmed a session
+  minute. **Prerequisite:** The provider issues refresh tokens. If it issues none, it stays at the earlier state: the
+  session runs until `session_ttl_hours`. **`offline_access`** (`oidc_offline_access`, default on, B-39): TinySesam adds
+  the scope to every client's authorization request where the provider lists it in `scopes_supported`. Without it
+  Pocket ID and Keycloak bind the refresh token to their own browser session: when that ends (Pocket ID's "session
+  duration", fixed from the sign-in), the provider revokes the grant, the next exchange is answered with
+  `invalid_grant`, and the session ends with `oidc_revoked reason=invalid_grant` in the audit log — an hour after the
+  sign-in with a one-hour provider session, whatever `session_ttl_hours` says. With the scope the grant lives as long
+  as the provider's refresh token (Pocket ID: 30 days per client, renewed with every exchange, so a session in use
+  does not run out). Revocation is unchanged: a blocked or deleted account, a withdrawn group and "sign out
+  everywhere" at the provider end offline grants too. What no longer ends the TinySesam session is the provider's own
+  session running out or being signed out on one device. A provider with a consent screen asks once per client for
+  the new scope; Keycloak needs the role `offline_access` for the account (default). **Upper limit without a yes:** If the provider has not confirmed a session
   for `oidc_session_max_unverified_hours` (default 25) — permanent client error,
   provider gone —, it ends (`oidc_unconfirmed` in the audit log). That is not a no from the
   provider: the API keys do not rest because of it. Price: if the provider is away for longer than the limit,
@@ -810,9 +819,11 @@ side and does not change:
   application takes a trip through the provider, and its session is gone). TinySesam cannot detect this up front:
   OIDC publishes no session lifetime (the ID token's `exp` is the token's, not the session's), so neither the
   configuration check nor the start warns. What to set, in this order: (1) refresh tokens — a successful refresh
-  exchange renews the client's release, so the trip does not happen (scope `offline_access` where the provider needs
-  it; with `allowed_groups` the refresh answer must carry the groups claim); (2) the provider's session lifetime at
-  least `session_ttl_hours` (PocketID: "session duration", default 60 minutes) — price: longer for every client of
+  exchange renews the client's release, so the trip does not happen (`offline_access`, which TinySesam asks for where
+  the provider lists it, above; with `allowed_groups` the refresh answer must carry the groups claim); (2) the
+  provider's session lifetime at least `session_ttl_hours` (PocketID: "session duration", 60 minutes in older
+  installations, fixed from the sign-in and not renewed by use; every first visit of an application and every trip
+  still goes through it) — price: longer for every client of
   the provider, including applications without the gate, and a stolen provider cookie lives longer; revocation is
   unaffected, the provider still decides on every trip and refresh; (3) otherwise accept the form once per period.
   `oidc_revalidate_minutes=0` is no remedy: a withdrawn group then counts only when the session ends.

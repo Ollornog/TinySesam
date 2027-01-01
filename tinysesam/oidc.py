@@ -164,6 +164,11 @@ class OIDCClient:
         self.client_id = client_id
         self.client_secret = client_secret
         self.scopes = scopes
+        #: Ask for `offline_access` where the provider offers it (B-39): a client of the registry follows the
+        #: configuration it was built from (`oidc_offline_access` and the re-check `oidc_session_refresh_minutes`, read
+        #: per request like every field), a client built alone asks when this is True. See `requested_scopes()`.
+        self.offline = False
+        self._config = None
         self._meta = None
         self._meta_when = 0.0
         self._jwks = None
@@ -325,6 +330,24 @@ class OIDCClient:
     #: well below any sensible token lifetime.
     CLOCK_TOLERANCE = 60
 
+    def requested_scopes(self) -> str:
+        """The scopes of the authorization request: the configured ones, plus `offline_access` (B-39) when this client
+        should ask for it (`offline`) and the provider lists it in `scopes_supported` — a provider that does not know
+        the scope may refuse the whole request (RFC 6749 4.1.2.1 `invalid_scope`). Without the scope Pocket ID and
+        Keycloak bind the refresh token to their own browser session, and its end reads as a revocation at the next
+        re-check."""
+        scopes = str(self.scopes or "").split()
+        # `getattr`: a client built without `__init__` (a test's stand-in) has neither.
+        cfg = getattr(self, "_config", None)
+        offline = bool(getattr(self, "offline", False))
+        if cfg is not None:
+            offline = bool(getattr(cfg, "oidc_offline_access", True)) and int(cfg.oidc_session_refresh_minutes or 0) > 0
+        if offline and "offline_access" not in scopes:
+            supported = self.meta().get("scopes_supported")
+            if isinstance(supported, list) and "offline_access" in supported:
+                scopes.append("offline_access")
+        return " ".join(scopes)
+
     def auth_url(self, redirect_uri, state, nonce, code_challenge: str = "", reauth: bool = False):
         """The address of the authorization request. With `code_challenge` (from `pkce_pair()`)
         it requires PKCE with S256; the caller must then pass the same verifier to
@@ -337,7 +360,7 @@ class OIDCClient:
             "response_type": "code",
             "client_id": self.client_id,
             "redirect_uri": redirect_uri,
-            "scope": self.scopes,
+            "scope": self.requested_scopes(),
             "state": state,
             "nonce": nonce,
         }
@@ -598,6 +621,9 @@ class OIDCClients:
             # and a key rotation would have to be noticed three times instead of once.
             c._meta, c._meta_when = default._meta, default._meta_when
             self._clients[str(host).strip().lower()] = c
+        # B-39: the re-check (4a) needs a refresh token that outlives the provider's own session.
+        for c in self._clients.values():
+            c._config = cfg
         if getattr(cfg, "oidc_outbound_guard", False):
             # T-239: a provider a tenant's administrators set — every request of every client passes the guard.
             from . import _outbound
