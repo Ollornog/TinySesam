@@ -4,6 +4,23 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.41.2] — 2027-01-01
+
+### Changed
+
+Patch release cut by the release automation after Dependabot merges:
+
+- deploy: bump the caddy-gate group (#747)
+
+## [0.41.1] — 2027-01-01
+
+### Changed
+
+Patch release cut by the release automation after Dependabot merges:
+
+- ci: bump the all group in /deploy/gateway with 2 updates (#746)
+- ci: bump the repokit-workflows group with 3 updates
+
 ## [0.41.0] — 2027-01-01
 
 No API break, no schema change. One behaviour changes for whoever signs in through an OIDC provider with the re-check
