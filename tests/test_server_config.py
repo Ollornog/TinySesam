@@ -160,6 +160,7 @@ SAMPLES = {
     "TINYSESAM_SECURITY_LOG": os.path.join(TMP, "sec.log"),
     "TINYSESAM_TRUSTED_PROXIES": "192.0.2.0/24",
     "TINYSESAM_OIDC_REVALIDATE_MINUTES": "15",
+    "TINYSESAM_OIDC_OFFLINE_ACCESS": "0",
     "TINYSESAM_GATE": "1",
     "TINYSESAM_GATE_LINK": "0",
     "TINYSESAM_LANG": "de",
@@ -185,6 +186,7 @@ for name, field_name, _ in gateway.ENVIRONMENT_FIELDS:
     assert overlay[field_name] == getattr(preset, field_name), (name, overlay[field_name], getattr(preset, field_name))
 assert preset.session_ttl_sliding is True and preset.session_max_days == 30, "the gateway slides from its variables"
 assert preset.session_ttl_hours == 720, "the gateway's lifetime comes from its variable"
+assert preset.oidc_offline_access is False, "B-39: the gateway switches offline_access off from its variable"
 assert len({f for _, f, _ in gateway.ENVIRONMENT_FIELDS}) == len(gateway.ENVIRONMENT_FIELDS), "one field per variable"
 assert set(overlay) <= set(field_names())
 with Env(

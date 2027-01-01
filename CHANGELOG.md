@@ -4,6 +4,27 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+No API break, no schema change. One behaviour changes for whoever signs in through an OIDC provider with the re-check
+on (`oidc_session_refresh_minutes`, the default): TinySesam now asks for `offline_access` where the provider lists it,
+so an OIDC session ends when the provider revokes it, not when the provider's own sign-in session runs out; a provider
+with a consent screen asks once per client for the new scope. Who needs the release: anyone behind Pocket ID or
+Keycloak whose OIDC sessions end an hour (or the provider's session duration) after the sign-in although
+`session_ttl_hours` is longer (B-39). `oidc_offline_access=False` keeps the behaviour of 0.40.x.
+
+### Fixed
+- **An OIDC session no longer ends with the provider's own session** (B-39). Without the scope `offline_access`
+  Pocket ID and Keycloak bind the refresh token to their browser session: when that ends (Pocket ID's "session
+  duration", one hour in older installations, fixed from the sign-in and not renewed by use) the provider revokes the
+  grant, the next re-check hears `invalid_grant`, and TinySesam had to end the session (`oidc_revoked
+  reason=invalid_grant`) — in front of such a provider a 30-day sliding session lasted about an hour. New
+  `oidc_offline_access` (default on; gateway `TINYSESAM_OIDC_OFFLINE_ACCESS=0` switches it off): with the re-check on,
+  every client's authorization request (also those of `oidc_clients`) carries `offline_access` when the provider lists
+  it in `scopes_supported`; a scope already in `oidc_scopes` is not added twice, a provider that does not list it is
+  not asked. Revocation still follows the provider: a blocked or deleted account, a withdrawn group and "sign out
+  everywhere" at the provider end offline grants too, and the session at the next re-check. Existing sessions keep
+  their old refresh token until the next sign-in. Tests in `tests/test_oidc_offline_access.py`, against a provider
+  stand-in with Pocket ID's rules.
+
 ## [0.40.0] — 2026-12-29
 
 Nothing breaks: every addition is off by default, and an application in header or token mode sees no change. Who needs

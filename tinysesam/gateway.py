@@ -43,6 +43,9 @@ Configuration via environment variables:
                                                Alternatively two variables per host, see below.
     TINYSESAM_OIDC_REVALIDATE_MINUTES          period after which the approval is re-checked
                                                at the provider (default 60, 0 = never)
+    TINYSESAM_OIDC_OFFLINE_ACCESS              0 = do not ask for the scope offline_access (B-39). Default 1:
+                                               asked for where the provider lists it, so the refresh token
+                                               outlives the provider's own sign-in session
     TINYSESAM_GATE                             1 = issue a gate token (ADR-9): the proxy then checks
                                                by itself, template deploy/forward-auth/Caddyfile.gate
                                                (needs Caddy with caddy-jwt). Default 0
@@ -293,6 +296,7 @@ ENVIRONMENT_FIELDS = (
     ("TINYSESAM_SECURITY_LOG", "security_log", _text),
     ("TINYSESAM_TRUSTED_PROXIES", "trusted_proxies", _split),
     ("TINYSESAM_OIDC_REVALIDATE_MINUTES", "oidc_revalidate_minutes", _number),
+    ("TINYSESAM_OIDC_OFFLINE_ACCESS", "oidc_offline_access", _switch),
     ("TINYSESAM_GATE", "gate_token_enabled", _switch),
     ("TINYSESAM_GATE_LINK", "gate_link_enabled", _switch),
     ("TINYSESAM_LANG", "lang", lambda n: _language()),
@@ -377,6 +381,10 @@ def config_from_env() -> TinySesamConfig:
         trusted_proxies=_split("TINYSESAM_TRUSTED_PROXIES") or ["127.0.0.1/32", "::1/128"],
         clients=clients_from_env(),
         revalidate_minutes=int(os.environ.get("TINYSESAM_OIDC_REVALIDATE_MINUTES", "60") or 0),
+        # On unless switched off: an unset variable keeps the field's default (B-39).
+        oidc_offline_access=_switch("TINYSESAM_OIDC_OFFLINE_ACCESS")
+        if os.environ.get("TINYSESAM_OIDC_OFFLINE_ACCESS", "").strip()
+        else True,
         gate_token_enabled=_switch("TINYSESAM_GATE"),
         gate_link_enabled=_switch("TINYSESAM_GATE_LINK"),
         lang=_language(),
@@ -726,6 +734,7 @@ Configured via environment variables (without TINYSESAM_CONFIG):
   TINYSESAM_OIDC_CLIENTS         several applications as JSON (host → client)
   TINYSESAM_OIDC_CLIENT_<HOST>_ID / _SECRET   the same, one host at a time
   TINYSESAM_OIDC_REVALIDATE_MINUTES           re-check interval (default 60)
+  TINYSESAM_OIDC_OFFLINE_ACCESS               0 = do not ask for offline_access (default 1)
   TINYSESAM_DB                   path of the database
   TINYSESAM_HOST / _PORT         bind address (default 0.0.0.0:8000)
 

@@ -1385,7 +1385,8 @@ Modeled on Authelia/Fail2Ban — the thresholds are changeable **in the admin pa
   secrets are stored AES-256-GCM-encrypted — **back up the key** (`TINYSESAM_SECRETS_KEY`,
   `secrets_key_file` or `<db>.key`) separately, rotate it with `tinysesam keys rotate` (below); an OIDC session
   re-checks its refresh token every
-  `oidc_session_refresh_minutes` and ends when the provider says no. Details: `docs/OPERATIONS.md`.
+  `oidc_session_refresh_minutes` and ends when the provider says no — asking for `offline_access` where the provider
+  lists it (`oidc_offline_access`, B-39), so the end of the provider's own session is no no. Details: `docs/OPERATIONS.md`.
 - **Lockout notice** (ASVS 6.3.5): with a mailer configured, the verified address of a locked-out
   account gets one notice per lockout window (opt-out `notify_login_failures=False`).
 - **Consecutive failures, no window** (`account_max_consecutive_failures`, default 100): every
@@ -1910,9 +1911,13 @@ whose refresh answer lacks the groups claim. This matters when the provider's ow
 shorter than the release period — otherwise the trip would end on its login form.
 
 **When the provider's session is shorter than the release period**, every trip ends on the provider's login form,
-once per `revalidate_minutes`. The ways out, in this order: let the provider issue refresh tokens (some only with the
-scope `offline_access`; a client with `allowed_groups` also needs the groups claim in the refresh answer); or raise the
-provider's own session lifetime (PocketID: "session duration", 60 minutes by default) to at least `session_ttl_hours`;
+once per `revalidate_minutes`. The ways out, in this order: let the provider issue refresh tokens that outlive its own
+session — TinySesam asks for the scope `offline_access` itself where the provider lists it (`oidc_offline_access`,
+default on, B-39): without it Pocket ID and Keycloak bind the refresh token to their own browser session, and when
+that ends the next re-check hears `invalid_grant` and signs the TinySesam session out; a client with `allowed_groups`
+also needs the groups claim in the refresh answer; or raise the provider's own session lifetime (PocketID: "session
+duration", 60 minutes in older installations, fixed from the sign-in and not renewed by use) to at least
+`session_ttl_hours`;
 or accept the form once per period. Turning the check off (`0`) is no way out: a withdrawal then waits for the end of
 the session. Raising the provider session has a price: it is the central sign-on session, so it is longer for
 **every** client of the provider, including applications without the gate in front, and a stolen provider cookie
@@ -3746,7 +3751,7 @@ Every Python block in both files runs in the test suite, and every name they men
 
 ## Status
 
-**217 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
+**218 test files, all green** — one per feature, plus a combination matrix (`tests/test_matrix.py`).
 The parsers and the HTTP surface are fuzzed (Hypothesis, 16 targets: gate and confirmation tokens, the
 `/auth/forward` headers, the OAuth endpoints, the account and approval APIs, the hoster API, the admin panel's API, the
 account page's JSON, redirect targets, the escaping of the built-in pages) — seconds in every run, two minutes per target every night (`tests/_fuzz.py`).

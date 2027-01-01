@@ -1413,7 +1413,8 @@ Nach dem Vorbild von Authelia/Fail2Ban — die Schwellen sind **im Admin-Panel /
   getrennt sichern** (`TINYSESAM_SECRETS_KEY`, `secrets_key_file` oder `<db>.key`), rotieren mit
   `tinysesam keys rotate` (unten); eine
   OIDC-Sitzung prüft ihr Refresh-Token alle `oidc_session_refresh_minutes` nach und endet, wenn der
-  Provider Nein sagt. Einzelheiten: `docs/OPERATIONS.md`.
+  Provider Nein sagt — mit `offline_access`, wo der Provider es anbietet (`oidc_offline_access`, B-39), damit das Ende
+  seiner eigenen Sitzung kein Nein ist. Einzelheiten: `docs/OPERATIONS.md`.
 - **Sperr-Hinweis** (ASVS 6.3.5): Mit konfiguriertem Versand bekommt die belegte Adresse eines
   gesperrten Kontos einen Hinweis je Sperrfenster (Opt-out `notify_login_failures=False`).
 - **Fehlversuche in Folge, ohne Fenster** (`account_max_consecutive_failures`, Vorgabe 100): Jeder
@@ -1961,10 +1962,13 @@ dessen Refresh-Antwort den Gruppen-Claim nicht enthält. Das zählt, wenn die ei
 Providers kürzer ist als die Freigabefrist — sonst endete der Umweg in dessen Anmeldemaske.
 
 **Ist die Sitzung des Providers kürzer als die Freigabefrist**, endet jeder Umweg in dessen Anmeldemaske, einmal je
-`revalidate_minutes`. Die Auswege, in dieser Reihenfolge: Der Provider gibt Refresh-Tokens aus (manche nur mit dem
-Scope `offline_access`; ein Client mit `allowed_groups` braucht zudem den Gruppen-Claim in der Refresh-Antwort); oder
-die eigene Sitzungsdauer des Providers wird mindestens auf `session_ttl_hours` angehoben (PocketID: „Session
-Duration“, Vorgabe 60 Minuten); oder man nimmt die Maske einmal je Frist hin. Die Nachprüfung abzuschalten (`0`) ist
+`revalidate_minutes`. Die Auswege, in dieser Reihenfolge: Der Provider gibt Refresh-Tokens aus, die seine eigene
+Sitzung überleben — TinySesam bittet selbst um den Scope `offline_access`, wo der Provider ihn führt
+(`oidc_offline_access`, Vorgabe an, B-39): ohne ihn binden Pocket ID und Keycloak das Refresh-Token an ihre eigene
+Browser-Sitzung, und endet die, hört die nächste Nachprüfung `invalid_grant` und meldet die TinySesam-Sitzung ab; ein
+Client mit `allowed_groups` braucht zudem den Gruppen-Claim in der Refresh-Antwort; oder die eigene Sitzungsdauer des
+Providers wird mindestens auf `session_ttl_hours` angehoben (PocketID: „Session Duration“, in älteren Installationen
+60 Minuten, fest ab der Anmeldung und nicht durch Nutzung verlängert); oder man nimmt die Maske einmal je Frist hin. Die Nachprüfung abzuschalten (`0`) ist
 kein Ausweg: Ein Entzug wartet dann bis zum Ende der Sitzung. Die längere Provider-Sitzung hat einen Preis: Sie ist
 die zentrale Anmeldesitzung, gilt also länger für **jeden** Client des Providers, auch für Anwendungen ohne das Gate
 davor, und ein gestohlenes Provider-Cookie lebt länger. Der Widerruf bleibt unberührt — der Provider entscheidet
@@ -3851,7 +3855,7 @@ Jeder Python-Block beider Dateien läuft in der Testsuite, und jeder genannte Na
 
 ## Status
 
-**217 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
+**218 Testdateien, alle grün** — eine je Funktion, dazu eine Kombinations-Matrix
 (`tests/test_matrix.py`). Die Parser und die HTTP-Oberfläche werden gefuzzt (Hypothesis, 16 Ziele: Gate- und
 Bestätigungs-Token, die Kopfzeilen von `/auth/forward`, die OAuth-Endpunkte, Konten- und Freigabe-API, die Hoster-API,
 die API des Admin-Panels, das JSON der Kontoseite, Weiterleitungsziele, das Escaping der eingebauten Seiten) — Sekunden in jedem Lauf, zwei Minuten je Ziel jede Nacht
