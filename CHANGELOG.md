@@ -4,6 +4,14 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.41.2] — 2027-01-01
+
+### Changed
+
+Patch release cut by the release automation after Dependabot merges:
+
+- deploy: bump the caddy-gate group (#747)
+
 ## [0.41.1] — 2027-01-01
 
 ### Changed
