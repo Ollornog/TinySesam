@@ -4,6 +4,8 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.41.0] — 2027-01-01
+
 No API break, no schema change. One behaviour changes for whoever signs in through an OIDC provider with the re-check
 on (`oidc_session_refresh_minutes`, the default): TinySesam now asks for `offline_access` where the provider lists it,
 so an OIDC session ends when the provider revokes it, not when the provider's own sign-in session runs out; a provider

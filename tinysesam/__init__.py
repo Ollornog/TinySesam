@@ -8,7 +8,7 @@ pinned Git tag or a release's wheel. See README,
 section "Installation and updates".
 """
 
-__version__ = "0.40.0"
+__version__ = "0.41.0"
 
 from typing import TYPE_CHECKING
 
