@@ -4,6 +4,10 @@ All notable changes. Format loosely based on [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+
+- ci: pin buildx `v0.37.1` → `v0.39.1` in `release.yml` (the `version` input is not seen by Dependabot).
+
 ## [0.41.2] — 2027-01-01
 
 ### Changed
